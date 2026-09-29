@@ -525,6 +525,18 @@
 .app-workbench .technical-viewer__bar {
   box-shadow: inset 3px 0 var(--nestor-green);
 }
+.app-workbench .technical-viewer {
+  border-color: color-mix(in oklab, var(--primary) 18%, var(--border));
+}
+.app-workbench main .panel {
+  border-color: color-mix(in oklab, var(--primary) 12%, var(--border));
+}
+.app-workbench main .panel:focus-within {
+  border-color: color-mix(in oklab, var(--primary) 35%, var(--border));
+}
+.app-workbench main table thead {
+  box-shadow: inset 0 -2px var(--nestor-green);
+}
 
 .app-workbench main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
 .app-workbench main select,
@@ -555,9 +567,10 @@
 
 .import-dropzone {
   background: color-mix(in oklab, var(--color-card) 92%, var(--color-secondary));
+  border-style: dashed;
 }
 
-.import-dropzone:hover {
+.import-dropzone:hover, .import-dropzone:focus-within {
   border-color: var(--color-primary);
   background: color-mix(in oklab, var(--color-primary) 5%, var(--color-card));
 }
