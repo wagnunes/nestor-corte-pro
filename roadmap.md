@@ -9,4 +9,5 @@
 - [x] Salvar perfis de etiqueta no navegador (dimensões, margens, campos, posições, logo e empresa), com aplicar/excluir e restauração automática da última configuração.
 - [x] Aplicar identidade Nestor à navegação, ao painel principal e às telas de processamento, preservando os fluxos.
 - [x] Criar tela Estoque para consultar, filtrar e ordenar as sobras cadastradas por material, espessura e dimensões.
+- [x] Reorganizar Gerar Nesting em três colunas com chapa vertical central, zoom local e painéis roláveis.
 - [ ] Conferir a apresentação das telas após o login em computador e celular — depende de uma sessão de teste no Supabase externo.

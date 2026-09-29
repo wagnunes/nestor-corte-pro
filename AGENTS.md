@@ -15,13 +15,14 @@
 - Ø35: `hole35Mode` BORE padrão ou DRILL; outros furos usam broca do diâmetro correspondente.
 - Medição usa coordenadas reais da chapa em mm; geometria CNC só encaixa, sem alterar .TAP.
 - CNC: console claro, simulação em largura total, configurações abaixo, sem alterar .TAP.
-- Telas: ribbon superior, Space Grotesk/DM Sans, tokens técnicos, tema escuro. Etiquetas usam mesmo SVG e offsets X/Y em prévia/impressão.
+- Telas: ribbon superior, Space Grotesk/DM Sans, tokens técnicos, tema escuro. Etiquetas usam mesmo SVG e offsets X/Y.
 - Chapas, Etiquetas, Orçamento e Configurações ficam no ribbon superior.
-- Chapas: origem inferior-esquerda, X+ direita, Y+ cima, Z+ acima da mesa; inverter Y só no SVG/canvas. Padrão X=1840, Y=2740; importações alinham lado menor a X, planos antigos recalculam.
-- Veio sempre em Y: importadas horizontais giram 90° com operações/contorno/fitas; planos salvos migram e recalculam; nesting e edição manual vedam 90°/270°.
+- Chapas: origem inferior-esquerda, X+ direita, Y+ cima, Z+ acima da mesa; inverter Y só na tela. Padrão X=1840, Y=2740; importações alinham lado menor a X, planos antigos recalculam.
+- Veio sempre em Y: importadas horizontais giram 90° com operações/contorno/fitas; planos salvos recalculam; edição manual veda 90°/270°.
 - Chapas: nome exato do material + sequência de dois dígitos por material/espessura, nunca CHAPA_###.
 
-- Projetos, peças e nesting persistem no Supabase (projects/project_pieces/nesting_results, jsonb, RLS por user_id) via server fns com requireSupabaseAuth; localStorage fica como rascunho — evita perder geometria e isola dados por usuário.
+- Projetos, peças e nesting persistem no Supabase (jsonb, RLS por user_id) via server fns autenticadas; localStorage é rascunho.
 - Telas de produção ficam em src/routes/_authenticated/ (AppShell no layout); /auth e /reset-password são públicas.
 - /auth e AppShell usam os mesmos SVGs Nestor; tokens da marca ficam escopados em .nestor-auth/.app-workbench e .cnc-page mantém console claro para preservar contraste técnico.
-- Sobras ficam na tabela offcuts (RLS por user_id) via src/lib/offcuts.functions.ts; runNesting recebe sobras e as usa antes das chapas inteiras (NestedSheet.offcutId) — reaproveitamento com baixa ao salvar o projeto.
+- Sobras têm RLS por user_id; runNesting as usa antes de chapas inteiras, com baixa ao salvar.
+- Nesting: três áreas no desktop (chapas, visor vertical, configurações); encaixe pelo tamanho do visor e zoom local preservam medidas físicas.
