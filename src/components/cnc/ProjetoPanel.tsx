@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useCnc } from "@/lib/cnc/store";
 import type { Project } from "@/lib/cnc/types";
+import { Button } from "@/components/ui/button";
 
 export function ProjetoPanel() {
   const { project, setProject } = useCnc();
@@ -22,12 +23,9 @@ export function ProjetoPanel() {
     <section className="panel p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="tech-label">Projeto</h2>
-        <button
-          onClick={save}
-          className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-        >
+        <Button onClick={save} size="sm">
           Salvar parâmetros
-        </button>
+        </Button>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nome do projeto" value={draft.name} onChange={(v) => setDraft({ ...draft, name: v })} />

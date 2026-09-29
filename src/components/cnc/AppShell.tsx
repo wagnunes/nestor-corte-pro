@@ -24,6 +24,8 @@ import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { CloudProjects } from "./CloudProjects";
+import nestorLogo from "@/assets/nestor-logo-horizontal.svg.asset.json";
+import nestorSymbol from "@/assets/nestor-simbolo.svg.asset.json";
 
 const NAV: { to: string; label: string; icon: typeof Gauge }[] = [
   { to: "/", label: "Dashboard", icon: Gauge },
@@ -44,16 +46,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="app-workbench flex min-h-screen flex-col bg-background">
       <header className="app-header sticky top-0 z-40 border-b border-border bg-header text-header-foreground shadow-sm">
-        <div className="flex h-8 items-end border-b border-border px-3 text-xs">
-          <span className="-mb-px rounded-t-sm border border-border border-b-header bg-header px-4 py-1 font-semibold text-header-foreground">Principal</span>
-          <span className="px-4 py-1 text-muted-foreground">Produção CNC</span>
-          <div className="ml-auto hidden items-center gap-3 pb-1 md:flex">
-            <span className="font-display text-xs font-semibold">{project.name}</span>
-            <span className="tech-label">{project.client} · V{project.version} · 1:1 MM</span>
+        <div className="flex min-h-16 items-center gap-4 border-b border-border px-3 sm:px-5">
+          <Link to="/" className="brand-link flex shrink-0 items-center" aria-label="Nestor Corte Pro — painel principal">
+            <img src={nestorSymbol.url} alt="" className="h-9 w-9 sm:hidden" />
+            <img src={nestorLogo.url} alt="" className="hidden h-14 w-auto sm:block" />
+          </Link>
+          <div className="h-7 w-px shrink-0 bg-border" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="tech-label text-[10px]">PRODUÇÃO CNC</p>
+            <p className="truncate font-display text-sm font-semibold text-header-foreground">{project.name}</p>
           </div>
+          <span className="tech-label ml-auto hidden shrink-0 lg:block">{project.client} · V{project.version} · 1:1 MM</span>
         </div>
         <div className="ribbon-surface flex min-h-28 items-stretch gap-2 overflow-x-auto px-3 py-2 xl:justify-between">
-<RibbonGroup label="Entrada"><RibbonLink to="/" label="Importar" icon={Upload} accent="green" /></RibbonGroup>
+          <RibbonGroup label="Entrada"><RibbonLink to="/" label="Importar" icon={Upload} accent="green" /></RibbonGroup>
           <RibbonGroup label="Preparação"><RibbonLink to="/pecas" label="Peças" icon={Puzzle} accent="cyan" /><RibbonLink to="/operacoes" label="Operações" icon={Wrench} accent="red" /></RibbonGroup>
           <RibbonGroup label="Produção"><RibbonLink to="/nesting" label="Gerar nesting" icon={Grid3x3} accent="green" emphasis /><RibbonLink to="/chapas" label="Chapas" icon={Boxes} accent="cyan" /><RibbonLink to="/plano-corte" label="Plano" icon={MapIcon} accent="green" /></RibbonGroup>
           <RibbonGroup label="Saída"><RibbonLink to="/dxf" label="DXF" icon={FileCode2} accent="green" /><RibbonLink to="/cnc" label="CNC .TAP" icon={Cpu} accent="green" /><RibbonLink to="/etiquetas" label="Etiquetas" icon={Tags} accent="cyan" /><RibbonLink to="/relatorios" label="Relatórios" icon={BarChart3} accent="cyan" /><RibbonLink to="/orcamento" label="Orçamento" icon={Calculator} accent="green" /></RibbonGroup>
@@ -72,7 +78,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               key={to}
               to={to}
-              className="whitespace-nowrap rounded px-2 py-1 text-xs text-sidebar-foreground/80 hover:bg-sidebar-accent"
+              className="whitespace-nowrap rounded px-2 py-1 text-xs text-sidebar-foreground/80 hover:bg-sidebar-accent data-[status=active]:bg-primary/10 data-[status=active]:font-semibold data-[status=active]:text-primary"
             >
               {label}
             </Link>
@@ -112,7 +118,7 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="workbench-page-header mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 className="font-display text-2xl font-semibold">{title}</h1>
         {description && <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>}

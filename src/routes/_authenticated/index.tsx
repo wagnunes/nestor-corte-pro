@@ -10,13 +10,13 @@ import { Button } from "@/components/ui/button";
 export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
     meta: [
-      { title: "Dashboard — CNC NEST PRO" },
+        { title: "Painel principal — Nestor Corte Pro" },
       {
         name: "description",
         content:
           "Painel de produção CNC: peças processadas, chapas utilizadas, aproveitamento médio, erros pendentes e últimos arquivos importados.",
       },
-      { property: "og:title", content: "Dashboard — CNC NEST PRO" },
+        { property: "og:title", content: "Painel principal — Nestor Corte Pro" },
       {
         property: "og:description",
         content: "Painel de produção do plano de corte CNC: chapas, aproveitamento e validação.",
@@ -36,7 +36,7 @@ function Dashboard() {
   return (
     <div className="dashboard-page">
       <PageHeader
-        title="Dashboard"
+        title="Painel principal"
         actions={
           <Button asChild><Link to="/nesting"><Play /> Gerar plano de corte</Link></Button>
         }
@@ -80,7 +80,7 @@ function Kpi({
   tone?: "ok" | "error" | "critical";
 }) {
   return (
-    <div className="panel border-t-2 border-t-primary/50 p-3">
+    <div className="panel dashboard-kpi p-4">
       <p className="tech-label">{label}</p>
       <p
         className={`num mt-1 text-2xl font-semibold ${
