@@ -17,7 +17,7 @@ export const listOffcuts = createServerFn({ method: "GET" })
       width: Number(r.width),
       height: Number(r.height),
     }));
-}
+  });
 
 /** Lista completa do estoque, incluindo sobras já usadas (para a tela Estoque). */
 export const listAllOffcuts = createServerFn({ method: "GET" })
