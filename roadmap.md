@@ -1,0 +1,9 @@
+- [x] Aplicar a direção visual “Precisão industrial moderna” à estrutura compartilhada.
+- [x] Reorganizar o dashboard e seus importadores sem alterar funcionalidades.
+- [x] Validar o dashboard e a navegação em desktop e celular.
+- [x] Corrigir peças com veio no eixo Y em importações, planos salvos e rotação manual.
+- [x] Preservar a nomenclatura importada das chapas em telas, relatórios e arquivos exportados.
+- [x] Configurar dimensões, margens e campos visíveis das etiquetas com prévia antes da impressão.
+- [x] Posicionar as siglas de fita B2 fora do retângulo no croqui das etiquetas.
+- [x] Permitir deslocamentos X/Y independentes de cada linha e elemento gráfico da etiqueta, com prévia e impressão sincronizadas.
+- [x] Salvar perfis de etiqueta no navegador (dimensões, margens, campos, posições, logo e empresa), com aplicar/excluir e restauração automática da última configuração.

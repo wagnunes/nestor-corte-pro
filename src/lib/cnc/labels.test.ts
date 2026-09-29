@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { labelSvg, labelsHtml, type LabelData } from "./labels";
+
+const label: LabelData = {
+  key: "1", client: "Cliente teste", project: "Projeto teste", module: "8295", piece: "4374 - Fundo",
+  code: "4374", length: 450, width: 380, thickness: 15, material: "MDF", sheetLabel: "MDF 01",
+  instanceLabel: "1.A", banding: { top: false, bottom: false, left: false, right: false },
+  grain: "vertical", operations: [],
+};
+
+describe("configuração e prévia de etiquetas", () => {
+  it("usa as mesmas dimensões, margem e campos no SVG da prévia e da impressão", () => {
+    const options = { widthMm: 100, heightMm: 70, marginMm: 3, visibleFields: { client: false, barcode: false } };
+    const svg = labelSvg(label, options);
+    const html = labelsHtml([label], options);
+    expect(svg).toContain('viewBox="0 0 1000 700"');
+    expect(svg).toContain('x="30.00" y="30.00"');
+    expect(svg).toContain("Peça: 4374 - Fundo");
+    expect(svg).not.toContain("Cliente: Cliente teste");
+    expect(html).toContain("@page{size:100mm 70mm;margin:0}");
+    expect(html).toContain(svg);
+  });
+
+  it("aplica margens da folha e espaçamento no modo A4", () => {
+    const html = labelsHtml([label], { layout: "a4", marginMm: 4, pageMarginMm: 8, gapMm: 3 });
+    expect(html).toContain("@page{size:A4 portrait;margin:8mm}");
+    expect(html).toContain("gap:3mm");
+    expect(html).toContain('x="40.00" y="40.00"');
+  });
+
+  it("posiciona as siglas B2 fora do retângulo do croqui", () => {
+    const withColoredTape: LabelData = {
+      ...label,
+      banding: { top: true, bottom: true, left: true, right: true },
+      tapes: { top: "Carvalho", bottom: "Carvalho", left: "Carvalho", right: "Carvalho" },
+    };
+    const svg = labelSvg(withColoredTape);
+    const rect = svg.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" fill="none"/);
+    expect(rect).not.toBeNull();
+    if (!rect) return;
+    const [, xText, yText, wText, hText] = rect;
+    const x = Number(xText);
+    const y = Number(yText);
+    const w = Number(wText);
+    const h = Number(hText);
+    // Verifica posição com tolerância de 0,05px para evitar falhas por arredondamento.
+    const positions = [...svg.matchAll(/<text[^>]* x="([\d.]+)" y="([\d.]+)"/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }));
+    const expectNear = (ex: number, ey: number) => {
+      expect(positions.some((p) => Math.abs(p.x - ex) <= 0.05 && Math.abs(p.y - ey) <= 0.05)).toBe(true);
+    };
+    expectNear(x + w / 2, y - 15);
+    expectNear(x + w / 2, y + h + 15);
+    expectNear(x - 15, y + h / 2);
+    expectNear(x + w + 15, y + h / 2);
+  });
+
+  it("desloca cada elemento em X/Y sem mover os demais e compartilha o SVG com a impressão", () => {
+    const options = {
+      company: "Oficina", logoDataUrl: "data:image/png;base64,AAAA",
+      offsets: {
+        project: { x: 2, y: -1 }, dimensions: { x: -3, y: 2 },
+        sketch: { x: 0, y: 4 }, logo: { x: 1, y: 1 },
+        barcode: { x: -2, y: 0 }, instance: { x: 0, y: -2 },
+        material: { x: 1, y: 0 }, company: { x: 0, y: 1 },
+      },
+    };
+    const svg = labelSvg(label, options);
+    expect(svg).toContain('data-label-element="project" transform="translate(20.00 -10.00)"');
+    expect(svg).toContain('data-label-element="dimensions" transform="translate(-30.00 20.00)"');
+    expect(svg).toContain('data-label-element="sketch" transform="translate(0.00 40.00)"');
+    expect(svg).toContain('data-label-element="logo" transform="translate(10.00 10.00)"');
+    expect(svg).toContain('data-label-element="barcode" transform="translate(-20.00 0.00)"');
+    expect(svg).toContain('data-label-element="instance" transform="translate(0.00 -20.00)"');
+    expect(svg).toContain('data-label-element="material" transform="translate(10.00 0.00)"');
+    expect(svg).toContain('data-label-element="company" transform="translate(0.00 10.00)"');
+    expect(svg).not.toContain('data-label-element="module"');
+    expect(labelsHtml([label], options)).toContain(svg);
+    expect(labelSvg(label)).not.toContain('data-label-element=');
+    expect(labelSvg(label, { widthMm: 80, offsets: { project: { x: 2, y: 0 } } })).toContain('transform="translate(25.00 0.00)"');
+    expect(labelSvg(label, { visibleFields: { project: false }, offsets: { project: { x: 2, y: 0 } } })).not.toContain('data-label-element="project"');
+  });
+});

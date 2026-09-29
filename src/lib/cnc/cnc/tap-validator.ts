@@ -1,0 +1,59 @@
+/** TapValidator: confere o arquivo final antes de liberar o download. */
+import type { CncIssue, CncSettings } from "./types";
+
+export function validateTap(lines: string[], cnc: CncSettings): CncIssue[] {
+  const issues: CncIssue[] = [];
+  const err = (message: string) => issues.push({ level: "ERROR", message });
+  const body = lines.filter((l) => l.length);
+  if (!body.length) return [{ level: "ERROR", message: "Arquivo vazio." }];
+
+  if (!body[0]!.startsWith("(RAIZEN - Solid")) err("Cabeçalho RAIZEN ausente.");
+  for (const cmd of ["M157", "M158", "M162", "M150"])
+    if (!lines.slice(0, 12).some((l) => new RegExp(`^N\\d+ ${cmd}$`).test(l))) err(`Cabeçalho sem ${cmd}.`);
+  const footer = ["M5", "M159", "M163", "M151", "G53 Z-5", "G53 X30 Y2800", "M30"];
+  const tail = lines.slice(-footer.length - 1, -1).map((l) => l.replace(/^N\d+ /, ""));
+  if (tail.join("|") !== footer.join("|")) err("Rodapé diferente do pós-processador RAIZEN.");
+  if (lines[lines.length - 1] !== "%") err("Arquivo não termina com %.");
+
+  let pos: { x: number; y: number } | null = null;
+  let loaded: number | null = null;
+  let spindleOff = true;
+  let moveCount = 0;
+  lines.forEach((l, idx) => {
+    const nm = /^N(\d+)/.exec(l);
+    if (nm && Number(nm[1]) !== idx + 1) err(`Linha ${idx + 1}: numeração N${nm[1]} fora de sequência.`);
+    if (/NaN|Infinity|undefined|null/.test(l)) err(`Linha ${idx + 1}: valor inválido (${l}).`);
+    const tc = / T(\d+) M6$/.exec(l);
+    if (tc) {
+      if (loaded !== null && !spindleOff) err(`Linha ${idx + 1}: troca de ferramenta sem M5 antes.`);
+      if (!cnc.tools.some((t) => t.number === Number(tc[1]))) err(`Linha ${idx + 1}: ferramenta T${tc[1]} não configurada.`);
+      loaded = Number(tc[1]);
+    }
+    if (/ M5$/.test(l)) spindleOff = true;
+    if (/ M3 S\d+$/.test(l)) spindleOff = false;
+    const mv = /^N\d+(G00|G1|G2|G3)(.*)$/.exec(l);
+    if (!mv) return;
+    moveCount++;
+    if (loaded === null || spindleOff) err(`Linha ${idx + 1}: movimento sem ferramenta/spindle ativo.`);
+    const v = (k: string) => {
+      const m = new RegExp(`${k}(-?\\d+\\.\\d{3})`).exec(mv[2]!);
+      return m ? Number(m[1]) : null;
+    };
+    const x = v("X"), y = v("Y"), z = v("Z");
+    if (x === null || y === null) err(`Linha ${idx + 1}: movimento sem X/Y válidos.`);
+    if ((mv[1] === "G1") && z === null) err(`Linha ${idx + 1}: G1 sem Z.`);
+    if (mv[1] === "G2" || mv[1] === "G3") {
+      const i = v("I"), j = v("J");
+      if (i === null || j === null || !pos || x === null || y === null) err(`Linha ${idx + 1}: arco sem I/J válidos.`);
+      else {
+        const cx = pos.x + i, cy = pos.y + j;
+        const r1 = Math.hypot(pos.x - cx, pos.y - cy);
+        const r2 = Math.hypot(x - cx, y - cy);
+        if (r1 < 1e-3 || Math.abs(r1 - r2) > 0.01) err(`Linha ${idx + 1}: arco com raio inconsistente (${r1.toFixed(3)} × ${r2.toFixed(3)}).`);
+      }
+    }
+    if (x !== null && y !== null) pos = { x, y };
+  });
+  if (!moveCount) err("Nenhum movimento de usinagem gerado.");
+  return issues;
+}

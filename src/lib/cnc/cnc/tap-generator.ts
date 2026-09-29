@@ -1,0 +1,226 @@
+/** TapGenerator: ordena operações, agrupa por ferramenta e monta o arquivo com o pós. */
+import { CNC_OP_LABELS, type CncMove, type CncOperation, type CncOpKind, type CncSettings, type Pt } from "./types";
+import type { PostProcessor } from "./raizen-post";
+import { ToolManager } from "./tool-manager";
+
+const PRIORITY: Record<CncOpKind, number> = {
+  DRILL: 1, BORE: 2, SLOT: 3, CHANNEL: 3, POCKET: 4, MARK: 5, INNER_CUT: 6, OUTER_CUT: 7,
+};
+
+function entry(op: CncOperation): Pt {
+  return op.point && op.kind === "DRILL" ? op.point : op.paths[0]?.start ?? { x: 0, y: 0 };
+}
+
+/** Ordem determinística: não-externos agrupados por ferramenta, corte externo sempre por último. */
+export function orderOperations(ops: CncOperation[]): CncOperation[] {
+  const byGroup = (list: CncOperation[], startTool: number | null) => {
+    const tools = [...new Set(list.map((o) => o.tool!))].sort((a, b) => {
+      if (a === startTool) return -1;
+      if (b === startTool) return 1;
+      const pa = Math.min(...list.filter((o) => o.tool === a).map((o) => PRIORITY[o.kind]));
+      const pb = Math.min(...list.filter((o) => o.tool === b).map((o) => PRIORITY[o.kind]));
+      return pa - pb || a - b;
+    });
+    const out: CncOperation[] = [];
+    let pos: Pt = { x: 0, y: 0 };
+    for (const t of tools) {
+      const ofTool = list.filter((o) => o.tool === t);
+      const prios = [...new Set(ofTool.map((o) => PRIORITY[o.kind]))].sort((a, b) => a - b);
+      for (const p of prios) {
+        const rest = ofTool.filter((o) => PRIORITY[o.kind] === p).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+        while (rest.length) {
+          let best = 0, bd = Infinity;
+          rest.forEach((o, i) => {
+            const e = entry(o);
+            const d = Math.hypot(e.x - pos.x, e.y - pos.y);
+            if (d < bd - 1e-9) { bd = d; best = i; }
+          });
+          const o = rest.splice(best, 1)[0]!;
+          out.push(o);
+          const last = o.paths[o.paths.length - 1];
+          const lastSeg = last?.segs[last.segs.length - 1];
+          pos = lastSeg ? { x: lastSeg.x, y: lastSeg.y } : entry(o);
+        }
+      }
+    }
+    return out;
+  };
+  const inner = byGroup(ops.filter((o) => o.kind !== "OUTER_CUT"), null);
+  const lastTool = inner.length ? inner[inner.length - 1]!.tool : null;
+  return [...inner, ...byGroup(ops.filter((o) => o.kind === "OUTER_CUT"), lastTool)];
+}
+
+export interface GenerateResult {
+  text: string;
+  lines: string[];
+  moves: CncMove[];
+  toolsUsed: number[];
+}
+
+export function generateTap(ordered: CncOperation[], cnc: CncSettings, post: PostProcessor): GenerateResult {
+  // X/Y seguem diretamente a origem inferior-esquerda da chapa. Z+ afasta da mesa.
+  const tm = new ToolManager(cnc);
+  const raw: string[] = [];
+  const moves: CncMove[] = [];
+  const toolsUsed: number[] = [];
+  let tool: number | null = null;
+  let lastF: number | undefined;
+  let afterRapid = true;
+  let pos: Pt = { x: 0, y: 0 };
+  let firstMoveAfterChange = true;
+  let lastSegmentName = "";
+  let currentKind: CncOpKind | undefined;
+
+  const rapid = (x: number, y: number, z: number | null) => {
+    raw.push(post.rapid(x, y, z));
+    moves.push({ g: "G00", x, y, z, tool: tool!, kind: currentKind });
+    pos = { x, y };
+    afterRapid = true;
+  };
+  const feedF = (f: number) => {
+    const out = afterRapid || f !== lastF ? f : undefined;
+    lastF = f;
+    afterRapid = false;
+    return out;
+  };
+  const feed = (x: number, y: number, z: number, f: number) => {
+    const ff = feedF(f);
+    raw.push(post.feed(x, y, z, ff));
+    moves.push({ g: "G1", x, y, z, f: ff, tool: tool!, kind: currentKind });
+    pos = { x, y };
+  };
+  const arc = (cw: boolean, x: number, y: number, cx: number, cy: number, f: number) => {
+    const ff = feedF(f);
+    const i = cx - pos.x, j = cy - pos.y;
+    raw.push(post.arc(cw, x, y, i, j, ff));
+    moves.push({ g: cw ? "G2" : "G3", x, y, i, j, f: ff, tool: tool!, fromX: pos.x, fromY: pos.y, kind: currentKind });
+    pos = { x, y };
+  };
+
+  for (const op of ordered) {
+    const t = tm.get(op.tool)!;
+    if (tool === null) {
+      raw.push(...post.header(t.number, t.spindle, cnc.author));
+      tool = t.number;
+      toolsUsed.push(tool);
+      firstMoveAfterChange = true;
+      // como no TAP de referência, o 1º bloco segue direto o cabeçalho (sem comentário de segmento)
+      lastSegmentName = CNC_OP_LABELS[op.kind];
+    } else if (tool !== t.number) {
+      raw.push(post.rapid(pos.x, pos.y, cnc.toolChangeZ));
+      moves.push({ g: "G00", x: pos.x, y: pos.y, z: cnc.toolChangeZ, tool, kind: currentKind });
+      raw.push(...post.toolChange(t.number, t.spindle));
+      tool = t.number;
+      if (!toolsUsed.includes(tool)) toolsUsed.push(tool);
+      firstMoveAfterChange = true;
+      lastF = undefined;
+      lastSegmentName = "";
+    }
+    currentKind = op.kind;
+    const segName = CNC_OP_LABELS[op.kind];
+    if (segName !== lastSegmentName) {
+      raw.push(...post.segment(segName));
+      lastSegmentName = segName;
+    }
+
+    const top = op.zCut + (op.depth ?? 0);
+    const levels: number[] = [];
+    if (t.passDepth > 0) {
+      for (let z = top - t.passDepth; z > op.zCut + 1e-6; z -= t.passDepth) levels.push(z);
+    }
+    levels.push(op.zCut);
+
+    const s = entry(op);
+    if (firstMoveAfterChange) {
+      rapid(s.x, s.y, null);
+      firstMoveAfterChange = false;
+    }
+    rapid(s.x, s.y, cnc.safeZ);
+
+    if (op.kind === "DRILL" && op.point) {
+      for (const z of levels) feed(op.point.x, op.point.y, z, t.plungeFeed);
+      rapid(op.point.x, op.point.y, cnc.safeZ);
+      continue;
+    }
+    for (let pi = 0; pi < op.paths.length; pi++) {
+      const path = op.paths[pi]!;
+      if (pi > 0) rapid(path.start.x, path.start.y, cnc.safeZ);
+      const rampL = cnc.rampDistance ?? 40;
+      const useRamp = (cnc.rampEnabled ?? true) && t.number === (cnc.rampTool ?? 3) && path.closed && rampL > 0
+        && path.segs[0]?.kind === "line";
+      for (let li = 0; li < levels.length; li++) {
+        const z = levels[li]!;
+        if (li > 0 && !path.closed) rapid(path.start.x, path.start.y, cnc.safeZ);
+        if (useRamp) {
+          // Rampa suave: desce do nível anterior (ou topo) até z ao longo dos primeiros segmentos retos.
+          const zFrom = li > 0 ? levels[li - 1]! : top;
+          if (li === 0) feed(path.start.x, path.start.y, zFrom, t.plungeFeed);
+          let total = 0;
+          {
+            let q = { ...path.start };
+            for (const sg of path.segs) {
+              if (sg.kind !== "line" || total >= rampL) break;
+              total += Math.hypot(sg.x - q.x, sg.y - q.y);
+              q = { x: sg.x, y: sg.y };
+            }
+          }
+          const L = Math.min(rampL, Math.max(total, 1e-6));
+          let acc = 0, p = { ...path.start }, done = false;
+          for (const sg of path.segs) {
+            if (sg.kind !== "line") break;
+            const d = Math.hypot(sg.x - p.x, sg.y - p.y);
+            if (acc + d >= L - 1e-9) {
+              const k = (L - acc) / d;
+              feed(p.x + (sg.x - p.x) * k, p.y + (sg.y - p.y) * k, z, t.feed);
+              done = true;
+              break;
+            }
+            acc += d;
+            feed(sg.x, sg.y, zFrom + (z - zFrom) * (acc / L), t.feed);
+            p = { x: sg.x, y: sg.y };
+          }
+          if (!done) feed(pos.x, pos.y, z, t.plungeFeed);
+          // Volta completa na profundidade a partir do ponto atual, depois repassa o trecho da rampa.
+          const rampEnd = { ...pos };
+          acc = 0; p = { ...path.start };
+          let started = false;
+          for (const sg of path.segs) {
+            const d = sg.kind === "line" ? Math.hypot(sg.x - p.x, sg.y - p.y) : 0;
+            if (!started && sg.kind === "line" && acc + d < L - 1e-9) { acc += d; p = { x: sg.x, y: sg.y }; continue; }
+            started = true;
+            if (sg.kind === "line") feed(sg.x, sg.y, z, t.feed);
+            else arc(sg.cw, sg.x, sg.y, sg.cx, sg.cy, t.feed);
+            p = { x: sg.x, y: sg.y };
+          }
+          // repasse do trecho da rampa na profundidade final
+          p = { ...path.start };
+          for (const sg of path.segs) {
+            if (sg.kind !== "line") break;
+            const d = Math.hypot(sg.x - p.x, sg.y - p.y);
+            const nextAcc = Math.hypot(sg.x - p.x, sg.y - p.y);
+            void nextAcc;
+            if (Math.hypot(rampEnd.x - p.x, rampEnd.y - p.y) <= d + 1e-6 &&
+                Math.abs(Math.hypot(rampEnd.x - p.x, rampEnd.y - p.y) + Math.hypot(sg.x - rampEnd.x, sg.y - rampEnd.y) - d) < 1e-6) {
+              feed(rampEnd.x, rampEnd.y, z, t.feed);
+              break;
+            }
+            feed(sg.x, sg.y, z, t.feed);
+            p = { x: sg.x, y: sg.y };
+          }
+          continue;
+        }
+        feed(path.start.x, path.start.y, z, t.plungeFeed);
+        for (const sg of path.segs) {
+          if (sg.kind === "line") feed(sg.x, sg.y, z, t.feed);
+          else arc(sg.cw, sg.x, sg.y, sg.cx, sg.cy, t.feed);
+        }
+      }
+      rapid(pos.x, pos.y, cnc.safeZ);
+    }
+  }
+  raw.push(...post.footer());
+
+  const lines = raw.map((l, idx) => l.replace("[N]", `N${idx + 1}`));
+  lines.push(post.endMark);
+  return { text: lines.join(post.lineEnding) + post.lineEnding, lines, moves, toolsUsed };
+}

@@ -1,0 +1,344 @@
+import { autoToolForLayer, layerHoleDiameter } from "@/lib/cnc/cnc/tool-manager";
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { AlertTriangle, CheckCircle2, Download, Plus, Save, Trash2, Upload } from "lucide-react";
+import { PageHeader } from "@/components/cnc/AppShell";
+import { useCnc } from "@/lib/cnc/store";
+import { downloadBlob } from "@/lib/cnc/exporters";
+import { buildAllTapsZip, cncSettingsOf, exportSheetTap, type SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
+import { CNC_OP_KINDS, CNC_OP_LABELS, DEFAULT_CNC_SETTINGS, type CncSettings, type CncTool } from "@/lib/cnc/cnc/types";
+import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
+import { applyProfile, loadProfiles, profileFromSettings, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
+import { parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
+import { cn } from "@/lib/utils";
+import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
+
+export const Route = createFileRoute("/cnc")({
+  head: () => ({
+    meta: [
+      { title: "Exportar para CNC (.TAP Raizen) — CNC NEST PRO" },
+      { name: "description", content: "Gera arquivos .TAP por chapa otimizada com o pós-processador RAIZEN SOLID TAF, com simulação e validação." },
+      { property: "og:title", content: "Exportar para CNC — CNC NEST PRO" },
+      { property: "og:description", content: "Arquivos .TAP validados por chapa para a máquina Raizen." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: CncPage,
+});
+
+const num = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(",", ".")));
+
+function CncPage() {
+  const { nesting, pieces, project, setProject } = useCnc();
+  const cnc = cncSettingsOf(project.settings);
+  const [idx, setIdx] = useState(0);
+  const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
+  const [profileName, setProfileName] = useState("");
+  const [loadingVtdb, setLoadingVtdb] = useState(false);
+  const vtdbInputRef = useRef<HTMLInputElement>(null);
+
+  const saveCurrentAsProfile = () => {
+    const name = profileName.trim() || cnc.machineName || "Perfil sem nome";
+    const next = [...profiles.filter((p) => p.name !== name), profileFromSettings(name, cnc)];
+    setProfiles(next);
+    saveProfiles(next);
+    setProfileName("");
+    toast.success(`Perfil "${name}" salvo`);
+  };
+
+  const applyProfileById = (id: string) => {
+    const p = profiles.find((x) => x.id === id);
+    if (!p) return;
+    save(applyProfile(p, cnc));
+    toast.success(`Perfil "${p.name}" aplicado ao projeto`);
+  };
+
+  const deleteProfile = (id: string) => {
+    const next = profiles.filter((p) => p.id !== id);
+    setProfiles(next);
+    saveProfiles(next);
+  };
+
+  const save = (patch: Partial<CncSettings>) =>
+    setProject({ ...project, settings: { ...project.settings, cnc: { ...cnc, ...patch } } });
+
+  const results = useMemo<SheetTapResult[]>(
+    () => (nesting ? nesting.sheets.map((s) => exportSheetTap(s, pieces, project.settings)) : []),
+    [nesting, pieces, project.settings],
+  );
+  const r = results[Math.min(idx, results.length - 1)];
+
+  // Camadas realmente presentes na chapa selecionada (mesmos nomes do DXF).
+  const sheetLayers = useMemo<string[]>(() => {
+    if (!nesting || !r) return [];
+    const sheet = nesting.sheets.find((s) => s.index === r.sheet.index);
+    if (!sheet) return [];
+    const byId = new Map(pieces.map((p) => [p.id, p]));
+    const sheetPieces = sheet.items.map((i) => byId.get(i.pieceId)).filter((p): p is NonNullable<typeof p> => !!p);
+    const holeMap = buildHoleLayerMap(sheetPieces);
+    const layers = new Set<string>(["01_CORTE"]);
+    for (const p of sheetPieces)
+      for (const op of p.operations) {
+        if (op.face === "BOTTOM") continue;
+        layers.add(layerNameForOperation(op, holeMap));
+      }
+    return Array.from(layers).sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
+  }, [nesting, r, pieces]);
+
+  const updateTool = (i: number, patch: Partial<CncTool>) =>
+    save({ tools: cnc.tools.map((t, k) => (k === i ? { ...t, ...patch } : t)) });
+
+  return (
+    <div className="cnc-page flex flex-col gap-5">
+      <PageHeader
+        title="Exportar para CNC"
+        description="Gera um arquivo .TAP por chapa a partir das peças posicionadas e suas operações, no formato do pós-processador RAIZEN SOLID TAF. Z zero = mesa da máquina."
+      />
+
+      <section className="panel order-2 space-y-4 p-4">
+        <h2 className="text-sm font-semibold">Configurações CNC / Pós-processador Raizen</h2>
+
+        <div className="rounded border border-border bg-secondary/30 p-3 space-y-2">
+          <p className="tech-label">Perfis de máquina (reutilizáveis em qualquer projeto)</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              className="rounded border border-input bg-card px-2 py-1 text-sm"
+              placeholder="Nome do perfil (ex.: Raizen MDF 15mm)"
+              value={profileName}
+              onChange={(e) => setProfileName(e.target.value)}
+            />
+            <button type="button" onClick={saveCurrentAsProfile} className="flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground">
+              <Save className="size-4" /> Salvar configuração atual como perfil
+            </button>
+          </div>
+          {profiles.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Nenhum perfil salvo. Ajuste ferramentas, avanços e parâmetros e salve para reutilizar em novos projetos.</p>
+          ) : (
+            <ul className="space-y-1">
+              {profiles.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center gap-2 rounded border border-border bg-card px-2 py-1 text-sm">
+                  <span className="font-medium">{p.name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {p.settings.tools.length} ferramentas · Z seguro {p.settings.safeZ} · sobrecorte {p.settings.throughOvercut}
+                  </span>
+                  <span className="ml-auto flex items-center gap-1">
+                    <button type="button" onClick={() => applyProfileById(p.id)} className="rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary">Aplicar</button>
+                    <button type="button" aria-label={`Excluir perfil ${p.name}`} onClick={() => deleteProfile(p.id)} className="rounded p-1 hover:bg-secondary"><Trash2 className="size-3.5" /></button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Field label="Nome da máquina"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.machineName} onChange={(e) => save({ machineName: e.target.value })} /></Field>
+          <Field label="Pós-processador"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.postProcessor} readOnly /></Field>
+          <Field label="Unidade"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value="mm" readOnly /></Field>
+          <Field label="Autor no cabeçalho"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.author} onChange={(e) => save({ author: e.target.value })} /></Field>
+          <NumField label="Altura de segurança (Z)" value={cnc.safeZ} onChange={(v) => save({ safeZ: v })} />
+          <NumField label="Z de troca de ferramenta" value={cnc.toolChangeZ} onChange={(v) => save({ toolChangeZ: v })} />
+          <NumField label="Sobrecorte no corte total (mm)" value={cnc.throughOvercut} onChange={(v) => save({ throughOvercut: v })} />
+          <NumField label="Compensação do recorte interno (mm)" value={cnc.innerCutOffset} onChange={(v) => save({ innerCutOffset: v })} />
+          <Field label="Rampa suave na entrada">
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={cnc.rampEnabled ?? true} onChange={(e) => save({ rampEnabled: e.target.checked })} /> Adicionar rampas (T{cnc.rampTool ?? 3})</label>
+          </Field>
+          <NumField label="Ferramenta com rampa (T)" value={cnc.rampTool ?? 3} onChange={(v) => save({ rampTool: v })} />
+          <NumField label="Distância da rampa (mm)" value={cnc.rampDistance ?? 40} onChange={(v) => save({ rampDistance: v })} />
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-xs">
+            <thead className="text-left text-muted-foreground">
+              <tr><th className="p-1">Ferramenta</th><th className="p-1">Descrição</th><th className="p-1">Diâmetro</th><th className="p-1">Spindle</th><th className="p-1">Avanço corte</th><th className="p-1">Avanço mergulho</th><th className="p-1">Prof. por passada (0 = única)</th><th /></tr>
+            </thead>
+            <tbody>
+              {cnc.tools.map((t, i) => (
+                <tr key={i} className="border-t border-border">
+                  <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-16" value={t.number} onChange={(e) => updateTool(i, { number: num(e.target.value) })} /></td>
+                  <td className="p-1"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={t.description} onChange={(e) => updateTool(i, { description: e.target.value })} /></td>
+                  <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-20" defaultValue={t.diameter} onBlur={(e) => updateTool(i, { diameter: num(e.target.value) })} /></td>
+                  <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.spindle} onBlur={(e) => updateTool(i, { spindle: num(e.target.value) })} /></td>
+                  <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.feed} onBlur={(e) => updateTool(i, { feed: num(e.target.value) })} /></td>
+                  <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.plungeFeed} onBlur={(e) => updateTool(i, { plungeFeed: num(e.target.value) })} /></td>
+                  <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-20" defaultValue={t.passDepth} onBlur={(e) => updateTool(i, { passDepth: num(e.target.value) })} /></td>
+                  <td className="p-1"><button type="button" aria-label="Remover ferramenta" onClick={() => save({ tools: cnc.tools.filter((_, k) => k !== i) })} className="rounded p-1 hover:bg-secondary"><Trash2 className="size-3.5" /></button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => save({ tools: [...cnc.tools, { number: Math.max(0, ...cnc.tools.map((t) => t.number)) + 1, description: "Nova ferramenta", diameter: 6, spindle: 18000, feed: 3000, plungeFeed: 500, passDepth: 0 }] })} className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-secondary">
+              <Plus className="size-3.5" /> Adicionar ferramenta
+            </button>
+            <button type="button" onClick={() => { save({ tools: DEFAULT_CNC_SETTINGS.tools.map((t) => ({ ...t })) }); toast.success("Ferramentas do FERRAMENTAS.vtdb carregadas"); }} className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-secondary">
+              <Download className="size-3.5" /> Carregar ferramentas do FERRAMENTAS.vtdb
+            </button>
+            <button type="button" disabled={loadingVtdb} onClick={() => vtdbInputRef.current?.click()} className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-secondary disabled:opacity-40">
+              <Upload className="size-3.5" /> {loadingVtdb ? "Lendo arquivo…" : "Carregar .vtdb do computador"}
+            </button>
+            <input
+              ref={vtdbInputRef}
+              type="file"
+              accept=".vtdb"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                setLoadingVtdb(true);
+                try {
+                  const tools = await parseVtdb(file);
+                  save({ tools });
+                  toast.success(`${tools.length} ferramentas importadas de ${file.name}`);
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Falha ao ler o arquivo .vtdb");
+                } finally {
+                  setLoadingVtdb(false);
+                }
+              }}
+            />
+          </div>
+        </div>
+
+        <div>
+          <p className="tech-label mb-2">Ferramenta por camada da chapa{r ? ` — ${r.filename.replace(".tap", "")}` : ""}</p>
+          {sheetLayers.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Execute o nesting para listar as camadas das chapas.</p>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {sheetLayers.map((layer) => {
+                const auto = autoToolForLayer(layer, cnc);
+                const d = layerHoleDiameter(layer);
+                const manual = cnc.toolByLayer[layer] != null;
+                return (
+                <Field key={layer} label={`${layer}${d !== null ? (manual ? " · MANUAL" : auto ? " · AUTO" : "") : ""}`}>
+                  <select
+                    className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
+                    value={cnc.toolByLayer[layer] ?? ""}
+                    onChange={(e) => save({ toolByLayer: { ...cnc.toolByLayer, [layer]: e.target.value === "" ? null : Number(e.target.value) } })}
+                  >
+                    <option value="">{auto ? `Automático (T${auto.number} · ${auto.description} Ø${auto.diameter})` : d !== null && !(Math.abs(d - 35) <= 0.05 && cnc.hole35Mode !== "DRILL") ? `Sem broca Ø${d} no banco — padrão` : "— padrão por tipo —"}</option>
+                    {cnc.tools.map((t) => <option key={t.number} value={t.number}>T{t.number} · {t.description} Ø{t.diameter}</option>)}
+                  </select>
+                </Field>
+                );
+              })}
+            </div>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground">A escolha vale para todas as chapas que têm a mesma camada. Camadas sem ferramenta específica usam o padrão por tipo abaixo.</p>
+          <div className="mt-3 max-w-sm">
+            <Field label="Furo Ø35 mm (dobradiça)">
+              <select
+                className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
+                value={cnc.hole35Mode}
+                onChange={(e) => save({ hole35Mode: e.target.value as "BORE" | "DRILL" })}
+              >
+                <option value="BORE">Interpolado com fresa (G2/G3)</option>
+                <option value="DRILL">Broca caneco Ø35 (furação direta)</option>
+              </select>
+            </Field>
+          </div>
+        </div>
+
+        <details className="rounded border border-border bg-secondary/30 p-3">
+          <summary className="cursor-pointer text-xs font-medium">Padrão por tipo de operação (fallback)</summary>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {CNC_OP_KINDS.map((k) => (
+              <Field key={k} label={CNC_OP_LABELS[k]}>
+                <select className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.toolFor[k] ?? ""} onChange={(e) => save({ toolFor: { ...cnc.toolFor, [k]: e.target.value === "" ? null : Number(e.target.value) } })}>
+                  <option value="">— não definida —</option>
+                  {cnc.tools.map((t) => <option key={t.number} value={t.number}>T{t.number} · {t.description} Ø{t.diameter}</option>)}
+                </select>
+              </Field>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Furos com diâmetro diferente da broca da camada são feitos por interpolação circular (G2/G3) com a ferramenta de "Furo interpolado".</p>
+        </details>
+      </section>
+
+      {!nesting || !r ? (
+        <p className="panel order-1 p-4 text-sm text-muted-foreground">Execute o nesting para gerar os arquivos .TAP.</p>
+      ) : (
+        <section className="cnc-console panel order-1 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-5">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className={cn("size-2.5 shrink-0 rounded-full", r.text ? "bg-success" : "bg-critical")} />
+              <div>
+                <h2 className="font-display text-sm font-semibold">Console de simulação CNC</h2>
+                <p className="num text-xs text-muted-foreground">{r.filename} · {r.sheet.width} × {r.sheet.height} mm · espessura {r.sheet.thickness ?? "NÃO INFORMADA"}</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select aria-label="Selecionar chapa" className="h-9 rounded border border-input bg-card px-2 text-sm" value={idx} onChange={(e) => setIdx(Number(e.target.value))}>
+              {results.map((x, i) => (
+                <option key={i} value={i}>{x.filename.replace(".tap", "")} {x.text ? "✓" : "✗"}</option>
+              ))}
+              </select>
+              <button type="button" disabled={!r.text} onClick={() => { if (!r.text) return; downloadBlob(r.text, r.filename); toast.success(`${r.filename} exportado`); }} className="flex h-9 items-center gap-1.5 rounded bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40">
+              <Download className="size-4" /> EXPORTAR TAP
+              </button>
+              {results.length > 1 && (
+              <button type="button" disabled={results.some((x) => !x.text)} onClick={async () => { const z = await buildAllTapsZip(results); if (z) downloadBlob(z, "CHAPAS_TAP.zip"); }} className="flex h-9 items-center gap-1.5 rounded border border-border bg-card px-3 text-sm font-medium hover:bg-secondary disabled:opacity-40">
+                <Download className="size-4" /> Exportar todas (ZIP)
+              </button>)}
+            </div>
+          </div>
+
+          <div className="grid divide-y divide-border border-b border-border bg-muted/40 sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-[1.5fr_1fr_1fr_1.25fr]">
+            <div className="px-4 py-3">
+              <p className="tech-label mb-2">Operações programadas</p>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 num text-xs">
+                <span>Furos <strong>{r.counts.DRILL + r.counts.BORE}</strong></span>
+                <span>Rasgos <strong>{r.counts.SLOT}</strong></span>
+                <span>Canais <strong>{r.counts.CHANNEL}</strong></span>
+                <span>Recortes <strong>{r.counts.INNER_CUT}</strong></span>
+                <span>Pockets <strong>{r.counts.POCKET}</strong></span>
+                <span>Externos <strong>{r.counts.OUTER_CUT}</strong></span>
+              </div>
+            </div>
+            <div className="px-4 py-3">
+              <p className="tech-label mb-2">Ferramentas</p>
+              <p className="num text-sm font-semibold">{r.toolsUsed.map((t) => `T${t}`).join(" · ") || "—"}</p>
+            </div>
+            <div className="px-4 py-3">
+              <p className="tech-label mb-2">Movimentos</p>
+              <p className="num text-xs">G00 {r.moveCounts.G00} · G1 {r.moveCounts.G1} · G2 {r.moveCounts.G2} · G3 {r.moveCounts.G3}</p>
+            </div>
+            <div className={cn("px-4 py-3", r.text ? "text-success" : "text-critical")}>
+              <p className="tech-label mb-2">Validação do arquivo</p>
+              <p className="flex items-center gap-1.5 text-sm font-semibold">
+                {r.text ? <CheckCircle2 className="size-4" /> : <AlertTriangle className="size-4" />}
+                {r.text ? "Aprovado para exportação" : "Exportação bloqueada"}
+              </p>
+              {r.issues.length > 0 && <ul className="mt-1 max-h-20 overflow-y-auto text-xs">{r.issues.map((i, k) => <li key={k}>{i.level === "ERROR" ? "ERRO" : "AVISO"}: {i.message}</li>)}</ul>}
+            </div>
+          </div>
+
+          <div className="p-3 sm:p-5">
+            <ToolpathSimulation result={r} pieces={pieces} tools={cnc.tools} />
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="block space-y-1">
+      <span className="tech-label">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function NumField({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <Field label={label}>
+      <input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" type="number" step="0.001" defaultValue={value} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) onChange(v); }} />
+    </Field>
+  );
+}

@@ -1,0 +1,517 @@
+import { useState } from "react";
+import { toast } from "sonner";
+import { Upload } from "lucide-react";
+import { useCnc } from "@/lib/cnc/store";
+import {
+  autoMapHeaders,
+  csvToPieces,
+  parseCsv,
+  parseProjectJson,
+  PIECE_FIELD_LABELS,
+  type CsvTable,
+  type PieceField,
+} from "@/lib/cnc/parser";
+import {
+  isPromobCsv,
+  isPromobJson,
+  parsePromobCsv,
+  parsePromobJson,
+  type PromobResult,
+} from "@/lib/cnc/promob";
+import { extractPdfLines, isPdfPieceList, parsePdfPieceList } from "@/lib/cnc/pdf-import";
+import { detectRhexScale, isRhexData, parseRhex, parseRhexBatch } from "@/lib/cnc/rhex";
+import { validateOcrImport, type OcrValidationReport } from "@/lib/cnc/ocr-validation";
+import { NOT_INFORMED } from "@/lib/cnc/types";
+import { applyImportedSheet } from "@/lib/cnc/import-sheet";
+import { Button } from "@/components/ui/button";
+
+export function ImportPanel() {
+  const { project, setProject, setPieces, registerFile, setOcrReport, ocrReport, reset } = useCnc();
+  const [table, setTable] = useState<CsvTable | null>(null);
+  const [mapping, setMapping] = useState<PieceField[]>([]);
+  const [csvName, setCsvName] = useState("");
+  const [jsonInfo, setJsonInfo] = useState<{ name: string; structure: string[]; warnings: string[] } | null>(null);
+  const [promob, setPromob] = useState<{
+    name: string;
+    kind: "CSV" | "JSON" | "PDF" | "RHEX";
+    res: PromobResult;
+  } | null>(null);
+  const [pdfStatus, setPdfStatus] = useState<string | null>(null);
+
+  const applySheet = (res: PromobResult) => {
+    // Convenção da casa: X (largura) = lado menor, Y (altura) = lado maior da chapa.
+    // Espessura e material do cabeçalho valem mesmo sem tamanho de chapa (listas em PDF).
+    // Nome do projeto e cliente são preenchidos automaticamente com os dados do arquivo
+    // importado (RHEX: Part.Client / Part.Project; Promob: cabeçalho), sem inventar valores.
+    const client = res.client && res.client !== NOT_INFORMED ? res.client : project.client;
+    const name = res.environment && res.environment !== NOT_INFORMED ? res.environment : project.name;
+    setProject({
+      ...project,
+      name,
+      client,
+      settings: applyImportedSheet(project.settings, res.sheet, res.pieces[0]?.material ?? null),
+    });
+  };
+
+  const handleCsvText = (text: string, name: string) => {
+    const t = parseCsv(text);
+    if (isPromobCsv(t.headers)) {
+      const res = parsePromobCsv(t, name);
+      setPieces(res.pieces, "csv");
+      setPromob({ name, kind: "CSV", res });
+      setTable(null);
+      applySheet(res);
+      registerFile({ name, kind: "CSV", size: text.length });
+      toast.success(`Formato Promob/Corte Certo detectado: ${res.pieces.length} peças importadas do CSV.`);
+      return;
+    }
+    setTable(t);
+    setMapping(autoMapHeaders(t.headers));
+    setCsvName(name);
+    registerFile({ name, kind: "CSV", size: text.length });
+    toast.success(`CSV lido: ${t.rows.length} linhas, delimitador "${t.delimiter}"`);
+  };
+
+  const applyRhexResult = (res: PromobResult, label: string, size: number) => {
+    setPieces(res.pieces, "json");
+    setPromob({ name: label, kind: "RHEX", res });
+    setJsonInfo({ name: label, structure: res.structure, warnings: res.warnings });
+    applySheet(res);
+    registerFile({ name: label, kind: "JSON", size });
+  };
+
+  const handleRhexFiles = async (files: File[]) => {
+    const parsed: { data: unknown; name: string }[] = [];
+    let size = 0;
+    for (const f of files) {
+      const text = await f.text();
+      size += text.length;
+      try {
+        const data: unknown = JSON.parse(text);
+        if (!isRhexData(data)) {
+          toast.error(`${f.name}: não é um arquivo .rhex válido (sem "Parts").`);
+          continue;
+        }
+        parsed.push({ data, name: f.name });
+      } catch (e) {
+        toast.error(`${f.name}: JSON inválido — ${(e as Error).message}`);
+      }
+    }
+    if (parsed.length === 0) return;
+
+    const res = parsed.length === 1 ? parseRhex(parsed[0]!.data, parsed[0]!.name) : parseRhexBatch(parsed);
+    if (res.pieces.length === 0) {
+      toast.error("Nenhuma peça encontrada nos arquivos .rhex.");
+      return;
+    }
+    const label = parsed.length === 1 ? parsed[0]!.name : `${parsed.length} arquivos .rhex (lote)`;
+    applyRhexResult(res, label, size);
+
+    const ops = res.pieces.reduce((n, p) => n + p.operations.length, 0);
+    const units = [...new Set(parsed.map((p) => detectRhexScale(p.data).unit))];
+    const unitNote = units.some((u) => u !== "mm") ? ` · unidade corrigida (${units.join(", ")} → mm)` : "";
+    toast.success(
+      parsed.length === 1
+        ? `Arquivo SMART (.rhex) importado: ${res.pieces.length} peças e ${ops} operações CNC${unitNote}.`
+        : `Lote de ${parsed.length} arquivos .rhex consolidado: ${res.pieces.length} peças e ${ops} operações CNC${unitNote}.`,
+    );
+  };
+
+  const handleJsonText = (text: string, name: string) => {
+    try {
+      const data: unknown = JSON.parse(text);
+      if (isRhexData(data)) {
+        const res = parseRhex(data, name);
+        if (res.pieces.length === 0) {
+          toast.error("Arquivo .rhex sem peças em \"Parts\".");
+          return;
+        }
+        applyRhexResult(res, name, text.length);
+        const ops = res.pieces.reduce((n, p) => n + p.operations.length, 0);
+        const scale = detectRhexScale(data);
+        toast.success(
+          `Arquivo SMART (.rhex) importado: ${res.pieces.length} peças e ${ops} operações CNC` +
+            (scale.unit === "mm" ? "." : ` · unidade ${scale.unit} convertida para mm.`),
+        );
+        return;
+      }
+      if (isPromobJson(data)) {
+        const res = parsePromobJson(data, name);
+        setPieces(res.pieces, "json");
+        setPromob({ name, kind: "JSON", res });
+        setJsonInfo({ name, structure: res.structure, warnings: res.warnings });
+        applySheet(res);
+        registerFile({ name, kind: "JSON", size: text.length });
+        toast.success(`Formato Promob/Corte Certo detectado: ${res.pieces.length} peças do JSON.`);
+        return;
+      }
+      const res = parseProjectJson(text, name);
+      setPieces(res.pieces, "json");
+      setJsonInfo({ name, structure: res.structure, warnings: res.warnings });
+      registerFile({ name, kind: "JSON", size: text.length });
+      toast.success(`JSON válido: ${res.pieces.length} peças`);
+    } catch (e) {
+      toast.error(`JSON inválido: ${(e as Error).message}`);
+    }
+  };
+
+
+  const handlePdfFile = async (file: File) => {
+    setPdfStatus("Lendo PDF…");
+    try {
+      const buf = await file.arrayBuffer();
+      const extraction = await extractPdfLines(buf, setPdfStatus);
+      if (!isPdfPieceList(extraction.lines)) {
+        toast.error("PDF sem tabela de peças reconhecível (esperado: # / Compr. / Largura / Quant.).");
+        return;
+      }
+      const res = parsePdfPieceList(extraction.lines, file.name);
+      if (res.pieces.length === 0) {
+        toast.error("Nenhuma peça reconhecida no PDF.");
+        return;
+      }
+      res.warnings.unshift(
+        `Leitura por ${extraction.method} (${extraction.pages} página(s)). Confira as dimensões antes de gerar o DXF.`,
+      );
+      const report = validateOcrImport(
+        res.pieces,
+        { material: res.environment || NOT_INFORMED, thickness: res.sheet.thickness },
+        project.settings,
+        { file: file.name, method: extraction.method },
+      );
+      setOcrReport(report);
+      setPieces(res.pieces, "csv");
+      setPromob({ name: file.name, kind: "PDF", res });
+      setTable(null);
+      registerFile({ name: file.name, kind: "CSV", size: file.size });
+      if (report.blocking) {
+        toast.error(
+          `Validação pós-OCR reprovada: ${report.counts.CRITICAL} inconformidade(s) crítica(s). Exportação bloqueada.`,
+        );
+      } else {
+        toast.success(
+          `PDF interpretado: ${res.pieces.length} peças · validação pós-OCR aprovada` +
+            (report.counts.WARNING ? ` com ${report.counts.WARNING} alerta(s).` : "."),
+        );
+      }
+    } catch (e) {
+      toast.error(`Falha ao ler PDF: ${(e as Error).message}`);
+    } finally {
+      setPdfStatus(null);
+    }
+  };
+
+  const confirmCsv = () => {
+    if (!table) return;
+    if (!mapping.includes("width") || !mapping.includes("height")) {
+      toast.error("Mapeie ao menos comprimento (X) e largura (Y).");
+      return;
+    }
+    const pieces = csvToPieces(table, mapping, csvName || "arquivo.csv");
+    setPieces(pieces, "csv");
+    toast.success(`${pieces.length} peças importadas do CSV.`);
+  };
+
+
+  return (
+    <div>
+      <h2 className="tech-label mb-2 mt-3">Importar arquivos</h2>
+
+      <div className="grid gap-2 xl:grid-cols-4">
+        <DropZone
+          title="Arquivo CSV (peças)"
+          accept=".csv,.txt"
+          onText={handleCsvText}
+        />
+        <DropZone
+          title="Arquivo JSON (operações CNC)"
+          accept=".json"
+          onText={handleJsonText}
+        />
+        <DropZone
+          title="Arquivos RHEX (SMART / Gabster)"
+          accept=".rhex,.json"
+          hint="Vários arquivos de uma vez — materiais e peças consolidados · unidade detectada e corrigida"
+          multiple
+          onFiles={handleRhexFiles}
+        />
+
+
+        <DropZone
+          title="Arquivo PDF (lista de corte)"
+          accept=".pdf"
+          hint="Tabela # / Compr. / Largura / Quant. / Rotação / Nome"
+          onFile={handlePdfFile}
+        />
+      </div>
+
+      {pdfStatus && (
+        <p className="panel mt-4 animate-pulse p-3 text-sm text-primary">{pdfStatus}</p>
+      )}
+
+      {promob && (
+        <section className="panel mt-4 p-4">
+          <h2 className="tech-label mb-3">
+            Modelo detectado:{" "}
+            {promob.kind === "PDF"
+              ? "Lista de corte em PDF"
+              : promob.kind === "RHEX"
+                ? "SMART / Gabster (.rhex)"
+                : "Promob / Corte Certo"}{" "}
+            ({promob.kind}) — {promob.name}
+          </h2>
+          <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <Info label="Cliente" value={promob.res.client || "—"} />
+            <Info label="Ambiente" value={promob.res.environment || "—"} />
+            <Info label="Peças" value={String(promob.res.pieces.length)} />
+            <Info
+              label="Chapa"
+              value={
+                promob.res.sheet.width && promob.res.sheet.height
+                  ? `${promob.res.sheet.width} × ${promob.res.sheet.height} × ${promob.res.sheet.thickness ?? "?"} mm`
+                  : "—"
+              }
+            />
+          </div>
+          <ul className="num mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
+            {promob.res.structure.map((s, i) => (
+              <li key={i} className="rounded border border-border bg-card px-2 py-1">
+                {s}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-muted-foreground">
+            {promob.kind === "RHEX"
+              ? "Mapeamento automático: Materials.Code → material/espessura e tamanho da chapa · Parts.Description → nome · Module → código · XLength → X · YLength → Y · Quantity → quantidade · Borders (Top/Bottom/Left/Right) → fitas de borda · Materials.Texture → veio (rotação bloqueada) · Jobs com Radius → furos (Ø = 2 × Radius; Cross = passante) · Jobs com XLength/YLength → rasgos e rebaixos (canto inferior-esquerdo do AABB) · Contour.Vertices e Jobs de contorno (Strategy Contour/Perfil) → usinagem de contorno (OUTER_CUT, perfil real na camada 01_CORTE do DXF, croqui e plano de corte) · Face Upper/Lower → face superior/inferior."
+              : "Mapeamento automático: ID_UNICO → código · DESCRICAO → nome · COMPRIMENTO → X · PROFUNDIDADE → Y · ESP_CHAPA → espessura · VEIO → veio · FITA/LAM_* → fitas de borda · CNC.Holes/FUROS → furos (passante ou cego pela profundidade) · Grooves/FRESAS → canais. Chapa do projeto ajustada por COMP_CHAPA × PROF_CHAPA."}
+          </p>
+          {promob.res.warnings.length > 0 && (
+            <ul className="mt-3 space-y-1 text-xs text-warning">
+              {promob.res.warnings.slice(0, 20).map((w, i) => (
+                <li key={i}>⚠ {w}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      <section className="panel mt-4 p-4">
+        <Button
+          variant="destructive"
+          size="sm"
+          onClick={() => (reset(), toast.success("Projeto reiniciado."))}
+          className="mt-3"
+        >
+          Reiniciar projeto (apagar dados locais)
+        </Button>
+      </section>
+
+      {ocrReport && <OcrReportPanel report={ocrReport} />}
+
+      {table && (
+        <section className="panel mt-4 p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="tech-label">
+              Prévia CSV — {csvName} · delimitador "{table.delimiter}" · {table.encoding} · {table.rows.length} linhas
+            </h2>
+            <Button
+              size="sm"
+              onClick={confirmCsv}
+            >
+              Confirmar mapeamento e importar
+            </Button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr>
+                  {table.headers.map((h, i) => (
+                    <th key={i} className="border border-border bg-secondary p-1.5 text-left align-top">
+                      <span className="block font-medium">{h}</span>
+                      <select
+                        value={mapping[i] ?? "ignore"}
+                        onChange={(e) => {
+                          const next = [...mapping];
+                          next[i] = e.target.value as PieceField;
+                          setMapping(next);
+                        }}
+                        className="mt-1 w-full rounded border border-input bg-card px-1 py-0.5 text-xs"
+                      >
+                        {(Object.keys(PIECE_FIELD_LABELS) as PieceField[]).map((f) => (
+                          <option key={f} value={f}>
+                            {PIECE_FIELD_LABELS[f]}
+                          </option>
+                        ))}
+                      </select>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="num">
+                {table.rows.slice(0, 25).map((r, i) => (
+                  <tr key={i} className="odd:bg-card">
+                    {table.headers.map((_, c) => (
+                      <td key={c} className="border border-border p-1.5">
+                        {r[c] ?? ""}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {jsonInfo && (
+        <section className="panel mt-4 p-4">
+          <h2 className="tech-label mb-2">Estrutura JSON — {jsonInfo.name}</h2>
+          <pre className="num overflow-x-auto rounded border border-border bg-card p-3 text-xs">
+{`JSON
+ ├── ${jsonInfo.structure.join("\n ├── ")}
+ └── configurações`}
+          </pre>
+          {jsonInfo.warnings.length > 0 && (
+            <ul className="mt-3 space-y-1 text-xs text-warning">
+              {jsonInfo.warnings.map((w, i) => (
+                <li key={i}>⚠ {w}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function DropZone({
+  title,
+  accept,
+  hint,
+  multiple,
+  onText,
+  onFile,
+  onFiles,
+}: {
+  title: string;
+  accept: string;
+  hint?: string;
+  multiple?: boolean;
+  onText?: (text: string, name: string) => void;
+  onFile?: (file: File) => void;
+  onFiles?: (files: File[]) => void;
+}) {
+  const [over, setOver] = useState(false);
+  const read = (files: File[]) => {
+    if (files.length === 0) return;
+    if (onFiles) {
+      onFiles(files);
+      return;
+    }
+    const file = files[0]!;
+    if (onFile) {
+      onFile(file);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => onText?.(String(reader.result ?? ""), file.name);
+    reader.readAsText(file, "utf-8");
+  };
+  return (
+    <div
+      onDragOver={(e) => (e.preventDefault(), setOver(true))}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        read(Array.from(e.dataTransfer.files));
+      }}
+      className={`panel import-dropzone flex min-h-32 flex-col items-center justify-center gap-1.5 p-3 text-center transition-colors ${
+        over ? "border-primary bg-primary/5" : ""
+      }`}
+    >
+       <Upload className="size-5 text-primary" />
+      <p className="text-sm font-medium">{title}</p>
+      <p className="text-xs text-muted-foreground">
+        {hint ?? (multiple ? "Arraste os arquivos aqui ou selecione" : "Arraste o arquivo aqui ou selecione")}
+      </p>
+      <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+        <label className="cursor-pointer rounded border border-border bg-card px-3 py-1.5 text-xs hover:bg-secondary">
+          {multiple ? "Selecionar arquivos" : "Selecionar arquivo"}
+          <input
+            type="file"
+            accept={accept}
+            multiple={multiple}
+            className="hidden"
+            onChange={(e) => read(Array.from(e.target.files ?? []))}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+
+function OcrReportPanel({ report }: { report: OcrValidationReport }) {
+  const tone = report.blocking
+    ? "border-critical/40 bg-critical/5"
+    : report.counts.WARNING
+      ? "border-warning/40 bg-warning/5"
+      : "border-success/40 bg-success/5";
+  return (
+    <section className={`panel mt-4 p-4 ${tone}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="tech-label">
+          Validação automática pós-OCR — {report.file} (leitura {report.method})
+        </h2>
+        <span
+          className={`num rounded px-2 py-1 text-xs ${
+            report.blocking ? "bg-critical/15 text-critical" : "bg-success/15 text-success"
+          }`}
+        >
+          {report.blocking ? "REPROVADO — EXPORTAÇÃO BLOQUEADA" : "APROVADO PARA EXPORTAÇÃO"}
+        </span>
+      </div>
+      <div className="num mt-3 flex flex-wrap gap-2 text-xs">
+        <span className="rounded border border-critical/40 px-2 py-1 text-critical">
+          Críticos: {report.counts.CRITICAL}
+        </span>
+        <span className="rounded border border-warning/40 px-2 py-1 text-warning">
+          Alertas: {report.counts.WARNING}
+        </span>
+        <span className="rounded border border-border px-2 py-1 text-muted-foreground">Info: {report.counts.INFO}</span>
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground">
+        Checagens: unidade em mm, faixa dimensional plausível, dimensões contra a área útil da chapa, quantidades,
+        espessura nominal e compatibilidade de espessura/material com o cabeçalho do PDF.
+      </p>
+      <ul className="mt-3 space-y-1 text-xs">
+        {report.issues.map((i, idx) => (
+          <li
+            key={idx}
+            className={
+              i.severity === "CRITICAL"
+                ? "text-critical"
+                : i.severity === "WARNING"
+                  ? "text-warning"
+                  : "text-muted-foreground"
+            }
+          >
+            <span className="num mr-1">[{i.severity}]</span>
+            <span className="num mr-1">{i.code}</span>
+            {i.message}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Info({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded border border-border bg-card px-3 py-2">
+      <p className="tech-label">{label}</p>
+      <p className="num text-sm">{value}</p>
+    </div>
+  );
+}

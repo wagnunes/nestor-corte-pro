@@ -1,0 +1,583 @@
+/**
+ * Estado da aplicação (camada de persistência local com API estável, pronta para
+ * ser substituída por backend/Supabase sem alterar os componentes).
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type Context, type ReactNode } from "react";
+import { runAudit } from "./audit";
+import { assignSheetMaterialIndexes } from "./sheet-naming";
+import { DEFAULT_TOOLS, defaultProject } from "./demo";
+import { canPlaceAt, nextAllowedRotation, runNesting } from "./nesting";
+import { orientPieceToGrainY } from "./parser";
+
+import type { OcrValidationReport } from "./ocr-validation";
+import type {
+  AuditReport,
+  CNCOperation,
+  Issue,
+  NestedSheet,
+  NestingResult,
+  Piece,
+  PlacedPiece,
+  Project,
+  ProjectVersion,
+  Rotation,
+  Tool,
+} from "./types";
+import { validateProject, type ValidationResult } from "./validation";
+import { PRINT_TECHNICAL_PALETTE as PALETTE } from "./visual-palette";
+
+const STORAGE_KEY = "cnc-nest-pro:v1";
+
+export interface OperationColors {
+  CORTE: string;
+  FURO: string;
+  RASGO: string;
+  POCKET: string;
+  MARCACAO: string;
+  VEIO: string;
+}
+
+export const DEFAULT_COLORS: OperationColors = {
+  CORTE: PALETTE.cut,
+  FURO: PALETTE.hole,
+  RASGO: PALETTE.slot,
+  POCKET: PALETTE.pocket,
+  MARCACAO: PALETTE.mark,
+  VEIO: PALETTE.grain,
+};
+
+interface Snapshot {
+  pieces: Piece[];
+  nesting: NestingResult | null;
+}
+
+interface State {
+  project: Project;
+  pieces: Piece[];
+  csvPieces: Piece[];
+  jsonPieces: Piece[];
+  
+  tools: Tool[];
+  nesting: NestingResult | null;
+  nestingStale: boolean;
+  colors: OperationColors;
+  versions: ProjectVersion[];
+  exportUnlocked: boolean;
+  exportUnlockReason: string;
+  files: { name: string; kind: "CSV" | "JSON"; size: number; at: string }[];
+  /** Relatório da validação automática pós-OCR (importação de PDF) */
+  ocrReport: OcrValidationReport | null;
+  /** Versão da normalização que mantém o veio e a geometria da peça no eixo Y. */
+  grainYAxisVersion: number;
+}
+
+interface Ctx extends State {
+  validation: ValidationResult;
+  audit: AuditReport;
+  setProject: (p: Project) => void;
+  setPieces: (p: Piece[], source: "csv" | "json" | "merge") => void;
+  updatePiece: (id: string, patch: Partial<Piece>) => void;
+  updateOperation: (pieceId: string, opId: string, patch: Partial<CNCOperation>) => void;
+  addOperation: (pieceId: string, op: CNCOperation) => void;
+  removeOperation: (pieceId: string, opId: string) => void;
+  addPiece: (piece: Piece) => void;
+  removePiece: (id: string) => void;
+  
+  setTools: (t: Tool[]) => void;
+  setColors: (c: OperationColors) => void;
+  registerFile: (f: { name: string; kind: "CSV" | "JSON"; size: number }) => void;
+  reprocess: (onProgress?: (stage: string, pct: number) => void) => Promise<void>;
+  movePlaced: (instanceId: string, x: number, y: number, ignoreCollision?: boolean, recordUndo?: boolean) => boolean;
+  /** Grava um único passo de desfazer no início de um arraste. */
+  beginDrag: () => void;
+  /** Move uma peça já posicionada para outra chapa. Retorna null em sucesso ou o motivo da recusa. */
+  movePlacedToSheet: (instanceId: string, targetSheetIndex: number, ignoreCollision?: boolean) => string | null;
+  rotatePlaced: (instanceId: string) => void;
+  deletePlaced: (instanceId: string) => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  unlockExport: (reason: string) => void;
+  setOcrReport: (r: OcrValidationReport | null) => void;
+  loadDemo: () => void;
+  reset: () => void;
+}
+
+/**
+ * Contexto guardado em globalThis: durante HMR o módulo pode ser reavaliado e
+ * gerar duas instâncias de contexto (Provider de uma, consumidor de outra),
+ * causando "useCnc deve ser usado dentro de CncProvider" e tela branca.
+ */
+const CTX_KEY = "__cncNestProContext__";
+const globalScope = globalThis as unknown as Record<string, Context<Ctx | null> | undefined>;
+const CncContext: Context<Ctx | null> =
+  globalScope[CTX_KEY] ?? (globalScope[CTX_KEY] = createContext<Ctx | null>(null));
+
+function initialState(): State {
+  return {
+    project: defaultProject(),
+    pieces: [],
+    csvPieces: [],
+    jsonPieces: [],
+    
+    tools: DEFAULT_TOOLS,
+    nesting: null,
+    nestingStale: false,
+    colors: DEFAULT_COLORS,
+    versions: [],
+    exportUnlocked: false,
+    exportUnlockReason: "",
+    files: [],
+    ocrReport: null,
+    grainYAxisVersion: 2,
+  };
+}
+
+export function CncProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<State>(initialState);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const [hydrated, setHydrated] = useState(false);
+  const undoStack = useRef<Snapshot[]>([]);
+  const redoStack = useRef<Snapshot[]>([]);
+  const [stackVersion, setStackVersion] = useState(0);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw) as State;
+        let mustRecalculate = false;
+        // Só migra a chapa padrão antiga; dimensões personalizadas continuam intactas.
+        // Posições anteriores não podem ser rotacionadas sem reprocessamento.
+        if (saved.project?.settings?.sheet?.width === 2740 && saved.project.settings.sheet.height === 1840) {
+          saved.project = {
+            ...saved.project,
+            settings: {
+              ...saved.project.settings,
+              sheet: { ...saved.project.settings.sheet, width: 1840, height: 2740 },
+            },
+          };
+          saved.nesting = null;
+          saved.nestingStale = false;
+          saved.exportUnlocked = false;
+          saved.exportUnlockReason = "";
+          mustRecalculate = true;
+        }
+        // Migra peças importadas antes da regra de veio no eixo Y. A geometria,
+        // operações, contorno e fitas são girados juntos pelo normalizador.
+        if (saved.grainYAxisVersion !== 2) {
+          saved.csvPieces = (saved.csvPieces ?? []).map(orientPieceToGrainY);
+          saved.jsonPieces = (saved.jsonPieces ?? []).map(orientPieceToGrainY);
+          saved.pieces = (saved.pieces ?? []).map(orientPieceToGrainY);
+          saved.grainYAxisVersion = 2;
+          mustRecalculate = true;
+        }
+        // Planos antigos podiam conter peça com veio rotacionada em 90°/270°.
+        const byId = new Map((saved.pieces ?? []).map((piece) => [piece.id, piece]));
+        const hasInvalidGrainRotation = saved.nesting?.sheets.some((sheet) =>
+          sheet.items.some((item) => {
+            const piece = byId.get(item.pieceId);
+            const hasGrain = piece?.grainDirection === "horizontal" || piece?.grainDirection === "vertical";
+            return hasGrain && (item.rotation === 90 || item.rotation === 270);
+          }),
+        );
+        if (hasInvalidGrainRotation) mustRecalculate = true;
+        if (saved.nesting && !saved.nesting.sheets.every((sheet) => typeof sheet.materialIndex === "number")) {
+          saved.nesting = { ...saved.nesting, sheets: assignSheetMaterialIndexes(saved.nesting.sheets) };
+        }
+        if (mustRecalculate && saved.nesting && saved.pieces?.length) {
+          saved.nesting = runNesting(saved.pieces, saved.project.settings);
+          saved.nestingStale = false;
+          saved.exportUnlocked = false;
+          saved.exportUnlockReason = "";
+        }
+        setState({ ...initialState(), ...saved });
+      }
+    } catch {
+      /* estado corrompido: mantém padrão */
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      /* quota excedida: mantém em memória */
+    }
+  }, [state, hydrated]);
+
+  const pushUndo = useCallback((s: State) => {
+    undoStack.current.push({ pieces: s.pieces, nesting: s.nesting });
+    if (undoStack.current.length > 50) undoStack.current.shift();
+    redoStack.current = [];
+    setStackVersion((v) => v + 1);
+  }, []);
+
+  const validation = useMemo(
+    () => validateProject(state.pieces, state.project.settings, state.tools, state.nesting),
+    [state.pieces, state.project.settings, state.tools, state.nesting],
+  );
+
+  const audit = useMemo(
+    () =>
+      runAudit(
+        state.csvPieces.length || state.jsonPieces.length
+          ? mergeSources(state.csvPieces, state.jsonPieces)
+          : state.pieces,
+        state.pieces,
+        state.nesting,
+      ),
+    [state.csvPieces, state.jsonPieces, state.pieces, state.nesting],
+  );
+
+  const value: Ctx = {
+    ...state,
+    validation,
+    audit,
+    setProject: (project) =>
+      setState((s) => ({ ...s, project, nestingStale: s.nesting !== null, exportUnlocked: false, exportUnlockReason: "" })),
+    setPieces: (pieces, source) =>
+      setState((s) => {
+        pushUndo(s);
+        const normalized = pieces.map(orientPieceToGrainY);
+        const csvPieces = source === "csv" ? normalized : s.csvPieces;
+        const jsonPieces = source === "json" ? normalized : s.jsonPieces;
+        const merged = source === "merge" ? normalized : mergeSources(csvPieces, jsonPieces);
+        return {
+          ...s,
+          csvPieces,
+          jsonPieces,
+          pieces: merged,
+          
+          nestingStale: s.nesting !== null,
+          exportUnlocked: false,
+          exportUnlockReason: "",
+        };
+      }),
+    updatePiece: (id, patch) =>
+      setState((s) => {
+        pushUndo(s);
+        return {
+          ...s,
+          pieces: s.pieces.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+          nestingStale: s.nesting !== null,
+          exportUnlocked: false,
+          exportUnlockReason: "",
+        };
+      }),
+    updateOperation: (pieceId, opId, patch) =>
+      setState((s) => {
+        pushUndo(s);
+        return {
+          ...s,
+          pieces: s.pieces.map((p) =>
+            p.id === pieceId
+              ? { ...p, operations: p.operations.map((o) => (o.id === opId ? { ...o, ...patch } : o)) }
+              : p,
+          ),
+          nestingStale: s.nesting !== null,
+        };
+      }),
+    addOperation: (pieceId, op) =>
+      setState((s) => {
+        pushUndo(s);
+        return {
+          ...s,
+          pieces: s.pieces.map((p) => (p.id === pieceId ? { ...p, operations: [...p.operations, op] } : p)),
+          nestingStale: s.nesting !== null,
+        };
+      }),
+    removeOperation: (pieceId, opId) =>
+      setState((s) => {
+        pushUndo(s);
+        return {
+          ...s,
+          pieces: s.pieces.map((p) =>
+            p.id === pieceId ? { ...p, operations: p.operations.filter((o) => o.id !== opId) } : p,
+          ),
+          nestingStale: s.nesting !== null,
+        };
+      }),
+    addPiece: (piece) =>
+      setState((s) => {
+        pushUndo(s);
+        return { ...s, pieces: [...s.pieces, piece], nestingStale: s.nesting !== null };
+      }),
+    removePiece: (id) =>
+      setState((s) => {
+        pushUndo(s);
+        return { ...s, pieces: s.pieces.filter((p) => p.id !== id), nestingStale: s.nesting !== null };
+      }),
+    
+    setTools: (tools) => setState((s) => ({ ...s, tools })),
+    setColors: (colors) => setState((s) => ({ ...s, colors })),
+    registerFile: (f) =>
+      setState((s) => ({ ...s, files: [{ ...f, at: new Date().toISOString() }, ...s.files].slice(0, 20) })),
+    reprocess: async (onProgress) => {
+      const stages = ["Analisando arquivos", "Construindo peças", "Processando operações", "Validando geometrias"];
+      for (const st of stages) {
+        onProgress?.(st, 100);
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      onProgress?.("Executando nesting", 0);
+      const result = runNesting(state.pieces, state.project.settings, (pct) => onProgress?.("Executando nesting", pct));
+      onProgress?.("Auditoria", 100);
+      onProgress?.("Gerando DXF", 100);
+      setState((s) => {
+        pushUndo(s);
+        const version = s.project.version + 1;
+        return {
+          ...s,
+          nesting: result,
+          nestingStale: false,
+          exportUnlocked: false,
+          exportUnlockReason: "",
+          project: { ...s.project, version },
+          versions: [
+            {
+              version,
+              createdAt: new Date().toISOString(),
+              author: s.project.responsible,
+              changes: "Reprocessamento completo: validação, geometria, nesting, auditoria e DXF.",
+              pieceCount: result.totalPieces,
+              sheetCount: result.sheets.length,
+              utilization: result.averageUtilization,
+            },
+            ...s.versions,
+          ].slice(0, 30),
+        };
+      });
+      onProgress?.("Finalizado", 100);
+    },
+    beginDrag: () => pushUndo(stateRef.current),
+    movePlaced: (instanceId, x, y, ignoreCollision = false, recordUndo = true) => {
+      const s = stateRef.current;
+      if (!s.nesting) return false;
+      const sh = s.nesting.sheets.find((q) => q.items.some((i) => i.instanceId === instanceId));
+      if (!sh) return false;
+      const target = sh.items.find((i) => i.instanceId === instanceId)!;
+      const spec = { ...s.project.settings.sheet, width: sh.width, height: sh.height };
+      let nx = x;
+      let ny = y;
+      if (ignoreCollision) {
+        nx = Math.min(Math.max(0, x), Math.max(0, sh.width - target.width));
+        ny = Math.min(Math.max(0, y), Math.max(0, sh.height - target.height));
+      } else if (!canPlaceAt(spec, sh.items, target, x, y)) {
+        return false;
+      }
+      if (recordUndo) pushUndo(s);
+      const sheets = s.nesting.sheets.map((q) =>
+        q.index === sh.index
+          ? { ...q, items: q.items.map((i) => (i.instanceId === instanceId ? { ...i, x: nx, y: ny } : i)) }
+          : q,
+      );
+      const next: State = { ...s, nesting: { ...s.nesting, sheets }, nestingStale: true, exportUnlocked: false, exportUnlockReason: "" };
+      stateRef.current = next;
+      setState(next);
+      return true;
+    },
+    movePlacedToSheet: (instanceId, targetSheetIndex, ignoreCollision = false) => {
+      const s = stateRef.current;
+      if (!s.nesting) return "Nenhum plano de corte gerado.";
+      const source = s.nesting.sheets.find((sh) => sh.items.some((i) => i.instanceId === instanceId));
+      const target = s.nesting.sheets.find((sh) => sh.index === targetSheetIndex);
+      if (!source || !target) return "Peça não encontrada no plano de corte.";
+      if (source.index === target.index) return "A peça já está nesta chapa.";
+      const item = source.items.find((i) => i.instanceId === instanceId)!;
+      const piece = s.pieces.find((p) => p.id === item.pieceId);
+      const pieceThickness = piece?.thickness ?? source.thickness;
+      const pieceMaterial = piece?.material ?? source.material;
+      if (target.thickness != null && pieceThickness != null && Math.abs(target.thickness - pieceThickness) > 0.01)
+        return `Espessura incompatível: peça ${pieceThickness} mm × chapa ${target.thickness} mm.`;
+      const norm = (v: string) => v.trim().toLowerCase();
+      if (target.material && pieceMaterial && norm(target.material) !== norm(pieceMaterial))
+        return `Material incompatível: peça ${pieceMaterial} × chapa ${target.material}.`;
+      const spec = { ...s.project.settings.sheet, width: target.width, height: target.height };
+      const spot = findFreeSpot(spec, target.items, item, ignoreCollision);
+      if (!spot) return "Sem espaço livre na chapa de destino.";
+      pushUndo(s);
+      const sheets = s.nesting.sheets.map((sh) => {
+        if (sh.index === source.index) return withStats({ ...sh, items: sh.items.filter((i) => i.instanceId !== instanceId) });
+        if (sh.index === target.index) return withStats({ ...sh, items: [...sh.items, { ...item, x: spot.x, y: spot.y }] });
+        return sh;
+      });
+      const totalPieces = sheets.reduce((n, sh) => n + sh.items.length, 0);
+      const averageUtilization = sheets.length ? sheets.reduce((n, sh) => n + sh.utilization, 0) / sheets.length : 0;
+      const next: State = {
+        ...s,
+        nesting: { ...s.nesting, sheets, totalPieces, averageUtilization },
+        nestingStale: true,
+        exportUnlocked: false,
+        exportUnlockReason: "",
+      };
+      stateRef.current = next;
+      setState(next);
+      return null;
+    },
+    rotatePlaced: (instanceId) =>
+      setState((s) => {
+        if (!s.nesting) return s;
+        pushUndo(s);
+        const sheets = s.nesting.sheets.map((sh) => ({
+          ...sh,
+          items: sh.items.map((i) => {
+            if (i.instanceId !== instanceId) return i;
+            const piece = s.pieces.find((p) => p.id === i.pieceId);
+            if (!piece) return i;
+            const rotation = nextAllowedRotation(i.rotation, piece, s.project.settings);
+            if (rotation === i.rotation) return i;
+            const quarterTurn = Math.abs(rotation - i.rotation) % 180 === 90;
+            return quarterTurn
+              ? { ...i, rotation, width: i.height, height: i.width }
+              : { ...i, rotation };
+          }),
+        }));
+        return {
+          ...s,
+          nesting: { ...s.nesting, sheets },
+          nestingStale: true,
+          exportUnlocked: false,
+          exportUnlockReason: "",
+        };
+      }),
+    deletePlaced: (instanceId) =>
+      setState((s) => {
+        if (!s.nesting) return s;
+        pushUndo(s);
+        const sheets = s.nesting.sheets.map((sh) => ({
+          ...sh,
+          items: sh.items.filter((i) => i.instanceId !== instanceId),
+        }));
+        return {
+          ...s,
+          nesting: { ...s.nesting, sheets },
+          nestingStale: true,
+          exportUnlocked: false,
+          exportUnlockReason: "",
+        };
+      }),
+    undo: () =>
+      setState((s) => {
+        const prev = undoStack.current.pop();
+        if (!prev) return s;
+        redoStack.current.push({ pieces: s.pieces, nesting: s.nesting });
+        setStackVersion((v) => v + 1);
+        return { ...s, pieces: prev.pieces, nesting: prev.nesting };
+      }),
+    redo: () =>
+      setState((s) => {
+        const next = redoStack.current.pop();
+        if (!next) return s;
+        undoStack.current.push({ pieces: s.pieces, nesting: s.nesting });
+        setStackVersion((v) => v + 1);
+        return { ...s, pieces: next.pieces, nesting: next.nesting };
+      }),
+    canUndo: undoStack.current.length > 0 && stackVersion >= 0,
+    canRedo: redoStack.current.length > 0,
+    unlockExport: (reason) =>
+      setState((s) => ({ ...s, exportUnlocked: true, exportUnlockReason: reason })),
+    setOcrReport: (ocrReport) => setState((s) => ({ ...s, ocrReport })),
+    loadDemo: () => {
+      void import("./demo").then(async ({ DEMO_CSV, DEMO_JSON }) => {
+        const { parseCsv, csvToPieces, autoMapHeaders, parseProjectJson } = await import("./parser");
+        const table = parseCsv(DEMO_CSV);
+        const csvPieces = csvToPieces(table, autoMapHeaders(table.headers), "demo_pecas.csv");
+        const { pieces: jsonPieces } = parseProjectJson(DEMO_JSON, "demo_operacoes.json");
+        setState((s) => ({
+          ...s,
+          csvPieces,
+          jsonPieces,
+          pieces: mergeSources(csvPieces, jsonPieces),
+          
+          nesting: null,
+          nestingStale: true,
+          files: [
+            { name: "demo_pecas.csv", kind: "CSV", size: DEMO_CSV.length, at: new Date().toISOString() },
+            { name: "demo_operacoes.json", kind: "JSON", size: DEMO_JSON.length, at: new Date().toISOString() },
+          ],
+        }));
+      });
+    },
+    reset: () => {
+      undoStack.current = [];
+      redoStack.current = [];
+      setState(initialState());
+    },
+  };
+
+  return <CncContext.Provider value={value}>{children}</CncContext.Provider>;
+}
+
+/** Recalcula área usada e aproveitamento de uma chapa após alteração manual. */
+function withStats(sheet: NestedSheet): NestedSheet {
+  const usedArea = sheet.items.reduce((n, i) => n + i.width * i.height, 0);
+  return {
+    ...sheet,
+    usedArea,
+    utilization: sheet.usableArea > 0 ? (usedArea / sheet.usableArea) * 100 : 0,
+  };
+}
+
+/** Procura a primeira posição livre (varredura em grade) para a peça na chapa de destino. */
+function findFreeSpot(
+  sheetSpec: Project["settings"]["sheet"],
+  items: PlacedPiece[],
+  item: PlacedPiece,
+  ignoreCollision: boolean,
+): { x: number; y: number } | null {
+  const m = sheetSpec.margin;
+  const g = sheetSpec.gap;
+  const maxX = sheetSpec.width - m - item.width;
+  const maxY = sheetSpec.height - m - item.height;
+  if (maxX < m - 1e-6 || maxY < m - 1e-6) return ignoreCollision ? { x: m, y: m } : null;
+  const others = items.filter((p) => p.instanceId !== item.instanceId);
+  // Candidatos exatos: margem, encostado (com GAP) à direita/acima de cada peça e aos limites finais.
+  const xs = new Set<number>([m, maxX]);
+  const ys = new Set<number>([m, maxY]);
+  for (const p of others) {
+    xs.add(p.x + p.width + g);
+    xs.add(p.x - g - item.width);
+    ys.add(p.y + p.height + g);
+    ys.add(p.y - g - item.height);
+  }
+  const cx = [...xs].filter((x) => x >= m - 1e-6 && x <= maxX + 1e-6).sort((a, b) => a - b);
+  const cy = [...ys].filter((y) => y >= m - 1e-6 && y <= maxY + 1e-6).sort((a, b) => a - b);
+  for (const y of cy) {
+    for (const x of cx) {
+      if (canPlaceAt(sheetSpec, others, item, x, y)) return { x, y };
+    }
+  }
+  return ignoreCollision ? { x: m, y: m } : null;
+}
+
+/**
+ * Mescla CSV (dimensões/quantidades) com JSON (operações), sem sobrescrever
+ * valores divergentes: o CSV é a base e as operações do JSON são anexadas.
+ */
+export function mergeSources(csv: Piece[], json: Piece[]): Piece[] {
+  if (!csv.length) return json;
+  if (!json.length) return csv;
+  const byCode = new Map(json.map((p) => [p.code.trim().toUpperCase(), p]));
+  const merged = csv.map((c) => {
+    const j = byCode.get(c.code.trim().toUpperCase());
+    if (!j) return c;
+    return {
+      ...c,
+      face: c.face === "unknown" ? j.face : c.face,
+      operations: j.operations.map((o) => ({ ...o, pieceId: c.id })),
+      origin: { ...c.origin, jsonPath: j.origin.jsonPath },
+    };
+  });
+  const extra = json.filter((j) => !csv.some((c) => c.code.trim().toUpperCase() === j.code.trim().toUpperCase()));
+  return [...merged, ...extra];
+}
+
+export function useCnc(): Ctx {
+  const ctx = useContext(CncContext);
+  if (!ctx) throw new Error("useCnc deve ser usado dentro de CncProvider");
+  return ctx;
+}

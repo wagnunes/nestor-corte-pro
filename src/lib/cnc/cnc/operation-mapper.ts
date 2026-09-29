@@ -1,0 +1,218 @@
+/** OperationMapper: dados da otimização (peças posicionadas + operações) → operações CNC. */
+import { buildHoleLayerMap, layerNameForOperation, throughCutDepth, toSheet } from "../dxf";
+import { decodePoints } from "../geometry";
+import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
+import { sheetName } from "../sheet-naming";
+import { circlePath, lineMarkPath, polygonOffsetPath, rectClearPaths, rectOutsidePath } from "./geometry-parser";
+import { ToolManager, autoToolForLayer } from "./tool-manager";
+import type { CncIssue, CncOpKind, CncOperation, CncSettings, Pt } from "./types";
+
+export interface MapResult {
+  ops: CncOperation[];
+  issues: CncIssue[];
+  surfaceZ: number | null;
+}
+
+function kindOf(op: CNCOperation): CncOpKind | null {
+  switch (op.type) {
+    case "HOLE":
+    case "THROUGH_HOLE":
+    case "BLIND_HOLE":
+    case "DRILLING":
+    case "HINGE":
+    case "MINIFIX":
+    case "DOWEL":
+      return "DRILL";
+    case "SLOT":
+      return "SLOT";
+    case "CHANNEL":
+      return "CHANNEL";
+    case "POCKET":
+      return "POCKET";
+    case "RECESS":
+      // Recortes (camada 05_RECORTES) comportam-se como recorte interno:
+      // contorno com compensação para dentro, corte passante, antes do corte externo.
+      return "INNER_CUT";
+    case "INNER_CUT":
+      return "INNER_CUT";
+    case "CUT":
+    case "OUTER_CUT":
+      return "OUTER_CUT";
+    case "MARK":
+    case "REFERENCE":
+      return "MARK";
+    default:
+      return op.diameter !== null ? "DRILL" : "POCKET";
+  }
+}
+
+export function mapSheetOperations(
+  sheet: NestedSheet,
+  pieces: Piece[],
+  settings: ProjectSettings,
+  cnc: CncSettings,
+): MapResult {
+  const tm = new ToolManager(cnc);
+  const byId = new Map(pieces.map((p) => [p.id, p]));
+  // Mapa de camadas de furo da chapa: mesmos nomes do DXF (02_FUROS_D15_P13, ...).
+  const holeMap = buildHoleLayerMap(sheet.items.map((i) => byId.get(i.pieceId)).filter((p): p is Piece => !!p));
+  const ops: CncOperation[] = [];
+  const issues: CncIssue[] = [];
+  const first = sheet.items.map((i) => byId.get(i.pieceId)).find(Boolean);
+  const surfaceZ = sheet.thickness ?? first?.thickness ?? null;
+  if (surfaceZ === null || !(surfaceZ > 0)) {
+    issues.push({ level: "ERROR", message: `${sheetName(sheet)}: espessura da chapa NÃO INFORMADA — impossível calcular Z.` });
+    return { ops, issues, surfaceZ: null };
+  }
+  if (!(sheet.width > 0 && sheet.height > 0)) issues.push({ level: "ERROR", message: "Dimensões da chapa inválidas." });
+  if (!(cnc.safeZ > surfaceZ)) issues.push({ level: "ERROR", message: `Altura de segurança Z${cnc.safeZ} não está acima da chapa (${surfaceZ} mm).` });
+
+  // Compensação para dentro no recorte interno (padrão 3 mm), independente do raio da fresa.
+  const innerOffset = Number.isFinite(cnc.innerCutOffset) && cnc.innerCutOffset > 0 ? cnc.innerCutOffset : 3;
+
+  let seq = 0;
+
+  const push = (
+    kind: CncOpKind,
+    placed: PlacedPiece,
+    piece: Piece,
+    src: CNCOperation | null,
+    depth: number | null,
+    build: (toolD: number) => Omit<CncOperation, "id" | "kind" | "layer" | "pieceCode" | "operationId" | "tool" | "depth" | "zCut"> | string,
+    through = false,
+    toolOverride?: number,
+  ) => {
+    const ref = { pieceCode: piece.code, operationId: src?.id ?? null };
+    const layer = src ? layerNameForOperation(src, holeMap) : "01_CORTE";
+    const tool = tm.get(toolOverride ?? tm.toolNumberForLayer(layer, kind));
+    if (!tm.isValid(tool)) {
+      issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem ferramenta configurada válida.`, ...ref });
+      return;
+    }
+    if (depth === null || !(depth > 0)) {
+      issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem profundidade definida.`, ...ref });
+      return;
+    }
+    const zCut = surfaceZ - depth - (through ? cnc.throughOvercut : 0);
+    if (zCut < -2) {
+      issues.push({ level: "ERROR", message: `${piece.code}: ${kind} desceria a Z${zCut.toFixed(3)} (abaixo da mesa).`, ...ref });
+      return;
+    }
+    const g = build(tool.diameter);
+    if (typeof g === "string") {
+      issues.push({ level: "ERROR", message: `${piece.code}: ${g}`, ...ref });
+      return;
+    }
+    ops.push({ id: `op${++seq}`, kind, layer, tool: tool.number, depth, zCut, ...ref, ...g });
+  };
+
+  for (const placed of sheet.items) {
+    const piece = byId.get(placed.pieceId);
+    if (!piece) {
+      issues.push({ level: "ERROR", message: `Peça ${placed.code} não encontrada no projeto.` });
+      continue;
+    }
+    const map = (x: number, y: number) => toSheet(placed, piece, x, y);
+
+    for (const op of piece.operations) {
+      if (op.type === "OUTER_CUT" && op.metadata?.["contour"] === true) continue;
+      if (op.face === "BOTTOM") {
+        issues.push({ level: "WARNING", message: `${piece.code}: operação ${op.type} na face inferior não entra no TAP (exige virar a chapa).`, pieceCode: piece.code, operationId: op.id });
+        continue;
+      }
+      let kind = kindOf(op);
+      if (!kind) continue;
+      const poly = decodePoints(op.metadata?.["points"]);
+
+      if (kind === "DRILL" && op.diameter !== null && op.x !== null && op.y !== null) {
+        const c = map(op.x, op.y);
+        const layer = layerNameForOperation(op, holeMap);
+        const d = op.diameter;
+        // Regra: furo Ø35 é interpolado (BORE) ou furado com a broca Ø35, conforme
+        // cnc.hole35Mode; os demais diâmetros usam a broca de mesmo diâmetro do banco.
+        const manual = tm.get(cnc.toolByLayer[layer] ?? null);
+        const boreMode35 = Math.abs(d - 35) <= 0.05 && cnc.hole35Mode !== "DRILL";
+        const exact = boreMode35 ? undefined : manual && Math.abs(manual.diameter - d) <= 0.05 ? manual : (autoToolForLayer(layer, cnc) ?? undefined);
+        if (exact) {
+          push("DRILL", placed, piece, op, op.depth, () => ({ diameter: d, point: c, paths: [] }), false, exact.number);
+        } else {
+          // Interpolação: prefere a ferramenta da camada se for menor que o furo; senão, a fresa padrão de BORE.
+          const layerTool = tm.get(tm.toolNumberForLayer(layer, "BORE"));
+          const boreNum = layerTool && layerTool.diameter < d - 0.05 ? layerTool.number : (cnc.toolFor.BORE ?? undefined);
+          push("BORE", placed, piece, op, op.depth, (toolD) => {
+            const r = d / 2 - toolD / 2;
+            if (r < 0.05) return `furo Ø${d} menor ou igual à ferramenta Ø${toolD} de interpolação.`;
+            return { diameter: d, point: c, paths: [circlePath(c.x, c.y, r)] };
+          }, false, boreNum);
+        }
+        continue;
+      }
+
+      if (poly.length >= 3) {
+        const pts = poly.map((p) => map(p.x, p.y));
+        const outward = kind === "OUTER_CUT";
+        push(kind, placed, piece, op, op.depth, (toolD) => {
+          const off = kind === "INNER_CUT" ? innerOffset : toolD / 2;
+          const path = polygonOffsetPath(pts, off, outward);
+          return path ? { diameter: null, paths: [path], ...(kind === "INNER_CUT" ? { nominalPaths: [polygonPath(pts)] } : {}) } : "polígono inválido.";
+        }, kind === "OUTER_CUT" || kind === "INNER_CUT");
+        continue;
+      }
+
+
+      if (op.x === null || op.y === null || op.width === null || op.height === null) {
+        issues.push({ level: "ERROR", message: `${piece.code}: operação ${op.type} sem geometria completa (X/Y/largura/altura).`, pieceCode: piece.code, operationId: op.id });
+        continue;
+      }
+      const a = map(op.x, op.y);
+      const b = map(op.x + op.width, op.y + op.height);
+      const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x);
+      const y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+
+      if (kind === "MARK") {
+        push("MARK", placed, piece, op, op.depth, () => ({ diameter: null, paths: [lineMarkPath(a, b)] }));
+        continue;
+      }
+      if (kind === "INNER_CUT") {
+        const pts: Pt[] = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+        push("INNER_CUT", placed, piece, op, op.depth, () => {
+          const path = polygonOffsetPath(pts, innerOffset, false);
+          return path ? { diameter: null, paths: [path], nominalPaths: [polygonPath(pts)] } : "recorte inválido.";
+        }, true);
+        continue;
+      }
+
+      if (kind === "OUTER_CUT") {
+        push("OUTER_CUT", placed, piece, op, op.depth, (toolD) => ({ diameter: null, paths: [rectOutsidePath(x0, y0, x1, y1, toolD / 2)] }), true);
+        continue;
+      }
+      push(kind, placed, piece, op, op.depth, (toolD) => {
+        const paths = rectClearPaths(x0, y0, x1, y1, toolD);
+        return paths ? { diameter: null, paths } : `${op.type} de ${(x1 - x0).toFixed(1)}×${(y1 - y0).toFixed(1)} mm mais estreito que a ferramenta Ø${toolD}.`;
+      });
+    }
+
+    // Corte total da peça (01_CORTE)
+    const cutDepth = throughCutDepth(piece, settings);
+    const contour = piece.contour;
+    push("OUTER_CUT", placed, piece, null, cutDepth, (toolD) => {
+      if (contour && contour.length >= 3) {
+        const path = polygonOffsetPath(contour.map((p) => map(p.x, p.y)), toolD / 2, true);
+        return path ? { diameter: null, paths: [path] } : "contorno inválido.";
+      }
+      return {
+        diameter: null,
+        paths: [rectOutsidePath(placed.x, placed.y, placed.x + placed.width, placed.y + placed.height, toolD / 2)],
+      };
+    }, true);
+  }
+  return { ops, issues, surfaceZ };
+}
+
+function polygonPath(points: Pt[]) {
+  return {
+    start: points[0]!,
+    segs: [...points.slice(1), points[0]!].map((p) => ({ kind: "line" as const, x: p.x, y: p.y })),
+    closed: true,
+  };
+}

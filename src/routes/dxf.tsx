@@ -1,0 +1,312 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { PageHeader } from "@/components/cnc/AppShell";
+import { CoordinateAxes } from "@/components/cnc/CoordinateAxes";
+import { sheetPointToSvg, svgPointToSheet } from "@/lib/cnc/coordinates";
+import { generateSheetDxf } from "@/lib/cnc/dxf";
+import { parseDxf, type DxfDocument } from "@/lib/cnc/dxf-parse";
+import { round } from "@/lib/cnc/geometry";
+import { useCnc } from "@/lib/cnc/store";
+import { sheetName } from "@/lib/cnc/sheet-naming";
+
+export const Route = createFileRoute("/dxf")({
+  head: () => ({
+    meta: [
+      { title: "Visualizador DXF — CNC NEST PRO" },
+      {
+        name: "description",
+        content:
+          "Visualizador DXF interno com zoom, pan, controle de layers e ferramenta de medição de distância, para conferência antes do Vectric Aspire.",
+      },
+      { property: "og:title", content: "Visualizador DXF — CNC NEST PRO" },
+      { property: "og:description", content: "Abra e confira o DXF gerado, layer por layer, em escala 1:1." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: DxfPage,
+});
+
+function DxfPage() {
+  const { nesting, pieces, project } = useCnc();
+  const [doc, setDoc] = useState<DxfDocument | null>(null);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [view, setView] = useState({ scale: 0.25, tx: 20, ty: 20 });
+  const [measure, setMeasure] = useState<{ a: { x: number; y: number } | null; b: { x: number; y: number } | null }>({
+    a: null,
+    b: null,
+  });
+  const [measuring, setMeasuring] = useState(false);
+  const [cursor, setCursor] = useState({ x: 0, y: 0 });
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
+
+  const loadFromNesting = (idx: number) => {
+    const sheet = nesting?.sheets[idx];
+    if (!sheet) return;
+    const content = generateSheetDxf(sheet, pieces, project.settings);
+    setDoc(parseDxf(content));
+    toast.success(`DXF de ${sheetName(sheet)} carregado no visualizador.`);
+  };
+
+  useEffect(() => {
+    if (!doc && nesting?.sheets.length) loadFromNesting(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nesting]);
+
+  const height = 620;
+  useEffect(() => {
+    if (!doc || !wrapRef.current) return;
+    const w = wrapRef.current.clientWidth;
+    const bw = doc.bounds.maxX - doc.bounds.minX || 1;
+    const bh = doc.bounds.maxY - doc.bounds.minY || 1;
+    setView({ scale: Math.min((w - 40) / bw, (height - 40) / bh), tx: 20, ty: 20 });
+  }, [doc]);
+
+  const toModel = (clientX: number, clientY: number) => {
+    const rect = wrapRef.current!.getBoundingClientRect();
+    const px = clientX - rect.left - view.tx;
+    const py = clientY - rect.top - view.ty;
+    const bh = doc ? doc.bounds.maxY : 0;
+    const local = svgPointToSheet({ x: px / view.scale, y: py / view.scale }, bh);
+    return { x: local.x + (doc?.bounds.minX ?? 0), y: local.y };
+  };
+
+  const layers = doc?.layers ?? [];
+  const px = (v: number) => v * view.scale;
+  const sx = (x: number) => px(x - (doc?.bounds.minX ?? 0));
+  const sy = (y: number) => px(sheetPointToSvg({ x: 0, y }, doc?.bounds.maxY ?? 0).y);
+
+  const distance = useMemo(() => {
+    if (!measure.a || !measure.b) return null;
+    return Math.hypot(measure.b.x - measure.a.x, measure.b.y - measure.a.y);
+  }, [measure]);
+
+  return (
+    <div>
+      <PageHeader
+        title="Visualizador DXF"
+        description="Confere geometria nominal em escala 1:1 por layer. O DXF não contém toolpath — os percursos são criados no Vectric Aspire."
+        actions={
+          <>
+            <label className="cursor-pointer rounded border border-border bg-card px-3 py-2 text-sm hover:bg-secondary">
+              Abrir arquivo DXF
+              <input
+                type="file"
+                accept=".dxf"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  const r = new FileReader();
+                  r.onload = () => {
+                    setDoc(parseDxf(String(r.result ?? "")));
+                    toast.success(`${f.name} carregado.`);
+                  };
+                  r.readAsText(f);
+                }}
+              />
+            </label>
+            <button
+              onClick={() => setMeasuring((m) => !m)}
+              className={`rounded border px-3 py-2 text-sm ${
+                measuring ? "border-primary bg-primary/15 text-primary" : "border-border bg-card hover:bg-secondary"
+              }`}
+            >
+              Medir
+            </button>
+          </>
+        }
+      />
+
+      {nesting && (
+        <div className="mb-3 flex flex-wrap gap-1.5">
+          {nesting.sheets.map((s, i) => (
+            <button
+              key={s.index}
+              onClick={() => loadFromNesting(i)}
+              className="num rounded border border-border bg-card px-2.5 py-1 text-xs hover:bg-secondary"
+            >
+              Carregar {sheetName(s)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!doc ? (
+        <p className="panel p-4 text-sm text-muted-foreground">
+          Nenhum DXF carregado. Gere o nesting ou abra um arquivo DXF existente.
+        </p>
+      ) : (
+        <div className="grid gap-4 xl:grid-cols-[1fr_260px]">
+          <div className="technical-viewer">
+            <div className="technical-viewer__bar text-xs">
+              <span className="num text-muted-foreground">
+                {doc.entities.length} entidades · {layers.length} layers · extensão{" "}
+                {round(doc.bounds.maxX - doc.bounds.minX, 1)} × {round(doc.bounds.maxY - doc.bounds.minY, 1)} mm
+              </span>
+              <span className="num text-muted-foreground">
+                X {round(cursor.x, 2)} / Y {round(cursor.y, 2)}
+                {distance !== null && ` · Distância: ${round(distance, 2)} mm`}
+              </span>
+            </div>
+            <div
+              ref={wrapRef}
+              className="technical-viewer__canvas"
+              style={{ height }}
+              onWheel={(e) => {
+                e.preventDefault();
+                const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+                setView((v) => ({ ...v, scale: Math.min(4, Math.max(0.02, v.scale * factor)) }));
+              }}
+              onPointerDown={(e) => {
+                if (measuring) {
+                  const p = toModel(e.clientX, e.clientY);
+                  setMeasure((m) => (m.a && !m.b ? { ...m, b: p } : { a: p, b: null }));
+                  return;
+                }
+                dragRef.current = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty };
+              }}
+              onPointerMove={(e) => {
+                setCursor(toModel(e.clientX, e.clientY));
+                const d = dragRef.current;
+                if (d) setView((v) => ({ ...v, tx: d.tx + (e.clientX - d.x), ty: d.ty + (e.clientY - d.y) }));
+              }}
+              onPointerUp={() => (dragRef.current = null)}
+              onPointerLeave={() => (dragRef.current = null)}
+            >
+              <CoordinateAxes className="bottom-3 left-3" />
+              <svg
+                className="absolute left-0 top-0 overflow-visible"
+                width={px(doc.bounds.maxX - doc.bounds.minX)}
+                height={px(doc.bounds.maxY - doc.bounds.minY)}
+                style={{ transform: `translate(${view.tx}px, ${view.ty}px)` }}
+              >
+                {doc.entities
+                  .filter((e) => !hidden.has(e.layer))
+                  .map((e, i) => {
+                    const stroke = layerColor(e.layer);
+                    if (e.type === "CIRCLE" && e.points[0])
+                      return (
+                        <circle
+                          key={i}
+                          cx={sx(e.points[0].x)}
+                          cy={sy(e.points[0].y)}
+                          r={Math.max(0.6, px(e.radius ?? 0))}
+                          fill="none"
+                          stroke={stroke}
+                          strokeWidth={1}
+                        />
+                      );
+                    if (e.type === "ARC" && e.points[0]) {
+                      const c = e.points[0];
+                      const r = e.radius ?? 0;
+                      const a1 = ((e.startAngle ?? 0) * Math.PI) / 180;
+                      const a2 = ((e.endAngle ?? 0) * Math.PI) / 180;
+                      const p1 = { x: c.x + r * Math.cos(a1), y: c.y + r * Math.sin(a1) };
+                      const p2 = { x: c.x + r * Math.cos(a2), y: c.y + r * Math.sin(a2) };
+                      const large = Math.abs((e.endAngle ?? 0) - (e.startAngle ?? 0)) > 180 ? 1 : 0;
+                      return (
+                        <path
+                          key={i}
+                          d={`M ${sx(p1.x)} ${sy(p1.y)} A ${px(r)} ${px(r)} 0 ${large} 0 ${sx(p2.x)} ${sy(p2.y)}`}
+                          fill="none"
+                          stroke={stroke}
+                          strokeWidth={1}
+                        />
+                      );
+                    }
+                    if (e.type === "TEXT" && e.points[0])
+                      return (
+                        <text
+                          key={i}
+                          x={sx(e.points[0].x)}
+                          y={sy(e.points[0].y)}
+                          fontSize={Math.max(7, px(e.height ?? 10))}
+                          fill={stroke}
+                          className="num"
+                        >
+                          {e.text}
+                        </text>
+                      );
+                    const pts = e.points.map((p) => `${sx(p.x)},${sy(p.y)}`).join(" ");
+                    if (!pts) return null;
+                    return e.type === "POLYLINE" && e.closed ? (
+                      <polygon key={i} points={pts} fill="none" stroke={stroke} strokeWidth={1} />
+                    ) : (
+                      <polyline key={i} points={pts} fill="none" stroke={stroke} strokeWidth={1} />
+                    );
+                  })}
+                {measure.a && (
+                  <circle cx={sx(measure.a.x)} cy={sy(measure.a.y)} r={3} fill="var(--color-primary)" />
+                )}
+                {measure.a && measure.b && (
+                  <>
+                    <line
+                      x1={sx(measure.a.x)}
+                      y1={sy(measure.a.y)}
+                      x2={sx(measure.b.x)}
+                      y2={sy(measure.b.y)}
+                      stroke="var(--color-primary)"
+                      strokeDasharray="4 3"
+                    />
+                    <circle cx={sx(measure.b.x)} cy={sy(measure.b.y)} r={3} fill="var(--color-primary)" />
+                  </>
+                )}
+              </svg>
+            </div>
+          </div>
+
+          <section className="panel p-4">
+            <h2 className="tech-label mb-2">Layers</h2>
+            <ul className="space-y-1 text-xs">
+              {layers.map((l) => (
+                <li key={l}>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={!hidden.has(l)}
+                      onChange={(e) =>
+                        setHidden((prev) => {
+                          const next = new Set(prev);
+                          if (e.target.checked) next.delete(l);
+                          else next.add(l);
+                          return next;
+                        })
+                      }
+                    />
+                    <span className="inline-block size-2.5 rounded-sm" style={{ backgroundColor: layerColor(l) }} />
+                    <span className="num">{l}</span>
+                    <span className="ml-auto text-muted-foreground">
+                      {doc.entities.filter((e) => e.layer === l).length}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <h2 className="tech-label mb-1 mt-4">Medição</h2>
+            <p className="num text-xs text-muted-foreground">
+              {measuring ? "Clique no ponto A e depois no ponto B." : "Ative a ferramenta Medir."}
+            </p>
+            {distance !== null && (
+              <p className="num mt-1 text-sm text-primary">Distância: {round(distance, 2).toFixed(2)} mm</p>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function layerColor(layer: string): string {
+  if (layer.includes("FUROS")) return "var(--color-op-hole)";
+  if (layer.includes("RASGOS") || layer.includes("CANAIS")) return "var(--color-op-slot)";
+  if (layer.includes("POCKETS") || layer.includes("RECORTES")) return "var(--color-op-pocket)";
+  if (layer.includes("MARCACOES")) return "var(--color-op-mark)";
+  if (layer.includes("VEIO")) return "var(--color-op-grain)";
+  if (layer.includes("CHAPA")) return "var(--color-muted-foreground)";
+  if (layer.includes("IDENTIFICACAO")) return "var(--color-primary)";
+  if (layer.includes("REFERENCIAS")) return "var(--color-muted-foreground)";
+  return "var(--color-op-cut)";
+}

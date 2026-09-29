@@ -1,0 +1,386 @@
+import { describe, expect, it } from "vitest";
+import fixture from "./__fixtures__/smart-gourmet.rhex.json";
+import { detectRhexScale, isRhexData, parseRhex, parseRhexBatch } from "./rhex";
+import { applyImportedSheet } from "./import-sheet";
+import { defaultProject } from "./demo";
+import { runNesting } from "./nesting";
+import { generateFullPlanDxf } from "./dxf";
+
+const res = () => parseRhex(fixture, "1_SANDRO_1_GOURMET_SMART.rhex");
+
+describe("importação de arquivo .rhex (SMART)", () => {
+  it("reconhece o formato", () => {
+    expect(isRhexData(fixture)).toBe(true);
+    expect(isRhexData([{ ID_UNICO: "1" }])).toBe(false);
+    expect(isRhexData({ Parts: [] })).toBe(false);
+  });
+
+  it("lê todas as peças com material, espessura e quantidade reais", () => {
+    const r = res();
+    expect(r.pieces).toHaveLength(56);
+    expect(r.client).toBe("SANDRO");
+    expect(r.environment).toBe("1_GOURMET");
+    const fundo = r.pieces[0]!;
+    expect(fundo.width).toBe(1183);
+    expect(fundo.height).toBe(741.5);
+    expect(fundo.thickness).toBe(6);
+    expect(fundo.material).toBe("Branco TX 6mm");
+    // FUNDO 6mm: o arquivo grava o nome do material nas 4 bordas → nenhuma fita real
+    expect(fundo.edgeBanding).toEqual({ top: false, bottom: false, left: false, right: false });
+
+    expect(r.pieces.every((p) => p.thickness !== null && p.width !== null && p.height !== null)).toBe(true);
+  });
+
+  it("converte furos (Radius) e rasgos (XLength/YLength) em operações", () => {
+    const r = res();
+    const ops = r.pieces.flatMap((p) => p.operations);
+    const furos = ops.filter((o) => o.diameter !== null);
+    const rasgos = ops.filter((o) => o.width !== null && o.height !== null && o.type !== "OUTER_CUT");
+    expect(furos.length).toBe(180);
+    expect(rasgos.length).toBe(15);
+    // painel modelado do arquivo real: contorno especial importado como OUTER_CUT
+    const modelado = r.pieces.find((p) => p.name.includes("PNL_MODELADO"))!;
+    expect(modelado.contour!.length).toBeGreaterThan(4);
+    expect(modelado.operations.some((o) => o.type === "OUTER_CUT")).toBe(true);
+    expect(furos.every((o) => o.diameter! > 0 && o.depth !== null)).toBe(true);
+    expect(furos.some((o) => o.type === "THROUGH_HOLE")).toBe(true);
+    // rasgo 758 × 7 profundidade 8 → canal em X, canto inferior-esquerdo do AABB
+    const canal = rasgos.find((o) => o.width === 758 && o.height === 7)!;
+    expect(canal.type).toBe("CHANNEL");
+    expect(canal.depth).toBe(8);
+    expect(canal.angle).toBe(0);
+    expect(canal.x).toBeCloseTo(375 - 758 / 2, 6);
+    expect(canal.y).toBeCloseTo(561.5 - 3.5, 6);
+    // contorno derivado do polígono não declara face no arquivo (permanece "unknown")
+    expect(
+      ops.filter((o) => o.metadata["contour"] !== true).every((o) => o.face === "TOP" || o.face === "BOTTOM"),
+    ).toBe(true);
+  });
+
+  it("aplica a chapa predominante às configurações (X menor = 1840, Y maior = 2750)", () => {
+    const r = res();
+    expect(r.sheet.thickness).toBe(15);
+    const settings = applyImportedSheet(defaultProject().settings, r.sheet, "Branco TX 15mm");
+    expect(settings.sheet.width).toBe(1840);
+    expect(settings.sheet.height).toBe(2750);
+    expect(settings.sheet.thickness).toBe(15);
+    expect(settings.sheet.material).toBe("Branco TX 15mm");
+  });
+
+  it("gera nesting e DXF válidos a partir do arquivo importado", () => {
+    const r = res();
+    const settings = applyImportedSheet(defaultProject().settings, r.sheet, r.pieces[0]!.material);
+    const nesting = runNesting(r.pieces, settings);
+    expect(nesting.sheets.length).toBeGreaterThan(0);
+    const dxf = generateFullPlanDxf(nesting.sheets, r.pieces, settings);
+    expect(dxf).toContain("AC1009");
+    expect(dxf).not.toMatch(/NaN|Infinity|undefined/);
+    expect(dxf.trimEnd().endsWith("EOF")).toBe(true);
+  });
+});
+
+describe("detecção automática de unidade / escala", () => {
+  const make = (dims: [number, number][], thickness: number) => ({
+    Materials: [{ Code: "M1", Description: "MDF", Thickness: thickness, XLength: 1840, YLength: 2750 }],
+    Parts: dims.map(([x, y], i) => ({
+      MaterialCode: "M1",
+      Description: `P${i}`,
+      Quantity: 1,
+      XLength: x,
+      YLength: y,
+      Jobs: [{ Face: "Upper", Depth: thickness, CenterX: x / 2, CenterY: y / 2, Radius: 4 }],
+    })),
+  });
+
+  it("mantém arquivos já em mm", () => {
+    const s = detectRhexScale(fixture);
+    expect(s.factor).toBe(1);
+    expect(s.unit).toBe("mm");
+  });
+
+  it("converte centímetros para milímetros em todas as medidas", () => {
+    const data = make([[70, 120], [30, 60], [45, 90]], 1.5);
+    expect(detectRhexScale(data).unit).toBe("cm");
+    const r = parseRhex(data, "cm.rhex");
+    expect(r.pieces[0]!.width).toBe(700);
+    expect(r.pieces[0]!.height).toBe(1200);
+    expect(r.pieces[0]!.thickness).toBe(15);
+    expect(r.sheet.thickness).toBe(15);
+    const hole = r.pieces[0]!.operations[0]!;
+    expect(hole.diameter).toBe(80);
+    expect(hole.x).toBe(350);
+    expect(hole.depth).toBe(15);
+    expect(r.warnings.some((w) => w.includes("cm"))).toBe(true);
+  });
+
+  it("converte metros e décimos de milímetro", () => {
+    expect(detectRhexScale(make([[0.7, 1.2], [0.3, 0.6]], 0.015)).unit).toBe("m");
+    expect(detectRhexScale(make([[7000, 12000], [3000, 6000]], 150)).unit).toBe("0.1mm");
+  });
+});
+
+describe("importação em lote de vários .rhex", () => {
+  it("consolida peças, espessuras e chapa de todos os arquivos", () => {
+    const single = res();
+    const batch = parseRhexBatch([
+      { data: fixture, name: "a.rhex" },
+      { data: fixture, name: "b.rhex" },
+    ]);
+    expect(batch.pieces).toHaveLength(single.pieces.length * 2);
+    expect(new Set(batch.pieces.map((p) => p.id)).size).toBe(batch.pieces.length);
+    expect(batch.sheet.thickness).toBe(15);
+    expect(batch.sheet.width).toBe(single.sheet.width);
+    expect(batch.structure[0]).toBe("arquivos (2)");
+    const settings = applyImportedSheet(defaultProject().settings, batch.sheet, null);
+    const nesting = runNesting(batch.pieces, settings);
+    expect(nesting.sheets.length).toBeGreaterThan(single.pieces.length > 0 ? 0 : -1);
+    const dxf = generateFullPlanDxf(nesting.sheets, batch.pieces, settings);
+    expect(dxf).not.toMatch(/NaN|Infinity|undefined/);
+  });
+
+  it("ignora arquivos vazios e retorna o único válido", () => {
+    const batch = parseRhexBatch([
+      { data: { Parts: [] }, name: "vazio.rhex" },
+      { data: fixture, name: "ok.rhex" },
+    ]);
+    expect(batch.pieces).toHaveLength(56);
+  });
+});
+
+describe("fitas de borda reais (evita fita onde não existe)", () => {
+  it("aceita apenas bordas com fita declarada (espessura de rolo)", () => {
+    const r = res();
+    const lat = r.pieces.find((p) => p.name.includes("LAT_ESQ"))!;
+    // "Branco 0.45mm" nas 3 bordas + "Ameixa Negra 0.45mm" no frente → 4 fitas reais
+    expect(lat.edgeBanding).toEqual({ top: true, bottom: true, left: true, right: true });
+
+    const gav = r.pieces.find((p) => p.name.includes("LAT_GAV_DIR"))!;
+    // Left/Right/Top = "Branco TX" (material) → sem fita; Bottom = "Branco 0.45mm" → fita
+    expect(gav.edgeBanding).toEqual({ top: false, bottom: true, left: false, right: false });
+
+    const total = r.pieces.reduce(
+      (n, p) => n + Object.values(p.edgeBanding).filter(Boolean).length,
+      0,
+    );
+    expect(total).toBe(50); // 40 "Branco 0.45mm" + 10 "Ameixa Negra 0.45mm"
+    expect(r.warnings.some((w) => w.includes('Fita "Branco TX" ignorada'))).toBe(true);
+    expect(r.structure.some((s) => s.startsWith("fitas ("))).toBe(true);
+  });
+
+  it("mantém fitas sem espessura quando o arquivo não declara nenhuma", () => {
+    const data = {
+      Materials: [{ Code: "M1", Description: "Branco TX 15mm", Thickness: 15, XLength: 1840, YLength: 2750 }],
+      Parts: [
+        {
+          MaterialCode: "M1",
+          Description: "P1",
+          Quantity: 1,
+          XLength: 700,
+          YLength: 400,
+          Borders: { Left: "Fita Carvalho", Right: "Branco TX", Top: "", Bottom: "SEM FITA" },
+        },
+      ],
+    };
+    const r = parseRhex(data, "legacy.rhex");
+    expect(r.pieces[0]!.edgeBanding).toEqual({ top: false, bottom: false, left: true, right: false });
+  });
+});
+
+describe("usinagem de contorno (.rhex)", () => {
+  const part = (contour: unknown, jobs: unknown[] = []) => ({
+    Materials: [{ Code: "M1", Description: "MDF Branco 15mm", XLength: 2750, YLength: 1850, Thickness: 15 }],
+    Parts: [
+      {
+        MaterialCode: "M1",
+        Description: "Tampo curvo",
+        Module: "MOD1",
+        Quantity: 1,
+        XLength: 800,
+        YLength: 400,
+        Borders: {},
+        Contour: contour,
+        Jobs: jobs,
+      },
+    ],
+  });
+
+  it("ignora contorno igual ao retângulo da peça", () => {
+    const r = parseRhex(
+      part({
+        Vertices: [
+          { X: 0, Y: 0 },
+          { X: 800, Y: 0 },
+          { X: 800, Y: 400 },
+          { X: 0, Y: 400 },
+          { X: 0, Y: 0 },
+        ],
+      }),
+      "rect.rhex",
+    );
+    expect(r.pieces[0]!.contour).toBeNull();
+    expect(r.pieces[0]!.operations).toHaveLength(0);
+  });
+
+  it("importa contorno especial como OUTER_CUT com polígono e normaliza a origem", () => {
+    const r = parseRhex(
+      part({
+        Vertices: [
+          { X: 100, Y: 100 },
+          { X: 900, Y: 100 },
+          { X: 900, Y: 300 },
+          { X: 500, Y: 500, Curve: true },
+          { X: 100, Y: 300 },
+        ],
+      }),
+      "curvo.rhex",
+    );
+    const piece = r.pieces[0]!;
+    // vértice marcado como curva gera curva suave (polilinha densa)
+    expect(piece.contour!.length).toBeGreaterThan(5);
+    expect(piece.contour![0]).toEqual({ x: 0, y: 0 });
+    expect(piece.contour!.some((p) => p.y > 300 && p.y < 400)).toBe(true);
+    const op = piece.operations.find((o) => o.type === "OUTER_CUT")!;
+    expect(op.metadata["contour"]).toBe(true);
+    expect(op.depth).toBe(15);
+    expect(String(op.metadata["points"]).split(" ").length).toBe(piece.contour!.length);
+    expect(r.structure.some((s) => s.startsWith("contornos (1)"))).toBe(true);
+  });
+
+  it("converte Bulge em arco circular suave no contorno", () => {
+    const r = parseRhex(
+      part({
+        Vertices: [
+          { X: 0, Y: 0 },
+          { X: 800, Y: 0 },
+          { X: 800, Y: 400, Bulge: 0.5 },
+          { X: 0, Y: 400 },
+        ],
+      }),
+      "arco.rhex",
+    );
+    const contour = r.pieces[0]!.contour!;
+    expect(contour.length).toBeGreaterThan(10);
+    // o arco sai da reta X=800 entre os vértices (0,0)-(800,400)
+    expect(contour.some((p) => p.x > 800.5)).toBe(true);
+    expect(contour.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true);
+  });
+
+  it("preserva retas e limita cada curva ao trecho declarado pelo SMART", () => {
+    const r = parseRhex(
+      part({
+        Vertices: [
+          { Curve: false, X: 0, Y: 0 },
+          { Curve: false, X: 0, Y: 400 },
+          { Curve: true, X: 0, Y: 400 },
+          { Curve: true, X: 29.3, Y: 470.7 },
+          { Curve: true, X: 100, Y: 500 },
+          { Curve: false, X: 100, Y: 500 },
+          { Curve: false, X: 1000, Y: 500 },
+          { Curve: true, X: 1000, Y: 500 },
+          { Curve: true, X: 919.5, Y: 250 },
+          { Curve: true, X: 1000, Y: 0 },
+          { Curve: false, X: 1000, Y: 0 },
+          { Curve: true, X: 1000, Y: 0 },
+          { Curve: true, X: 500, Y: 130.5 },
+          { Curve: true, X: 0, Y: 0 },
+          { Curve: false, X: 0, Y: 0 },
+        ],
+      }),
+      "perfil-smart.rhex",
+    );
+    const contour = r.pieces[0]!.contour!;
+    expect(contour.length).toBeGreaterThan(30);
+    expect(contour.every((p) => p.x >= 0 && p.x <= 1000 && p.y >= 0 && p.y <= 500)).toBe(true);
+    expect(contour.filter((p) => p.y === 500).some((p) => p.x === 100)).toBe(true);
+    expect(contour.filter((p) => p.y === 500).some((p) => p.x === 1000)).toBe(true);
+    expect(contour.some((p) => p.x < 1000 && p.x > 919.5 && p.y > 0 && p.y < 500)).toBe(true);
+    expect(contour.some((p) => p.y > 0 && p.y < 130.5 && p.x > 0 && p.x < 1000)).toBe(true);
+    // Os três trechos do arquivo real são arcos circulares, não splines livres.
+    // Arco esquerdo: centro (100, 400), raio 100.
+    const leftArc = contour.filter((p) => p.x <= 100.01 && p.y >= 399.99);
+    expect(leftArc.length).toBeGreaterThan(10);
+    expect(leftArc.every((p) => Math.abs(Math.hypot(p.x - 100, p.y - 400) - 100) < 0.25)).toBe(true);
+    // Arco inferior: simétrico e sem ondulação, com ponto máximo em X=500.
+    const bottomArc = contour.filter((p) => p.y >= 0 && p.y <= 130.51 && p.x >= 0 && p.x <= 1000);
+    const peak = bottomArc.reduce((best, p) => (p.y > best.y ? p : best), bottomArc[0]!);
+    expect(peak.x).toBeCloseTo(500, 0);
+    expect(peak.y).toBeCloseTo(130.5, 0);
+  });
+
+
+  it("aproveita o Job de contorno (antes descartado) com ferramenta e profundidade", () => {
+    const r = parseRhex(
+      part(
+        {
+          Vertices: [
+            { X: 0, Y: 0 },
+            { X: 800, Y: 0 },
+            { X: 800, Y: 400 },
+            { X: 300, Y: 400 },
+            { X: 300, Y: 200 },
+            { X: 0, Y: 200 },
+          ],
+        },
+        [{ Face: "Upper", Strategy: "Contour", ToolDiameter: 8, Depth: 15, Cross: true }],
+      ),
+      "job.rhex",
+    );
+    const ops = r.pieces[0]!.operations.filter((o) => o.type === "OUTER_CUT");
+    expect(ops).toHaveLength(1);
+    expect(ops[0]!.tool).toBe("Ø8");
+    expect(ops[0]!.depth).toBe(15);
+    expect(ops[0]!.face).toBe("TOP");
+    expect(r.warnings.some((w) => w.includes("sem geometria reconhecível"))).toBe(false);
+  });
+
+  it("converte o contorno para mm quando o arquivo está em cm", () => {
+    const data = {
+      Materials: [{ Code: "M1", Description: "MDF 15mm", XLength: 275, YLength: 185, Thickness: 1.5 }],
+      Parts: Array.from({ length: 4 }, () => ({
+        MaterialCode: "M1",
+        Description: "Lateral curva",
+        Quantity: 1,
+        XLength: 80,
+        YLength: 40,
+        Borders: {},
+        Contour: {
+          Vertices: [
+            { X: 0, Y: 0 },
+            { X: 80, Y: 0 },
+            { X: 80, Y: 40 },
+            { X: 30, Y: 40 },
+            { X: 30, Y: 20 },
+            { X: 0, Y: 20 },
+          ],
+        },
+        Jobs: [],
+      })),
+    };
+    const r = parseRhex(data, "cm.rhex");
+    expect(detectRhexScale(data).unit).toBe("cm");
+    expect(r.pieces[0]!.contour!.some((p) => p.x === 800 && p.y === 0)).toBe(true);
+  });
+
+  it("exporta o perfil de contorno no DXF do plano", () => {
+    const r = parseRhex(
+      part({
+        Vertices: [
+          { X: 0, Y: 0 },
+          { X: 800, Y: 0 },
+          { X: 800, Y: 400 },
+          { X: 300, Y: 400 },
+          { X: 300, Y: 200 },
+          { X: 0, Y: 200 },
+        ],
+      }),
+      "perfil.rhex",
+    );
+    const project = defaultProject();
+    const nesting = runNesting(r.pieces, project.settings);
+    const dxf = generateFullPlanDxf(nesting.sheets, r.pieces, project.settings);
+    expect(dxf).toContain("01_CORTE");
+    // 6 vértices do contorno da peça no lugar do retângulo
+    const vertices = dxf.split("VERTEX").length - 1;
+    expect(vertices).toBeGreaterThanOrEqual(6);
+  });
+});

@@ -1,0 +1,6532 @@
+{
+  "Materials": [
+    {
+      "Code": "7001",
+      "Description": "Branco TX 6mm",
+      "XLength": 2750,
+      "YLength": 1840,
+      "Thickness": 6,
+      "Texture": false
+    },
+    {
+      "Code": "7002",
+      "Description": "Branco TX 15mm",
+      "XLength": 2750,
+      "YLength": 1840,
+      "Thickness": 15,
+      "Texture": false
+    },
+    {
+      "Code": "7003",
+      "Description": "Branco TX 18mm",
+      "XLength": 2750,
+      "YLength": 1840,
+      "Thickness": 18,
+      "Texture": false
+    },
+    {
+      "Code": "3402",
+      "Description": "Madeiras Bold Amendoeira 15mm",
+      "XLength": 2750,
+      "YLength": 1840,
+      "Thickness": 15,
+      "Texture": true
+    },
+    {
+      "Code": "3401",
+      "Description": "Madeiras Bold Amendoeira 6mm",
+      "XLength": 2750,
+      "YLength": 1840,
+      "Thickness": 6,
+      "Texture": true
+    }
+  ],
+  "Parts": [
+    {
+      "ClientCode": "1507",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7001",
+      "Description": "A)FUNDO",
+      "Quantity": 1,
+      "XLength": 1183.0,
+      "YLength": 741.5,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco TX"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco TX"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1507"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "1512",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)LAT_ESQ",
+      "Quantity": 1,
+      "XLength": 750.0,
+      "YLength": 580.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco 0.45mm",
+        "Right": "Branco 0.45mm",
+        "Top": "Branco 0.45mm",
+        "Bottom": "Ameixa Negra 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Ameixa Negra 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1512"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 375.0,
+          "CenterY": 561.5,
+          "XLength": 758.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 20.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 52.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 506.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 538.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 88.5,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 121.5,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 377.2,
+          "CenterY": 60.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 377.2,
+          "CenterY": 508.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 633.5,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 666.5,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 742.3,
+          "CenterY": 30.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 742.3,
+          "CenterY": 280.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 742.3,
+          "CenterY": 530.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "1518",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)LAT_DIR",
+      "Quantity": 1,
+      "XLength": 750.0,
+      "YLength": 580.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco 0.45mm",
+        "Right": "Branco 0.45mm",
+        "Top": "Branco 0.45mm",
+        "Bottom": "Ameixa Negra 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Ameixa Negra 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1518"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 375.0,
+          "CenterY": 561.5,
+          "XLength": 758.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 30.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 280.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 530.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 71.5,
+          "CenterY": 35.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 71.5,
+          "CenterY": 259.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 71.5,
+          "CenterY": 451.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 258.8,
+          "CenterY": 35.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 258.8,
+          "CenterY": 259.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 258.8,
+          "CenterY": 451.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 446.0,
+          "CenterY": 35.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 446.0,
+          "CenterY": 259.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 446.0,
+          "CenterY": 451.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 633.2,
+          "CenterY": 35.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 633.2,
+          "CenterY": 259.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 633.2,
+          "CenterY": 451.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 742.3,
+          "CenterY": 20.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 742.3,
+          "CenterY": 52.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 742.3,
+          "CenterY": 506.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 742.3,
+          "CenterY": 538.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "1524",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)TRAV_FRT",
+      "Quantity": 1,
+      "XLength": 1169.0,
+      "YLength": 72.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco 0.45mm",
+        "Bottom": "Ameixa Negra 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Ameixa Negra 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1524"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 411.3,
+          "CenterY": 30.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "1528",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)TRAV_TRAS",
+      "Quantity": 1,
+      "XLength": 1169.0,
+      "YLength": 72.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco 0.45mm",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1528"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 411.3,
+          "CenterY": 44.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "1532",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)BASE_INF",
+      "Quantity": 1,
+      "XLength": 1169.0,
+      "YLength": 580.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco 0.45mm",
+        "Bottom": "Ameixa Negra 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Ameixa Negra 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1532"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 584.5,
+          "CenterY": 561.5,
+          "XLength": 1177.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 757.7,
+          "CenterY": 30.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 757.7,
+          "CenterY": 508.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "1680",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)LAT_GAV_DIR",
+      "Quantity": 1,
+      "XLength": 500.0,
+      "YLength": 103.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1680"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 250.0,
+          "CenterY": 87.5,
+          "XLength": 508.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 5.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 492.3,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 495.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "1691",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)LAT_GAV_ESQ",
+      "Quantity": 1,
+      "XLength": 500.0,
+      "YLength": 103.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1691"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 250.0,
+          "CenterY": 87.5,
+          "XLength": 508.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 5.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 492.3,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 495.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "1704",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)TRAV_GAV_FRT",
+      "Quantity": 1,
+      "XLength": 347.0,
+      "YLength": 74.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC1704B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1704"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 99.9,
+          "CenterY": 26.0,
+          "Radius": 4.0
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 247.0,
+          "CenterY": 26.0,
+          "Radius": 4.0
+        }
+      ]
+    },
+    {
+      "ClientCode": "1709",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)TRAV_GAV_TRZ",
+      "Quantity": 1,
+      "XLength": 347.0,
+      "YLength": 74.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1709"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "1736",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7001",
+      "Description": "A)FUNDO_GAV",
+      "Quantity": 1,
+      "XLength": 361.0,
+      "YLength": 498.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco TX"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco TX"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1736"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "1770",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)LAT_GAV_DIR",
+      "Quantity": 1,
+      "XLength": 500.0,
+      "YLength": 103.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1770"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 250.0,
+          "CenterY": 87.5,
+          "XLength": 508.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 5.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 492.3,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 495.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "1781",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)LAT_GAV_ESQ",
+      "Quantity": 1,
+      "XLength": 500.0,
+      "YLength": 103.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1781"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 250.0,
+          "CenterY": 87.5,
+          "XLength": 508.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 5.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 492.3,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 495.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "1794",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)TRAV_GAV_FRT",
+      "Quantity": 1,
+      "XLength": 347.0,
+      "YLength": 74.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC1794B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1794"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 99.9,
+          "CenterY": 26.0,
+          "Radius": 4.0
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 247.0,
+          "CenterY": 26.0,
+          "Radius": 4.0
+        }
+      ]
+    },
+    {
+      "ClientCode": "1799",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)TRAV_GAV_TRZ",
+      "Quantity": 1,
+      "XLength": 347.0,
+      "YLength": 74.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1799"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "1826",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7001",
+      "Description": "A)FUNDO_GAV",
+      "Quantity": 1,
+      "XLength": 361.0,
+      "YLength": 498.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco TX"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco TX"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1826"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "1860",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)LAT_GAV_DIR",
+      "Quantity": 1,
+      "XLength": 500.0,
+      "YLength": 103.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1860"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 250.0,
+          "CenterY": 87.5,
+          "XLength": 508.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 5.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 492.3,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 495.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "1871",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)LAT_GAV_ESQ",
+      "Quantity": 1,
+      "XLength": 500.0,
+      "YLength": 103.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1871"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 250.0,
+          "CenterY": 87.5,
+          "XLength": 508.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 5.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 492.3,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 495.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "1884",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)TRAV_GAV_FRT",
+      "Quantity": 1,
+      "XLength": 347.0,
+      "YLength": 74.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC1884B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1884"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 99.9,
+          "CenterY": 26.0,
+          "Radius": 4.0
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 247.0,
+          "CenterY": 26.0,
+          "Radius": 4.0
+        }
+      ]
+    },
+    {
+      "ClientCode": "1889",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)TRAV_GAV_TRZ",
+      "Quantity": 1,
+      "XLength": 347.0,
+      "YLength": 74.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1889"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "1916",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7001",
+      "Description": "A)FUNDO_GAV",
+      "Quantity": 1,
+      "XLength": 361.0,
+      "YLength": 498.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco TX"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco TX"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1916"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "1950",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)LAT_GAV_DIR",
+      "Quantity": 1,
+      "XLength": 500.0,
+      "YLength": 103.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1950"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 250.0,
+          "CenterY": 87.5,
+          "XLength": 508.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 5.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 492.3,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 495.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "1961",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)LAT_GAV_ESQ",
+      "Quantity": 1,
+      "XLength": 500.0,
+      "YLength": 103.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1961"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 250.0,
+          "CenterY": 87.5,
+          "XLength": 508.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 5.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 492.3,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 495.0,
+          "CenterY": 51.5,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "1974",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)TRAV_GAV_FRT",
+      "Quantity": 1,
+      "XLength": 347.0,
+      "YLength": 74.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC1974B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1974"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 99.9,
+          "CenterY": 26.0,
+          "Radius": 4.0
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 247.0,
+          "CenterY": 26.0,
+          "Radius": 4.0
+        }
+      ]
+    },
+    {
+      "ClientCode": "1979",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)TRAV_GAV_TRZ",
+      "Quantity": 1,
+      "XLength": 347.0,
+      "YLength": 74.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1979"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "2006",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7001",
+      "Description": "A)FUNDO_GAV",
+      "Quantity": 1,
+      "XLength": 361.0,
+      "YLength": 498.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco TX"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco TX"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2006"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "2025",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7002",
+      "Description": "A)DIV_INT",
+      "Quantity": 1,
+      "XLength": 719.0,
+      "YLength": 558.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco 0.45mm",
+        "Right": "Branco 0.45mm",
+        "Top": "Branco TX",
+        "Bottom": "Ameixa Negra 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2025B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Ameixa Negra 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2025"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 67.9,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 100.9,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 101.3,
+          "CenterY": 35.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 101.3,
+          "CenterY": 259.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 101.3,
+          "CenterY": 451.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 288.6,
+          "CenterY": 35.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 288.6,
+          "CenterY": 259.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 288.6,
+          "CenterY": 451.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 357.2,
+          "CenterY": 60.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 357.2,
+          "CenterY": 508.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 475.9,
+          "CenterY": 35.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 475.9,
+          "CenterY": 259.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 475.9,
+          "CenterY": 451.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 612.9,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 645.9,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 663.1,
+          "CenterY": 35.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 663.1,
+          "CenterY": 259.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 663.1,
+          "CenterY": 451.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "2072",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "7003",
+      "Description": "A)PRAT",
+      "Quantity": 1,
+      "XLength": 750.0,
+      "YLength": 548.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 18mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2072B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2072"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 6.5,
+          "CenterY": 50.0,
+          "Radius": 7.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 6.5,
+          "CenterY": 498.0,
+          "Radius": 7.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 743.5,
+          "CenterY": 50.0,
+          "Radius": 7.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 743.5,
+          "CenterY": 498.0,
+          "Radius": 7.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "2370",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "7002",
+      "Description": "B)LAT_ESQ",
+      "Quantity": 1,
+      "XLength": 810.0,
+      "YLength": 350.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco 0.45mm",
+        "Right": "Branco 0.45mm",
+        "Top": "Branco 0.45mm",
+        "Bottom": "Ameixa Negra 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Ameixa Negra 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2370"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 405.0,
+          "CenterY": 331.5,
+          "XLength": 818.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 30.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 300.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 83.5,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 116.5,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 407.2,
+          "CenterY": 60.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 407.2,
+          "CenterY": 278.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 689.5,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 722.5,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 802.3,
+          "CenterY": 30.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 802.3,
+          "CenterY": 300.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "2376",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "7002",
+      "Description": "B)LAT_DIR",
+      "Quantity": 1,
+      "XLength": 810.0,
+      "YLength": 350.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco 0.45mm",
+        "Right": "Branco 0.45mm",
+        "Top": "Branco 0.45mm",
+        "Bottom": "Ameixa Negra 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Ameixa Negra 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2376"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 405.0,
+          "CenterY": 331.5,
+          "XLength": 818.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 30.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 7.7,
+          "CenterY": 300.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 269.9,
+          "CenterY": 60.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 269.9,
+          "CenterY": 278.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 535.7,
+          "CenterY": 60.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 535.7,
+          "CenterY": 278.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 802.3,
+          "CenterY": 30.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 802.3,
+          "CenterY": 300.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "2382",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "7002",
+      "Description": "B)BASE_INF",
+      "Quantity": 1,
+      "XLength": 1469.0,
+      "YLength": 350.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco 0.45mm",
+        "Bottom": "Ameixa Negra 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Ameixa Negra 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2382"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 734.5,
+          "CenterY": 331.5,
+          "XLength": 1477.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 982.0,
+          "CenterY": 30.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 982.0,
+          "CenterY": 300.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "2388",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "7002",
+      "Description": "B)BASE_SUP",
+      "Quantity": 1,
+      "XLength": 1469.0,
+      "YLength": 350.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco 0.45mm",
+        "Bottom": "Ameixa Negra 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Ameixa Negra 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2388"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 8.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 734.5,
+          "CenterY": 331.5,
+          "XLength": 1477.0,
+          "YLength": 7.0,
+          "RoundCorner": {
+            "BottomLeft": 0,
+            "TopLeft": 0,
+            "TopRight": 0,
+            "BottomRight": 0
+          }
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 487.2,
+          "CenterY": 30.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 15.5,
+          "Cross": true,
+          "Strategy": "FillInside",
+          "CenterX": 487.2,
+          "CenterY": 300.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "2392",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "7001",
+      "Description": "B)FUNDO",
+      "Quantity": 1,
+      "XLength": 1483.0,
+      "YLength": 793.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco TX"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco TX"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2392"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "2405",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "7002",
+      "Description": "B)DIV_INT",
+      "Quantity": 1,
+      "XLength": 779.0,
+      "YLength": 328.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Ameixa Negra 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2405B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Ameixa Negra 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2405"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 71.9,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 104.9,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 258.9,
+          "CenterY": 60.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 258.9,
+          "CenterY": 278.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 387.2,
+          "CenterY": 60.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 387.2,
+          "CenterY": 278.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 524.7,
+          "CenterY": 60.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Upper",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 524.7,
+          "CenterY": 278.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 677.9,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 710.9,
+          "CenterY": 41.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "2561",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "7003",
+      "Description": "B)PRAT",
+      "Quantity": 1,
+      "XLength": 974.5,
+      "YLength": 318.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 18mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2561B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2561"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 6.7,
+          "CenterY": 50.0,
+          "Radius": 7.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 6.7,
+          "CenterY": 268.0,
+          "Radius": 7.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 968.0,
+          "CenterY": 50.0,
+          "Radius": 7.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 968.0,
+          "CenterY": 268.0,
+          "Radius": 7.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "2582",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "7003",
+      "Description": "B)PRAT",
+      "Quantity": 1,
+      "XLength": 479.5,
+      "YLength": 318.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 18mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2582B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2582"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 6.5,
+          "CenterY": 50.0,
+          "Radius": 7.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 6.5,
+          "CenterY": 268.0,
+          "Radius": 7.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 473.0,
+          "CenterY": 50.0,
+          "Radius": 7.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 473.0,
+          "CenterY": 268.0,
+          "Radius": 7.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "2603",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "7003",
+      "Description": "B)PRAT",
+      "Quantity": 1,
+      "XLength": 479.5,
+      "YLength": 318.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": "Branco 0.45mm"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 18mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2603B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Branco 0.45mm"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2603"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 6.5,
+          "CenterY": 50.0,
+          "Radius": 7.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 6.5,
+          "CenterY": 268.0,
+          "Radius": 7.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 473.0,
+          "CenterY": 50.0,
+          "Radius": 7.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 473.0,
+          "CenterY": 268.0,
+          "Radius": 7.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "2769",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "3402",
+      "Description": "A)PTA_INF_PROV_MASCARA_DIR",
+      "Quantity": 1,
+      "XLength": 745.0,
+      "YLength": 382.5,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2769B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2769"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 76.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 100.0,
+          "CenterY": 21.5,
+          "Radius": 17.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 124.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 621.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 645.0,
+          "CenterY": 21.5,
+          "Radius": 17.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 669.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "2773",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "3401",
+      "Description": "A)PTA_INF_MASCARA",
+      "Quantity": 1,
+      "XLength": 745.0,
+      "YLength": 382.5,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2773"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "2796",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "3402",
+      "Description": "A)PTA_INF_PROV_MASCARA_ESQ",
+      "Quantity": 1,
+      "XLength": 745.0,
+      "YLength": 382.5,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2796B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2796"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 76.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 100.0,
+          "CenterY": 21.5,
+          "Radius": 17.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 124.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 621.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 645.0,
+          "CenterY": 21.5,
+          "Radius": 17.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 669.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "2800",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "3401",
+      "Description": "A)PTA_INF_MASCARA",
+      "Quantity": 1,
+      "XLength": 745.0,
+      "YLength": 382.5,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2800"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "2837",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "3402",
+      "Description": "A)FRT_GAV_PROV_MASCARA",
+      "Quantity": 1,
+      "XLength": 183.0,
+      "YLength": 422.5,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2837B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2837"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 96.0,
+          "CenterY": 140.8,
+          "Radius": 4.0
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 96.0,
+          "CenterY": 287.9,
+          "Radius": 4.0
+        }
+      ]
+    },
+    {
+      "ClientCode": "2841",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "3401",
+      "Description": "A)FRT_GAV_MASCARA",
+      "Quantity": 1,
+      "XLength": 183.0,
+      "YLength": 422.5,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2841"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "2864",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "3402",
+      "Description": "A)FRT_GAV_PROV_MASCARA",
+      "Quantity": 1,
+      "XLength": 183.0,
+      "YLength": 422.5,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2864B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2864"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 96.0,
+          "CenterY": 140.8,
+          "Radius": 4.0
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 96.0,
+          "CenterY": 287.9,
+          "Radius": 4.0
+        }
+      ]
+    },
+    {
+      "ClientCode": "2868",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "3401",
+      "Description": "A)FRT_GAV_MASCARA",
+      "Quantity": 1,
+      "XLength": 183.0,
+      "YLength": 422.5,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2868"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "2891",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "3402",
+      "Description": "A)FRT_GAV_PROV_MASCARA",
+      "Quantity": 1,
+      "XLength": 183.0,
+      "YLength": 422.5,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2891B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2891"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 96.0,
+          "CenterY": 140.8,
+          "Radius": 4.0
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 96.0,
+          "CenterY": 287.9,
+          "Radius": 4.0
+        }
+      ]
+    },
+    {
+      "ClientCode": "2895",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "3401",
+      "Description": "A)FRT_GAV_MASCARA",
+      "Quantity": 1,
+      "XLength": 183.0,
+      "YLength": 422.5,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2895"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "2918",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "3402",
+      "Description": "A)FRT_GAV_PROV_MASCARA",
+      "Quantity": 1,
+      "XLength": 183.0,
+      "YLength": 422.5,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2918B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2918"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 96.0,
+          "CenterY": 140.8,
+          "Radius": 4.0
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 11.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 96.0,
+          "CenterY": 287.9,
+          "Radius": 4.0
+        }
+      ]
+    },
+    {
+      "ClientCode": "2922",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "1401",
+      "MaterialCode": "3401",
+      "Description": "A)FRT_GAV_MASCARA",
+      "Quantity": 1,
+      "XLength": 183.0,
+      "YLength": 422.5,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "1401"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2922"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "2945",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "3402",
+      "Description": "B)PTA_SUP_PROV_MASCARA_DIR",
+      "Quantity": 1,
+      "XLength": 806.0,
+      "YLength": 495.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2945B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2945"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 76.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 100.0,
+          "CenterY": 21.5,
+          "Radius": 17.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 124.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 682.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 706.0,
+          "CenterY": 21.5,
+          "Radius": 17.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 730.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "2949",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "3401",
+      "Description": "B)PTA_SUP_MASCARA",
+      "Quantity": 1,
+      "XLength": 806.0,
+      "YLength": 495.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2949"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "2972",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "3402",
+      "Description": "B)PTA_SUP_PROV_MASCARA_ESQ",
+      "Quantity": 1,
+      "XLength": 806.0,
+      "YLength": 495.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2972B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2972"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 76.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 100.0,
+          "CenterY": 21.5,
+          "Radius": 17.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 124.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 682.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 706.0,
+          "CenterY": 21.5,
+          "Radius": 17.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 730.0,
+          "CenterY": 27.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "2976",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "3401",
+      "Description": "B)PTA_SUP_MASCARA",
+      "Quantity": 1,
+      "XLength": 806.0,
+      "YLength": 495.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2976"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "2999",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "3402",
+      "Description": "B)PTA_SUP_PROV_MASCARA_DIR",
+      "Quantity": 1,
+      "XLength": 806.0,
+      "YLength": 498.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": "PEC2999B"
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "2999"
+        }
+      },
+      "Jobs": [
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 76.0,
+          "CenterY": 28.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 100.0,
+          "CenterY": 22.5,
+          "Radius": 17.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 124.0,
+          "CenterY": 28.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 682.0,
+          "CenterY": 28.0,
+          "Radius": 1.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 13.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 706.0,
+          "CenterY": 22.5,
+          "Radius": 17.5
+        },
+        {
+          "Face": "Under",
+          "ToolDiameter": 0,
+          "Depth": 1.0,
+          "Cross": false,
+          "Strategy": "FillInside",
+          "CenterX": 730.0,
+          "CenterY": 28.0,
+          "Radius": 1.5
+        }
+      ]
+    },
+    {
+      "ClientCode": "3003",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "2316",
+      "MaterialCode": "3401",
+      "Description": "B)PTA_SUP_MASCARA",
+      "Quantity": 1,
+      "XLength": 806.0,
+      "YLength": 498.0,
+      "Contour": null,
+      "Borders": {
+        "Left": "Amendoeira Bold",
+        "Right": "Amendoeira Bold",
+        "Top": "Amendoeira Bold",
+        "Bottom": "Amendoeira Bold"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "2316"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Madeiras Bold Amendoeira 6mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Amendoeira Bold"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "3003"
+        }
+      },
+      "Jobs": []
+    },
+    {
+      "ClientCode": "3221",
+      "Client": "SANDRO",
+      "Project": "1_GOURMET",
+      "Module": "3222",
+      "MaterialCode": "7002",
+      "Description": ")PNL_MODELADO",
+      "Quantity": 1,
+      "XLength": 1000.0,
+      "YLength": 500.0,
+      "Contour": {
+        "Vertices": [
+          {
+            "Curve": false,
+            "X": 0,
+            "Y": 0
+          },
+          {
+            "Curve": false,
+            "X": 0,
+            "Y": 400
+          },
+          {
+            "Curve": true,
+            "X": 0,
+            "Y": 400
+          },
+          {
+            "Curve": true,
+            "X": 29.3,
+            "Y": 470.7
+          },
+          {
+            "Curve": true,
+            "X": 100,
+            "Y": 500
+          },
+          {
+            "Curve": false,
+            "X": 100,
+            "Y": 500
+          },
+          {
+            "Curve": false,
+            "X": 1000,
+            "Y": 500
+          },
+          {
+            "Curve": true,
+            "X": 1000,
+            "Y": 500
+          },
+          {
+            "Curve": true,
+            "X": 919.5,
+            "Y": 250
+          },
+          {
+            "Curve": true,
+            "X": 1000,
+            "Y": 0
+          },
+          {
+            "Curve": false,
+            "X": 1000,
+            "Y": 0
+          },
+          {
+            "Curve": true,
+            "X": 1000,
+            "Y": 0
+          },
+          {
+            "Curve": true,
+            "X": 500,
+            "Y": 130.5
+          },
+          {
+            "Curve": true,
+            "X": 0,
+            "Y": 0
+          },
+          {
+            "Curve": false,
+            "X": 0,
+            "Y": 0
+          },
+          {
+            "Curve": false,
+            "X": 0,
+            "Y": 0
+          }
+        ]
+      },
+      "Borders": {
+        "Left": "Branco TX",
+        "Right": "Branco TX",
+        "Top": "Branco TX",
+        "Bottom": ""
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "SANDRO"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_GOURMET"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": "3222"
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Branco TX 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": ""
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "Branco TX"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "3221"
+        }
+      },
+      "Jobs": []
+    }
+  ]
+}

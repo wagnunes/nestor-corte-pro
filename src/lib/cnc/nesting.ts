@@ -1,0 +1,409 @@
+/**
+ * nestingService — nesting por MaxRects (Best Short Side Fit) com suporte a
+ * veio, rotação restrita, margem e GAP. Arquitetura preparada para substituição
+ * por algoritmo industrial (interface NestingInput/NestingResult estável).
+ */
+import { checkCollision, type Rect } from "./geometry";
+import { assignSheetMaterialIndexes } from "./sheet-naming";
+import type { NestedSheet, NestingResult, Piece, PlacedPiece, ProjectSettings, Rotation } from "./types";
+
+interface Instance {
+  pieceId: string;
+  code: string;
+  copyIndex: number;
+  width: number;
+  height: number;
+  allowRotation: boolean;
+}
+
+function allowedRotations(p: Piece, settings: ProjectSettings): Rotation[] {
+  if (p.rotationLocked || !settings.allowRotation) return [0];
+  // Veio definido permanece no eixo Y da chapa: rotações de 90°/270° são
+  // proibidas (inverteriam o sentido do veio); 0°/180° preservam o eixo Y.
+  if (p.grainDirection === "horizontal" || p.grainDirection === "vertical") return [0, 180];
+  return [0, 90, 180, 270];
+}
+
+/**
+ * Próxima rotação permitida na edição manual.
+ * Peças com veio giram somente 180°, preservando o veio paralelo ao eixo Y.
+ */
+export function nextAllowedRotation(
+  current: Rotation,
+  piece: Piece,
+  settings: ProjectSettings,
+): Rotation {
+  if (piece.rotationLocked || !settings.allowRotation) return current;
+  const step = piece.grainDirection === "horizontal" || piece.grainDirection === "vertical" ? 180 : 90;
+  return ((current + step) % 360) as Rotation;
+}
+
+function expandInstances(pieces: Piece[], settings: ProjectSettings): { list: Instance[]; skipped: NestingResult["unplaced"] } {
+  const list: Instance[] = [];
+  const skipped: NestingResult["unplaced"] = [];
+  for (const p of pieces) {
+    if (p.width === null || p.height === null || p.width <= 0 || p.height <= 0) {
+      skipped.push({ pieceId: p.id, code: p.code, reason: "Dimensão inválida ou não informada" });
+      continue;
+    }
+    const rots = allowedRotations(p, settings);
+    for (let i = 0; i < Math.max(1, Math.floor(p.quantity)); i++)
+      list.push({
+        pieceId: p.id,
+        code: p.code,
+        copyIndex: i + 1,
+        width: p.width,
+        height: p.height,
+        allowRotation: rots.includes(90) || rots.includes(270),
+      });
+  }
+  return { list, skipped };
+}
+
+class MaxRectsSheet {
+  free: Rect[];
+  placed: PlacedPiece[] = [];
+
+  constructor(
+    private readonly usable: Rect,
+    private readonly gap: number,
+  ) {
+    this.free = [{ ...usable }];
+  }
+
+  private score(inst: Instance, rotated: boolean, f: Rect) {
+    const w = (rotated ? inst.height : inst.width) + this.gap;
+    const h = (rotated ? inst.width : inst.height) + this.gap;
+    if (w > f.width + 1e-9 || h > f.height + 1e-9) return null;
+    const leftoverH = Math.abs(f.width - w);
+    const leftoverV = Math.abs(f.height - h);
+    return { short: Math.min(leftoverH, leftoverV), long: Math.max(leftoverH, leftoverV) };
+  }
+
+  tryPlace(inst: Instance): PlacedPiece | null {
+    let best: { f: Rect; rotated: boolean; short: number; long: number } | null = null;
+    for (const f of this.free) {
+      for (const rotated of inst.allowRotation ? [false, true] : [false]) {
+        const s = this.score(inst, rotated, f);
+        if (!s) continue;
+        if (!best || s.short < best.short - 1e-9 || (Math.abs(s.short - best.short) < 1e-9 && s.long < best.long)) {
+          best = { f, rotated, ...s };
+        }
+      }
+    }
+    if (!best) return null;
+    const w = best.rotated ? inst.height : inst.width;
+    const h = best.rotated ? inst.width : inst.height;
+    const rect: Rect = { x: best.f.x, y: best.f.y, width: w, height: h };
+    // Verificação explícita de colisão (integridade, não confia só no MaxRects)
+    for (const p of this.placed) {
+      if (checkCollision(rect, { x: p.x, y: p.y, width: p.width, height: p.height }, this.gap * 0.999)) return null;
+    }
+    const placed: PlacedPiece = {
+      instanceId: `${inst.pieceId}#${inst.copyIndex}`,
+      pieceId: inst.pieceId,
+      code: inst.code,
+      x: rect.x,
+      y: rect.y,
+      rotation: best.rotated ? 90 : 0,
+      width: w,
+      height: h,
+      copyIndex: inst.copyIndex,
+    };
+    this.placed.push(placed);
+    this.split({ x: rect.x, y: rect.y, width: w + this.gap, height: h + this.gap });
+    return placed;
+  }
+
+  private split(used: Rect) {
+    const next: Rect[] = [];
+    for (const f of this.free) {
+      if (!intersects(f, used)) {
+        next.push(f);
+        continue;
+      }
+      if (used.x > f.x) next.push({ x: f.x, y: f.y, width: used.x - f.x, height: f.height });
+      const rightX = used.x + used.width;
+      if (rightX < f.x + f.width) next.push({ x: rightX, y: f.y, width: f.x + f.width - rightX, height: f.height });
+      if (used.y > f.y) next.push({ x: f.x, y: f.y, width: f.width, height: used.y - f.y });
+      const topY = used.y + used.height;
+      if (topY < f.y + f.height) next.push({ x: f.x, y: topY, width: f.width, height: f.y + f.height - topY });
+    }
+    this.free = prune(next.filter((r) => r.width > 1e-6 && r.height > 1e-6));
+  }
+
+  get usableArea() {
+    return this.usable.width * this.usable.height;
+  }
+}
+
+function intersects(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+function contains(a: Rect, b: Rect): boolean {
+  return a.x <= b.x && a.y <= b.y && a.x + a.width >= b.x + b.width && a.y + a.height >= b.y + b.height;
+}
+
+function prune(rects: Rect[]): Rect[] {
+  const out: Rect[] = [];
+  for (let i = 0; i < rects.length; i++) {
+    let redundant = false;
+    for (let j = 0; j < rects.length; j++) {
+      if (i !== j && contains(rects[j]!, rects[i]!) && !(i < j && contains(rects[i]!, rects[j]!))) {
+        redundant = true;
+        break;
+      }
+    }
+    if (!redundant) out.push(rects[i]!);
+  }
+  return out;
+}
+
+type Heuristic = "BSSF" | "BLSF" | "BAF" | "BL";
+
+function scoreFor(h: Heuristic, f: Rect, w: number, h2: number) {
+  const leftoverH = f.width - w;
+  const leftoverV = f.height - h2;
+  const short = Math.min(leftoverH, leftoverV);
+  const long = Math.max(leftoverH, leftoverV);
+  switch (h) {
+    case "BSSF":
+      return [short, long];
+    case "BLSF":
+      return [long, short];
+    case "BAF":
+      return [f.width * f.height - w * h2, short];
+    case "BL":
+      return [f.y + h2, f.x];
+  }
+}
+
+/**
+ * Empacota uma chapa por "melhor encaixe global": em cada passo avalia todas as
+ * combinações (peça restante × retângulo livre × rotação) e escolhe a melhor,
+ * o que aproveita muito mais a chapa do que o First-Fit-Decreasing simples.
+ */
+function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristic): MaxRectsSheet {
+  const s = new MaxRectsSheet(usable, gap);
+  for (;;) {
+    let best: { idx: number; rotated: boolean; key: number[] } | null = null;
+    for (let i = 0; i < remaining.length; i++) {
+      const inst = remaining[i]!;
+      for (const rotated of inst.allowRotation ? [false, true] : [false]) {
+        const w = (rotated ? inst.height : inst.width) + gap;
+        const hh = (rotated ? inst.width : inst.height) + gap;
+        for (const f of s.free) {
+          if (w > f.width + 1e-9 || hh > f.height + 1e-9) continue;
+          const key = scoreFor(h, f, w, hh);
+          if (!best || lex(key, best.key) < 0) best = { idx: i, rotated, key };
+        }
+      }
+    }
+    if (!best) break;
+    const inst = remaining[best.idx]!;
+    const placedInst: Instance = best.rotated
+      ? { ...inst, width: inst.height, height: inst.width, allowRotation: false }
+      : { ...inst, allowRotation: false };
+    const placed = s.tryPlace(placedInst);
+    if (!placed) break;
+    if (best.rotated) {
+      placed.rotation = 90;
+      placed.width = placedInst.width;
+      placed.height = placedInst.height;
+    }
+    remaining.splice(best.idx, 1);
+  }
+  return s;
+}
+
+function lex(a: number[], b: number[]): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (Math.abs(d) > 1e-9) return d;
+  }
+  return 0;
+}
+
+type Sorter = (a: Instance, b: Instance) => number;
+
+const SORTERS: Sorter[] = [
+  (a, b) => b.width * b.height - a.width * a.height,
+  (a, b) => Math.max(b.width, b.height) - Math.max(a.width, a.height),
+  (a, b) => b.height - a.height || b.width - a.width,
+  (a, b) => b.width - a.width || b.height - a.height,
+  (a, b) => b.width + b.height - (a.width + a.height),
+];
+
+const HEURISTICS: Heuristic[] = ["BSSF", "BLSF", "BAF", "BL"];
+
+/** Chave de agrupamento: peças de espessuras (ou materiais) diferentes nunca dividem a mesma chapa. */
+function groupKey(p: Piece, settings: ProjectSettings): string {
+  const th = p.thickness ?? settings.sheet.thickness;
+  const mat = (p.material || settings.sheet.material || "").trim().toUpperCase();
+  return `${th === null ? "NA" : th.toFixed(2)}|${mat}`;
+}
+
+export function runNesting(
+  pieces: Piece[],
+  settings: ProjectSettings,
+  onProgress?: (pct: number) => void,
+): NestingResult {
+  // Agrupa por espessura + material e roda o otimizador em cada grupo separadamente.
+  const groups = new Map<string, Piece[]>();
+  for (const p of pieces) {
+    const k = groupKey(p, settings);
+    const arr = groups.get(k);
+    if (arr) arr.push(p);
+    else groups.set(k, [p]);
+  }
+
+  if (groups.size > 1) {
+    const keys = [...groups.keys()];
+    const partials = keys.map((k, i) =>
+      runNestingGroup(groups.get(k)!, settings, (pct) =>
+        onProgress?.(Math.round(((i + pct / 100) / keys.length) * 100)),
+      ),
+    );
+    const sheets: NestedSheet[] = [];
+    for (const r of partials) for (const s of r.sheets) sheets.push({ ...s, index: sheets.length + 1 });
+    const namedSheets = assignSheetMaterialIndexes(sheets);
+    onProgress?.(100);
+    return {
+      sheets: namedSheets,
+      unplaced: partials.flatMap((r) => r.unplaced),
+      totalPieces: namedSheets.reduce((a, s) => a + s.items.length, 0),
+      averageUtilization: namedSheets.length ? namedSheets.reduce((a, s) => a + s.utilization, 0) / namedSheets.length : 0,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  return runNestingGroup(pieces, settings, onProgress);
+}
+
+function runNestingGroup(
+  pieces: Piece[],
+  settings: ProjectSettings,
+  onProgress?: (pct: number) => void,
+): NestingResult {
+  const { sheet } = settings;
+  const first = pieces[0];
+  const groupThickness = first ? (first.thickness ?? sheet.thickness) : sheet.thickness;
+  const groupMaterial = first ? first.material || sheet.material || null : sheet.material || null;
+  const usable: Rect = {
+    x: sheet.margin,
+    y: sheet.margin,
+    width: sheet.width - 2 * sheet.margin,
+    height: sheet.height - 2 * sheet.margin,
+  };
+  const { list, skipped } = expandInstances(pieces, settings);
+
+  // Peças que não caberiam em nenhuma chapa (nem rotacionadas) → registradas antes.
+  const impossible: NestingResult["unplaced"] = [];
+  const feasible: Instance[] = [];
+  for (const inst of list) {
+    const fits =
+      (inst.width <= usable.width + 1e-9 && inst.height <= usable.height + 1e-9) ||
+      (inst.allowRotation && inst.height <= usable.width + 1e-9 && inst.width <= usable.height + 1e-9);
+    if (fits) feasible.push(inst);
+    else
+      impossible.push({
+        pieceId: inst.pieceId,
+        code: inst.code,
+        reason: `Não cabe na área útil ${usable.width} × ${usable.height} mm`,
+      });
+  }
+
+  // Busca multi-estratégia: combina ordenações e heurísticas de encaixe e mantém
+  // o melhor resultado (menos chapas → maior aproveitamento).
+  let bestSheets: MaxRectsSheet[] | null = null;
+  let bestKey: number[] = [];
+  const combos = SORTERS.length * HEURISTICS.length;
+  let done = 0;
+
+  for (const sorter of SORTERS) {
+    for (const h of HEURISTICS) {
+      const remaining = [...feasible].sort(sorter);
+      const sheets: MaxRectsSheet[] = [];
+      let guard = 0;
+      while (remaining.length && guard++ < 5000) {
+        const s = packSheet(remaining, usable, sheet.gap, h);
+        if (!s.placed.length) break;
+        sheets.push(s);
+      }
+      const totalUsed = sheets.reduce((a, s) => a + s.placed.reduce((b, p) => b + p.width * p.height, 0), 0);
+      const placedCount = sheets.reduce((a, s) => a + s.placed.length, 0);
+      // menos peças perdidas → menos chapas → maior densidade
+      const key = [feasible.length - placedCount, sheets.length, -totalUsed];
+      if (!bestSheets || lex(key, bestKey) < 0) {
+        bestSheets = sheets;
+        bestKey = key;
+      }
+      done++;
+      onProgress?.(Math.round((done / combos) * 100));
+    }
+  }
+
+  const sheetsOut = bestSheets ?? [];
+  const placedIds = new Set(sheetsOut.flatMap((s) => s.placed.map((p) => p.instanceId)));
+  const unplaced = [...skipped, ...impossible];
+  for (const inst of feasible) {
+    if (!placedIds.has(`${inst.pieceId}#${inst.copyIndex}`))
+      unplaced.push({ pieceId: inst.pieceId, code: inst.code, reason: "Não foi possível posicionar nesta configuração" });
+  }
+  onProgress?.(100);
+
+  const nested: NestedSheet[] = sheetsOut.map((s, i) => {
+    const usedArea = s.placed.reduce((a, p) => a + p.width * p.height, 0);
+    return {
+      index: i + 1,
+      materialIndex: i + 1,
+      width: sheet.width,
+      height: sheet.height,
+      thickness: groupThickness,
+      material: groupMaterial,
+      items: s.placed,
+      usedArea,
+      usableArea: s.usableArea,
+      utilization: (usedArea / s.usableArea) * 100,
+    };
+  });
+
+  return {
+    sheets: nested,
+    unplaced,
+    totalPieces: nested.reduce((a, s) => a + s.items.length, 0),
+    averageUtilization: nested.length ? nested.reduce((a, s) => a + s.utilization, 0) / nested.length : 0,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+
+/** Reposicionamento manual validado (arrastar peça no visualizador). */
+export function canPlaceAt(
+  sheetSpec: ProjectSettings["sheet"],
+  items: PlacedPiece[],
+  target: PlacedPiece,
+  x: number,
+  y: number,
+): boolean {
+  const usable: Rect = {
+    x: sheetSpec.margin,
+    y: sheetSpec.margin,
+    width: sheetSpec.width - 2 * sheetSpec.margin,
+    height: sheetSpec.height - 2 * sheetSpec.margin,
+  };
+  const rect: Rect = { x, y, width: target.width, height: target.height };
+  if (
+    rect.x < usable.x - 1e-6 ||
+    rect.y < usable.y - 1e-6 ||
+    rect.x + rect.width > usable.x + usable.width + 1e-6 ||
+    rect.y + rect.height > usable.y + usable.height + 1e-6
+  )
+    return false;
+  return !items.some(
+    (p) =>
+      p.instanceId !== target.instanceId &&
+      checkCollision(rect, { x: p.x, y: p.y, width: p.width, height: p.height }, sheetSpec.gap * 0.999),
+  );
+}

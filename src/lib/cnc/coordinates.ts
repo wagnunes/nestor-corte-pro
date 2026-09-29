@@ -1,0 +1,89 @@
+/**
+ * Convenção cartesiana única do CNC NEST PRO.
+ *
+ * Modelo físico (mm): origem no canto inferior esquerdo da chapa,
+ * X+ para a direita, Y+ para cima e Z+ acima da mesa.
+ * SVG/canvas usam Y crescente para baixo, portanto a inversão de Y acontece
+ * exclusivamente nestas funções de apresentação.
+ */
+export const SHEET_COORDINATE_SYSTEM = {
+  unit: "mm",
+  origin: "bottom-left",
+  xPositive: "right",
+  yPositive: "up",
+  zPositive: "above-table",
+} as const;
+
+export interface SheetPoint {
+  x: number;
+  y: number;
+}
+
+export interface ScreenOffset {
+  x: number;
+  y: number;
+}
+
+const ZERO_OFFSET: ScreenOffset = { x: 0, y: 0 };
+
+/** Converte um ponto cartesiano da chapa para SVG, preservando X e invertendo somente Y. */
+export function sheetPointToSvg(point: SheetPoint, maxY: number, offset: ScreenOffset = ZERO_OFFSET): SheetPoint {
+  return { x: offset.x + point.x, y: offset.y + maxY - point.y };
+}
+
+/** Converte a caixa inferior-esquerda da chapa para a caixa superior-esquerda usada pelo SVG. */
+export function sheetRectToSvg(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  maxY: number,
+  offset: ScreenOffset = ZERO_OFFSET,
+) {
+  return { x: offset.x + x, y: offset.y + maxY - y - height, width, height };
+}
+
+/** Converte um ponto SVG de volta para coordenadas cartesianas da chapa. */
+export function svgPointToSheet(point: SheetPoint, maxY: number, offset: ScreenOffset = ZERO_OFFSET): SheetPoint {
+  return { x: point.x - offset.x, y: maxY - (point.y - offset.y) };
+}
+
+/** Caminho SVG de pontos reais da chapa. */
+export function sheetPathToSvgPath(points: SheetPoint[], maxY: number): string {
+  return points
+    .map((point, index) => {
+      const screen = sheetPointToSvg(point, maxY);
+      return `${index ? "L" : "M"}${screen.x} ${screen.y}`;
+    })
+    .join(" ");
+}
+
+interface AxisSvgOptions {
+  originX: number;
+  originY: number;
+  size: number;
+  xColor: string;
+  yColor: string;
+  zColor: string;
+  textColor: string;
+}
+
+/** Indicador vetorial X/Y/Z para documentos SVG exportados. */
+export function coordinateAxesSvg(options: AxisSvgOptions): string {
+  const { originX: x, originY: y, size: s, xColor, yColor, zColor, textColor } = options;
+  const sw = Math.max(2, s * 0.045);
+  const font = Math.max(12, s * 0.18);
+  return `<g aria-label="Origem X0 Y0; X positivo à direita; Y positivo para cima; Z positivo acima da mesa" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="${x}" cy="${y}" r="${sw * 1.2}" fill="${textColor}" stroke="none"/>
+  <path d="M ${x} ${y} H ${x + s}" stroke="${xColor}" stroke-width="${sw}"/>
+  <path d="M ${x + s} ${y} l ${-s * 0.13} ${-s * 0.08} m ${s * 0.13} ${s * 0.08} l ${-s * 0.13} ${s * 0.08}" stroke="${xColor}" stroke-width="${sw}"/>
+  <path d="M ${x} ${y} V ${y - s}" stroke="${yColor}" stroke-width="${sw}"/>
+  <path d="M ${x} ${y - s} l ${-s * 0.08} ${s * 0.13} m ${s * 0.08} ${-s * 0.13} l ${s * 0.08} ${s * 0.13}" stroke="${yColor}" stroke-width="${sw}"/>
+  <path d="M ${x - s * 0.42} ${y + s * 0.42} L ${x + s * 0.42} ${y - s * 0.42}" stroke="${zColor}" stroke-width="${sw}"/>
+  <text x="${x + s + font * 0.2}" y="${y + font * 0.35}" fill="${xColor}" stroke="none" font-size="${font}" font-weight="700">X+</text>
+  <text x="${x + font * 0.18}" y="${y - s + font * 0.35}" fill="${yColor}" stroke="none" font-size="${font}" font-weight="700">Y+</text>
+  <text x="${x - s * 0.7}" y="${y + s * 0.65}" fill="${zColor}" stroke="none" font-size="${font}" font-weight="700">Z+</text>
+  <text x="${x + s * 0.44}" y="${y - s * 0.48}" fill="${zColor}" stroke="none" font-size="${font}" font-weight="700">Z−</text>
+  <text x="${x + font * 0.18}" y="${y + font * 1.15}" fill="${textColor}" stroke="none" font-size="${font * 0.78}">0,0</text>
+ </g>`;
+}

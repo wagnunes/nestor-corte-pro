@@ -1,0 +1,241 @@
+/**
+ * Modelo interno padronizado do CNC NEST PRO.
+ * Todas as dimensões em milímetros, precisão interna total (sem arredondamento).
+ * Sistema cartesiano das chapas: origem inferior-esquerda, X+ à direita,
+ * Y+ para cima e Z+ acima da mesa.
+ */
+
+export const NOT_INFORMED = "NÃO INFORMADO";
+
+export type OperationType =
+  | "CUT"
+  | "HOLE"
+  | "THROUGH_HOLE"
+  | "BLIND_HOLE"
+  | "SLOT"
+  | "CHANNEL"
+  | "POCKET"
+  | "RECESS"
+  | "INNER_CUT"
+  | "OUTER_CUT"
+  | "MARK"
+  | "REFERENCE"
+  | "DRILLING"
+  | "HINGE"
+  | "MINIFIX"
+  | "DOWEL"
+  | "CUSTOM";
+
+export const OPERATION_TYPES: OperationType[] = [
+  "CUT",
+  "HOLE",
+  "THROUGH_HOLE",
+  "BLIND_HOLE",
+  "SLOT",
+  "CHANNEL",
+  "POCKET",
+  "RECESS",
+  "INNER_CUT",
+  "OUTER_CUT",
+  "MARK",
+  "REFERENCE",
+  "DRILLING",
+  "HINGE",
+  "MINIFIX",
+  "DOWEL",
+  "CUSTOM",
+];
+
+export type GrainDirection = "horizontal" | "vertical" | "none" | "unknown";
+export type Face = "TOP" | "BOTTOM" | "unknown";
+export type Rotation = 0 | 90 | 180 | 270;
+
+export interface EdgeBanding {
+  top: boolean;
+  bottom: boolean;
+  left: boolean;
+  right: boolean;
+}
+
+export interface CNCOperation {
+  id: string;
+  pieceId: string;
+  type: OperationType;
+  /** canto inferior esquerdo / centro (para furos), em coordenadas locais da peça */
+  x: number | null;
+  y: number | null;
+  width: number | null;
+  height: number | null;
+  diameter: number | null;
+  depth: number | null;
+  angle: number | null;
+  face: Face;
+  tool: string | null;
+  metadata: Record<string, string | number | boolean | null>;
+}
+
+export interface PieceOrigin {
+  /** arquivo de origem */
+  file: string;
+  /** linha do CSV (1-based) ou índice do JSON */
+  line: number | null;
+  jsonPath: string | null;
+}
+
+export interface Piece {
+  id: string;
+  code: string;
+  name: string;
+  material: string;
+  thickness: number | null;
+  /** width = eixo X local (comprimento no plano da chapa) */
+  width: number | null;
+  /** height = eixo Y local */
+  height: number | null;
+  quantity: number;
+  grainDirection: GrainDirection;
+  rotationLocked: boolean;
+  edgeBanding: EdgeBanding;
+  /**
+   * Nome/cor da fita de cada aresta (ex.: "FITA BRANCO TX 22x0,45").
+   * Permite fitas DIFERENTES na mesma peça. null = fita sem identificação.
+   */
+  edgeTapes?: { top: string | null; bottom: string | null; left: string | null; right: string | null } | null;
+  /**
+   * Módulo da peça conforme o arquivo importado (ex.: SMART/Gabster:
+   * number = part.Module ou LabelData.smart_03.Value; description = smart_03.Description).
+   * null = arquivo não informou módulo.
+   */
+  module?: { number: string | null; description: string | null } | null;
+  face: Face;
+  operations: CNCOperation[];
+  /**
+   * Contorno real da peça (usinagem de contorno), em coordenadas locais mm,
+   * origem inferior-esquerda. null/ausente = peça retangular simples.
+   */
+  contour?: { x: number; y: number }[] | null;
+  origin: PieceOrigin;
+}
+
+export interface SheetSpec {
+  width: number;
+  height: number;
+  margin: number;
+  gap: number;
+  material: string;
+  thickness: number | null;
+}
+
+export interface ProjectSettings {
+  sheet: SheetSpec;
+  unit: "mm";
+  origin: "bottom-left";
+  scale: "1:1";
+  precision: number;
+  allowRotation: boolean;
+  grainMandatory: boolean;
+  dogbone: "OFF" | "AUTO" | "MANUAL";
+  defaultToolDiameter: number;
+  /** Regra do Z do corte total (01_CORTE): espessura real da peça ou profundidade do operador. */
+  cutDepthMode?: "PIECE_THICKNESS" | "OPERATOR";
+  /** Profundidade de corte total definida pelo operador (mm, positiva). */
+  operatorCutDepth?: number | null;
+  /** Configuração da exportação CNC (.TAP / pós Raizen). Ausente = padrões. */
+  cnc?: import("./cnc/types").CncSettings;
+}
+
+export interface Tool {
+  id: string;
+  name: string;
+  diameter: number;
+  type: "FRESA" | "BROCA" | "V-BIT" | "SERRA";
+  length: number;
+  radius: number;
+  application: string;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  client: string;
+  projectRef: string;
+  responsible: string;
+  date: string;
+  notes: string;
+  settings: ProjectSettings;
+  version: number;
+}
+
+export type Severity = "CRITICAL" | "ERROR" | "WARNING" | "INFO";
+export type ValidationStatus = "VALID" | "WARNING" | "ERROR" | "CRITICAL";
+
+export interface Issue {
+  id: string;
+  severity: Severity;
+  code: string;
+  message: string;
+  pieceId?: string;
+  pieceCode?: string;
+  operationId?: string;
+}
+
+export interface PlacedPiece {
+  instanceId: string;
+  pieceId: string;
+  code: string;
+  /** posição do canto inferior esquerdo na chapa */
+  x: number;
+  y: number;
+  rotation: Rotation;
+  /** dimensões efetivas depois da rotação */
+  width: number;
+  height: number;
+  copyIndex: number;
+}
+
+export interface NestedSheet {
+  index: number;
+  /** sequência desta chapa dentro da mesma nomenclatura importada e espessura */
+  materialIndex?: number;
+  /** largura física no eixo X positivo, em mm */
+  width: number;
+  /** altura física no eixo Y positivo, em mm */
+  height: number;
+  /** espessura das peças desta chapa (peças de espessuras diferentes nunca dividem chapa) */
+  thickness: number | null;
+  /** material das peças desta chapa */
+  material: string | null;
+  items: PlacedPiece[];
+  usedArea: number;
+  usableArea: number;
+  utilization: number;
+}
+
+export interface NestingResult {
+  sheets: NestedSheet[];
+  unplaced: { pieceId: string; code: string; reason: string }[];
+  totalPieces: number;
+  averageUtilization: number;
+  createdAt: string;
+}
+
+export interface AuditReport {
+  piecesReceived: number;
+  piecesProcessed: number;
+  operationsReceived: number;
+  operationsProcessed: number;
+  lossPieces: number;
+  lossOperations: number;
+  critical: boolean;
+  notes: string[];
+}
+
+export interface ProjectVersion {
+  version: number;
+  createdAt: string;
+  author: string;
+  changes: string;
+  pieceCount: number;
+  sheetCount: number;
+  utilization: number;
+}

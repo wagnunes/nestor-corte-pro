@@ -1,0 +1,95 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Play } from "lucide-react";
+import { PageHeader } from "@/components/cnc/AppShell";
+import { round } from "@/lib/cnc/geometry";
+import { useCnc } from "@/lib/cnc/store";
+import { ImportPanel } from "@/components/cnc/ImportPanel";
+import { ProjetoPanel } from "@/components/cnc/ProjetoPanel";
+import { Button } from "@/components/ui/button";
+
+export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Dashboard — CNC NEST PRO" },
+      {
+        name: "description",
+        content:
+          "Painel de produção CNC: peças processadas, chapas utilizadas, aproveitamento médio, erros pendentes e últimos arquivos importados.",
+      },
+      { property: "og:title", content: "Dashboard — CNC NEST PRO" },
+      {
+        property: "og:description",
+        content: "Painel de produção do plano de corte CNC: chapas, aproveitamento e validação.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: Dashboard,
+});
+
+function Dashboard() {
+  const { pieces, nesting, validation, project } = useCnc();
+  const totalPieces = pieces.reduce((a, p) => a + p.quantity, 0);
+  const totalOps = pieces.reduce((a, p) => a + p.operations.length, 0);
+
+  return (
+    <div className="dashboard-page">
+      <PageHeader
+        title="Dashboard"
+        actions={
+          <Button asChild><Link to="/nesting"><Play /> Gerar plano de corte</Link></Button>
+        }
+      />
+
+      <ImportPanel />
+
+      <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+        <Kpi label="Peças (instâncias)" value={String(totalPieces)} hint={`${pieces.length} códigos`} />
+        <Kpi label="Operações CNC" value={String(totalOps)} hint="furos, rasgos, pockets, marcações" />
+        <Kpi label="Chapas utilizadas" value={String(nesting?.sheets.length ?? 0)} hint={`${project.settings.sheet.width} × ${project.settings.sheet.height} mm (X × Y)`} />
+        <Kpi
+          label="Aproveitamento médio"
+          value={nesting ? `${round(nesting.averageUtilization, 1)}%` : "—"}
+          hint={nesting ? `desperdício ${round(100 - nesting.averageUtilization, 1)}%` : "sem nesting"}
+        />
+        <Kpi
+          label="Erros pendentes"
+          value={String(validation.counts.CRITICAL + validation.counts.ERROR)}
+          hint={`${validation.counts.WARNING} avisos`}
+          tone={validation.counts.CRITICAL ? "critical" : validation.counts.ERROR ? "error" : "ok"}
+        />
+      </div>
+
+      <div className="mt-3">
+        <ProjetoPanel />
+      </div>
+    </div>
+  );
+}
+
+function Kpi({
+  label,
+  value,
+  hint,
+  tone = "ok",
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  tone?: "ok" | "error" | "critical";
+}) {
+  return (
+    <div className="panel border-t-2 border-t-primary/50 p-3">
+      <p className="tech-label">{label}</p>
+      <p
+        className={`num mt-1 text-2xl font-semibold ${
+          tone === "critical" ? "text-critical" : tone === "error" ? "text-error" : "text-foreground"
+        }`}
+      >
+        {value}
+      </p>
+      <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
+    </div>
+  );
+}

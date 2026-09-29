@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { defaultProject } from "../demo";
+import type { NestedSheet, Piece } from "../types";
+import { cncSettingsOf, exportSheetTap } from "./cnc-exporter";
+import { rectOutsidePath } from "./geometry-parser";
+
+const ref = readFileSync(join(__dirname, "../__fixtures__/CHAPA_001.tap"), "utf8").split(/\r?\n/);
+
+function piece(): Piece {
+  return {
+    id: "p1", code: "1401", name: "LATERAL", material: "MDF", thickness: 15, width: 600, height: 400, quantity: 1,
+    grainDirection: "none", rotationLocked: false, edgeBanding: { top: false, bottom: false, left: false, right: false },
+    face: "TOP", origin: { file: "t", line: 1, jsonPath: null },
+    operations: [
+      { id: "h1", pieceId: "p1", type: "HOLE", x: 50, y: 50, width: null, height: null, diameter: 5, depth: 1, angle: null, face: "TOP", tool: null, metadata: {} },
+      { id: "h2", pieceId: "p1", type: "HINGE", x: 100, y: 200, width: null, height: null, diameter: 35, depth: 13, angle: null, face: "TOP", tool: null, metadata: {} },
+      { id: "s1", pieceId: "p1", type: "SLOT", x: 20, y: 15, width: 560, height: 7, depth: 8, diameter: null, angle: null, face: "TOP", tool: null, metadata: {} },
+    ],
+  };
+}
+
+const sheet: NestedSheet = {
+  index: 1, width: 2740, height: 1840, thickness: 15, material: "MDF",
+  items: [{ instanceId: "i1", pieceId: "p1", code: "1401", x: 300, y: 600, rotation: 0, width: 600, height: 400, copyIndex: 0 }],
+  usedArea: 0, usableArea: 0, utilization: 0,
+};
+
+describe("exportação TAP Raizen", () => {
+  const settings = defaultProject().settings;
+  // rasgo de 7 mm precisa de fresa ≤ 7
+  const r = exportSheetTap(sheet, [piece()], settings);
+
+  it("gera sem erros e com a estrutura do CHAPA_001.tap", () => {
+    expect(r.issues.filter((i) => i.level === "ERROR")).toEqual([]);
+    const lines = r.text!.split("\r\n").slice(0, -1);
+    expect(r.text!.includes("\r\n")).toBe(true);
+    expect(lines[0]).toBe("(RAIZEN - Solid V1.01 - by Wagner Nunes)");
+    // linhas 2..10 idênticas estruturalmente à referência (N5 M157 … N10 M150)
+    expect(lines.slice(1, 7)).toEqual(ref.slice(1, 7).map((l) => l.replace(/:1\)/, ":1)")));
+    expect(lines[7]).toBe("N8 T1 M6");
+    expect(lines[9]).toBe("N10 M150");
+    expect(lines[10]).toMatch(/^N11G00X\d+\.\d{3}Y\d+\.\d{3}$/);
+    expect(lines.some((l) => /^N\d+G1X[\d.]+Y[\d.]+Z14\.000F600\.0$/.test(l))).toBe(true);
+    expect(lines.some((l) => /G00X[\d.]+Y[\d.]+Z20\.080$/.test(l))).toBe(true);
+    expect(lines.some((l) => /G3X[\d.-]+Y[\d.-]+I-?[\d.]+J-?[\d.]+/.test(l))).toBe(true);
+    expect(lines.some((l) => /Z-0\.200/.test(l))).toBe(true);
+    const strip = (a: string[]) => a.map((l) => l.replace(/^N\d+ /, ""));
+    expect(strip(lines.slice(-8))).toEqual(strip(ref.filter((l) => l.trim()).slice(-8)));
+    expect(lines[lines.length - 1]).toBe("%");
+  });
+
+  it("troca de ferramenta com M5 e bloco de comentário", () => {
+    const lines = r.text!.split("\r\n").slice(0, -1);
+    const tc = lines.findIndex((l, i) => i > 10 && / T\d+ M6$/.test(l));
+    expect(lines[tc - 5]).toMatch(/^N\d+ M5$/);
+    expect(lines[tc - 3]).toBe("(######## Troca de ferramentas ########)");
+    expect(lines[tc + 1]).toMatch(/^N\d+ M3 S\d+$/);
+  });
+
+  it("furo Ø35 é sempre interpolado; demais diâmetros usam a broca de mesmo diâmetro", () => {
+    const cnc = cncSettingsOf(settings);
+    const s = {
+      ...settings,
+      cnc: { ...cnc, toolByLayer: { "02_FUROS_D5_P1": 1, "03_FUROS_D35_P13": 35 } },
+    };
+    const res = exportSheetTap(sheet, [piece()], s);
+    expect(res.issues.filter((i) => i.level === "ERROR")).toEqual([]);
+    const hole = res.ops.find((o) => o.operationId === "h1");
+    const hinge = res.ops.find((o) => o.operationId === "h2");
+    // Ø5: broca T1 (mesmo diâmetro), furação direta
+    expect(hole?.layer).toBe("02_FUROS_D5_P1");
+    expect(hole?.tool).toBe(1);
+    expect(hole?.kind).toBe("DRILL");
+    // Ø35: interpolado com a fresa padrão de BORE (T8, Ø6), mesmo com broca Ø35 no banco
+    expect(hinge?.layer).toBe("03_FUROS_D35_P13");
+    expect(hinge?.kind).toBe("BORE");
+    expect(hinge?.tool).toBe(cnc.toolFor.BORE);
+    expect(hinge?.paths[0]?.segs.some((seg) => seg.kind === "arc")).toBe(true);
+    expect(res.toolsUsed).toContain(1);
+    expect(res.toolsUsed).toContain(cnc.toolFor.BORE);
+  });
+
+  it("furo Ø35 com broca caneco quando hole35Mode = DRILL", () => {
+    const cnc = cncSettingsOf(settings);
+    const s = { ...settings, cnc: { ...cnc, hole35Mode: "DRILL" as const } };
+    const res = exportSheetTap(sheet, [piece()], s);
+    expect(res.issues.filter((i) => i.level === "ERROR")).toEqual([]);
+    const hinge = res.ops.find((o) => o.operationId === "h2");
+    expect(hinge?.kind).toBe("DRILL");
+    expect(hinge?.tool).toBe(35);
+    expect(hinge?.paths).toEqual([]);
+  });
+
+  it("camada sem ferramenta específica cai no padrão por tipo", () => {
+    const res = exportSheetTap(sheet, [piece()], settings);
+    const hole = res.ops.find((o) => o.operationId === "h1");
+    expect(hole?.tool).toBe(cncSettingsOf(settings).toolFor.DRILL);
+  });
+
+  it("bloqueia operação sem profundidade", () => {
+    const p = piece();
+    p.operations[2]!.depth = null;
+    const bad = exportSheetTap(sheet, [p], settings);
+    expect(bad.text).toBeNull();
+    expect(bad.issues.some((i) => i.operationId === "s1")).toBe(true);
+  });
+
+  it("usa quatro retas e cantos quadrados no contorno retangular com compensação da ferramenta", () => {
+    expect(rectOutsidePath(300, 600, 900, 1000, 3)).toEqual({
+      start: { x: 903, y: 597 },
+      segs: [
+        { kind: "line", x: 903, y: 1003 },
+        { kind: "line", x: 297, y: 1003 },
+        { kind: "line", x: 297, y: 597 },
+        { kind: "line", x: 903, y: 597 },
+      ],
+      closed: true,
+    });
+    const rectangular = exportSheetTap(sheet, [piece()], settings);
+    const contour = rectangular.ops.find((op) => op.kind === "OUTER_CUT" && op.operationId === null);
+    expect(contour?.paths[0]?.segs.every((seg) => seg.kind === "line")).toBe(true);
+    expect(rectangular.text).not.toBeNull();
+    expect(rectangular.moves.some((move) => move.g === "G3")).toBe(true); // furo interpolado continua circular
+  });
+});
+
+import { autoToolForLayer } from "./tool-manager";
+import { DEFAULT_CNC_SETTINGS } from "./types";
+describe("associação automática camada → broca", () => {
+  it("05_FUROS_D8_P11 associa a broca Ø8", () => {
+    expect(autoToolForLayer("05_FUROS_D8_P11", DEFAULT_CNC_SETTINGS)?.number).toBe(4);
+    expect(autoToolForLayer("03_FUROS_D35_P13", DEFAULT_CNC_SETTINGS)).toBeNull();
+    expect(autoToolForLayer("03_FUROS_D35_P13", { ...DEFAULT_CNC_SETTINGS, hole35Mode: "DRILL" })?.number).toBe(35);
+  });
+
+  it("01_CORTE, 05_RECORTES e 04_CANAIS associam a fresa Ø6 de corte (T3)", () => {
+    expect(autoToolForLayer("01_CORTE", DEFAULT_CNC_SETTINGS)?.number).toBe(3);
+    expect(autoToolForLayer("05_RECORTES", DEFAULT_CNC_SETTINGS)?.number).toBe(3);
+    expect(autoToolForLayer("04_CANAIS", DEFAULT_CNC_SETTINGS)?.number).toBe(3);
+    // Sem fresa Ø6 no banco, não associa nada (cai no padrão por tipo).
+    const semFresa6 = { ...DEFAULT_CNC_SETTINGS, tools: DEFAULT_CNC_SETTINGS.tools.filter((t) => !(Math.abs(t.diameter - 6) <= 0.05 && /FRESA/i.test(t.description))) };
+    expect(autoToolForLayer("01_CORTE", semFresa6)).toBeNull();
+  });
+});
