@@ -146,11 +146,41 @@ export function generateTap(ordered: CncOperation[], cnc: CncSettings, post: Pos
       const path = op.paths[pi]!;
       if (pi > 0) rapid(path.start.x, path.start.y, cnc.safeZ);
       const rampL = cnc.rampDistance ?? 40;
-      const useRamp = (cnc.rampEnabled ?? true) && t.number === (cnc.rampTool ?? 3) && path.closed && rampL > 0
+      // Rampa da T3 também aplicada a CANAL e RECORTE INTERNO, qualquer que seja a ferramenta.
+      const rampKind = op.kind === "CHANNEL" || op.kind === "INNER_CUT";
+      const useRamp = (cnc.rampEnabled ?? true) && (t.number === (cnc.rampTool ?? 3) || rampKind) && rampL > 0
         && path.segs[0]?.kind === "line";
       for (let li = 0; li < levels.length; li++) {
         const z = levels[li]!;
         if (li > 0 && !path.closed) rapid(path.start.x, path.start.y, cnc.safeZ);
+        if (useRamp && !path.closed) {
+          // Caminho aberto: desce em rampa no início, volta ao ponto inicial na profundidade e segue o percurso.
+          const zFrom = li > 0 ? levels[li - 1]! : top;
+          feed(path.start.x, path.start.y, zFrom, t.plungeFeed);
+          const L = rampL;
+          let acc = 0, p = { ...path.start };
+          for (const sg of path.segs) {
+            if (sg.kind !== "line") break;
+            const d = Math.hypot(sg.x - p.x, sg.y - p.y);
+            if (d <= 1e-9) continue;
+            if (acc + d >= L - 1e-9) {
+              const k = (L - acc) / d;
+              acc = L;
+              feed(p.x + (sg.x - p.x) * k, p.y + (sg.y - p.y) * k, z, t.feed);
+              break;
+            }
+            acc += d;
+            feed(sg.x, sg.y, zFrom + (z - zFrom) * (acc / L), t.feed);
+            p = { x: sg.x, y: sg.y };
+          }
+          if (acc < L) feed(pos.x, pos.y, z, t.plungeFeed);
+          feed(path.start.x, path.start.y, z, t.feed);
+          for (const sg of path.segs) {
+            if (sg.kind === "line") feed(sg.x, sg.y, z, t.feed);
+            else arc(sg.cw, sg.x, sg.y, sg.cx, sg.cy, t.feed);
+          }
+          continue;
+        }
         if (useRamp) {
           // Rampa suave: desce do nível anterior (ou topo) até z ao longo dos primeiros segmentos retos.
           const zFrom = li > 0 ? levels[li - 1]! : top;
