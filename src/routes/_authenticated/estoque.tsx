@@ -1,0 +1,266 @@
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { ArrowDown, ArrowUp, Package, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { PageHeader } from "@/components/cnc/AppShell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { deleteOffcut, listAllOffcuts } from "@/lib/offcuts.functions";
+import { OFFCUT_MIN } from "@/lib/cnc/offcuts";
+import { fmt } from "@/lib/cnc/geometry";
+import { cn } from "@/lib/utils";
+
+interface OffcutRow {
+  id: string;
+  material: string;
+  thickness: number;
+  width: number;
+  height: number;
+  source: "manual" | "auto";
+  notes: string | null;
+  origin_project_id: string | null;
+  consumed_at: string | null;
+  consumed_project_id: string | null;
+  created_at: string;
+}
+
+type SortKey = "material" | "thickness" | "width" | "height" | "area" | "created_at";
+type Situacao = "available" | "consumed" | "all";
+
+const num = (v: string) => {
+  const n = Number(v.replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+export const Route = createFileRoute("/_authenticated/estoque")({
+  head: () => ({
+    meta: [
+      { title: "Estoque de sobras — Nestor Corte Pro" },
+      {
+        name: "description",
+        content:
+          "Consulte, filtre e ordene as sobras de chapa cadastradas por material, espessura e dimensões.",
+      },
+      { property: "og:title", content: "Estoque de sobras — Nestor Corte Pro" },
+      { property: "og:description", content: "Consulta, filtros e ordenação do estoque de sobras de chapa." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: EstoquePage,
+});
+
+function EstoquePage() {
+  const listAll = useServerFn(listAllOffcuts);
+  const del = useServerFn(deleteOffcut);
+  const qc = useQueryClient();
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["offcuts", "all"],
+    queryFn: () => listAll(),
+  });
+
+  const [q, setQ] = useState("");
+  const [thickness, setThickness] = useState("");
+  const [source, setSource] = useState<Situacao | "all">("all");
+  const [minX, setMinX] = useState("");
+  const [minY, setMinY] = useState("");
+  const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({
+    key: "created_at",
+    dir: "desc",
+  });
+
+  const rows = data ?? [];
+
+  const thicknesses = useMemo(
+    () => Array.from(new Set(rows.map((r) => r.thickness))).sort((a, b) => a - b),
+    [rows],
+  );
+
+  const filtered = useMemo(() => {
+    const qx = q.trim().toLowerCase();
+    const minW = num(minX);
+    const minH = num(minY);
+    const th = num(thickness);
+    return rows.filter((r) => {
+      if (source === "available" && r.consumed_at) return false;
+      if (source === "consumed" && !r.consumed_at) return false;
+      if (qx && !r.material.toLowerCase().includes(qx)) return false;
+      if (th !== null && r.thickness !== th) return false;
+      if (minW !== null && r.width < minW) return false;
+      if (minH !== null && r.height < minH) return false;
+      return true;
+    });
+  }, [rows, q, thickness, source, minX, minY]);
+
+  const sorted = useMemo(() => {
+    const dir = sort.dir === "asc" ? 1 : -1;
+    const by: Record<SortKey, (a: OffcutRow, b: OffcutRow) => number> = {
+      material: (a, b) => a.material.localeCompare(b.material, "pt-BR"),
+      thickness: (a, b) => a.thickness - b.thickness,
+      width: (a, b) => a.width - b.width,
+      height: (a, b) => a.height - b.height,
+      area: (a, b) => a.width * a.height - b.width * b.height,
+      created_at: (a, b) => a.created_at.localeCompare(b.created_at),
+    };
+    return [...filtered].sort((a, b) => by[sort.key](a, b) * dir);
+  }, [filtered, sort]);
+
+  const totalArea = sorted.reduce((acc, r) => acc + (r.width * r.height) / 1e6, 0);
+  const availableArea = sorted
+    .filter((r) => !r.consumed_at)
+    .reduce((acc, r) => acc + (r.width * r.height) / 1e6, 0);
+
+  function toggleSort(key: SortKey) {
+    setSort((s) =>
+      s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "material" ? "asc" : "desc" },
+    );
+  }
+
+  async function remove(id: string) {
+    if (!confirm("Excluir esta sobra do estoque?")) return;
+    try {
+      await del({ data: { id } });
+      await qc.invalidateQueries({ queryKey: ["offcuts"] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Falha ao excluir");
+    }
+  }
+
+  function Th({ label, k, className }: { label: string; k: SortKey; className?: string }) {
+    const active = sort.key === k;
+    return (
+      <th className={cn("tech-label border-b border-border p-2 text-left", className)}>
+        <button
+          type="button"
+          onClick={() => toggleSort(k)}
+          className={cn("inline-flex items-center gap-1 uppercase hover:text-foreground", active && "text-foreground")}
+          aria-label={`Ordenar por ${label}`}
+        >
+          {label}
+          {active &&
+            (sort.dir === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden />)}
+        </button>
+      </th>
+    );
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Estoque de sobras"
+        description="Sobras de chapa com pelo menos 900 × 900 mm, disponíveis para uso no nesting."
+        actions={
+          <span className="tech-label flex items-center gap-2">
+            <Package className="size-4" /> {sorted.length} sobra(s)
+          </span>
+        }
+      />
+
+      <section className="panel mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div>
+          <Label htmlFor="es-mat">Material</Label>
+          <Input id="es-mat" placeholder="Buscar material…" maxLength={200} value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <div>
+          <Label htmlFor="es-th">Espessura (mm)</Label>
+          <select
+            id="es-th"
+            value={thickness}
+            onChange={(e) => setThickness(e.target.value)}
+            className="h-9 w-full rounded-md border border-border bg-transparent px-2 text-sm"
+          >
+            <option value="">Todas</option>
+            {thicknesses.map((t) => (
+              <option key={t} value={String(t)}>
+                {fmt(t)} mm
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <Label htmlFor="es-src">Situação</Label>
+          <select
+            id="es-src"
+            value={source}
+            onChange={(e) => setSource(e.target.value as Situacao | "all")}
+            className="h-9 w-full rounded-md border border-border bg-transparent px-2 text-sm"
+          >
+            <option value="all">Todas</option>
+            <option value="available">Disponíveis</option>
+            <option value="consumed">Já usadas</option>
+          </select>
+        </div>
+        <div>
+          <Label htmlFor="es-w">Largura X mínima (mm)</Label>
+          <Input id="es-w" inputMode="decimal" placeholder={`≥ ${OFFCUT_MIN}`} value={minX} onChange={(e) => setMinX(e.target.value)} />
+        </div>
+        <div>
+          <Label htmlFor="es-h">Altura Y mínima (mm)</Label>
+          <Input id="es-h" inputMode="decimal" placeholder={`≥ ${OFFCUT_MIN}`} value={minY} onChange={(e) => setMinY(e.target.value)} />
+        </div>
+      </section>
+
+      <p className="num mb-3 text-sm text-muted-foreground">
+        {sorted.length} sobra(s) · área listada {fmt(totalArea, 3)} m² · área disponível {fmt(availableArea, 3)} m²
+      </p>
+
+      {isLoading ? (
+        <p className="panel p-4 text-sm text-muted-foreground">Carregando…</p>
+      ) : error ? (
+        <p className="panel p-4 text-sm text-critical">Não foi possível carregar o estoque de sobras.</p>
+      ) : sorted.length === 0 ? (
+        <p className="panel p-4 text-sm text-muted-foreground">Nenhuma sobra corresponde aos filtros.</p>
+      ) : (
+        <div className="panel overflow-x-auto">
+          <table className="num w-full border-collapse text-sm">
+            <thead>
+              <tr className="bg-secondary">
+                <Th label="Material" k="material" />
+                <Th label="Esp." k="thickness" />
+                <Th label="X (mm)" k="width" />
+                <Th label="Y (mm)" k="height" />
+                <Th label="Área" k="area" />
+                <th className="tech-label border-b border-border p-2 text-left">Origem</th>
+                <th className="tech-label border-b border-border p-2 text-left">Situação</th>
+                <Th label="Cadastrada" k="created_at" />
+                <th className="tech-label border-b border-border p-2 text-left">Observação</th>
+                <th className="tech-label border-b border-border p-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((r) => (
+                <tr key={r.id} className="odd:bg-card">
+                  <td className="border-b border-border p-2 font-medium">{r.material}</td>
+                  <td className="border-b border-border p-2">{fmt(r.thickness)} mm</td>
+                  <td className="border-b border-border p-2">{fmt(r.width)}</td>
+                  <td className="border-b border-border p-2">{fmt(r.height)}</td>
+                  <td className="border-b border-border p-2">{fmt((r.width * r.height) / 1e6, 3)} m²</td>
+                  <td className="border-b border-border p-2">{r.source === "auto" ? "Automática" : "Manual"}</td>
+                  <td className="border-b border-border p-2">
+                    {r.consumed_at ? "Já usada" : "Disponível"}
+                  </td>
+                  <td className="border-b border-border p-2">{new Date(r.created_at).toLocaleDateString("pt-BR")}</td>
+                  <td className="border-b border-border p-2 max-w-64 truncate text-muted-foreground" title={r.notes ?? undefined}>
+                    {r.notes || "—"}
+                  </td>
+                  <td className="border-b border-border p-2 text-right">
+                    <button
+                      onClick={() => remove(r.id)}
+                      className="rounded p-1 text-destructive hover:bg-destructive/10"
+                      title="Excluir"
+                      aria-label={`Excluir sobra ${r.material} ${fmt(r.width)} × ${fmt(r.height)} mm`}
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

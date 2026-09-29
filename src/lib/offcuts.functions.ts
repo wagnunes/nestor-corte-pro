@@ -17,6 +17,25 @@ export const listOffcuts = createServerFn({ method: "GET" })
       width: Number(r.width),
       height: Number(r.height),
     }));
+}
+
+/** Lista completa do estoque, incluindo sobras já usadas (para a tela Estoque). */
+export const listAllOffcuts = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase
+      .from("offcuts")
+      .select(
+        "id, material, thickness, width, height, source, notes, origin_project_id, consumed_at, consumed_project_id, created_at",
+      )
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((r) => ({
+      ...r,
+      thickness: Number(r.thickness),
+      width: Number(r.width),
+      height: Number(r.height),
+    }));
   });
 
 const offcutInput = z.object({
