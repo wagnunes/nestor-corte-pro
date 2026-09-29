@@ -19,7 +19,7 @@ interface OffcutRow {
   thickness: number;
   width: number;
   height: number;
-  source: "manual" | "auto";
+  source: string;
   notes: string | null;
   origin_project_id: string | null;
   consumed_at: string | null;
