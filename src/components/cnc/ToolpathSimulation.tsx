@@ -633,7 +633,6 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
               <span className="technical-viewer__legend-item text-op-cut">━━ Área usinada</span><span className="technical-viewer__legend-item text-warning">┄┄ Movimento rápido</span><span>Contorno = peça · círculo = diâmetro real</span>
             </div>
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">Roda ou gesto de pinça: zoom no ponto indicado · arraste: mover a vista. A velocidade dos movimentos rápidos é ilustrativa.</p>
         </div>
       </div>
     </div>
