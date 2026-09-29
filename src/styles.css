@@ -510,6 +510,7 @@
   .sheet-workspace { display: flex; flex-direction: column; }
   .sheet-workspace-center { order: -1; min-height: 540px; }
   .sheet-workspace-side { overflow: visible; }
+  .cnc-page > .sheet-workspace > section { order: -1; }
 }
 
 .technical-viewer__swatch {
