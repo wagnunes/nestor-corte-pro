@@ -7,6 +7,8 @@ import type { OperationColors } from "@/lib/cnc/store";
 import { layerForOperation } from "@/lib/cnc/dxf";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { sheetName } from "@/lib/cnc/sheet-naming";
+import { Button } from "@/components/ui/button";
+import { Maximize2, Minus, Plus } from "lucide-react";
 
 interface Props {
   sheet: NestedSheet;
@@ -18,7 +20,6 @@ interface Props {
   onMove: (instanceId: string, x: number, y: number) => boolean;
   /** Chamado uma vez ao iniciar o arraste de uma peça. */
   onDragStart?: () => void;
-  height?: number;
   /** Quando falso, sobreposições são permitidas e destacadas. */
   collisionEnabled?: boolean;
 }
@@ -57,11 +58,12 @@ export function NestingCanvas({
   onSelect,
   onMove,
   onDragStart,
-  height = 560,
   collisionEnabled = true,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ scale: 0.28, tx: 20, ty: 20 });
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const [drag, setDrag] = useState<
     | { mode: "pan"; startX: number; startY: number; tx: number; ty: number }
     | { mode: "piece"; id: string; offX: number; offY: number; ok: boolean }
@@ -71,13 +73,47 @@ export function NestingCanvas({
 
   const fit = useCallback(() => {
     const w = wrapRef.current?.clientWidth ?? 800;
-    const scale = Math.min((w - 40) / sheet.width, (height - 40) / sheet.height);
-    setView({ scale, tx: 20, ty: 20 });
-  }, [sheet.width, sheet.height, height]);
+    const h = wrapRef.current?.clientHeight ?? 560;
+    const scale = Math.min((w - 40) / sheet.width, (h - 40) / sheet.height);
+    setView({ scale, tx: (w - sheet.width * scale) / 2, ty: (h - sheet.height * scale) / 2 });
+  }, [sheet.index, sheet.width, sheet.height]);
 
   useEffect(() => {
     fit();
+    const el = wrapRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [fit]);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
+      const current = viewRef.current;
+      const scale = Math.min(2, Math.max(0.03, current.scale * Math.exp(-dy * 0.0015)));
+      setView({ scale, tx: mx - (mx - current.tx) * scale / current.scale, ty: my - (my - current.ty) * scale / current.scale });
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
+
+  const zoom = (factor: number) => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const mx = el.clientWidth / 2;
+    const my = el.clientHeight / 2;
+    setView((v) => {
+      const scale = Math.min(2, Math.max(0.03, v.scale * factor));
+      return { scale, tx: mx - (mx - v.tx) * scale / v.scale, ty: my - (my - v.ty) * scale / v.scale };
+    });
+  };
 
   const toSheetCoords = (clientX: number, clientY: number) => {
     const rect = wrapRef.current?.getBoundingClientRect();
@@ -85,18 +121,6 @@ export function NestingCanvas({
     const px = clientX - rect.left - view.tx;
     const py = clientY - rect.top - view.ty;
     return svgPointToSheet({ x: px / view.scale, y: py / view.scale }, sheet.height);
-  };
-
-  const onWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-    const rect = wrapRef.current!.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    setView((v) => {
-      const scale = Math.min(2, Math.max(0.03, v.scale * factor));
-      return { scale, tx: mx - ((mx - v.tx) * scale) / v.scale, ty: my - ((my - v.ty) * scale) / v.scale };
-    });
   };
 
   const byId = new Map(pieces.map((p) => [p.id, p]));
@@ -141,9 +165,9 @@ export function NestingCanvas({
   const flipY = (y: number, h: number) => sheetRectToSvg(0, y, 0, h, sheet.height).y * view.scale;
 
   return (
-    <div className="technical-viewer">
+    <div className="technical-viewer flex min-h-0 flex-1 flex-col">
       <div className="technical-viewer__bar">
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="tech-label">{sheetName(sheet)}</span>
           <span className="num text-muted-foreground">
             {sheet.width} × {sheet.height} mm
@@ -155,28 +179,14 @@ export function NestingCanvas({
           <span className="num text-muted-foreground">
             X {round(cursor.x, 2)} / Y {round(cursor.y, 2)} mm
           </span>
-          <button className="rounded border border-border px-2 py-1 hover:bg-secondary" onClick={fit}>
-            Ajustar
-          </button>
-          <button
-            className="rounded border border-border px-2 py-1 hover:bg-secondary"
-            onClick={() => setView((v) => ({ ...v, scale: v.scale * 1.2 }))}
-          >
-            +
-          </button>
-          <button
-            className="rounded border border-border px-2 py-1 hover:bg-secondary"
-            onClick={() => setView((v) => ({ ...v, scale: Math.max(0.03, v.scale / 1.2) }))}
-          >
-            −
-          </button>
+          <Button variant="outline" size="icon" className="size-7" onClick={fit} title="Ajustar chapa" aria-label="Ajustar chapa"><Maximize2 className="size-3.5" /></Button>
+          <Button variant="outline" size="icon" className="size-7" onClick={() => zoom(1.2)} title="Ampliar" aria-label="Ampliar"><Plus className="size-3.5" /></Button>
+          <Button variant="outline" size="icon" className="size-7" onClick={() => zoom(1 / 1.2)} title="Reduzir" aria-label="Reduzir"><Minus className="size-3.5" /></Button>
         </div>
       </div>
       <div
         ref={wrapRef}
-        className="technical-viewer__canvas touch-none select-none"
-        style={{ height }}
-        onWheel={onWheel}
+        className="technical-viewer__canvas min-h-0 flex-1 touch-none select-none"
         onPointerDown={(e) => onPointerDown(e)}
         onPointerMove={onPointerMove}
         onPointerUp={() => setDrag(null)}

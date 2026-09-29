@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArrowRightLeft, Magnet, Move, Play, Redo2, RotateCw, Trash2, Undo2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { NestingCanvas } from "@/components/cnc/NestingCanvas";
 import { OffcutsPanel, toNestingOffcuts, useOffcuts } from "@/components/cnc/OffcutsPanel";
@@ -17,7 +18,7 @@ export const Route = createFileRoute("/_authenticated/nesting")({
       {
         name: "description",
         content:
-          "Nesting automático em chapas de MDF 1840 × 2740 mm (largura X, altura Y) com edição manual, zoom, pan, rotação validada, undo/redo e cálculo de aproveitamento.",
+          "Nesting automático em chapas verticais, com edição manual, zoom, pan, rotação validada, undo/redo e cálculo de aproveitamento.",
       },
       { property: "og:title", content: "Nesting e editor CAD — Nestor Corte Pro" },
       { property: "og:description", content: "Posicionamento automático e revisão manual do plano de corte." },
@@ -84,155 +85,34 @@ function NestingPage() {
   const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet);
 
   return (
-    <div>
-      <PageHeader
-        title="Nesting"
-        actions={
-          <>
-            <button onClick={undo} className="rounded border border-border bg-card px-2 py-2 text-sm hover:bg-secondary" title="Undo">
-              <Undo2 className="size-4" />
-            </button>
-            <button onClick={redo} className="rounded border border-border bg-card px-2 py-2 text-sm hover:bg-secondary" title="Redo">
-              <Redo2 className="size-4" />
-            </button>
-            <button
-              onClick={() => {
-                const next = !collisionOn;
-                setCollisionOn(next);
-                toast.message(next ? "Colisão ativada." : "Colisão desligada — movimentação livre das peças.");
-              }}
-              aria-pressed={!collisionOn}
-              title={collisionOn ? "Colisão ativa (clique para desligar)" : "Colisão desligada (clique para ativar)"}
-              className={`inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm ${
-                collisionOn
-                  ? "border-border bg-card hover:bg-secondary"
-                  : "border-warning/60 bg-warning/15 text-warning hover:bg-warning/25"
-              }`}
-            >
-              {collisionOn ? <Magnet className="size-4" /> : <Move className="size-4" />}
-              {collisionOn ? "Colisão: ativa" : "Colisão: desligada"}
-            </button>
-            <button
-              onClick={run}
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            >
-              <Play className="size-4" /> {nesting ? "Reprocessar" : "Gerar plano de corte"}
-            </button>
-          </>
-        }
-      />
-
-      {progress && (
-        <div className="panel processing-progress mb-4 p-4" role="status" aria-live="polite">
-          <div className="mb-2 flex items-center justify-between text-sm">
-            <span className="font-display font-semibold text-card-foreground">{progress.stage}...</span>
-            <span className="num">{progress.pct}%</span>
-          </div>
-          <div className="h-2 overflow-hidden rounded bg-secondary">
-            <div className="h-full bg-nestor-green transition-all" style={{ width: `${progress.pct}%` }} />
-          </div>
-          <ol className="num mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-            {STAGES.map((s, i) => (
-              <li key={s}>
-                {i + 1}. {s}
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-
-      {nestingStale && nesting && (
-        <p className="mb-4 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
-          NESTING DESATUALIZADO — houve alteração em peças, operações ou parâmetros. Reprocesse antes de exportar.
-        </p>
-      )}
-      {!collisionOn && (
-        <p className="mb-4 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
-          COLISÃO DESLIGADA — as peças podem ser sobrepostas livremente. Peças sobrepostas aparecem em vermelho no
-          visualizador.
-        </p>
-      )}
-      {validation.counts.CRITICAL > 0 && (
-        <p className="mb-4 rounded border border-critical/40 bg-critical/10 px-3 py-2 text-sm text-critical">
-          {validation.counts.CRITICAL} erro(s) crítico(s) detectado(s). A exportação final está bloqueada até a resolução.
-        </p>
-      )}
-      {clearanceValidation.issues.length > 0 && (
-        <section className="panel mb-4 border-critical/40 bg-critical/5 p-4">
-          <h2 className="text-sm font-semibold text-critical">CONFLITOS DE GAP E MARGEM</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Corrija as posições destacadas em vermelho antes de exportar o DXF.
-          </p>
-          <ul className="mt-2 space-y-1 text-xs text-critical">
-            {clearanceValidation.issues.slice(0, 12).map((issue) => (
-              <li key={issue.id}>{issue.message}</li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {!nesting ? (
-        <p className="panel p-6 text-sm text-muted-foreground">
-          Nenhum nesting executado. Carregue peças e clique em “Gerar plano de corte”.
-        </p>
-      ) : (
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_200px]">
-          <div>
-            <div className="mb-3 flex flex-wrap gap-1.5">
-              {nesting.sheets.map((s, i) => (
-                (() => {
-                  const sheetHasConflict = s.items.some((item) =>
-                    clearanceValidation.conflictingInstanceIds.has(item.instanceId),
-                  );
+    <div className="nesting-page flex min-h-0 flex-col">
+      <PageHeader title="Nesting" />
+      <div className="nesting-workspace grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(220px,250px)_minmax(0,1fr)_minmax(280px,320px)]">
+        <aside className="nesting-side min-w-0 space-y-3 overflow-y-auto pr-1" aria-label="Informações das chapas">
+          <section className="border-b border-border pb-3">
+            <h2 className="tech-label mb-2">Chapas do plano</h2>
+            {nesting ? (
+              <div className="space-y-1.5">
+                {nesting.sheets.map((s, i) => {
+                  const conflict = s.items.some((item) => clearanceValidation.conflictingInstanceIds.has(item.instanceId));
                   return (
-                <button
-                  key={s.index}
-                  onClick={() => (setSheetIdx(i), setSelected(null))}
-                  className={`num rounded border px-2.5 py-1 text-xs ${
-                    sheetHasConflict
-                      ? "border-critical bg-critical/10 text-critical"
-                      : i === sheetIdx
-                        ? "border-primary bg-primary/15 text-primary"
-                        : "border-border bg-card hover:bg-secondary"
-                  }`}
-                >
-                  {sheetName(s)} · {round(s.utilization, 1)}%{sheetHasConflict ? " · CONFLITO" : ""}
-                </button>
+                    <Button key={s.index} type="button" variant="outline" onClick={() => { setSheetIdx(i); setSelected(null); setMoveTarget(null); }}
+                      aria-current={i === sheetIdx ? "true" : undefined}
+                      className={`h-auto w-full min-w-0 justify-start whitespace-normal px-2.5 py-2 text-left ${i === sheetIdx ? "border-primary bg-primary/10" : ""} ${conflict ? "border-critical text-critical" : ""}`}>
+                      <span className="min-w-0 w-full">
+                        <span className="num block break-words text-xs font-semibold">{sheetName(s)}{conflict ? " · CONFLITO" : ""}</span>
+                        <span className="num mt-1 block text-xs text-muted-foreground">{fmt(s.width)} × {fmt(s.height)} mm · {s.items.length} peças</span>
+                        <span className="num mt-0.5 block text-xs text-muted-foreground">{s.material || "NÃO INFORMADO"} · {s.thickness == null ? "NÃO INFORMADO" : `${fmt(s.thickness)} mm`}</span>
+                        <span className="num mt-0.5 block text-xs text-primary">Aproveitamento {round(s.utilization, 1)}%</span>
+                      </span>
+                    </Button>
                   );
-                })()
-              ))}
-            </div>
-            {sheet && (
-              <NestingCanvas
-                sheet={sheet}
-                pieces={pieces}
-                settings={project.settings}
-                colors={colors}
-                selected={selected}
-                onSelect={setSelected}
-                onMove={(id, x, y) => movePlaced(id, x, y, !collisionOn, false)}
-                onDragStart={beginDrag}
-                collisionEnabled={collisionOn}
-              />
-            )}
-            <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
-              {[
-                ["Corte", colors.CORTE],
-                ["Furo", colors.FURO],
-                ["Rasgo/Canal", colors.RASGO],
-                ["Pocket/Recorte", colors.POCKET],
-                ["Marcação", colors.MARCACAO],
-                ["Veio", colors.VEIO],
-              ].map(([label, color]) => (
-                <span key={label} className="flex items-center gap-1.5">
-                  <span className="inline-block size-3 rounded-sm" style={{ backgroundColor: color }} /> {label}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <section className="panel p-4">
+                })}
+              </div>
+            ) : <p className="text-sm text-muted-foreground">Nenhuma chapa gerada.</p>}
+          </section>
+          {nesting && <>
+            <section className="border-b border-border pb-3">
               <h2 className="tech-label mb-2">Resumo do nesting</h2>
               <dl className="num space-y-1 text-sm">
                 <Row k="Chapas" v={String(nesting.sheets.length)} />
@@ -252,7 +132,7 @@ function NestingPage() {
               )}
             </section>
 
-            <section className="panel p-4">
+            <section className="pb-3">
               <h2 className="tech-label mb-2">Peça selecionada</h2>
               {selectedItem && selectedPiece ? (
                 <>
@@ -264,20 +144,20 @@ function NestingPage() {
                     <Row k="Veio" v={selectedPiece.grainDirection} />
                     <Row k="Operações" v={String(selectedPiece.operations.length)} />
                   </dl>
-                  <div className="mt-3 flex gap-2">
-                    <button
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <Button variant="outline" size="sm"
                       onClick={() => rotatePlaced(selectedItem.instanceId)}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded border border-border bg-card px-2 py-1.5 text-xs hover:bg-secondary"
+                      className="h-auto min-h-9 whitespace-normal px-1 text-xs"
                     >
                       <RotateCw className="size-3.5" />
                       Rotacionar {selectedPiece.grainDirection === "vertical" || selectedPiece.grainDirection === "horizontal" ? "180°" : "90°"}
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="destructive" size="sm"
                       onClick={() => (deletePlaced(selectedItem.instanceId), setSelected(null))}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded border border-destructive/50 bg-destructive/10 px-2 py-1.5 text-xs text-destructive hover:bg-destructive/20"
+                      className="h-auto min-h-9 whitespace-normal px-1 text-xs"
                     >
                       <Trash2 className="size-3.5" /> Remover da chapa
-                    </button>
+                    </Button>
                   </div>
                   <div className="mt-3 border-t border-border pt-3">
                       <span className="tech-label mb-2 block">Mover para outra chapa</span>
@@ -309,7 +189,7 @@ function NestingPage() {
                               </option>
                             ))}
                         </select>
-                        <button
+                        <Button variant="outline" size="sm"
                           disabled={moveTarget === null}
                           onClick={() => {
                             if (moveTarget === null) return;
@@ -324,10 +204,10 @@ function NestingPage() {
                             if (idx >= 0) setSheetIdx(idx);
                             setMoveTarget(null);
                           }}
-                          className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded border border-primary/60 bg-primary/10 px-2 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 disabled:opacity-50"
+                          className="mt-2 w-full"
                         >
                           <ArrowRightLeft className="size-3.5" /> Mover
-                        </button>
+                        </Button>
                       </div>
                         );
                       })()}
@@ -346,10 +226,63 @@ function NestingPage() {
                 </p>
               )}
             </section>
-          </div>
-        </div>
-      )}
-      <OffcutsPanel useStock={useStock} onUseStockChange={setUseStock} />
+          </>}
+        </aside>
+
+        <section className="nesting-center flex min-h-0 min-w-0 flex-col" aria-label="Visualização do nesting">
+          {sheet ? (
+            <NestingCanvas
+              sheet={sheet}
+              pieces={pieces}
+              settings={project.settings}
+              colors={colors}
+              selected={selected}
+              onSelect={setSelected}
+              onMove={(id, x, y) => movePlaced(id, x, y, !collisionOn, false)}
+              onDragStart={beginDrag}
+              collisionEnabled={collisionOn}
+            />
+          ) : <div className="technical-viewer flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">Nenhum nesting executado. Carregue peças e clique em “Gerar plano de corte”.</div>}
+        </section>
+
+        <aside className="nesting-side min-w-0 space-y-3 overflow-y-auto pl-1" aria-label="Configurações do nesting">
+          <section className="border-b border-border pb-3">
+            <h2 className="tech-label mb-3">Configurações do nesting</h2>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="icon" onClick={undo} title="Desfazer" aria-label="Desfazer"><Undo2 className="size-4" /></Button>
+              <Button variant="outline" size="icon" onClick={redo} title="Refazer" aria-label="Refazer"><Redo2 className="size-4" /></Button>
+              <Button variant={collisionOn ? "outline" : "secondary"} size="sm" onClick={() => {
+                const next = !collisionOn;
+                setCollisionOn(next);
+                toast.message(next ? "Colisão ativada." : "Colisão desligada — movimentação livre das peças.");
+              }} aria-pressed={!collisionOn} title={collisionOn ? "Colisão ativa (clique para desligar)" : "Colisão desligada (clique para ativar)"}>
+                {collisionOn ? <Magnet className="size-4" /> : <Move className="size-4" />}
+                Colisão: {collisionOn ? "ativa" : "desligada"}
+              </Button>
+            </div>
+            <Button onClick={run} className="mt-3 w-full" disabled={progress !== null}>
+              <Play className="size-4" /> {nesting ? "Reprocessar" : "Gerar plano de corte"}
+            </Button>
+          </section>
+          {progress && (
+            <div className="processing-progress border-l-2 border-border pl-3" role="status" aria-live="polite">
+              <div className="mb-2 flex items-center justify-between text-sm"><span>{progress.stage}...</span><span className="num">{progress.pct}%</span></div>
+              <div className="h-2 overflow-hidden rounded bg-secondary"><div className="h-full bg-nestor-green transition-all" style={{ width: `${progress.pct}%` }} /></div>
+              <ol className="num mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">{STAGES.map((stage, i) => <li key={stage}>{i + 1}. {stage}</li>)}</ol>
+            </div>
+          )}
+          {nestingStale && nesting && <p className="border-l-2 border-warning bg-warning/10 p-2 text-xs text-warning">NESTING DESATUALIZADO — houve alteração em peças, operações ou parâmetros. Reprocesse antes de exportar.</p>}
+          {!collisionOn && <p className="border-l-2 border-warning bg-warning/10 p-2 text-xs text-warning">COLISÃO DESLIGADA — sobreposições aparecem em vermelho.</p>}
+          {validation.counts.CRITICAL > 0 && <p className="border-l-2 border-critical bg-critical/10 p-2 text-xs text-critical">{validation.counts.CRITICAL} erro(s) crítico(s). A exportação final está bloqueada até a resolução.</p>}
+          {clearanceValidation.issues.length > 0 && (
+            <section className="border-l-2 border-critical bg-critical/5 p-2 text-xs text-critical">
+              <h2 className="font-semibold">CONFLITOS DE GAP E MARGEM</h2>
+              <ul className="mt-2 space-y-1">{clearanceValidation.issues.slice(0, 12).map((issue) => <li key={issue.id}>{issue.message}</li>)}</ul>
+            </section>
+          )}
+          <OffcutsPanel useStock={useStock} onUseStockChange={setUseStock} compact />
+        </aside>
+      </div>
     </div>
   );
 }
