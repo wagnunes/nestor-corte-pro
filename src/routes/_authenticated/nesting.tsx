@@ -159,59 +159,6 @@ function NestingPage() {
                       <Trash2 className="size-3.5" /> Remover da chapa
                     </Button>
                   </div>
-                  <div className="mt-3 border-t border-border pt-3">
-                      <span className="tech-label mb-2 block">Mover para outra chapa</span>
-                      {(() => {
-                        const targets = nesting.sheets.filter(
-                          (s) =>
-                            s.index !== sheet?.index &&
-                            (s.thickness ?? null) === (sheet?.thickness ?? null) &&
-                            (s.material ?? "").trim().toLowerCase() === (sheet?.material ?? "").trim().toLowerCase(),
-                        );
-                        if (targets.length === 0) {
-                          return (
-                            <p className="text-xs text-muted-foreground">
-                              Nenhuma outra chapa com o mesmo material e espessura.
-                            </p>
-                          );
-                        }
-                        return (
-                      <div>
-                      <select
-                          value={moveTarget ?? ""}
-                          onChange={(e) => setMoveTarget(e.target.value ? Number(e.target.value) : null)}
-                          className="num w-full rounded border border-border bg-card px-2 py-1.5 text-xs"
-                        >
-                          <option value="">Chapa de destino…</option>
-                          {targets.map((s) => (
-                              <option key={s.index} value={s.index}>
-                                {sheetName(s)} · {round(s.utilization, 1)}%
-                              </option>
-                            ))}
-                        </select>
-                        <Button variant="outline" size="sm"
-                          disabled={moveTarget === null}
-                          onClick={() => {
-                            if (moveTarget === null) return;
-                            const err = movePlacedToSheet(selectedItem.instanceId, moveTarget, !collisionOn);
-                            if (err) {
-                              toast.error(err);
-                              return;
-                            }
-                            const target = nesting.sheets.find((s) => s.index === moveTarget);
-                            toast.success(`${selectedItem.code} movida para ${target ? sheetName(target) : "a chapa selecionada"}.`);
-                            const idx = nesting.sheets.findIndex((s) => s.index === moveTarget);
-                            if (idx >= 0) setSheetIdx(idx);
-                            setMoveTarget(null);
-                          }}
-                          className="mt-2 w-full"
-                        >
-                          <ArrowRightLeft className="size-3.5" /> Mover
-                        </Button>
-                      </div>
-                        );
-                      })()}
-                    </div>
                   {selectedPiece.rotationLocked && (
                     <p className="mt-2 text-xs text-warning">Rotação bloqueada nesta peça.</p>
                   )}
@@ -246,6 +193,48 @@ function NestingPage() {
         </section>
 
         <aside className="nesting-side min-w-0 space-y-3 overflow-y-auto pl-1" aria-label="Configurações do nesting">
+          <section className="border-b border-border pb-3" aria-label="Mover peça para outra chapa">
+            <h2 className="tech-label mb-2 flex items-center gap-2"><ArrowRightLeft className="size-4" /> Mover peça para outra chapa</h2>
+            {selectedItem && nesting && sheet ? <>
+              <p className="num mb-2 text-xs text-muted-foreground">{selectedItem.code} · {sheetName(sheet)}</p>
+              {(() => {
+                const targets = nesting.sheets.filter((s) =>
+                  s.index !== sheet.index &&
+                  (s.thickness ?? null) === (sheet.thickness ?? null) &&
+                  (s.material ?? "").trim().toLowerCase() === (sheet.material ?? "").trim().toLowerCase(),
+                );
+                return (
+                  <div>
+                  <div className="flex gap-2">
+                    <select
+                      aria-label="Chapa de destino"
+                      value={moveTarget !== null && targets.some((s) => s.index === moveTarget) ? moveTarget : ""}
+                      onChange={(e) => setMoveTarget(e.target.value ? Number(e.target.value) : null)}
+                      className="num min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 text-xs"
+                    >
+                      <option value="">Chapa de destino…</option>
+                      {targets.map((s) => <option key={s.index} value={s.index}>{sheetName(s)} · {round(s.utilization, 1)}%</option>)}
+                    </select>
+                    <Button variant="outline" size="sm"
+                      disabled={moveTarget === null || !targets.some((s) => s.index === moveTarget)}
+                      onClick={() => {
+                        if (moveTarget === null) return;
+                        const err = movePlacedToSheet(selectedItem.instanceId, moveTarget, !collisionOn);
+                        if (err) { toast.error(err); return; }
+                        const target = nesting.sheets.find((s) => s.index === moveTarget);
+                        toast.success(`${selectedItem.code} movida para ${target ? sheetName(target) : "a chapa selecionada"}.`);
+                        const idx = nesting.sheets.findIndex((s) => s.index === moveTarget);
+                        if (idx >= 0) setSheetIdx(idx);
+                        setMoveTarget(null);
+                      }}
+                    ><ArrowRightLeft className="size-3.5" /> Mover</Button>
+                  </div>
+                  {!targets.length && <p className="mt-2 text-xs text-muted-foreground">Nenhuma outra chapa com o mesmo material e espessura.</p>}
+                  </div>
+                );
+              })()}
+            </> : <div className="space-y-2"><Button variant="outline" size="sm" disabled className="w-full"><ArrowRightLeft className="size-3.5" /> Mover</Button><p className="text-xs text-muted-foreground">Selecione uma peça na chapa para movê-la.</p></div>}
+          </section>
           <section className="border-b border-border pb-3">
             <h2 className="tech-label mb-3">Configurações do nesting</h2>
             <div className="flex flex-wrap gap-2">
