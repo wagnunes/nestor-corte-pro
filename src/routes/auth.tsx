@@ -89,15 +89,23 @@ function AuthPage() {
             <Input id="password" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
         )}
-        <Button type="submit" className="w-full" disabled={busy}>{busy ? "Aguarde…" : title}</Button>
+        {mode === "forgot" && sent && (
+          <p className="rounded-sm border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
+            Link enviado para <span className="text-foreground">{email}</span>. Verifique também a pasta de spam. O link
+            abre a tela para definir a nova senha.
+          </p>
+        )}
+        <Button type="submit" className="w-full" disabled={busy}>
+          {busy ? "Aguarde…" : mode === "forgot" && sent ? "Reenviar link" : title}
+        </Button>
         <div className="flex justify-between text-xs">
           {mode === "login" ? (
             <>
-              <button type="button" className="text-primary hover:underline" onClick={() => setMode("signup")}>Criar conta</button>
-              <button type="button" className="text-muted-foreground hover:underline" onClick={() => setMode("forgot")}>Esqueci a senha</button>
+              <button type="button" className="text-primary hover:underline" onClick={() => switchMode("signup")}>Criar conta</button>
+              <button type="button" className="text-muted-foreground hover:underline" onClick={() => switchMode("forgot")}>Esqueci a senha</button>
             </>
           ) : (
-            <button type="button" className="text-primary hover:underline" onClick={() => setMode("login")}>Voltar para entrar</button>
+            <button type="button" className="text-primary hover:underline" onClick={() => switchMode("login")}>Voltar para entrar</button>
           )}
         </div>
       </form>
