@@ -39,7 +39,6 @@ const NAV: { to: string; label: string; icon: typeof Gauge }[] = [
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { nestingStale, project } = useCnc();
   const { theme, toggleTheme } = useTheme();
 
