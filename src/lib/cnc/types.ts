@@ -209,6 +209,8 @@ export interface NestedSheet {
   usedArea: number;
   usableArea: number;
   utilization: number;
+  /** Presente quando a chapa é uma sobra do estoque (id da sobra). */
+  offcutId?: string;
 }
 
 export interface NestingResult {
