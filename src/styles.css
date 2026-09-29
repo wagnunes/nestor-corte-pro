@@ -504,6 +504,7 @@
 }
 
 .workbench-page-header {
+  position: relative;
   border-bottom: 1px solid var(--border);
   padding-bottom: 1rem;
 }
@@ -511,10 +512,11 @@
 .workbench-page-header::before {
   content: "";
   position: absolute;
+  bottom: -2px;
+  left: 0;
   width: 2.5rem;
   height: 3px;
   background: var(--nestor-green);
-  transform: translateY(calc(100% + 0.9rem));
 }
 .dashboard-kpi {
   border-top: 2px solid var(--nestor-green);
