@@ -91,12 +91,11 @@ function CncPage() {
     save({ tools: cnc.tools.map((t, k) => (k === i ? { ...t, ...patch } : t)) });
 
   return (
-    <div className="cnc-page flex flex-col gap-5">
-      <PageHeader
-        title="Exportar para CNC"
-      />
+    <div className="cnc-page sheet-workspace-page flex min-h-0 flex-col">
+      <PageHeader title="Exportar para CNC" />
+      <div className="sheet-workspace grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
 
-      <section className="panel order-2 space-y-4 p-4">
+      <aside className="sheet-workspace-side min-w-0 space-y-4 overflow-y-auto pl-1 lg:order-2" aria-label="Configurações CNC">
         <h2 className="text-sm font-semibold">Configurações CNC / Pós-processador Raizen</h2>
 
         <div className="rounded border border-border bg-secondary/30 p-3 space-y-2">
@@ -132,7 +131,7 @@ function CncPage() {
           )}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3">
           <Field label="Nome da máquina"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.machineName} onChange={(e) => save({ machineName: e.target.value })} /></Field>
           <Field label="Pós-processador"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.postProcessor} readOnly /></Field>
           <Field label="Unidade"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value="mm" readOnly /></Field>
@@ -207,7 +206,7 @@ function CncPage() {
           {sheetLayers.length === 0 ? (
             <p className="text-xs text-muted-foreground">Execute o nesting para listar as camadas das chapas.</p>
           ) : (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-2">
               {sheetLayers.map((layer) => {
                 const auto = autoToolForLayer(layer, cnc);
                 const d = layerHoleDiameter(layer);
@@ -244,7 +243,7 @@ function CncPage() {
 
         <details className="rounded border border-border bg-secondary/30 p-3">
           <summary className="cursor-pointer text-xs font-medium">Padrão por tipo de operação (fallback)</summary>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-3 grid gap-2">
             {CNC_OP_KINDS.map((k) => (
               <Field key={k} label={CNC_OP_LABELS[k]}>
                 <select className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.toolFor[k] ?? ""} onChange={(e) => save({ toolFor: { ...cnc.toolFor, [k]: e.target.value === "" ? null : Number(e.target.value) } })}>
@@ -256,12 +255,12 @@ function CncPage() {
           </div>
           <p className="mt-2 text-xs text-muted-foreground">Furos com diâmetro diferente da broca da camada são feitos por interpolação circular (G2/G3) com a ferramenta de "Furo interpolado".</p>
         </details>
-      </section>
+      </aside>
 
       {!nesting || !r ? (
-        <p className="panel order-1 p-4 text-sm text-muted-foreground">Execute o nesting para gerar os arquivos .TAP.</p>
+        <p className="technical-viewer order-1 flex min-h-0 items-center justify-center p-6 text-sm text-muted-foreground">Execute o nesting para gerar os arquivos .TAP.</p>
       ) : (
-        <section className="cnc-console panel order-1 overflow-hidden">
+        <section className="cnc-console order-1 flex min-h-0 min-w-0 flex-col overflow-hidden border border-border bg-card lg:order-1" aria-label="Visualização CNC">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
               <span className={cn("size-2.5 shrink-0 rounded-full", r.text ? "bg-success" : "bg-critical")} />
@@ -316,11 +315,12 @@ function CncPage() {
             </div>
           </div>
 
-          <div className="p-3 sm:p-5">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col p-2">
             <ToolpathSimulation result={r} pieces={pieces} tools={cnc.tools} />
           </div>
         </section>
       )}
+      </div>
     </div>
   );
 }

@@ -9,6 +9,8 @@ import { parseDxf, type DxfDocument } from "@/lib/cnc/dxf-parse";
 import { round } from "@/lib/cnc/geometry";
 import { useCnc } from "@/lib/cnc/store";
 import { sheetName } from "@/lib/cnc/sheet-naming";
+import { Button } from "@/components/ui/button";
+import { Maximize2, Ruler, Upload } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dxf")({
   head: () => ({
@@ -39,6 +41,7 @@ function DxfPage() {
   });
   const [measuring, setMeasuring] = useState(false);
   const [cursor, setCursor] = useState({ x: 0, y: 0 });
+  const [loadedSheet, setLoadedSheet] = useState<number | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
 
@@ -47,6 +50,7 @@ function DxfPage() {
     if (!sheet) return;
     const content = generateSheetDxf(sheet, pieces, project.settings);
     setDoc(parseDxf(content));
+    setLoadedSheet(idx);
     toast.success(`DXF de ${sheetName(sheet)} carregado no visualizador.`);
   };
 
@@ -55,17 +59,46 @@ function DxfPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nesting]);
 
-  const height = 620;
-  useEffect(() => {
-    if (!doc || !wrapRef.current) return;
-    const w = wrapRef.current.clientWidth;
+  const fit = () => {
+    const el = wrapRef.current;
+    if (!doc || !el) return;
     const bw = doc.bounds.maxX - doc.bounds.minX || 1;
     const bh = doc.bounds.maxY - doc.bounds.minY || 1;
-    setView({ scale: Math.min((w - 40) / bw, (height - 40) / bh), tx: 20, ty: 20 });
+    const scale = Math.max(0.02, Math.min((el.clientWidth - 40) / bw, (el.clientHeight - 40) / bh));
+    setView({ scale, tx: (el.clientWidth - bw * scale) / 2, ty: (el.clientHeight - bh * scale) / 2 });
+  };
+  const fitRef = useRef(fit);
+  fitRef.current = fit;
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!doc || !el) return;
+    const observer = new ResizeObserver(() => fitRef.current());
+    observer.observe(el);
+    requestAnimationFrame(() => fitRef.current());
+    return () => observer.disconnect();
+  }, [doc]);
+
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!doc || !el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
+      const next = Math.min(4, Math.max(0.02, viewRef.current.scale * Math.exp(-dy * 0.0015)));
+      setView((v) => ({ scale: next, tx: px - (px - v.tx) * next / v.scale, ty: py - (py - v.ty) * next / v.scale }));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
   }, [doc]);
 
   const toModel = (clientX: number, clientY: number) => {
-    const rect = wrapRef.current!.getBoundingClientRect();
+    const rect = wrapRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
     const px = clientX - rect.left - view.tx;
     const py = clientY - rect.top - view.ty;
     const bh = doc ? doc.bounds.maxY : 0;
@@ -84,14 +117,72 @@ function DxfPage() {
   }, [measure]);
 
   return (
-    <div>
-      <PageHeader
-        title="Visualizador DXF"
-        description="Confere geometria nominal em escala 1:1 por layer. O DXF não contém toolpath — os percursos são criados no Vectric Aspire."
-        actions={
-          <>
-            <label className="cursor-pointer rounded border border-border bg-card px-3 py-2 text-sm hover:bg-secondary">
-              Abrir arquivo DXF
+    <div className="sheet-workspace-page flex min-h-0 flex-col">
+      <PageHeader title="Visualizador DXF" />
+      <div className="sheet-workspace grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(220px,250px)_minmax(0,1fr)_minmax(280px,320px)]">
+        <aside className="sheet-workspace-side min-w-0 space-y-3 overflow-y-auto pr-1" aria-label="Informações das chapas">
+          <section className="border-b border-border pb-3"><h2 className="tech-label mb-2">Chapas do plano</h2>
+          {nesting ? <div className="space-y-1.5">{nesting.sheets.map((s, i) => (
+            <Button key={s.index} variant="outline" aria-current={loadedSheet === i ? "true" : undefined} onClick={() => loadFromNesting(i)} className={`h-auto w-full min-w-0 justify-start whitespace-normal px-2.5 py-2 text-left ${loadedSheet === i ? "border-primary bg-primary/10" : ""}`}>
+              <span className="min-w-0 w-full"><span className="num block break-words text-xs font-semibold">{sheetName(s)}</span>
+                <span className="num mt-1 block text-xs text-muted-foreground">{s.width} × {s.height} mm · {s.items.length} peças</span>
+                <span className="num mt-0.5 block text-xs text-muted-foreground">{s.material || "NÃO INFORMADO"} · {s.thickness == null ? "NÃO INFORMADO" : `${s.thickness} mm`}</span>
+                <span className="num mt-0.5 block text-xs text-primary">Aproveitamento {round(s.utilization, 2)}%</span></span>
+            </Button>
+          ))}</div> : <p className="text-sm text-muted-foreground">Nenhuma chapa gerada.</p>}
+          </section>
+          {doc && <section className="num space-y-1 text-xs text-muted-foreground"><h2 className="tech-label mb-2">Arquivo carregado</h2><p>{doc.entities.length} entidades · {layers.length} layers</p><p>{round(doc.bounds.maxX - doc.bounds.minX, 1)} × {round(doc.bounds.maxY - doc.bounds.minY, 1)} mm</p></section>}
+        </aside>
+        <section className="sheet-workspace-center flex min-h-0 min-w-0 flex-col" aria-label="Visualização do DXF">
+        {!doc ? <div className="technical-viewer flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">Nenhum DXF carregado. Gere o nesting ou abra um arquivo DXF existente.</div> : (
+          <div className="technical-viewer flex min-h-0 flex-1 flex-col">
+            <div className="technical-viewer__bar text-xs">
+              <span className="num text-muted-foreground">X {round(cursor.x, 2)} / Y {round(cursor.y, 2)}{distance !== null && ` · Distância: ${round(distance, 2)} mm`}</span>
+              <Button variant="outline" size="icon" title="Ajustar à tela" aria-label="Ajustar à tela" onClick={fit}><Maximize2 className="size-4" /></Button>
+            </div>
+            <div ref={wrapRef} className="technical-viewer__canvas min-h-[520px] w-full flex-1 touch-none lg:min-h-0"
+              onPointerDown={(e) => {
+                if (measuring) {
+                  const p = toModel(e.clientX, e.clientY);
+                  setMeasure((m) => (m.a && !m.b ? { ...m, b: p } : { a: p, b: null }));
+                  return;
+                }
+                e.currentTarget.setPointerCapture(e.pointerId);
+                dragRef.current = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty };
+              }}
+              onPointerMove={(e) => {
+                setCursor(toModel(e.clientX, e.clientY));
+                const d = dragRef.current;
+                if (d) setView((v) => ({ ...v, tx: d.tx + (e.clientX - d.x), ty: d.ty + (e.clientY - d.y) }));
+              }}
+              onPointerUp={() => (dragRef.current = null)} onPointerCancel={() => (dragRef.current = null)} onPointerLeave={() => (dragRef.current = null)}>
+              <CoordinateAxes className="bottom-3 left-3" />
+              <svg className="absolute left-0 top-0 overflow-visible" width={px(doc.bounds.maxX - doc.bounds.minX)} height={px(doc.bounds.maxY - doc.bounds.minY)} style={{ transform: `translate(${view.tx}px, ${view.ty}px)` }}>
+                {doc.entities.filter((e) => !hidden.has(e.layer)).map((e, i) => {
+                  const stroke = layerColor(e.layer);
+                  if (e.type === "CIRCLE" && e.points[0]) return <circle key={i} cx={sx(e.points[0].x)} cy={sy(e.points[0].y)} r={Math.max(0.6, px(e.radius ?? 0))} fill="none" stroke={stroke} strokeWidth={1} />;
+                  if (e.type === "ARC" && e.points[0]) {
+                    const c = e.points[0]; const r = e.radius ?? 0;
+                    const a1 = ((e.startAngle ?? 0) * Math.PI) / 180; const a2 = ((e.endAngle ?? 0) * Math.PI) / 180;
+                    const p1 = { x: c.x + r * Math.cos(a1), y: c.y + r * Math.sin(a1) }; const p2 = { x: c.x + r * Math.cos(a2), y: c.y + r * Math.sin(a2) };
+                    const large = Math.abs((e.endAngle ?? 0) - (e.startAngle ?? 0)) > 180 ? 1 : 0;
+                    return <path key={i} d={`M ${sx(p1.x)} ${sy(p1.y)} A ${px(r)} ${px(r)} 0 ${large} 0 ${sx(p2.x)} ${sy(p2.y)}`} fill="none" stroke={stroke} strokeWidth={1} />;
+                  }
+                  if (e.type === "TEXT" && e.points[0]) return <text key={i} x={sx(e.points[0].x)} y={sy(e.points[0].y)} fontSize={Math.max(7, px(e.height ?? 10))} fill={stroke} className="num">{e.text}</text>;
+                  const pts = e.points.map((p) => `${sx(p.x)},${sy(p.y)}`).join(" ");
+                  if (!pts) return null;
+                  return e.type === "POLYLINE" && e.closed ? <polygon key={i} points={pts} fill="none" stroke={stroke} strokeWidth={1} /> : <polyline key={i} points={pts} fill="none" stroke={stroke} strokeWidth={1} />;
+                })}
+                {measure.a && <circle cx={sx(measure.a.x)} cy={sy(measure.a.y)} r={3} fill="var(--color-primary)" />}
+                {measure.a && measure.b && <><line x1={sx(measure.a.x)} y1={sy(measure.a.y)} x2={sx(measure.b.x)} y2={sy(measure.b.y)} stroke="var(--color-primary)" strokeDasharray="4 3" /><circle cx={sx(measure.b.x)} cy={sy(measure.b.y)} r={3} fill="var(--color-primary)" /></>}
+              </svg>
+            </div>
+          </div>
+        )}
+        </section>
+        <aside className="sheet-workspace-side min-w-0 space-y-4 overflow-y-auto pl-1" aria-label="Configurações do DXF">
+          <section className="border-b border-border pb-3"><h2 className="tech-label mb-3">Arquivo e ferramentas</h2>
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded border border-border bg-card px-3 py-2 text-sm hover:bg-secondary"><Upload className="size-4" /> Abrir arquivo DXF
               <input
                 type="file"
                 accept=".dxf"
@@ -102,163 +193,16 @@ function DxfPage() {
                   const r = new FileReader();
                   r.onload = () => {
                     setDoc(parseDxf(String(r.result ?? "")));
+                    setLoadedSheet(null);
                     toast.success(`${f.name} carregado.`);
                   };
                   r.readAsText(f);
                 }}
               />
             </label>
-            <button
-              onClick={() => setMeasuring((m) => !m)}
-              className={`rounded border px-3 py-2 text-sm ${
-                measuring ? "border-primary bg-primary/15 text-primary" : "border-border bg-card hover:bg-secondary"
-              }`}
-            >
-              Medir
-            </button>
-          </>
-        }
-      />
-
-      {nesting && (
-        <div className="mb-3 flex flex-wrap gap-1.5">
-          {nesting.sheets.map((s, i) => (
-            <button
-              key={s.index}
-              onClick={() => loadFromNesting(i)}
-              className="num rounded border border-border bg-card px-2.5 py-1 text-xs hover:bg-secondary"
-            >
-              Carregar {sheetName(s)}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {!doc ? (
-        <p className="panel p-4 text-sm text-muted-foreground">
-          Nenhum DXF carregado. Gere o nesting ou abra um arquivo DXF existente.
-        </p>
-      ) : (
-        <div className="grid gap-4 xl:grid-cols-[1fr_260px]">
-          <div className="technical-viewer">
-            <div className="technical-viewer__bar text-xs">
-              <span className="num text-muted-foreground">
-                {doc.entities.length} entidades · {layers.length} layers · extensão{" "}
-                {round(doc.bounds.maxX - doc.bounds.minX, 1)} × {round(doc.bounds.maxY - doc.bounds.minY, 1)} mm
-              </span>
-              <span className="num text-muted-foreground">
-                X {round(cursor.x, 2)} / Y {round(cursor.y, 2)}
-                {distance !== null && ` · Distância: ${round(distance, 2)} mm`}
-              </span>
-            </div>
-            <div
-              ref={wrapRef}
-              className="technical-viewer__canvas"
-              style={{ height }}
-              onWheel={(e) => {
-                e.preventDefault();
-                const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-                setView((v) => ({ ...v, scale: Math.min(4, Math.max(0.02, v.scale * factor)) }));
-              }}
-              onPointerDown={(e) => {
-                if (measuring) {
-                  const p = toModel(e.clientX, e.clientY);
-                  setMeasure((m) => (m.a && !m.b ? { ...m, b: p } : { a: p, b: null }));
-                  return;
-                }
-                dragRef.current = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty };
-              }}
-              onPointerMove={(e) => {
-                setCursor(toModel(e.clientX, e.clientY));
-                const d = dragRef.current;
-                if (d) setView((v) => ({ ...v, tx: d.tx + (e.clientX - d.x), ty: d.ty + (e.clientY - d.y) }));
-              }}
-              onPointerUp={() => (dragRef.current = null)}
-              onPointerLeave={() => (dragRef.current = null)}
-            >
-              <CoordinateAxes className="bottom-3 left-3" />
-              <svg
-                className="absolute left-0 top-0 overflow-visible"
-                width={px(doc.bounds.maxX - doc.bounds.minX)}
-                height={px(doc.bounds.maxY - doc.bounds.minY)}
-                style={{ transform: `translate(${view.tx}px, ${view.ty}px)` }}
-              >
-                {doc.entities
-                  .filter((e) => !hidden.has(e.layer))
-                  .map((e, i) => {
-                    const stroke = layerColor(e.layer);
-                    if (e.type === "CIRCLE" && e.points[0])
-                      return (
-                        <circle
-                          key={i}
-                          cx={sx(e.points[0].x)}
-                          cy={sy(e.points[0].y)}
-                          r={Math.max(0.6, px(e.radius ?? 0))}
-                          fill="none"
-                          stroke={stroke}
-                          strokeWidth={1}
-                        />
-                      );
-                    if (e.type === "ARC" && e.points[0]) {
-                      const c = e.points[0];
-                      const r = e.radius ?? 0;
-                      const a1 = ((e.startAngle ?? 0) * Math.PI) / 180;
-                      const a2 = ((e.endAngle ?? 0) * Math.PI) / 180;
-                      const p1 = { x: c.x + r * Math.cos(a1), y: c.y + r * Math.sin(a1) };
-                      const p2 = { x: c.x + r * Math.cos(a2), y: c.y + r * Math.sin(a2) };
-                      const large = Math.abs((e.endAngle ?? 0) - (e.startAngle ?? 0)) > 180 ? 1 : 0;
-                      return (
-                        <path
-                          key={i}
-                          d={`M ${sx(p1.x)} ${sy(p1.y)} A ${px(r)} ${px(r)} 0 ${large} 0 ${sx(p2.x)} ${sy(p2.y)}`}
-                          fill="none"
-                          stroke={stroke}
-                          strokeWidth={1}
-                        />
-                      );
-                    }
-                    if (e.type === "TEXT" && e.points[0])
-                      return (
-                        <text
-                          key={i}
-                          x={sx(e.points[0].x)}
-                          y={sy(e.points[0].y)}
-                          fontSize={Math.max(7, px(e.height ?? 10))}
-                          fill={stroke}
-                          className="num"
-                        >
-                          {e.text}
-                        </text>
-                      );
-                    const pts = e.points.map((p) => `${sx(p.x)},${sy(p.y)}`).join(" ");
-                    if (!pts) return null;
-                    return e.type === "POLYLINE" && e.closed ? (
-                      <polygon key={i} points={pts} fill="none" stroke={stroke} strokeWidth={1} />
-                    ) : (
-                      <polyline key={i} points={pts} fill="none" stroke={stroke} strokeWidth={1} />
-                    );
-                  })}
-                {measure.a && (
-                  <circle cx={sx(measure.a.x)} cy={sy(measure.a.y)} r={3} fill="var(--color-primary)" />
-                )}
-                {measure.a && measure.b && (
-                  <>
-                    <line
-                      x1={sx(measure.a.x)}
-                      y1={sy(measure.a.y)}
-                      x2={sx(measure.b.x)}
-                      y2={sy(measure.b.y)}
-                      stroke="var(--color-primary)"
-                      strokeDasharray="4 3"
-                    />
-                    <circle cx={sx(measure.b.x)} cy={sy(measure.b.y)} r={3} fill="var(--color-primary)" />
-                  </>
-                )}
-              </svg>
-            </div>
-          </div>
-
-          <section className="panel p-4">
+            <Button variant={measuring ? "default" : "outline"} className="mt-2 w-full" onClick={() => setMeasuring((m) => !m)} aria-pressed={measuring}><Ruler className="size-4" /> Medir</Button>
+          </section>
+          {doc && <section className="border-b border-border pb-3">
             <h2 className="tech-label mb-2">Layers</h2>
             <ul className="space-y-1 text-xs">
               {layers.map((l) => (
@@ -292,9 +236,9 @@ function DxfPage() {
             {distance !== null && (
               <p className="num mt-1 text-sm text-primary">Distância: {round(distance, 2).toFixed(2)} mm</p>
             )}
-          </section>
-        </div>
-      )}
+          </section>}
+        </aside>
+      </div>
     </div>
   );
 }

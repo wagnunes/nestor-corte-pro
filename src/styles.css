@@ -495,6 +495,24 @@
   .nesting-side { overflow: visible; }
 }
 
+/* Production viewers share the nesting workspace: stationary page, independently scrollable rails. */
+@media (min-width: 1024px) {
+  .app-workbench:has(.sheet-workspace-page) { height: 100dvh; min-height: 0; overflow: hidden; }
+  .app-workbench:has(.sheet-workspace-page) > header { flex-shrink: 0; }
+  .app-workbench:has(.sheet-workspace-page) > div,
+  .app-workbench:has(.sheet-workspace-page) > div > div,
+  .app-workbench:has(.sheet-workspace-page) main { min-height: 0; }
+  .app-workbench:has(.sheet-workspace-page) main { display: flex; flex-direction: column; overflow: hidden; }
+  .sheet-workspace-page { flex: 1; }
+  .sheet-workspace { overflow: hidden; }
+}
+@media (max-width: 1023px) {
+  .sheet-workspace { display: flex; flex-direction: column; }
+  .sheet-workspace-center { order: -1; min-height: 540px; }
+  .sheet-workspace-side { overflow: visible; }
+  .cnc-page > .sheet-workspace > section { order: -1; }
+}
+
 .technical-viewer__swatch {
   display: inline-block;
   width: 1rem;

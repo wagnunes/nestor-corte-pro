@@ -309,15 +309,9 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
     ? { x: selected.x - margin, y: sheetRectToSvg(selected.x, selected.y, selected.width, selected.height, sheet.height).y - margin, w: selected.width + 2 * margin, h: selected.height + 2 * margin }
     : { x: -35, y: -35, w: sheet.width + 70, h: sheet.height + 70 },
     [selected, sheet, margin]);
-  // Padrão: 50% do zoom base — chapa inteira com folga para contexto.
+  // Enquadramento inicial: chapa inteira com a folga definida no visor.
   const initialView: ViewBox = useMemo(() => {
-    const w = baseView.w * 2;
-    const h = baseView.h * 2;
-    return {
-      x: baseView.x + baseView.w / 2 - w / 2,
-      y: baseView.y + baseView.h / 2 - h / 2,
-      w, h,
-    };
+    return baseView;
   }, [baseView]);
   const [view, setView] = useState<ViewBox>(initialView);
   const measureUi = view.w / 50;
@@ -441,7 +435,7 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
   const progress = duration > 0 ? Math.min(100, time / duration * 100) : 0;
 
   return (
-    <div className="technical-viewer">
+    <div className="technical-viewer flex min-h-0 flex-1 flex-col">
       <div className="technical-viewer__bar px-3 py-3 sm:px-4">
         <div className="flex items-center gap-2.5">
           <span className={isCutting ? "size-2.5 rounded-full bg-primary" : "size-2.5 rounded-full bg-warning"} />
@@ -475,8 +469,8 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
         </div>
       </div>
 
-      <div className="grid min-w-0 xl:grid-cols-[250px_minmax(0,1fr)]">
-        <aside className="space-y-4 border-b border-border bg-muted/45 p-4 xl:border-b-0 xl:border-r">
+      <div className="grid min-h-0 min-w-0 flex-1 lg:grid-cols-[minmax(190px,220px)_minmax(0,1fr)]">
+        <aside className="sheet-workspace-side min-w-0 space-y-4 overflow-y-auto border-b border-border bg-muted/45 p-3 lg:border-b-0 lg:border-r" aria-label="Informações da simulação">
           <div>
             <label htmlFor="simulation-focus" className="tech-label mb-1.5 block">Enquadramento</label>
             <select id="simulation-focus" aria-label="Enquadrar simulação" className="w-full rounded border border-input bg-card px-2 py-2 text-xs" value={focus} onChange={(e) => setFocus(e.target.value)}>
@@ -536,10 +530,10 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
           </div>
         </aside>
 
-        <div className="min-w-0 bg-card p-3 sm:p-4">
+        <div className="sheet-workspace-center flex min-h-0 min-w-0 flex-col bg-card p-2">
           <div
             ref={containerRef}
-            className={`technical-viewer__canvas cnc-canvas min-h-[360px] rounded-md border border-border sm:min-h-[480px] ${measureEnabled ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"}`}
+            className={`technical-viewer__canvas cnc-canvas min-h-[400px] flex-1 rounded-md border border-border lg:min-h-0 ${measureEnabled ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"}`}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={endDrag}
@@ -555,7 +549,7 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
               <p className="num text-xs font-semibold text-primary">X {tip.x.toFixed(3)} · Y {tip.y.toFixed(3)}</p>
               <p className="num text-xs font-semibold text-warning">Z {currentZ?.toFixed(3) ?? "—"}</p>
             </div>
-            <svg ref={svgRef} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} className="block h-full min-h-[360px] w-full select-none touch-none sm:min-h-[480px]" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Chapa com peças posicionadas, percurso da ferramenta CNC e medição técnica">
+            <svg ref={svgRef} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} className="block h-full w-full select-none touch-none" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Chapa com peças posicionadas, percurso da ferramenta CNC e medição técnica">
               <defs>
                 <marker id="inner-offset-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
                   <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--color-op-pocket)" />
