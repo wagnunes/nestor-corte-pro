@@ -495,7 +495,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
           ? { ...q, items: q.items.map((i) => (i.instanceId === instanceId ? { ...i, x: nx, y: ny } : i)) }
           : q,
       );
-      const next: State = { ...s, nesting: { ...s.nesting, sheets }, nestingStale: true, exportUnlocked: false, exportUnlockReason: "" };
+      const next: State = { ...s, nesting: { ...s.nesting, sheets }, nestingStale: s.nestingStale, exportUnlocked: false, exportUnlockReason: "" };
       stateRef.current = next;
       setState(next);
       return true;
@@ -530,7 +530,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
       const next: State = {
         ...s,
         nesting: { ...s.nesting, sheets, totalPieces, averageUtilization },
-        nestingStale: true,
+        nestingStale: s.nestingStale,
         exportUnlocked: false,
         exportUnlockReason: "",
       };
@@ -559,7 +559,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
         return {
           ...s,
           nesting: { ...s.nesting, sheets },
-          nestingStale: true,
+          nestingStale: s.nestingStale,
           exportUnlocked: false,
           exportUnlockReason: "",
         };
