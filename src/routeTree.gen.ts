@@ -9,127 +9,127 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as ChapasRouteImport } from './routes/chapas'
-import { Route as CncRouteImport } from './routes/cnc'
-import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
-import { Route as DxfRouteImport } from './routes/dxf'
-import { Route as EtiquetasRouteImport } from './routes/etiquetas'
-import { Route as NestingRouteImport } from './routes/nesting'
-import { Route as OperacoesRouteImport } from './routes/operacoes'
-import { Route as OrcamentoRouteImport } from './routes/orcamento'
-import { Route as PecasRouteImport } from './routes/pecas'
-import { Route as PlanoCorteRouteImport } from './routes/plano-corte'
-import { Route as RelatoriosRouteImport } from './routes/relatorios'
+import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedChapasRouteImport } from './routes/_authenticated/chapas'
+import { Route as AuthenticatedCncRouteImport } from './routes/_authenticated/cnc'
+import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
+import { Route as AuthenticatedDxfRouteImport } from './routes/_authenticated/dxf'
+import { Route as AuthenticatedEtiquetasRouteImport } from './routes/_authenticated/etiquetas'
+import { Route as AuthenticatedNestingRouteImport } from './routes/_authenticated/nesting'
+import { Route as AuthenticatedOperacoesRouteImport } from './routes/_authenticated/operacoes'
+import { Route as AuthenticatedOrcamentoRouteImport } from './routes/_authenticated/orcamento'
+import { Route as AuthenticatedPecasRouteImport } from './routes/_authenticated/pecas'
+import { Route as AuthenticatedPlanoCorteRouteImport } from './routes/_authenticated/plano-corte'
+import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
+const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
+  id: '/_authenticated/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ChapasRoute = ChapasRouteImport.update({
-  id: '/chapas',
+const AuthenticatedChapasRoute = AuthenticatedChapasRouteImport.update({
+  id: '/_authenticated/chapas',
   path: '/chapas',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CncRoute = CncRouteImport.update({
-  id: '/cnc',
+const AuthenticatedCncRoute = AuthenticatedCncRouteImport.update({
+  id: '/_authenticated/cnc',
   path: '/cnc',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ConfiguracoesRoute = ConfiguracoesRouteImport.update({
-  id: '/configuracoes',
-  path: '/configuracoes',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DxfRoute = DxfRouteImport.update({
-  id: '/dxf',
+const AuthenticatedConfiguracoesRoute =
+  AuthenticatedConfiguracoesRouteImport.update({
+    id: '/_authenticated/configuracoes',
+    path: '/configuracoes',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const AuthenticatedDxfRoute = AuthenticatedDxfRouteImport.update({
+  id: '/_authenticated/dxf',
   path: '/dxf',
   getParentRoute: () => rootRouteImport,
 } as any)
-const EtiquetasRoute = EtiquetasRouteImport.update({
-  id: '/etiquetas',
+const AuthenticatedEtiquetasRoute = AuthenticatedEtiquetasRouteImport.update({
+  id: '/_authenticated/etiquetas',
   path: '/etiquetas',
   getParentRoute: () => rootRouteImport,
 } as any)
-const NestingRoute = NestingRouteImport.update({
-  id: '/nesting',
+const AuthenticatedNestingRoute = AuthenticatedNestingRouteImport.update({
+  id: '/_authenticated/nesting',
   path: '/nesting',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OperacoesRoute = OperacoesRouteImport.update({
-  id: '/operacoes',
+const AuthenticatedOperacoesRoute = AuthenticatedOperacoesRouteImport.update({
+  id: '/_authenticated/operacoes',
   path: '/operacoes',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OrcamentoRoute = OrcamentoRouteImport.update({
-  id: '/orcamento',
+const AuthenticatedOrcamentoRoute = AuthenticatedOrcamentoRouteImport.update({
+  id: '/_authenticated/orcamento',
   path: '/orcamento',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PecasRoute = PecasRouteImport.update({
-  id: '/pecas',
+const AuthenticatedPecasRoute = AuthenticatedPecasRouteImport.update({
+  id: '/_authenticated/pecas',
   path: '/pecas',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PlanoCorteRoute = PlanoCorteRouteImport.update({
-  id: '/plano-corte',
+const AuthenticatedPlanoCorteRoute = AuthenticatedPlanoCorteRouteImport.update({
+  id: '/_authenticated/plano-corte',
   path: '/plano-corte',
   getParentRoute: () => rootRouteImport,
 } as any)
-const RelatoriosRoute = RelatoriosRouteImport.update({
-  id: '/relatorios',
+const AuthenticatedRelatoriosRoute = AuthenticatedRelatoriosRouteImport.update({
+  id: '/_authenticated/relatorios',
   path: '/relatorios',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/chapas': typeof ChapasRoute
-  '/cnc': typeof CncRoute
-  '/configuracoes': typeof ConfiguracoesRoute
-  '/dxf': typeof DxfRoute
-  '/etiquetas': typeof EtiquetasRoute
-  '/nesting': typeof NestingRoute
-  '/operacoes': typeof OperacoesRoute
-  '/orcamento': typeof OrcamentoRoute
-  '/pecas': typeof PecasRoute
-  '/plano-corte': typeof PlanoCorteRoute
-  '/relatorios': typeof RelatoriosRoute
+  '/chapas': typeof AuthenticatedChapasRoute
+  '/cnc': typeof AuthenticatedCncRoute
+  '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/dxf': typeof AuthenticatedDxfRoute
+  '/etiquetas': typeof AuthenticatedEtiquetasRoute
+  '/nesting': typeof AuthenticatedNestingRoute
+  '/operacoes': typeof AuthenticatedOperacoesRoute
+  '/orcamento': typeof AuthenticatedOrcamentoRoute
+  '/pecas': typeof AuthenticatedPecasRoute
+  '/plano-corte': typeof AuthenticatedPlanoCorteRoute
+  '/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/': typeof AuthenticatedIndexRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/chapas': typeof ChapasRoute
-  '/cnc': typeof CncRoute
-  '/configuracoes': typeof ConfiguracoesRoute
-  '/dxf': typeof DxfRoute
-  '/etiquetas': typeof EtiquetasRoute
-  '/nesting': typeof NestingRoute
-  '/operacoes': typeof OperacoesRoute
-  '/orcamento': typeof OrcamentoRoute
-  '/pecas': typeof PecasRoute
-  '/plano-corte': typeof PlanoCorteRoute
-  '/relatorios': typeof RelatoriosRoute
+  '/chapas': typeof AuthenticatedChapasRoute
+  '/cnc': typeof AuthenticatedCncRoute
+  '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/dxf': typeof AuthenticatedDxfRoute
+  '/etiquetas': typeof AuthenticatedEtiquetasRoute
+  '/nesting': typeof AuthenticatedNestingRoute
+  '/operacoes': typeof AuthenticatedOperacoesRoute
+  '/orcamento': typeof AuthenticatedOrcamentoRoute
+  '/pecas': typeof AuthenticatedPecasRoute
+  '/plano-corte': typeof AuthenticatedPlanoCorteRoute
+  '/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/': typeof AuthenticatedIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/chapas': typeof ChapasRoute
-  '/cnc': typeof CncRoute
-  '/configuracoes': typeof ConfiguracoesRoute
-  '/dxf': typeof DxfRoute
-  '/etiquetas': typeof EtiquetasRoute
-  '/nesting': typeof NestingRoute
-  '/operacoes': typeof OperacoesRoute
-  '/orcamento': typeof OrcamentoRoute
-  '/pecas': typeof PecasRoute
-  '/plano-corte': typeof PlanoCorteRoute
-  '/relatorios': typeof RelatoriosRoute
+  '/_authenticated/chapas': typeof AuthenticatedChapasRoute
+  '/_authenticated/cnc': typeof AuthenticatedCncRoute
+  '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/_authenticated/dxf': typeof AuthenticatedDxfRoute
+  '/_authenticated/etiquetas': typeof AuthenticatedEtiquetasRoute
+  '/_authenticated/nesting': typeof AuthenticatedNestingRoute
+  '/_authenticated/operacoes': typeof AuthenticatedOperacoesRoute
+  '/_authenticated/orcamento': typeof AuthenticatedOrcamentoRoute
+  '/_authenticated/pecas': typeof AuthenticatedPecasRoute
+  '/_authenticated/plano-corte': typeof AuthenticatedPlanoCorteRoute
+  '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/_authenticated/': typeof AuthenticatedIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | '/'
     | '/chapas'
     | '/cnc'
     | '/configuracoes'
@@ -141,9 +141,9 @@ export interface FileRouteTypes {
     | '/pecas'
     | '/plano-corte'
     | '/relatorios'
+    | '/'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
     | '/chapas'
     | '/cnc'
     | '/configuracoes'
@@ -155,139 +155,140 @@ export interface FileRouteTypes {
     | '/pecas'
     | '/plano-corte'
     | '/relatorios'
+    | '/'
   id:
     | '__root__'
-    | '/'
-    | '/chapas'
-    | '/cnc'
-    | '/configuracoes'
-    | '/dxf'
-    | '/etiquetas'
-    | '/nesting'
-    | '/operacoes'
-    | '/orcamento'
-    | '/pecas'
-    | '/plano-corte'
-    | '/relatorios'
+    | '/_authenticated/chapas'
+    | '/_authenticated/cnc'
+    | '/_authenticated/configuracoes'
+    | '/_authenticated/dxf'
+    | '/_authenticated/etiquetas'
+    | '/_authenticated/nesting'
+    | '/_authenticated/operacoes'
+    | '/_authenticated/orcamento'
+    | '/_authenticated/pecas'
+    | '/_authenticated/plano-corte'
+    | '/_authenticated/relatorios'
+    | '/_authenticated/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  ChapasRoute: typeof ChapasRoute
-  CncRoute: typeof CncRoute
-  ConfiguracoesRoute: typeof ConfiguracoesRoute
-  DxfRoute: typeof DxfRoute
-  EtiquetasRoute: typeof EtiquetasRoute
-  NestingRoute: typeof NestingRoute
-  OperacoesRoute: typeof OperacoesRoute
-  OrcamentoRoute: typeof OrcamentoRoute
-  PecasRoute: typeof PecasRoute
-  PlanoCorteRoute: typeof PlanoCorteRoute
-  RelatoriosRoute: typeof RelatoriosRoute
+  AuthenticatedChapasRoute: typeof AuthenticatedChapasRoute
+  AuthenticatedCncRoute: typeof AuthenticatedCncRoute
+  AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
+  AuthenticatedDxfRoute: typeof AuthenticatedDxfRoute
+  AuthenticatedEtiquetasRoute: typeof AuthenticatedEtiquetasRoute
+  AuthenticatedNestingRoute: typeof AuthenticatedNestingRoute
+  AuthenticatedOperacoesRoute: typeof AuthenticatedOperacoesRoute
+  AuthenticatedOrcamentoRoute: typeof AuthenticatedOrcamentoRoute
+  AuthenticatedPecasRoute: typeof AuthenticatedPecasRoute
+  AuthenticatedPlanoCorteRoute: typeof AuthenticatedPlanoCorteRoute
+  AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
+  AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_authenticated/': {
+      id: '/_authenticated/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+      preLoaderRoute: typeof AuthenticatedIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/chapas': {
-      id: '/chapas'
+    '/_authenticated/chapas': {
+      id: '/_authenticated/chapas'
       path: '/chapas'
       fullPath: '/chapas'
-      preLoaderRoute: typeof ChapasRouteImport
+      preLoaderRoute: typeof AuthenticatedChapasRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/cnc': {
-      id: '/cnc'
+    '/_authenticated/cnc': {
+      id: '/_authenticated/cnc'
       path: '/cnc'
       fullPath: '/cnc'
-      preLoaderRoute: typeof CncRouteImport
+      preLoaderRoute: typeof AuthenticatedCncRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/configuracoes': {
-      id: '/configuracoes'
+    '/_authenticated/configuracoes': {
+      id: '/_authenticated/configuracoes'
       path: '/configuracoes'
       fullPath: '/configuracoes'
-      preLoaderRoute: typeof ConfiguracoesRouteImport
+      preLoaderRoute: typeof AuthenticatedConfiguracoesRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/dxf': {
-      id: '/dxf'
+    '/_authenticated/dxf': {
+      id: '/_authenticated/dxf'
       path: '/dxf'
       fullPath: '/dxf'
-      preLoaderRoute: typeof DxfRouteImport
+      preLoaderRoute: typeof AuthenticatedDxfRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/etiquetas': {
-      id: '/etiquetas'
+    '/_authenticated/etiquetas': {
+      id: '/_authenticated/etiquetas'
       path: '/etiquetas'
       fullPath: '/etiquetas'
-      preLoaderRoute: typeof EtiquetasRouteImport
+      preLoaderRoute: typeof AuthenticatedEtiquetasRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/nesting': {
-      id: '/nesting'
+    '/_authenticated/nesting': {
+      id: '/_authenticated/nesting'
       path: '/nesting'
       fullPath: '/nesting'
-      preLoaderRoute: typeof NestingRouteImport
+      preLoaderRoute: typeof AuthenticatedNestingRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/operacoes': {
-      id: '/operacoes'
+    '/_authenticated/operacoes': {
+      id: '/_authenticated/operacoes'
       path: '/operacoes'
       fullPath: '/operacoes'
-      preLoaderRoute: typeof OperacoesRouteImport
+      preLoaderRoute: typeof AuthenticatedOperacoesRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/orcamento': {
-      id: '/orcamento'
+    '/_authenticated/orcamento': {
+      id: '/_authenticated/orcamento'
       path: '/orcamento'
       fullPath: '/orcamento'
-      preLoaderRoute: typeof OrcamentoRouteImport
+      preLoaderRoute: typeof AuthenticatedOrcamentoRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/pecas': {
-      id: '/pecas'
+    '/_authenticated/pecas': {
+      id: '/_authenticated/pecas'
       path: '/pecas'
       fullPath: '/pecas'
-      preLoaderRoute: typeof PecasRouteImport
+      preLoaderRoute: typeof AuthenticatedPecasRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/plano-corte': {
-      id: '/plano-corte'
+    '/_authenticated/plano-corte': {
+      id: '/_authenticated/plano-corte'
       path: '/plano-corte'
       fullPath: '/plano-corte'
-      preLoaderRoute: typeof PlanoCorteRouteImport
+      preLoaderRoute: typeof AuthenticatedPlanoCorteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/relatorios': {
-      id: '/relatorios'
+    '/_authenticated/relatorios': {
+      id: '/_authenticated/relatorios'
       path: '/relatorios'
       fullPath: '/relatorios'
-      preLoaderRoute: typeof RelatoriosRouteImport
+      preLoaderRoute: typeof AuthenticatedRelatoriosRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  ChapasRoute: ChapasRoute,
-  CncRoute: CncRoute,
-  ConfiguracoesRoute: ConfiguracoesRoute,
-  DxfRoute: DxfRoute,
-  EtiquetasRoute: EtiquetasRoute,
-  NestingRoute: NestingRoute,
-  OperacoesRoute: OperacoesRoute,
-  OrcamentoRoute: OrcamentoRoute,
-  PecasRoute: PecasRoute,
-  PlanoCorteRoute: PlanoCorteRoute,
-  RelatoriosRoute: RelatoriosRoute,
+  AuthenticatedChapasRoute: AuthenticatedChapasRoute,
+  AuthenticatedCncRoute: AuthenticatedCncRoute,
+  AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
+  AuthenticatedDxfRoute: AuthenticatedDxfRoute,
+  AuthenticatedEtiquetasRoute: AuthenticatedEtiquetasRoute,
+  AuthenticatedNestingRoute: AuthenticatedNestingRoute,
+  AuthenticatedOperacoesRoute: AuthenticatedOperacoesRoute,
+  AuthenticatedOrcamentoRoute: AuthenticatedOrcamentoRoute,
+  AuthenticatedPecasRoute: AuthenticatedPecasRoute,
+  AuthenticatedPlanoCorteRoute: AuthenticatedPlanoCorteRoute,
+  AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
+  AuthenticatedIndexRoute: AuthenticatedIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
