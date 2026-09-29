@@ -120,13 +120,13 @@ function NestingPage() {
       />
 
       {progress && (
-        <div className="panel mb-4 p-4">
+        <div className="panel processing-progress mb-4 p-4" role="status" aria-live="polite">
           <div className="mb-2 flex items-center justify-between text-sm">
-            <span>{progress.stage}...</span>
+            <span className="font-display font-semibold text-card-foreground">{progress.stage}...</span>
             <span className="num">{progress.pct}%</span>
           </div>
           <div className="h-2 overflow-hidden rounded bg-secondary">
-            <div className="h-full bg-primary transition-all" style={{ width: `${progress.pct}%` }} />
+            <div className="h-full bg-nestor-green transition-all" style={{ width: `${progress.pct}%` }} />
           </div>
           <ol className="num mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
             {STAGES.map((s, i) => (
