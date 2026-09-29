@@ -24,3 +24,4 @@
 - Projetos, peças e nesting persistem no Supabase (projects/project_pieces/nesting_results, jsonb, RLS por user_id) via server fns com requireSupabaseAuth; localStorage fica como rascunho — evita perder geometria e isola dados por usuário.
 - Telas de produção ficam em src/routes/_authenticated/ (AppShell no layout); /auth e /reset-password são públicas.
 - /auth e AppShell usam os mesmos SVGs Nestor; tokens da marca ficam escopados em .nestor-auth/.app-workbench e .cnc-page mantém console claro para preservar contraste técnico.
+- Sobras ficam na tabela offcuts (RLS por user_id) via src/lib/offcuts.functions.ts; runNesting recebe sobras e as usa antes das chapas inteiras (NestedSheet.offcutId) — reaproveitamento com baixa ao salvar o projeto.

@@ -52,6 +52,69 @@ export type Database = {
           },
         ]
       }
+      offcuts: {
+        Row: {
+          consumed_at: string | null
+          consumed_project_id: string | null
+          created_at: string
+          height: number
+          id: string
+          material: string
+          notes: string | null
+          origin_project_id: string | null
+          source: string
+          thickness: number
+          updated_at: string
+          user_id: string
+          width: number
+        }
+        Insert: {
+          consumed_at?: string | null
+          consumed_project_id?: string | null
+          created_at?: string
+          height: number
+          id?: string
+          material: string
+          notes?: string | null
+          origin_project_id?: string | null
+          source?: string
+          thickness: number
+          updated_at?: string
+          user_id: string
+          width: number
+        }
+        Update: {
+          consumed_at?: string | null
+          consumed_project_id?: string | null
+          created_at?: string
+          height?: number
+          id?: string
+          material?: string
+          notes?: string | null
+          origin_project_id?: string | null
+          source?: string
+          thickness?: number
+          updated_at?: string
+          user_id?: string
+          width?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "offcuts_consumed_project_id_fkey"
+            columns: ["consumed_project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "offcuts_origin_project_id_fkey"
+            columns: ["origin_project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project_pieces: {
         Row: {
           created_at: string

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { ArrowRightLeft, Magnet, Move, Play, Redo2, RotateCw, Trash2, Undo2 } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { NestingCanvas } from "@/components/cnc/NestingCanvas";
+import { OffcutsPanel, toNestingOffcuts, useOffcuts } from "@/components/cnc/OffcutsPanel";
 import { fmt, round } from "@/lib/cnc/geometry";
 import { useCnc } from "@/lib/cnc/store";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
@@ -12,13 +13,13 @@ import { sheetName } from "@/lib/cnc/sheet-naming";
 export const Route = createFileRoute("/_authenticated/nesting")({
   head: () => ({
     meta: [
-      { title: "Nesting e editor CAD — CNC NEST PRO" },
+      { title: "Nesting e editor CAD — Nestor Corte Pro" },
       {
         name: "description",
         content:
           "Nesting automático em chapas de MDF 1840 × 2740 mm (largura X, altura Y) com edição manual, zoom, pan, rotação validada, undo/redo e cálculo de aproveitamento.",
       },
-      { property: "og:title", content: "Nesting e editor CAD — CNC NEST PRO" },
+      { property: "og:title", content: "Nesting e editor CAD — Nestor Corte Pro" },
       { property: "og:description", content: "Posicionamento automático e revisão manual do plano de corte." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -62,6 +63,8 @@ function NestingPage() {
   const [progress, setProgress] = useState<{ stage: string; pct: number } | null>(null);
   const [collisionOn, setCollisionOn] = useState(true);
   const [moveTarget, setMoveTarget] = useState<number | null>(null);
+  const [useStock, setUseStock] = useState(true);
+  const offcuts = useOffcuts();
 
   const run = async () => {
     if (!pieces.length) {
@@ -69,7 +72,7 @@ function NestingPage() {
       return;
     }
     setProgress({ stage: "Iniciando", pct: 0 });
-    await reprocess((stage, pct) => setProgress({ stage, pct }));
+    await reprocess((stage, pct) => setProgress({ stage, pct }), useStock ? toNestingOffcuts(offcuts.data ?? []) : []);
     setProgress(null);
     setSheetIdx(0);
     toast.success("Nesting concluído e nova versão registrada.");
@@ -346,6 +349,7 @@ function NestingPage() {
           </div>
         </div>
       )}
+      <OffcutsPanel useStock={useStock} onUseStockChange={setUseStock} />
     </div>
   );
 }

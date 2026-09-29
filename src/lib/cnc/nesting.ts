@@ -6,6 +6,7 @@
 import { checkCollision, type Rect } from "./geometry";
 import { assignSheetMaterialIndexes } from "./sheet-naming";
 import type { NestedSheet, NestingResult, Piece, PlacedPiece, ProjectSettings, Rotation } from "./types";
+import { offcutKey, type Offcut } from "./offcuts";
 
 interface Instance {
   pieceId: string;
@@ -248,6 +249,7 @@ export function runNesting(
   pieces: Piece[],
   settings: ProjectSettings,
   onProgress?: (pct: number) => void,
+  offcuts: Offcut[] = [],
 ): NestingResult {
   // Agrupa por espessura + material e roda o otimizador em cada grupo separadamente.
   const groups = new Map<string, Piece[]>();
@@ -257,34 +259,33 @@ export function runNesting(
     if (arr) arr.push(p);
     else groups.set(k, [p]);
   }
+  const offcutsFor = (k: string) => offcuts.filter((o) => offcutKey(o.material, o.thickness) === k);
 
-  if (groups.size > 1) {
-    const keys = [...groups.keys()];
-    const partials = keys.map((k, i) =>
-      runNestingGroup(groups.get(k)!, settings, (pct) =>
-        onProgress?.(Math.round(((i + pct / 100) / keys.length) * 100)),
-      ),
-    );
-    const sheets: NestedSheet[] = [];
-    for (const r of partials) for (const s of r.sheets) sheets.push({ ...s, index: sheets.length + 1 });
-    const namedSheets = assignSheetMaterialIndexes(sheets);
-    onProgress?.(100);
-    return {
-      sheets: namedSheets,
-      unplaced: partials.flatMap((r) => r.unplaced),
-      totalPieces: namedSheets.reduce((a, s) => a + s.items.length, 0),
-      averageUtilization: namedSheets.length ? namedSheets.reduce((a, s) => a + s.utilization, 0) / namedSheets.length : 0,
-      createdAt: new Date().toISOString(),
-    };
-  }
-
-  return runNestingGroup(pieces, settings, onProgress);
+  const keys = [...groups.keys()];
+  const partials = keys.map((k, i) =>
+    runNestingGroup(groups.get(k)!, settings, (pct) =>
+      onProgress?.(Math.round(((i + pct / 100) / Math.max(1, keys.length)) * 100)),
+      offcutsFor(k),
+    ),
+  );
+  const sheets: NestedSheet[] = [];
+  for (const r of partials) for (const s of r.sheets) sheets.push({ ...s, index: sheets.length + 1 });
+  const namedSheets = assignSheetMaterialIndexes(sheets);
+  onProgress?.(100);
+  return {
+    sheets: namedSheets,
+    unplaced: partials.flatMap((r) => r.unplaced),
+    totalPieces: namedSheets.reduce((a, s) => a + s.items.length, 0),
+    averageUtilization: namedSheets.length ? namedSheets.reduce((a, s) => a + s.utilization, 0) / namedSheets.length : 0,
+    createdAt: new Date().toISOString(),
+  };
 }
 
 function runNestingGroup(
   pieces: Piece[],
   settings: ProjectSettings,
   onProgress?: (pct: number) => void,
+  offcuts: Offcut[] = [],
 ): NestingResult {
   const { sheet } = settings;
   const first = pieces[0];
@@ -300,7 +301,7 @@ function runNestingGroup(
 
   // Peças que não caberiam em nenhuma chapa (nem rotacionadas) → registradas antes.
   const impossible: NestingResult["unplaced"] = [];
-  const feasible: Instance[] = [];
+  let feasible: Instance[] = [];
   for (const inst of list) {
     const fits =
       (inst.width <= usable.width + 1e-9 && inst.height <= usable.height + 1e-9) ||
@@ -312,6 +313,33 @@ function runNestingGroup(
         code: inst.code,
         reason: `Não cabe na área útil ${usable.width} × ${usable.height} mm`,
       });
+  }
+
+  // Sobras do estoque primeiro (menores antes, para guardar as grandes).
+  const offcutSheets: { offcut: Offcut; s: MaxRectsSheet }[] = [];
+  const totalFeasible = feasible.length;
+  for (const offcut of [...offcuts].sort((a, b) => a.width * a.height - b.width * b.height)) {
+    if (!feasible.length) break;
+    const ou: Rect = {
+      x: sheet.margin,
+      y: sheet.margin,
+      width: offcut.width - 2 * sheet.margin,
+      height: offcut.height - 2 * sheet.margin,
+    };
+    if (ou.width <= 0 || ou.height <= 0) continue;
+    let best: { s: MaxRectsSheet; rest: Instance[]; used: number } | null = null;
+    for (const sorter of SORTERS) {
+      for (const h of HEURISTICS) {
+        const rest = [...feasible].sort(sorter);
+        const s = packSheet(rest, ou, sheet.gap, h);
+        const used = s.placed.reduce((a, p) => a + p.width * p.height, 0);
+        if (s.placed.length && (!best || used > best.used)) best = { s, rest, used };
+      }
+    }
+    if (best) {
+      offcutSheets.push({ offcut, s: best.s });
+      feasible = best.rest;
+    }
   }
 
   // Busca multi-estratégia: combina ordenações e heurísticas de encaixe e mantém
@@ -345,29 +373,39 @@ function runNestingGroup(
   }
 
   const sheetsOut = bestSheets ?? [];
-  const placedIds = new Set(sheetsOut.flatMap((s) => s.placed.map((p) => p.instanceId)));
+  const placedIds = new Set([
+    ...sheetsOut.flatMap((s) => s.placed.map((p) => p.instanceId)),
+    ...offcutSheets.flatMap((o) => o.s.placed.map((p) => p.instanceId)),
+  ]);
   const unplaced = [...skipped, ...impossible];
-  for (const inst of feasible) {
+  for (const inst of list) {
+    if (impossible.some((u) => u.pieceId === inst.pieceId)) continue;
     if (!placedIds.has(`${inst.pieceId}#${inst.copyIndex}`))
       unplaced.push({ pieceId: inst.pieceId, code: inst.code, reason: "Não foi possível posicionar nesta configuração" });
   }
+  void totalFeasible;
   onProgress?.(100);
 
-  const nested: NestedSheet[] = sheetsOut.map((s, i) => {
+  const toSheet = (s: MaxRectsSheet, width: number, height: number, offcutId?: string): NestedSheet => {
     const usedArea = s.placed.reduce((a, p) => a + p.width * p.height, 0);
     return {
-      index: i + 1,
-      materialIndex: i + 1,
-      width: sheet.width,
-      height: sheet.height,
+      index: 0,
+      materialIndex: 0,
+      width,
+      height,
       thickness: groupThickness,
       material: groupMaterial,
       items: s.placed,
       usedArea,
       usableArea: s.usableArea,
       utilization: (usedArea / s.usableArea) * 100,
+      ...(offcutId ? { offcutId } : {}),
     };
-  });
+  };
+  const nested: NestedSheet[] = [
+    ...offcutSheets.map((o) => toSheet(o.s, o.offcut.width, o.offcut.height, o.offcut.id)),
+    ...sheetsOut.map((s) => toSheet(s, sheet.width, sheet.height)),
+  ].map((s, i) => ({ ...s, index: i + 1, materialIndex: i + 1 }));
 
   return {
     sheets: nested,

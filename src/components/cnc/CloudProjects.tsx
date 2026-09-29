@@ -25,6 +25,7 @@ export function CloudProjects() {
     try {
       await saveToCloud();
       await queryClient.invalidateQueries({ queryKey: ["projects"] });
+      await queryClient.invalidateQueries({ queryKey: ["offcuts"] });
       toast.success("Projeto salvo na nuvem.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Falha ao salvar");

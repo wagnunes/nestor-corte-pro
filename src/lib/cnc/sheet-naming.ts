@@ -4,7 +4,7 @@ import { NOT_INFORMED, type NestedSheet } from "./types";
 export function sheetName(sheet: NestedSheet): string {
   const material = sheet.material?.trim() || NOT_INFORMED;
   const sequence = sheet.materialIndex ?? sheet.index;
-  return `${material} ${String(sequence).padStart(2, "0")}`;
+  return `${material} ${String(sequence).padStart(2, "0")}${sheet.offcutId ? " SOBRA" : ""}`;
 }
 
 /** Remove apenas caracteres proibidos em nomes de arquivo, preservando a nomenclatura importada. */
