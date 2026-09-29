@@ -8,4 +8,5 @@
 - [x] Permitir deslocamentos X/Y independentes de cada linha e elemento gráfico da etiqueta, com prévia e impressão sincronizadas.
 - [x] Salvar perfis de etiqueta no navegador (dimensões, margens, campos, posições, logo e empresa), com aplicar/excluir e restauração automática da última configuração.
 - [x] Aplicar identidade Nestor à navegação, ao painel principal e às telas de processamento, preservando os fluxos.
+- [x] Criar tela Estoque para consultar, filtrar e ordenar as sobras cadastradas por material, espessura e dimensões.
 - [ ] Conferir a apresentação das telas após o login em computador e celular — depende de uma sessão de teste no Supabase externo.
