@@ -10,5 +10,5 @@
 - [x] Aplicar identidade Nestor à navegação, ao painel principal e às telas de processamento, preservando os fluxos.
 - [x] Criar tela Estoque para consultar, filtrar e ordenar as sobras cadastradas por material, espessura e dimensões.
 - [x] Reorganizar Gerar Nesting em três colunas com chapa vertical central, zoom local e painéis roláveis.
-- [ ] Aplicar a disposição fixa em três colunas a Plano, DXF e CNC .TAP, com chapa central vertical e zoom local sem alterar os arquivos gerados.
+- [x] Aplicar a disposição fixa em três colunas a Plano, DXF e CNC .TAP, com chapa central vertical e zoom local sem alterar os arquivos gerados.
 - [ ] Conferir a apresentação das telas após o login em computador e celular — depende de uma sessão de teste no Supabase externo.
