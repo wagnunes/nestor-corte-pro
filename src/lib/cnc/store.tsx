@@ -102,6 +102,13 @@ interface Ctx extends State {
   setOcrReport: (r: OcrValidationReport | null) => void;
   loadDemo: () => void;
   reset: () => void;
+  /** Projeto salvo na nuvem atualmente aberto (null = ainda não salvo). */
+  currentProjectId: string | null;
+  /** Há alterações não salvas na nuvem. */
+  dirty: boolean;
+  saveToCloud: () => Promise<void>;
+  loadFromCloud: (id: string) => Promise<void>;
+  newProject: () => void;
 }
 
 /**
@@ -142,6 +149,9 @@ export function CncProvider({ children }: { children: ReactNode }) {
   const undoStack = useRef<Snapshot[]>([]);
   const redoStack = useRef<Snapshot[]>([]);
   const [stackVersion, setStackVersion] = useState(0);
+  const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const skipDirty = useRef(true);
 
   useEffect(() => {
     try {
@@ -198,8 +208,34 @@ export function CncProvider({ children }: { children: ReactNode }) {
     } catch {
       /* estado corrompido: mantém padrão */
     }
+    try {
+      setCurrentProjectId(localStorage.getItem(STORAGE_KEY + ":cloudId"));
+      setDirty(localStorage.getItem(STORAGE_KEY + ":dirty") === "1");
+    } catch {
+      /* ignora */
+    }
     setHydrated(true);
   }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (skipDirty.current) {
+      skipDirty.current = false;
+      return;
+    }
+    setDirty(true);
+  }, [state.project, state.pieces, state.csvPieces, state.jsonPieces, state.nesting, state.tools, state.colors, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      if (currentProjectId) localStorage.setItem(STORAGE_KEY + ":cloudId", currentProjectId);
+      else localStorage.removeItem(STORAGE_KEY + ":cloudId");
+      localStorage.setItem(STORAGE_KEY + ":dirty", dirty ? "1" : "0");
+    } catch {
+      /* ignora */
+    }
+  }, [currentProjectId, dirty, hydrated]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -234,8 +270,85 @@ export function CncProvider({ children }: { children: ReactNode }) {
     [state.csvPieces, state.jsonPieces, state.pieces, state.nesting],
   );
 
+  const saveToCloud = useCallback(async () => {
+    const { saveProject } = await import("@/lib/projects.functions");
+    const s = stateRef.current;
+    const pieces = [
+      ...s.pieces.map((data) => ({ source: "merge" as const, data })),
+      ...s.csvPieces.map((data) => ({ source: "csv" as const, data })),
+      ...s.jsonPieces.map((data) => ({ source: "json" as const, data })),
+    ];
+    const res = await saveProject({
+      data: {
+        id: currentProjectId,
+        name: s.project.name || "Projeto sem nome",
+        client: s.project.client ?? null,
+        projectData: s.project,
+        settings: { tools: s.tools, colors: s.colors, files: s.files, versions: s.versions },
+        grainYAxisVersion: s.grainYAxisVersion,
+        pieces,
+        nesting: s.nesting ? { data: s.nesting, stale: s.nestingStale } : null,
+      },
+    });
+    setCurrentProjectId(res.id);
+    setDirty(false);
+  }, [currentProjectId]);
+
+  const loadFromCloud = useCallback(async (id: string) => {
+    const { loadProject } = await import("@/lib/projects.functions");
+    const r = await loadProject({ data: { id } });
+    const settings = (r.settings ?? {}) as Partial<State>;
+    const bySource = (src: string) => r.pieces.filter((p) => p.source === src).map((p) => p.data as unknown as Piece);
+    let pieces = bySource("merge");
+    let csvPieces = bySource("csv");
+    let jsonPieces = bySource("json");
+    let nesting = (r.nesting?.data ?? null) as unknown as NestingResult | null;
+    let nestingStale = r.nesting?.stale ?? false;
+    const project = r.projectData as unknown as Project;
+    if (r.grainYAxisVersion !== 2) {
+      pieces = pieces.map(orientPieceToGrainY);
+      csvPieces = csvPieces.map(orientPieceToGrainY);
+      jsonPieces = jsonPieces.map(orientPieceToGrainY);
+      if (nesting && pieces.length) {
+        nesting = runNesting(pieces, project.settings);
+        nestingStale = false;
+      }
+    }
+    undoStack.current = [];
+    redoStack.current = [];
+    skipDirty.current = true;
+    setState({
+      ...initialState(),
+      project,
+      pieces,
+      csvPieces,
+      jsonPieces,
+      nesting,
+      nestingStale,
+      tools: settings.tools ?? DEFAULT_TOOLS,
+      colors: settings.colors ?? DEFAULT_COLORS,
+      files: settings.files ?? [],
+      versions: settings.versions ?? [],
+      grainYAxisVersion: 2,
+    });
+    setCurrentProjectId(r.id);
+    setDirty(r.grainYAxisVersion !== 2);
+  }, []);
+
   const value: Ctx = {
     ...state,
+    currentProjectId,
+    dirty,
+    saveToCloud,
+    loadFromCloud,
+    newProject: () => {
+      undoStack.current = [];
+      redoStack.current = [];
+      skipDirty.current = true;
+      setState(initialState());
+      setCurrentProjectId(null);
+      setDirty(false);
+    },
     validation,
     audit,
     setProject: (project) =>
@@ -505,7 +618,10 @@ export function CncProvider({ children }: { children: ReactNode }) {
     reset: () => {
       undoStack.current = [];
       redoStack.current = [];
+      skipDirty.current = true;
       setState(initialState());
+      setCurrentProjectId(null);
+      setDirty(false);
     },
   };
 
