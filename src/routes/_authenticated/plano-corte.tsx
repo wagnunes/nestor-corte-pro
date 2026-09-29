@@ -115,7 +115,7 @@ function PlanoCortePage() {
   );
 }
 
-const MIN_ZOOM = 0.4;
+const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 12;
 
 /** Visualizador com zoom (roda do mouse / pinch) ancorado no cursor e pan por arrasto. */
@@ -133,7 +133,7 @@ function ZoomPan({ children, resetSignal }: { children: React.ReactNode; resetSi
     if (!el || !content) return;
     const width = content.offsetWidth || 900;
     const height = content.offsetHeight || 1200;
-    const zoom = Math.min((el.clientWidth - 32) / width, (el.clientHeight - 32) / height);
+    const zoom = Math.max(MIN_ZOOM, Math.min((el.clientWidth - 32) / width, (el.clientHeight - 32) / height));
     setView({ zoom, x: (el.clientWidth - width * zoom) / 2, y: (el.clientHeight - height * zoom) / 2 });
   };
   const fitRef = useRef(fit);

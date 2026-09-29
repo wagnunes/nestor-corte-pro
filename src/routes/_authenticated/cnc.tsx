@@ -13,7 +13,6 @@ import { applyProfile, loadProfiles, profileFromSettings, saveProfiles, type Mac
 import { parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { cn } from "@/lib/utils";
 import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
-import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/cnc")({
   head: () => ({
