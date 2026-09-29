@@ -50,9 +50,9 @@ export function OffcutsPanel({ useStock, onUseStockChange }: { useStock: boolean
     const width = Number(form.width.replace(",", "."));
     const height = Number(form.height.replace(",", "."));
     const thickness = Number(form.thickness.replace(",", "."));
-    if (!form.material.trim()) return toast.error("Informe o material.");
-    if (!(thickness > 0)) return toast.error("Informe a espessura.");
-    if (!isOffcutSizeValid(width, height)) return toast.error(`A sobra precisa ter pelo menos ${OFFCUT_MIN} × ${OFFCUT_MIN} mm.`);
+    if (!form.material.trim()) { toast.error("Informe o material."); return; }
+    if (!(thickness > 0)) { toast.error("Informe a espessura."); return; }
+    if (!isOffcutSizeValid(width, height)) { toast.error(`A sobra precisa ter pelo menos ${OFFCUT_MIN} × ${OFFCUT_MIN} mm.`); return; }
     setBusy(true);
     try {
       await create({
@@ -85,7 +85,7 @@ export function OffcutsPanel({ useStock, onUseStockChange }: { useStock: boolean
         notes: `Chapa ${d.sheetIndex} · X ${fmt(d.x)} / Y ${fmt(d.y)}`,
         originProjectId: currentProjectId,
       }));
-    if (!items.length) return toast.error("Selecione sobras com material e espessura informados.");
+    if (!items.length) { toast.error("Selecione sobras com material e espessura informados."); return; }
     setBusy(true);
     try {
       await create({ data: { items } });
