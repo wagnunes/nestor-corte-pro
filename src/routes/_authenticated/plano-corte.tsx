@@ -44,6 +44,8 @@ function PlanoCortePage() {
     if (!nesting || !sheet) return "";
     return sheetPlanSvg(project, pieces, sheet, total, { showOperations: showOps, showBanding });
   }, [nesting, index, project, pieces, total, showOps, showBanding]);
+  const svgDimensions = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
+  const planAspect = svgDimensions ? `${svgDimensions[1]} / ${svgDimensions[2]}` : "1 / 1.5";
 
   const openPdf = () => {
     if (!nesting) return;
@@ -95,7 +97,7 @@ function PlanoCortePage() {
         </aside>
         <section className="sheet-workspace-center flex min-h-0 min-w-0 flex-col" aria-label="Visualização do plano">
           <ZoomPan key={sheet.index} resetSignal={sheet.index}>
-            <div className="w-[900px]" dangerouslySetInnerHTML={{ __html: svg }} />
+            <div className="w-[900px] [&>svg]:block [&>svg]:h-full [&>svg]:w-full" style={{ aspectRatio: planAspect }} dangerouslySetInnerHTML={{ __html: svg }} />
           </ZoomPan>
         </section>
         <aside className="sheet-workspace-side min-w-0 space-y-4 overflow-y-auto pl-1" aria-label="Configurações do plano">

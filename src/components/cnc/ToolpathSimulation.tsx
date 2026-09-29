@@ -309,15 +309,9 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
     ? { x: selected.x - margin, y: sheetRectToSvg(selected.x, selected.y, selected.width, selected.height, sheet.height).y - margin, w: selected.width + 2 * margin, h: selected.height + 2 * margin }
     : { x: -35, y: -35, w: sheet.width + 70, h: sheet.height + 70 },
     [selected, sheet, margin]);
-  // Padrão: 50% do zoom base — chapa inteira com folga para contexto.
+  // Enquadramento inicial: chapa inteira com a folga definida no visor.
   const initialView: ViewBox = useMemo(() => {
-    const w = baseView.w * 2;
-    const h = baseView.h * 2;
-    return {
-      x: baseView.x + baseView.w / 2 - w / 2,
-      y: baseView.y + baseView.h / 2 - h / 2,
-      w, h,
-    };
+    return baseView;
   }, [baseView]);
   const [view, setView] = useState<ViewBox>(initialView);
   const measureUi = view.w / 50;
