@@ -522,6 +522,7 @@
   border-top: 2px solid var(--nestor-green);
   min-height: 7rem;
 }
+.processing-progress { border-left: 3px solid var(--nestor-green); }
 .app-workbench .technical-viewer__bar {
   box-shadow: inset 3px 0 var(--nestor-green);
 }
@@ -653,6 +654,7 @@
 
 .cnc-console {
   box-shadow: var(--shadow-panel);
+  border-top: 2px solid var(--nestor-green);
 }
 
 .cnc-canvas {
