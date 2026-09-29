@@ -193,9 +193,9 @@ function NestingPage() {
         </section>
 
         <aside className="nesting-side min-w-0 space-y-3 overflow-y-auto pl-1" aria-label="Configurações do nesting">
-          {selectedItem && nesting && sheet && (
-            <section className="border-b border-border pb-3" aria-label="Mover peça para outra chapa">
-              <h2 className="tech-label mb-2 flex items-center gap-2"><ArrowRightLeft className="size-4" /> Mover peça para outra chapa</h2>
+          <section className="border-b border-border pb-3" aria-label="Mover peça para outra chapa">
+            <h2 className="tech-label mb-2 flex items-center gap-2"><ArrowRightLeft className="size-4" /> Mover peça para outra chapa</h2>
+            {selectedItem && nesting && sheet ? <>
               <p className="num mb-2 text-xs text-muted-foreground">{selectedItem.code} · {sheetName(sheet)}</p>
               {(() => {
                 const targets = nesting.sheets.filter((s) =>
@@ -203,8 +203,8 @@ function NestingPage() {
                   (s.thickness ?? null) === (sheet.thickness ?? null) &&
                   (s.material ?? "").trim().toLowerCase() === (sheet.material ?? "").trim().toLowerCase(),
                 );
-                if (!targets.length) return <p className="text-xs text-muted-foreground">Nenhuma outra chapa com o mesmo material e espessura.</p>;
                 return (
+                  <div>
                   <div className="flex gap-2">
                     <select
                       aria-label="Chapa de destino"
@@ -229,10 +229,12 @@ function NestingPage() {
                       }}
                     ><ArrowRightLeft className="size-3.5" /> Mover</Button>
                   </div>
+                  {!targets.length && <p className="mt-2 text-xs text-muted-foreground">Nenhuma outra chapa com o mesmo material e espessura.</p>}
+                  </div>
                 );
               })()}
-            </section>
-          )}
+            </> : <div className="space-y-2"><Button variant="outline" size="sm" disabled className="w-full"><ArrowRightLeft className="size-3.5" /> Mover</Button><p className="text-xs text-muted-foreground">Selecione uma peça na chapa para movê-la.</p></div>}
+          </section>
           <section className="border-b border-border pb-3">
             <h2 className="tech-label mb-3">Configurações do nesting</h2>
             <div className="flex flex-wrap gap-2">
