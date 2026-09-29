@@ -7,7 +7,7 @@ import { ImportPanel } from "@/components/cnc/ImportPanel";
 import { ProjetoPanel } from "@/components/cnc/ProjetoPanel";
 import { Button } from "@/components/ui/button";
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
     meta: [
       { title: "Dashboard — CNC NEST PRO" },

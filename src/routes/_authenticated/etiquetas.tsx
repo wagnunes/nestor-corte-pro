@@ -8,7 +8,7 @@ import { useCnc } from "@/lib/cnc/store";
 import { buildLabels, labelSvg, labelsHtml, DEFAULT_LABEL_SIZE, LABEL_ELEMENTS, LABEL_FIELDS, type LabelElement, type LabelField } from "@/lib/cnc/labels";
 import { downloadBlob } from "@/lib/cnc/exporters";
 
-export const Route = createFileRoute("/etiquetas")({
+export const Route = createFileRoute("/_authenticated/etiquetas")({
   head: () => ({
     meta: [
       { title: "Etiquetas de produção — CNC NEST PRO" },

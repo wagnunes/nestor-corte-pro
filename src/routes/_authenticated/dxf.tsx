@@ -10,7 +10,7 @@ import { round } from "@/lib/cnc/geometry";
 import { useCnc } from "@/lib/cnc/store";
 import { sheetName } from "@/lib/cnc/sheet-naming";
 
-export const Route = createFileRoute("/dxf")({
+export const Route = createFileRoute("/_authenticated/dxf")({
   head: () => ({
     meta: [
       { title: "Visualizador DXF — CNC NEST PRO" },

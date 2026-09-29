@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/cnc/AppShell";
 import { NumField } from "@/components/cnc/ProjetoPanel";
 import { DEFAULT_COLORS, useCnc, type OperationColors } from "@/lib/cnc/store";
 
-export const Route = createFileRoute("/configuracoes")({
+export const Route = createFileRoute("/_authenticated/configuracoes")({
   head: () => ({
     meta: [
       { title: "Configurações CNC — CNC NEST PRO" },

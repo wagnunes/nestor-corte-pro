@@ -10,7 +10,7 @@ import { downloadBlob } from "@/lib/cnc/exporters";
 import type { CNCOperation, Face, GrainDirection, OperationType, Piece } from "@/lib/cnc/types";
 import { buildTapeRegistry, distinctTapes, pieceTapes, EDGE_LABEL, DEFAULT_TAPE_COLOR } from "@/lib/cnc/tapes";
 
-export const Route = createFileRoute("/pecas")({
+export const Route = createFileRoute("/_authenticated/pecas")({
   head: () => ({
     meta: [
       { title: "Peças e edição manual — CNC NEST PRO" },
