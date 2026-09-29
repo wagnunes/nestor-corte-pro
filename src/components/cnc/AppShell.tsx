@@ -23,6 +23,7 @@ import { useCnc } from "@/lib/cnc/store";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { CloudProjects } from "./CloudProjects";
 
 const NAV: { to: string; label: string; icon: typeof Gauge }[] = [
   { to: "/", label: "Dashboard", icon: Gauge },
@@ -59,6 +60,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <RibbonGroup label="Sistema"><RibbonLink to="/configuracoes" label="Configurações" icon={Cog} accent="green" /></RibbonGroup>
           <div className="flex shrink-0 items-center gap-1.5 self-start pt-1 text-xs">
             {nestingStale && <span className="flex items-center gap-1 rounded border border-warning/40 bg-warning/10 px-2 py-1 font-medium text-warning"><AlertTriangle className="size-3.5" /> DESATUALIZADO</span>}
+            <CloudProjects />
             <Button variant="outline" size="sm" onClick={toggleTheme} title={theme === "dark" ? "Mudar para tema claro" : "Mudar para tema escuro"} aria-label="Alternar tema claro/escuro" className="size-8 px-0">{theme === "dark" ? <Sun /> : <Moon />}</Button>
           </div>
         </div>

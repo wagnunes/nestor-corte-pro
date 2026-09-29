@@ -22,3 +22,6 @@
 - Chapas em mm: origem inferior-esquerda, X+ direita, Y+ cima e Z+ acima da mesa; Y só se inverte no SVG/canvas. Chapa padrão vertical X=1840, Y=2740; importações orientam o lado menor em X, e planos antigos exigem recálculo — evita exportação espelhada ou desatualizada.
 - Veio sempre no eixo Y da chapa: peças importadas com veio horizontal são giradas 90° com operações/contorno/fitas; planos salvos são migrados e recalculados; nesting e edição manual proíbem 90°/270° — evita qualquer peça com seta de veio fora do eixo Y.
 - Chapas usam o nome exato do material importado + sequência de dois dígitos por material/espessura; nunca CHAPA_###.
+
+- Projetos, peças e nesting persistem no Supabase (projects/project_pieces/nesting_results, jsonb, RLS por user_id) via server fns com requireSupabaseAuth; localStorage fica como rascunho — evita perder geometria e isola dados por usuário.
+- Telas de produção ficam em src/routes/_authenticated/ (AppShell no layout); /auth e /reset-password são públicas.
