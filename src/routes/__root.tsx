@@ -30,7 +30,7 @@ function NotFoundComponent() {
             to="/"
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Ir para o Dashboard
+            Ir para o painel principal
           </Link>
         </div>
       </div>
@@ -50,7 +50,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">Falha ao carregar a tela</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Ocorreu um erro no processamento. Tente novamente ou volte ao dashboard.
+          Ocorreu um erro no processamento. Tente novamente ou volte ao painel principal.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
@@ -66,7 +66,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
             href="/"
             className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
-            Dashboard
+            Painel principal
           </a>
         </div>
       </div>
@@ -79,13 +79,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "CNC NEST PRO — Plano de corte CNC para MDF" },
+      { title: "Nestor Corte Pro — Plano de corte CNC para MDF" },
       {
         name: "description",
         content:
           "Sistema de engenharia de produção: importa CSV/JSON, valida geometria, executa nesting em chapas 1840×2740 mm e exporta DXF para Vectric Aspire.",
       },
-      { name: "author", content: "CNC NEST PRO" },
+      { name: "author", content: "Nestor Corte Pro" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
