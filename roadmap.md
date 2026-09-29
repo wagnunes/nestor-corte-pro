@@ -7,5 +7,5 @@
 - [x] Posicionar as siglas de fita B2 fora do retângulo no croqui das etiquetas.
 - [x] Permitir deslocamentos X/Y independentes de cada linha e elemento gráfico da etiqueta, com prévia e impressão sincronizadas.
 - [x] Salvar perfis de etiqueta no navegador (dimensões, margens, campos, posições, logo e empresa), com aplicar/excluir e restauração automática da última configuração.
-- [ ] Aplicar identidade Nestor à navegação, ao painel principal e às telas de processamento, preservando os fluxos.
-- [ ] Conferir contraste, navegação e apresentação nas larguras de computador e celular.
+- [x] Aplicar identidade Nestor à navegação, ao painel principal e às telas de processamento, preservando os fluxos.
+- [ ] Conferir a apresentação das telas após o login em computador e celular — depende de uma sessão de teste no Supabase externo.
