@@ -94,7 +94,6 @@ function CncPage() {
     <div className="cnc-page flex flex-col gap-5">
       <PageHeader
         title="Exportar para CNC"
-        description="Gera um arquivo .TAP por chapa a partir das peças posicionadas e suas operações, no formato do pós-processador RAIZEN SOLID TAF. Z zero = mesa da máquina."
       />
 
       <section className="panel order-2 space-y-4 p-4">
