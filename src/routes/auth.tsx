@@ -26,12 +26,18 @@ function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
 
   useEffect(() => {
     void supabase.auth.getUser().then(({ data }) => {
       if (data.user) void navigate({ to: "/", replace: true });
     });
   }, [navigate]);
+
+  function switchMode(next: Mode) {
+    setSent(false);
+    setMode(next);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -55,6 +61,7 @@ function AuthPage() {
           redirectTo: `${window.location.origin}/reset-password`,
         });
         if (error) throw error;
+        setSent(true);
         toast.success("Enviamos um link para redefinir a senha.");
       }
     } catch (err) {
