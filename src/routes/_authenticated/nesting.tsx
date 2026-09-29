@@ -9,7 +9,7 @@ import { useCnc } from "@/lib/cnc/store";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { sheetName } from "@/lib/cnc/sheet-naming";
 
-export const Route = createFileRoute("/nesting")({
+export const Route = createFileRoute("/_authenticated/nesting")({
   head: () => ({
     meta: [
       { title: "Nesting e editor CAD — CNC NEST PRO" },

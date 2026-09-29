@@ -15,7 +15,7 @@ import {
   validationCsv,
 } from "@/lib/cnc/exporters";
 
-export const Route = createFileRoute("/relatorios")({
+export const Route = createFileRoute("/_authenticated/relatorios")({
   head: () => ({
     meta: [
       { title: "Relatórios e exportação — CNC NEST PRO" },

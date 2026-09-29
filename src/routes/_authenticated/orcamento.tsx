@@ -14,7 +14,7 @@ import {
   type PricingRates,
 } from "@/lib/cnc/pricing";
 
-export const Route = createFileRoute("/orcamento")({
+export const Route = createFileRoute("/_authenticated/orcamento")({
   head: () => ({
     meta: [
       { title: "Orçamento de produção — CNC NEST PRO" },

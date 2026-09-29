@@ -7,7 +7,7 @@ import { generateSheetDxf } from "@/lib/cnc/dxf";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { sheetFileBase, sheetName } from "@/lib/cnc/sheet-naming";
 
-export const Route = createFileRoute("/chapas")({
+export const Route = createFileRoute("/_authenticated/chapas")({
   head: () => ({
     meta: [
       { title: "Chapas e aproveitamento — CNC NEST PRO" },

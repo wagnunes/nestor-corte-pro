@@ -14,7 +14,7 @@ import { parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { cn } from "@/lib/utils";
 import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
 
-export const Route = createFileRoute("/cnc")({
+export const Route = createFileRoute("/_authenticated/cnc")({
   head: () => ({
     meta: [
       { title: "Exportar para CNC (.TAP Raizen) — CNC NEST PRO" },

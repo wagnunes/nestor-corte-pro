@@ -6,7 +6,7 @@ import { fmt } from "@/lib/cnc/geometry";
 import { useCnc } from "@/lib/cnc/store";
 import { OPERATION_TYPES } from "@/lib/cnc/types";
 
-export const Route = createFileRoute("/operacoes")({
+export const Route = createFileRoute("/_authenticated/operacoes")({
   head: () => ({
     meta: [
       { title: "Operações CNC — CNC NEST PRO" },

@@ -9,7 +9,7 @@ import { downloadBlob } from "@/lib/cnc/exporters";
 import { round } from "@/lib/cnc/geometry";
 import { sheetFileBase, sheetName } from "@/lib/cnc/sheet-naming";
 
-export const Route = createFileRoute("/plano-corte")({
+export const Route = createFileRoute("/_authenticated/plano-corte")({
   head: () => ({
     meta: [
       { title: "Plano de corte — CNC NEST PRO" },
