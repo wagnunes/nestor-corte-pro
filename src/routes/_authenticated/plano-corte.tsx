@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Download, Printer, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import { Download, Printer, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { planHtml, sheetPlanSvg } from "@/lib/cnc/plan-sheet";
@@ -70,64 +71,44 @@ function PlanoCortePage() {
     );
   }
 
-  const sheet = nesting.sheets[index]!;
+  const sheet = nesting.sheets[index];
+  if (!sheet) return null;
 
   return (
-    <div>
-      <PageHeader
-        title="Plano de corte"
-        description="Diagrama por chapa no padrão de fábrica: cabeçalho técnico, cotas de cada peça, refilos e aproveitamento."
-      />
-
-      <div className="panel mb-4 flex flex-wrap items-center gap-2 p-3">
-        <button
-          onClick={() => setCurrent(Math.max(0, index - 1))}
-          disabled={index === 0}
-          className="flex items-center gap-1 rounded border border-border px-2 py-1.5 text-sm disabled:opacity-40"
-        >
-          <ChevronLeft className="size-4" /> Anterior
-        </button>
-        <span className="num text-sm">
-          {sheetName(sheet)} · {sheet.items.length} peças · {round(sheet.utilization, 2)}%
-        </span>
-        <button
-          onClick={() => setCurrent(Math.min(total - 1, index + 1))}
-          disabled={index >= total - 1}
-          className="flex items-center gap-1 rounded border border-border px-2 py-1.5 text-sm disabled:opacity-40"
-        >
-          Próxima <ChevronRight className="size-4" />
-        </button>
-
-        <label className="flex cursor-pointer items-center gap-2 rounded border border-border px-2 py-1.5 text-sm">
-          <input type="checkbox" checked={showOps} onChange={(e) => setShowOps(e.target.checked)} />
-          Furos e rasgos
-        </label>
-        <label className="flex cursor-pointer items-center gap-2 rounded border border-border px-2 py-1.5 text-sm">
-          <input type="checkbox" checked={showBanding} onChange={(e) => setShowBanding(e.target.checked)} />
-          Fitas de borda
-        </label>
-
-        <div className="ml-auto flex flex-wrap gap-2">
-          <button
-            onClick={openPdf}
-            className="flex items-center gap-1.5 rounded border border-primary/60 bg-primary/10 px-3 py-1.5 text-sm text-primary hover:bg-primary/20"
-          >
-            <Printer className="size-4" /> Baixar / visualizar PDF
-          </button>
-          <button
-            onClick={() =>
-              downloadBlob(svg, `${sheetFileBase(sheet)}.svg`, "image/svg+xml;charset=utf-8")
-            }
-            className="flex items-center gap-1.5 rounded border border-border px-3 py-1.5 text-sm hover:border-primary/60"
-          >
-            <Download className="size-4" /> SVG desta chapa
-          </button>
-        </div>
+    <div className="sheet-workspace-page flex min-h-0 flex-col">
+      <PageHeader title="Plano de corte" />
+      <div className="sheet-workspace grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(220px,250px)_minmax(0,1fr)_minmax(280px,320px)]">
+        <aside className="sheet-workspace-side min-w-0 space-y-3 overflow-y-auto pr-1" aria-label="Informações das chapas">
+          <section className="border-b border-border pb-3">
+            <h2 className="tech-label mb-2">Chapas do plano</h2>
+            <div className="space-y-1.5">{nesting.sheets.map((s, i) => (
+              <Button key={s.index} variant="outline" onClick={() => setCurrent(i)} aria-current={i === index ? "true" : undefined}
+                className={`h-auto w-full min-w-0 justify-start whitespace-normal px-2.5 py-2 text-left ${i === index ? "border-primary bg-primary/10" : ""}`}>
+                <span className="min-w-0 w-full"><span className="num block break-words text-xs font-semibold">{sheetName(s)}</span>
+                  <span className="num mt-1 block text-xs text-muted-foreground">{s.width} × {s.height} mm · {s.items.length} peças</span>
+                  <span className="num mt-0.5 block text-xs text-muted-foreground">{s.material || "NÃO INFORMADO"} · {s.thickness == null ? "NÃO INFORMADO" : `${s.thickness} mm`}</span>
+                  <span className="num mt-0.5 block text-xs text-primary">Aproveitamento {round(s.utilization, 2)}%</span></span>
+              </Button>
+            ))}</div>
+          </section>
+          <section><h2 className="tech-label mb-2">Resumo do plano</h2><p className="num text-sm">{total} chapas · {nesting.totalPieces} peças posicionadas</p></section>
+        </aside>
+        <section className="sheet-workspace-center flex min-h-0 min-w-0 flex-col" aria-label="Visualização do plano">
+          <ZoomPan key={sheet.index} resetSignal={sheet.index}>
+            <div className="w-[900px]" dangerouslySetInnerHTML={{ __html: svg }} />
+          </ZoomPan>
+        </section>
+        <aside className="sheet-workspace-side min-w-0 space-y-4 overflow-y-auto pl-1" aria-label="Configurações do plano">
+          <section className="border-b border-border pb-3"><h2 className="tech-label mb-3">Exibição</h2>
+            <label className="flex items-center gap-2 py-2 text-sm"><input type="checkbox" checked={showOps} onChange={(e) => setShowOps(e.target.checked)} /> Furos e rasgos</label>
+            <label className="flex items-center gap-2 py-2 text-sm"><input type="checkbox" checked={showBanding} onChange={(e) => setShowBanding(e.target.checked)} /> Fitas de borda</label>
+          </section>
+          <section className="space-y-2"><h2 className="tech-label mb-3">Exportar</h2>
+            <Button className="w-full" onClick={openPdf}><Printer className="size-4" /> Baixar / visualizar PDF</Button>
+            <Button variant="outline" className="w-full" onClick={() => downloadBlob(svg, `${sheetFileBase(sheet)}.svg`, "image/svg+xml;charset=utf-8")}><Download className="size-4" /> SVG desta chapa</Button>
+          </section>
+        </aside>
       </div>
-
-      <ZoomPan key={sheet.index} resetSignal={sheet.index}>
-        <div className="mx-auto w-[900px]" dangerouslySetInnerHTML={{ __html: svg }} />
-      </ZoomPan>
     </div>
   );
 }
@@ -142,6 +123,19 @@ function ZoomPan({ children, resetSignal }: { children: React.ReactNode; resetSi
   const viewRef = useRef(view);
   viewRef.current = view;
   const dragRef = useRef<{ startX: number; startY: number; x: number; y: number } | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  const fit = () => {
+    const el = containerRef.current;
+    const content = contentRef.current;
+    if (!el || !content) return;
+    const width = content.offsetWidth || 900;
+    const height = content.offsetHeight || 1200;
+    const zoom = Math.min((el.clientWidth - 32) / width, (el.clientHeight - 32) / height);
+    setView({ zoom, x: (el.clientWidth - width * zoom) / 2, y: (el.clientHeight - height * zoom) / 2 });
+  };
+  const fitRef = useRef(fit);
+  fitRef.current = fit;
 
   const zoomAt = (clientX: number, clientY: number, next: number) => {
     const el = containerRef.current;
@@ -157,7 +151,12 @@ function ZoomPan({ children, resetSignal }: { children: React.ReactNode; resetSi
   };
 
   useEffect(() => {
-    setView({ zoom: 1, x: 0, y: 0 });
+    const el = containerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => fitRef.current());
+    observer.observe(el);
+    requestAnimationFrame(() => fitRef.current());
+    return () => observer.disconnect();
   }, [resetSignal]);
 
   useEffect(() => {
@@ -196,17 +195,17 @@ function ZoomPan({ children, resetSignal }: { children: React.ReactNode; resetSi
   };
 
   return (
-    <div className="technical-print-preview relative p-3">
+    <div className="technical-print-preview technical-viewer relative flex min-h-0 flex-1 flex-col p-2">
       <div
         ref={containerRef}
-        className="technical-viewer__canvas h-[75vh] w-full touch-none"
+        className="technical-viewer__canvas min-h-[520px] w-full flex-1 touch-none lg:min-h-0"
         style={{ cursor: dragRef.current ? "grabbing" : "grab" }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerLeave={endDrag}
       >
-        <div
+        <div ref={contentRef}
           style={{
             transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
             transformOrigin: "0 0",
@@ -216,27 +215,28 @@ function ZoomPan({ children, resetSignal }: { children: React.ReactNode; resetSi
         </div>
       </div>
       <div className="absolute right-5 top-5 flex flex-col gap-1">
-        <button
+        <Button variant="outline" size="icon"
           onClick={() => zoomButton(1.4)}
           title="Ampliar"
-          className="rounded border border-border bg-background/90 p-2 text-foreground shadow hover:border-primary/60"
+          className="bg-background/90"
         >
           <ZoomIn className="size-4" />
-        </button>
-        <button
+        </Button>
+        <Button variant="outline" size="icon"
           onClick={() => zoomButton(1 / 1.4)}
           title="Reduzir"
-          className="rounded border border-border bg-background/90 p-2 text-foreground shadow hover:border-primary/60"
+          className="bg-background/90"
         >
           <ZoomOut className="size-4" />
-        </button>
-        <button
-          onClick={() => setView({ zoom: 1, x: 0, y: 0 })}
-          title="Recentrar (ajustar à tela)"
-          className="rounded border border-border bg-background/90 p-2 text-foreground shadow hover:border-primary/60"
+        </Button>
+        <Button variant="outline" size="icon"
+          onClick={fit}
+          title="Ajustar à tela"
+          aria-label="Ajustar à tela"
+          className="bg-background/90"
         >
-          <RotateCcw className="size-4" />
-        </button>
+          <Maximize2 className="size-4" />
+        </Button>
       </div>
       <span className="pointer-events-none absolute bottom-5 left-5 rounded bg-background/90 px-2 py-1 text-xs text-muted-foreground shadow">
         {Math.round(view.zoom * 100)}% · arraste para mover · scroll para zoom
