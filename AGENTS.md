@@ -9,19 +9,18 @@
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
 
-- A prévia de profundidade DXF usa os registros do builder do R12 para não divergir da saída.
-- O .TAP nasce do nesting em src/lib/cnc/cnc/ (mapper → gerador → pós → validador), nunca do DXF.
-- Retângulos no .TAP usam quatro retas compensadas; arcos ficam para geometrias circulares.
-- Recortes (05_RECORTES, tipo RECESS) comportam-se como recorte interno no .TAP: contorno com compensação para dentro, corte passante, usinado antes do corte externo (operation-mapper.ts kindOf).
-- Furo Ø35 mm: configurável via CncSettings.hole35Mode — "BORE" (padrão, interpolado com fresa) ou "DRILL" (broca caneco Ø35); demais diâmetros usam a broca de mesmo diâmetro (operation-mapper.ts).
-- A comparação do recorte usa `CncOperation.nominalPaths` do mapper da trajetória compensada.
-- A medição usa coordenadas reais da chapa (mm) e geometria CNC só para encaixe; nunca altera o `.TAP`.
-- A aba CNC usa console claro: simulação em largura total e configurações abaixo — prioriza leitura sem alterar `.TAP`.
-- Telas: ribbon superior, Space Grotesk/DM Sans, tokens técnicos e tema escuro. Etiquetas: mesmo SVG com offsets X/Y em mm na prévia/impressão — evita divergência.
-- Chapas, Etiquetas, Orçamento e Configurações ficam no ribbon superior, não na navegação lateral — concentra as ações de produção, saída e sistema no cabeçalho.
-- Chapas em mm: origem inferior-esquerda, X+ direita, Y+ cima e Z+ acima da mesa; Y só se inverte no SVG/canvas. Chapa padrão vertical X=1840, Y=2740; importações orientam o lado menor em X, e planos antigos exigem recálculo — evita exportação espelhada ou desatualizada.
-- Veio sempre no eixo Y da chapa: peças importadas com veio horizontal são giradas 90° com operações/contorno/fitas; planos salvos são migrados e recalculados; nesting e edição manual proíbem 90°/270° — evita qualquer peça com seta de veio fora do eixo Y.
-- Chapas usam o nome exato do material importado + sequência de dois dígitos por material/espessura; nunca CHAPA_###.
+- Prévia DXF usa registros do builder R12 para coincidir com a saída.
+- .TAP vem do nesting (mapper → gerador → pós → validador), nunca do DXF; retângulos têm quatro retas compensadas e arcos são circulares.
+- RECESS/05_RECORTES no .TAP: compensação interna, corte passante antes do externo; comparar via `CncOperation.nominalPaths`.
+- Ø35: `hole35Mode` BORE padrão ou DRILL; outros furos usam broca do diâmetro correspondente.
+- Medição usa coordenadas reais da chapa em mm; geometria CNC só encaixa, sem alterar .TAP.
+- CNC: console claro, simulação em largura total, configurações abaixo, sem alterar .TAP.
+- Telas: ribbon superior, Space Grotesk/DM Sans, tokens técnicos, tema escuro. Etiquetas usam mesmo SVG e offsets X/Y em prévia/impressão.
+- Chapas, Etiquetas, Orçamento e Configurações ficam no ribbon superior.
+- Chapas: origem inferior-esquerda, X+ direita, Y+ cima, Z+ acima da mesa; inverter Y só no SVG/canvas. Padrão X=1840, Y=2740; importações alinham lado menor a X, planos antigos recalculam.
+- Veio sempre em Y: importadas horizontais giram 90° com operações/contorno/fitas; planos salvos migram e recalculam; nesting e edição manual vedam 90°/270°.
+- Chapas: nome exato do material + sequência de dois dígitos por material/espessura, nunca CHAPA_###.
 
 - Projetos, peças e nesting persistem no Supabase (projects/project_pieces/nesting_results, jsonb, RLS por user_id) via server fns com requireSupabaseAuth; localStorage fica como rascunho — evita perder geometria e isola dados por usuário.
 - Telas de produção ficam em src/routes/_authenticated/ (AppShell no layout); /auth e /reset-password são públicas.
+- /auth usa marca Nestor via assets SVG e tokens locais; favicon SVG da marca, sem afetar a paleta da produção.
