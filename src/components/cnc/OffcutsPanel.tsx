@@ -37,6 +37,8 @@ export function OffcutsPanel({ useStock, onUseStockChange }: { useStock: boolean
     notes: "",
   });
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  /** Nome do material digitado para cada sobra detectada (ex.: "branco TX"). */
+  const [editedMaterial, setEditedMaterial] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
   const detected = useMemo(
@@ -75,22 +77,30 @@ export function OffcutsPanel({ useStock, onUseStockChange }: { useStock: boolean
 
   async function saveDetected() {
     const items = detected
-      .filter((d) => picked.has(d.key) && d.material && d.thickness)
-      .map((d) => ({
-        material: d.material!,
-        thickness: d.thickness!,
-        width: d.width,
-        height: d.height,
+      .filter((d) => picked.has(d.key))
+      .map((d) => {
+        const material = (editedMaterial[d.key] ?? d.material ?? project.settings.sheet.material ?? "").trim();
+        const thRaw = d.thickness ?? Number(project.settings.sheet.thickness);
+        const thickness = Number.isFinite(thRaw) && thRaw > 0 ? thRaw : null;
+        return { d, material, thickness };
+      })
+      .filter((it) => it.material.length > 0 && it.thickness !== null)
+      .map((it) => ({
+        material: it.material,
+        thickness: it.thickness!,
+        width: it.d.width,
+        height: it.d.height,
         source: "auto" as const,
-        notes: `Chapa ${d.sheetIndex} · X ${fmt(d.x)} / Y ${fmt(d.y)}`,
+        notes: `Chapa ${it.d.sheetIndex} · X ${fmt(it.d.x)} / Y ${fmt(it.d.y)}`,
         originProjectId: currentProjectId,
       }));
-    if (!items.length) { toast.error("Selecione sobras com material e espessura informados."); return; }
+    if (!items.length) { toast.error("Selecione as sobras e informe o nome do material (ex.: branco TX)."); return; }
     setBusy(true);
     try {
       await create({ data: { items } });
       toast.success(`${items.length} sobra(s) salva(s) no estoque.`);
       setPicked(new Set());
+      setEditedMaterial({});
       await refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Falha ao salvar");
@@ -173,9 +183,10 @@ export function OffcutsPanel({ useStock, onUseStockChange }: { useStock: boolean
       {detected.length > 0 && (
         <div className="mt-4 border-t border-border pt-3">
           <h3 className="tech-label mb-2">Sobras detectadas neste plano</h3>
-          <ul className="num space-y-1 text-sm">
+          <p className="mb-2 text-xs text-muted-foreground">Informe o nome do material de cada sobra (ex.: branco TX) antes de salvar.</p>
+          <ul className="num space-y-1.5 text-sm">
             {detected.map((d) => (
-              <li key={d.key}>
+              <li key={d.key} className="flex flex-wrap items-center gap-2">
                 <label className="flex items-center gap-2">
                   <input
                     type="checkbox"
@@ -189,9 +200,17 @@ export function OffcutsPanel({ useStock, onUseStockChange }: { useStock: boolean
                       })
                     }
                   />
-                  Chapa {d.sheetIndex} · {d.material ?? "NÃO INFORMADO"} {d.thickness ?? "?"} mm · {fmt(d.width)} × {fmt(d.height)} mm
+                  Chapa {d.sheetIndex} · {fmt(d.thickness ?? project.settings.sheet.thickness ?? 0)} mm · {fmt(d.width)} × {fmt(d.height)} mm
                   <span className="text-muted-foreground">(X {fmt(d.x)} / Y {fmt(d.y)})</span>
                 </label>
+                <Input
+                  value={editedMaterial[d.key] ?? d.material ?? project.settings.sheet.material ?? ""}
+                  onChange={(e) => setEditedMaterial((p) => ({ ...p, [d.key]: e.target.value }))}
+                  placeholder="Nome do material (ex.: branco TX)"
+                  maxLength={200}
+                  className="h-8 max-w-56"
+                  aria-label={`Nome do material da sobra da chapa ${d.sheetIndex}`}
+                />
               </li>
             ))}
           </ul>
