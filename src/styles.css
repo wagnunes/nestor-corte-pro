@@ -65,6 +65,7 @@
   --color-chart-5: var(--chart-5);
   --color-header: var(--header);
   --color-header-foreground: var(--header-foreground);
+  --color-nestor-green: var(--nestor-green);
   --color-ribbon-ink: var(--ribbon-ink);
   --color-ribbon-green: var(--ribbon-green);
   --color-ribbon-cyan: var(--ribbon-cyan);
@@ -126,6 +127,7 @@
   --ribbon-red: oklch(0.59 0.18 28);
   --header: oklch(0.905 0.024 232);
   --header-foreground: oklch(0.31 0.045 240);
+  --nestor-green: oklch(0.65 0.16 145);
 }
 
 .dark {
@@ -178,6 +180,7 @@
   --ribbon-red: oklch(0.73 0.17 28);
   --header: oklch(0.15 0.02 250);
   --header-foreground: oklch(0.9 0.01 250);
+  --nestor-green: oklch(0.72 0.15 145);
 }
 
 .light {
@@ -229,6 +232,35 @@
   --ribbon-red: oklch(0.59 0.18 28);
   --header: oklch(0.905 0.024 232);
   --header-foreground: oklch(0.31 0.045 240);
+  --nestor-green: oklch(0.65 0.16 145);
+}
+
+/* Brand colors are local to authentication; production screens retain their established palette. */
+.nestor-auth {
+  --background: oklch(0.975 0.004 245);
+  --foreground: oklch(0.30 0.035 245);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.30 0.035 245);
+  --primary: oklch(0.45 0.075 245);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.94 0.009 245);
+  --muted-foreground: oklch(0.47 0.022 245);
+  --border: oklch(0.86 0.013 245);
+  --input: oklch(0.83 0.013 245);
+  --ring: oklch(0.45 0.075 245);
+}
+.dark .nestor-auth {
+  --background: oklch(0.19 0.018 245);
+  --foreground: oklch(0.92 0.009 245);
+  --card: oklch(0.25 0.018 245);
+  --card-foreground: oklch(0.95 0.009 245);
+  --primary: oklch(0.75 0.085 245);
+  --primary-foreground: oklch(0.18 0.018 245);
+  --secondary: oklch(0.29 0.02 245);
+  --muted-foreground: oklch(0.72 0.018 245);
+  --border: oklch(0.36 0.018 245);
+  --input: oklch(0.40 0.018 245);
+  --ring: oklch(0.75 0.085 245);
 }
 
 /* Compact pictogram ribbon: a steel-blue plate with a machined corner and a color-coded insert. */

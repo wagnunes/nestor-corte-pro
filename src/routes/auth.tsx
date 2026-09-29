@@ -5,14 +5,18 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import nestorLogo from "@/assets/nestor-logo-completo.svg.asset.json";
+import nestorLogoHorizontal from "@/assets/nestor-logo-horizontal.svg.asset.json";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Entrar — CNC NEST PRO" },
-      { name: "description", content: "Acesse sua conta para salvar e abrir projetos de corte CNC." },
-      { property: "og:title", content: "Entrar — CNC NEST PRO" },
-      { property: "og:description", content: "Acesse sua conta para salvar e abrir projetos de corte CNC." },
+      { title: "Entrar — Nestor Corte Pro" },
+      { name: "description", content: "Acesse o Nestor Corte Pro para salvar e abrir seus projetos de corte CNC." },
+      { property: "og:title", content: "Entrar — Nestor Corte Pro" },
+      { property: "og:description", content: "Acesse o Nestor Corte Pro para salvar e abrir seus projetos de corte CNC." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: AuthPage,
@@ -71,44 +75,68 @@ function AuthPage() {
     }
   }
 
-  const title = mode === "login" ? "Entrar" : mode === "signup" ? "Criar conta" : "Recuperar senha";
+  const title = mode === "login" ? "Acesse sua conta" : mode === "signup" ? "Criar conta" : "Recuperar senha";
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-md border border-border bg-card p-6 shadow-sm">
-        <div>
-          <p className="tech-label">CNC NEST PRO</p>
-          <h1 className="font-display text-2xl font-semibold text-foreground">{title}</h1>
+    <main className="nestor-auth min-h-screen bg-background text-foreground">
+      <div className="mx-auto flex min-h-screen w-full max-w-5xl flex-col px-6 pb-8 pt-6 sm:px-10 sm:pt-9 lg:px-16">
+        <div className="flex items-center justify-between border-b border-border pb-5">
+          <span className="font-mono text-[11px] font-semibold uppercase text-muted-foreground">NESTOR / CORTE PRO</span>
+          <span className="hidden font-mono text-[11px] uppercase text-muted-foreground sm:block">ÁREA DE ACESSO</span>
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="email">E-mail</Label>
-          <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        </div>
-        {mode !== "forgot" && (
-          <div className="space-y-1.5">
-            <Label htmlFor="password">Senha</Label>
-            <Input id="password" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
+
+        <div className="mx-auto flex w-full max-w-[460px] flex-1 flex-col justify-center py-10 sm:py-16">
+          <div className="mb-10 sm:mb-12">
+            <img src={nestorLogo.url} alt="Nestor Corte Pro" className="hidden h-auto w-full max-w-[356px] sm:block" />
+            <img src={nestorLogoHorizontal.url} alt="Nestor Corte Pro" className="block h-auto w-full max-w-[280px] sm:hidden" />
+            <div className="mt-7 h-1 w-11 bg-nestor-green" aria-hidden="true" />
+            <p className="mt-5 text-sm text-muted-foreground">Projetos de corte, do planejamento à produção.</p>
           </div>
-        )}
-        {mode === "forgot" && sent && (
-          <p className="rounded-sm border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
-            Link enviado para <span className="text-foreground">{email}</span>. Verifique também a pasta de spam. O link
-            abre a tela para definir a nova senha.
-          </p>
-        )}
-        <Button type="submit" className="w-full" disabled={busy}>
-          {busy ? "Aguarde…" : mode === "forgot" && sent ? "Reenviar link" : title}
-        </Button>
-        <div className="flex justify-between text-xs">
-          {mode === "login" ? (
-            <>
-              <button type="button" className="text-primary hover:underline" onClick={() => switchMode("signup")}>Criar conta</button>
-              <button type="button" className="text-muted-foreground hover:underline" onClick={() => switchMode("forgot")}>Esqueci a senha</button>
-            </>
-          ) : (
-            <button type="button" className="text-primary hover:underline" onClick={() => switchMode("login")}>Voltar para entrar</button>
-          )}
+
+          <form onSubmit={submit} className="border-t border-border pt-8">
+            <div className="mb-8">
+              <p className="mb-2 font-mono text-[11px] uppercase text-primary">{mode === "login" ? "IDENTIFICAÇÃO" : mode === "signup" ? "NOVA CONTA" : "ACESSO À CONTA"}</p>
+              <h1 className="font-display text-3xl font-semibold text-card-foreground sm:text-4xl">{title}</h1>
+              {mode === "forgot" && <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Informe seu e-mail para receber o link de redefinição.</p>}
+            </div>
+
+            <div className="space-y-5">
+              <div className="space-y-2">
+                <Label htmlFor="email">E-mail</Label>
+                <Input id="email" type="email" autoComplete="email" placeholder="seu@email.com" required value={email} onChange={(e) => setEmail(e.target.value)} className="h-11 bg-card px-4" />
+              </div>
+              {mode !== "forgot" && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="password">Senha</Label>
+                    {mode === "login" && <Button type="button" variant="link" className="h-auto px-0 py-0 text-xs" onClick={() => switchMode("forgot")}>Esqueci a senha</Button>}
+                  </div>
+                  <Input id="password" type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 bg-card px-4" />
+                </div>
+              )}
+              {mode === "forgot" && sent && (
+                <p role="status" className="border-l-2 border-nestor-green bg-secondary p-4 text-sm leading-relaxed text-muted-foreground">
+                  Link enviado para <span className="font-medium text-foreground">{email}</span>. Verifique também a pasta de spam. O link abre a tela para definir a nova senha.
+                </p>
+              )}
+              <Button type="submit" size="lg" className="mt-2 h-11 w-full" disabled={busy}>
+                {busy ? "Aguarde…" : mode === "forgot" && sent ? "Reenviar link" : mode === "login" ? "Entrar" : title}
+              </Button>
+            </div>
+
+            <div className="mt-7 flex items-center justify-center gap-1 text-sm text-muted-foreground">
+              {mode === "login" ? <>
+                <span>Ainda não tem uma conta?</span>
+                <Button type="button" variant="link" className="h-auto px-1 py-0 text-sm" onClick={() => switchMode("signup")}>Criar conta</Button>
+              </> : <Button type="button" variant="link" className="h-auto px-1 py-0 text-sm" onClick={() => switchMode("login")}>Voltar para entrar</Button>}
+            </div>
+          </form>
         </div>
-      </form>
-    </div>
+
+        <div className="flex items-center justify-between border-t border-border pt-5 font-mono text-[10px] uppercase text-muted-foreground">
+          <span>NESTOR CORTE PRO</span>
+          <span>PRODUÇÃO CNC</span>
+        </div>
+      </div>
+    </main>
   );
 }
