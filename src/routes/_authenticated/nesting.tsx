@@ -144,20 +144,20 @@ function NestingPage() {
                     <Row k="Veio" v={selectedPiece.grainDirection} />
                     <Row k="Operações" v={String(selectedPiece.operations.length)} />
                   </dl>
-                  <div className="mt-3 flex gap-2">
-                    <button
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <Button variant="outline" size="sm"
                       onClick={() => rotatePlaced(selectedItem.instanceId)}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded border border-border bg-card px-2 py-1.5 text-xs hover:bg-secondary"
+                      className="h-auto min-h-9 whitespace-normal px-1 text-xs"
                     >
                       <RotateCw className="size-3.5" />
                       Rotacionar {selectedPiece.grainDirection === "vertical" || selectedPiece.grainDirection === "horizontal" ? "180°" : "90°"}
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="destructive" size="sm"
                       onClick={() => (deletePlaced(selectedItem.instanceId), setSelected(null))}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded border border-destructive/50 bg-destructive/10 px-2 py-1.5 text-xs text-destructive hover:bg-destructive/20"
+                      className="h-auto min-h-9 whitespace-normal px-1 text-xs"
                     >
                       <Trash2 className="size-3.5" /> Remover da chapa
-                    </button>
+                    </Button>
                   </div>
                   <div className="mt-3 border-t border-border pt-3">
                       <span className="tech-label mb-2 block">Mover para outra chapa</span>
@@ -189,7 +189,7 @@ function NestingPage() {
                               </option>
                             ))}
                         </select>
-                        <button
+                        <Button variant="outline" size="sm"
                           disabled={moveTarget === null}
                           onClick={() => {
                             if (moveTarget === null) return;
@@ -204,10 +204,10 @@ function NestingPage() {
                             if (idx >= 0) setSheetIdx(idx);
                             setMoveTarget(null);
                           }}
-                          className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded border border-primary/60 bg-primary/10 px-2 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 disabled:opacity-50"
+                          className="mt-2 w-full"
                         >
                           <ArrowRightLeft className="size-3.5" /> Mover
-                        </button>
+                        </Button>
                       </div>
                         );
                       })()}

@@ -169,9 +169,9 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
                   <td className="py-1.5 pr-3">{r.source === "auto" ? "Automática" : "Manual"}</td>
                   <td className="py-1.5 pr-3">{new Date(r.created_at).toLocaleDateString("pt-BR")}</td>
                   <td className="py-1.5 text-right">
-                    <button onClick={() => remove(r.id)} className="rounded p-1 text-destructive hover:bg-destructive/10" title="Excluir">
+                    <Button variant="ghost" size="icon" onClick={() => remove(r.id)} className="size-7 text-destructive" title="Excluir" aria-label={`Excluir sobra ${r.material}`}>
                       <Trash2 className="size-4" />
-                    </button>
+                    </Button>
                   </td>
                 </tr>
               ))}
