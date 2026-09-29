@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { runAudit } from "./audit";
 import { assignSheetMaterialIndexes } from "./sheet-naming";
 import { DEFAULT_TOOLS, defaultProject } from "./demo";
+import type { Offcut } from "./offcuts";
 import { canPlaceAt, nextAllowedRotation, runNesting } from "./nesting";
 import { orientPieceToGrainY } from "./parser";
 
@@ -86,7 +87,7 @@ interface Ctx extends State {
   setTools: (t: Tool[]) => void;
   setColors: (c: OperationColors) => void;
   registerFile: (f: { name: string; kind: "CSV" | "JSON"; size: number }) => void;
-  reprocess: (onProgress?: (stage: string, pct: number) => void) => Promise<void>;
+  reprocess: (onProgress?: (stage: string, pct: number) => void, offcuts?: Offcut[]) => Promise<void>;
   movePlaced: (instanceId: string, x: number, y: number, ignoreCollision?: boolean, recordUndo?: boolean) => boolean;
   /** Grava um único passo de desfazer no início de um arraste. */
   beginDrag: () => void;
@@ -292,6 +293,12 @@ export function CncProvider({ children }: { children: ReactNode }) {
     });
     setCurrentProjectId(res.id);
     setDirty(false);
+    // Baixa imediata das sobras usadas neste plano.
+    const usedOffcuts = [...new Set((s.nesting?.sheets ?? []).map((sh) => sh.offcutId).filter((v): v is string => !!v))];
+    if (usedOffcuts.length) {
+      const { consumeOffcuts } = await import("@/lib/offcuts.functions");
+      await consumeOffcuts({ data: { ids: usedOffcuts, projectId: res.id } });
+    }
   }, [currentProjectId]);
 
   const loadFromCloud = useCallback(async (id: string) => {
@@ -430,14 +437,14 @@ export function CncProvider({ children }: { children: ReactNode }) {
     setColors: (colors) => setState((s) => ({ ...s, colors })),
     registerFile: (f) =>
       setState((s) => ({ ...s, files: [{ ...f, at: new Date().toISOString() }, ...s.files].slice(0, 20) })),
-    reprocess: async (onProgress) => {
+    reprocess: async (onProgress, offcuts = []) => {
       const stages = ["Analisando arquivos", "Construindo peças", "Processando operações", "Validando geometrias"];
       for (const st of stages) {
         onProgress?.(st, 100);
         await new Promise((r) => setTimeout(r, 60));
       }
       onProgress?.("Executando nesting", 0);
-      const result = runNesting(state.pieces, state.project.settings, (pct) => onProgress?.("Executando nesting", pct));
+      const result = runNesting(state.pieces, state.project.settings, (pct) => onProgress?.("Executando nesting", pct), offcuts);
       onProgress?.("Auditoria", 100);
       onProgress?.("Gerando DXF", 100);
       setState((s) => {
