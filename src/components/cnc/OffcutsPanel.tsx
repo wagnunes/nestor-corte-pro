@@ -22,7 +22,7 @@ export function toNestingOffcuts(rows: { id: string; material: string; thickness
   return rows.map((r) => ({ id: r.id, material: r.material, thickness: r.thickness, width: r.width, height: r.height }));
 }
 
-export function OffcutsPanel({ useStock, onUseStockChange }: { useStock: boolean; onUseStockChange: (v: boolean) => void }) {
+export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { useStock: boolean; onUseStockChange: (v: boolean) => void; compact?: boolean }) {
   const { nesting, nestingStale, project, currentProjectId } = useCnc();
   const qc = useQueryClient();
   const offcuts = useOffcuts();
@@ -122,7 +122,7 @@ export function OffcutsPanel({ useStock, onUseStockChange }: { useStock: boolean
   const rows = offcuts.data ?? [];
 
   return (
-    <section className="panel mt-4 p-4">
+    <section className={compact ? "min-w-0 border-t border-border pt-3" : "panel mt-4 p-4"}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="tech-label">Sobras em estoque</h2>

@@ -478,6 +478,23 @@
   white-space: nowrap;
 }
 
+@media (min-width: 1024px) {
+  .app-workbench:has(.nesting-page) { height: 100dvh; min-height: 0; overflow: hidden; }
+  .app-workbench:has(.nesting-page) > header { flex-shrink: 0; }
+  .app-workbench:has(.nesting-page) > div,
+  .app-workbench:has(.nesting-page) > div > div,
+  .app-workbench:has(.nesting-page) main { min-height: 0; }
+  .app-workbench:has(.nesting-page) main { display: flex; flex-direction: column; overflow: hidden; }
+  .nesting-page { flex: 1; }
+  .nesting-workspace { overflow: hidden; }
+}
+
+@media (max-width: 1023px) {
+  .nesting-workspace { display: flex; flex-direction: column; }
+  .nesting-center { order: -1; min-height: 540px; }
+  .nesting-side { overflow: visible; }
+}
+
 .technical-viewer__swatch {
   display: inline-block;
   width: 1rem;
