@@ -17,6 +17,7 @@ import { Route as AuthenticatedChapasRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedCncRouteImport } from './routes/_authenticated/cnc'
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedDxfRouteImport } from './routes/_authenticated/dxf'
+import { Route as AuthenticatedEstoqueRouteImport } from './routes/_authenticated/estoque'
 import { Route as AuthenticatedEtiquetasRouteImport } from './routes/_authenticated/etiquetas'
 import { Route as AuthenticatedNestingRouteImport } from './routes/_authenticated/nesting'
 import { Route as AuthenticatedOperacoesRouteImport } from './routes/_authenticated/operacoes'
@@ -65,6 +66,11 @@ const AuthenticatedDxfRoute = AuthenticatedDxfRouteImport.update({
   path: '/dxf',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedEstoqueRoute = AuthenticatedEstoqueRouteImport.update({
+  id: '/estoque',
+  path: '/estoque',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedEtiquetasRoute = AuthenticatedEtiquetasRouteImport.update({
   id: '/etiquetas',
   path: '/etiquetas',
@@ -109,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/cnc': typeof AuthenticatedCncRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/dxf': typeof AuthenticatedDxfRoute
+  '/estoque': typeof AuthenticatedEstoqueRoute
   '/etiquetas': typeof AuthenticatedEtiquetasRoute
   '/nesting': typeof AuthenticatedNestingRoute
   '/operacoes': typeof AuthenticatedOperacoesRoute
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   '/cnc': typeof AuthenticatedCncRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/dxf': typeof AuthenticatedDxfRoute
+  '/estoque': typeof AuthenticatedEstoqueRoute
   '/etiquetas': typeof AuthenticatedEtiquetasRoute
   '/nesting': typeof AuthenticatedNestingRoute
   '/operacoes': typeof AuthenticatedOperacoesRoute
@@ -142,6 +150,7 @@ export interface FileRoutesById {
   '/_authenticated/cnc': typeof AuthenticatedCncRoute
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/dxf': typeof AuthenticatedDxfRoute
+  '/_authenticated/estoque': typeof AuthenticatedEstoqueRoute
   '/_authenticated/etiquetas': typeof AuthenticatedEtiquetasRoute
   '/_authenticated/nesting': typeof AuthenticatedNestingRoute
   '/_authenticated/operacoes': typeof AuthenticatedOperacoesRoute
@@ -161,6 +170,7 @@ export interface FileRouteTypes {
     | '/cnc'
     | '/configuracoes'
     | '/dxf'
+    | '/estoque'
     | '/etiquetas'
     | '/nesting'
     | '/operacoes'
@@ -176,6 +186,7 @@ export interface FileRouteTypes {
     | '/cnc'
     | '/configuracoes'
     | '/dxf'
+    | '/estoque'
     | '/etiquetas'
     | '/nesting'
     | '/operacoes'
@@ -193,6 +204,7 @@ export interface FileRouteTypes {
     | '/_authenticated/cnc'
     | '/_authenticated/configuracoes'
     | '/_authenticated/dxf'
+    | '/_authenticated/estoque'
     | '/_authenticated/etiquetas'
     | '/_authenticated/nesting'
     | '/_authenticated/operacoes'
@@ -267,6 +279,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDxfRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/estoque': {
+      id: '/_authenticated/estoque'
+      path: '/estoque'
+      fullPath: '/estoque'
+      preLoaderRoute: typeof AuthenticatedEstoqueRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/etiquetas': {
       id: '/_authenticated/etiquetas'
       path: '/etiquetas'
@@ -324,6 +343,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCncRoute: typeof AuthenticatedCncRoute
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedDxfRoute: typeof AuthenticatedDxfRoute
+  AuthenticatedEstoqueRoute: typeof AuthenticatedEstoqueRoute
   AuthenticatedEtiquetasRoute: typeof AuthenticatedEtiquetasRoute
   AuthenticatedNestingRoute: typeof AuthenticatedNestingRoute
   AuthenticatedOperacoesRoute: typeof AuthenticatedOperacoesRoute
@@ -339,6 +359,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCncRoute: AuthenticatedCncRoute,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedDxfRoute: AuthenticatedDxfRoute,
+  AuthenticatedEstoqueRoute: AuthenticatedEstoqueRoute,
   AuthenticatedEtiquetasRoute: AuthenticatedEtiquetasRoute,
   AuthenticatedNestingRoute: AuthenticatedNestingRoute,
   AuthenticatedOperacoesRoute: AuthenticatedOperacoesRoute,

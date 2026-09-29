@@ -11,6 +11,7 @@ import {
   Grid3x3,
   Map as MapIcon,
   Moon,
+  Package,
   Puzzle,
   ScrollText,
   Sun,
@@ -33,6 +34,7 @@ const NAV: { to: string; label: string; icon: typeof Gauge }[] = [
   { to: "/operacoes", label: "Operações CNC", icon: Wrench },
   { to: "/nesting", label: "Nesting", icon: Grid3x3 },
   { to: "/plano-corte", label: "Plano de corte", icon: MapIcon },
+  { to: "/estoque", label: "Estoque", icon: Package },
   { to: "/dxf", label: "Visualizador DXF", icon: FileCode2 },
   { to: "/cnc", label: "Exportar para CNC", icon: Cpu },
   { to: "/relatorios", label: "Relatórios", icon: ScrollText },
@@ -60,7 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="ribbon-surface flex min-h-28 items-stretch gap-2 overflow-x-auto px-3 py-2 xl:justify-between">
           <RibbonGroup label="Entrada"><RibbonLink to="/" label="Importar" icon={Upload} accent="green" /></RibbonGroup>
           <RibbonGroup label="Preparação"><RibbonLink to="/pecas" label="Peças" icon={Puzzle} accent="cyan" /><RibbonLink to="/operacoes" label="Operações" icon={Wrench} accent="red" /></RibbonGroup>
-          <RibbonGroup label="Produção"><RibbonLink to="/nesting" label="Gerar nesting" icon={Grid3x3} accent="green" emphasis /><RibbonLink to="/chapas" label="Chapas" icon={Boxes} accent="cyan" /><RibbonLink to="/plano-corte" label="Plano" icon={MapIcon} accent="green" /></RibbonGroup>
+          <RibbonGroup label="Produção"><RibbonLink to="/nesting" label="Gerar nesting" icon={Grid3x3} accent="green" emphasis /><RibbonLink to="/chapas" label="Chapas" icon={Boxes} accent="cyan" /><RibbonLink to="/estoque" label="Estoque" icon={Package} accent="cyan" /><RibbonLink to="/plano-corte" label="Plano" icon={MapIcon} accent="green" /></RibbonGroup>
           <RibbonGroup label="Saída"><RibbonLink to="/dxf" label="DXF" icon={FileCode2} accent="green" /><RibbonLink to="/cnc" label="CNC .TAP" icon={Cpu} accent="green" /><RibbonLink to="/etiquetas" label="Etiquetas" icon={Tags} accent="cyan" /><RibbonLink to="/relatorios" label="Relatórios" icon={BarChart3} accent="cyan" /><RibbonLink to="/orcamento" label="Orçamento" icon={Calculator} accent="green" /></RibbonGroup>
           <RibbonGroup label="Sistema"><RibbonLink to="/configuracoes" label="Configurações" icon={Cog} accent="green" /></RibbonGroup>
           <div className="flex shrink-0 items-center gap-1.5 self-start pt-1 text-xs">
