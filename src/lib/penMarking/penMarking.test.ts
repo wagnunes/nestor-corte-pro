@@ -55,7 +55,8 @@ describe("penMarking", () => {
     expect(c.ok && (c.point.x !== 100 || c.point.y !== 50)).toBe(true);
     const [r] = generatePenGcode(nesting, pieces, o);
     expect(r!.marks.length).toBe(2);
-    expect(r!.text).toContain("G1 Z-1.500");
-    expect(validatePenSettings({ ...o, markZ: 20 })).not.toEqual([]);
+    expect(r!.markZ).toBe(r!.sheet.thickness! - 0.1);
+    expect(r!.text).toContain(`G1 Z${r!.markZ!.toFixed(3)}`);
+    expect(validatePenSettings({ ...o, feed: -1 })).not.toEqual([]);
   });
 });
