@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useCnc } from "@/lib/cnc/store";
 import { generatePieceDxf } from "@/lib/cnc/dxf";
@@ -31,10 +32,23 @@ function PieceEditorPage() {
   const { pieces, updatePiece, updateOperation, addOperation, removeOperation, removePiece } = useCnc();
   const piece = pieces.find((p) => p.id === pieceId) ?? null;
 
+  const [waiting, setWaiting] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setWaiting(false), 2500);
+    return () => clearTimeout(t);
+  }, []);
+
   if (!piece) {
+    if (waiting) {
+      return (
+        <div className="app-workbench min-h-screen p-6">
+          <p className="panel p-4 text-sm text-muted-foreground">Carregando peça…</p>
+        </div>
+      );
+    }
     return (
       <div className="app-workbench min-h-screen p-6">
-        <p className="panel p-4 text-sm text-muted-foreground">Peça não encontrada.</p>
+        <p className="panel p-4 text-sm text-muted-foreground">Peça não encontrada. Mantenha a tela Peças aberta na outra janela e clique em Editar novamente.</p>
       </div>
     );
   }
