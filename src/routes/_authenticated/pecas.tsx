@@ -4,22 +4,21 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { fmt } from "@/lib/cnc/geometry";
 import { useCnc } from "@/lib/cnc/store";
-import { generatePieceDxf } from "@/lib/cnc/dxf";
-import { downloadBlob } from "@/lib/cnc/exporters";
-import type { CNCOperation, Face, GrainDirection, OperationType, Piece } from "@/lib/cnc/types";
-import { buildTapeRegistry, distinctTapes, pieceTapes, EDGE_LABEL, DEFAULT_TAPE_COLOR } from "@/lib/cnc/tapes";
+import type { GrainDirection, Piece } from "@/lib/cnc/types";
+import { Inp, Num, StatusTag, TapeCell } from "@/components/cnc/PieceEditor";
+
+export { StatusTag };
 
 export const Route = createFileRoute("/_authenticated/pecas")({
   head: () => ({
     meta: [
-      { title: "Peças e edição manual — CNC NEST PRO" },
+      { title: "Peças importadas — CNC NEST PRO" },
       {
         name: "description",
-        content:
-          "Modelo interno de peças: dimensões, material, espessura, veio, fita de borda, rotação e operações CNC com edição manual e rastreabilidade.",
+        content: "Lista das peças importadas com dimensões, material, veio, fitas e operações; edição em janela separada.",
       },
-      { property: "og:title", content: "Peças e edição manual — CNC NEST PRO" },
-      { property: "og:description", content: "Revise e edite peças e operações antes de gerar o nesting." },
+      { property: "og:title", content: "Peças importadas — CNC NEST PRO" },
+      { property: "og:description", content: "Revise as peças e abra o editor em uma janela separada." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -27,18 +26,12 @@ export const Route = createFileRoute("/_authenticated/pecas")({
   component: PecasPage,
 });
 
+function openEditor(id: string) {
+  window.open(`/pecas/editar/${encodeURIComponent(id)}`, "nestor-editor-peca", "width=1100,height=900");
+}
+
 function PecasPage() {
-  const {
-    pieces,
-    addPiece,
-    updatePiece,
-    updateOperation,
-    addOperation,
-    removeOperation,
-    removePiece,
-    validation,
-  } = useCnc();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { pieces, addPiece, validation } = useCnc();
   const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState(false);
 
@@ -52,10 +45,9 @@ function PecasPage() {
       ),
     [pieces, filter],
   );
-  const selected = pieces.find((p) => p.id === selectedId) ?? null;
 
   return (
-    <div>
+    <div className="pecas-page">
       <PageHeader
         title="Peças"
         actions={
@@ -85,7 +77,6 @@ function PecasPage() {
           onAdd={(piece) => {
             addPiece(piece);
             setAdding(false);
-            setSelectedId(piece.id);
             toast.success(`Peça ${piece.code} adicionada. Reprocesse o nesting.`);
           }}
         />
@@ -96,102 +87,65 @@ function PecasPage() {
           Nenhuma peça carregada. Importe CSV/JSON ou carregue o projeto de demonstração no dashboard.
         </p>
       ) : (
-        <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
-          <div className="panel flex max-h-[calc(100vh-260px)] flex-col overflow-auto">
-            <table className="w-full border-collapse text-xs">
-              <thead className="sticky top-0 z-10">
-                <tr className="bg-secondary">
-                  {["Código", "Nome", "Compr. X", "Larg. Y", "Qtd", "Material", "Esp.", "Veio", "Fita", "Ops", "Status"].map(
-                    (h) => (
-                      <th key={h} className="tech-label border-b border-border p-2 text-left">
-                        {h}
-                      </th>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <tbody className="num">
-                {filtered.slice(0, 400).map((p) => {
-                  const issues = validation.issues.filter((i) => i.pieceId === p.id);
-                  const worst = issues.find((i) => i.severity === "CRITICAL")
-                    ? "CRITICAL"
-                    : issues.find((i) => i.severity === "ERROR")
-                      ? "ERROR"
-                      : issues.length
-                        ? "WARNING"
-                        : "VALID";
-                  return (
-                    <tr
-                      key={p.id}
-                      onClick={() => setSelectedId(p.id)}
-                      className={`cursor-pointer odd:bg-card hover:bg-secondary ${
-                        selectedId === p.id ? "bg-accent/15" : ""
-                      }`}
-                    >
-                      <td className="border-b border-border p-2 font-medium">{p.code}</td>
-                      <td className="border-b border-border p-2">{p.name}</td>
-                      <td className="border-b border-border p-2">{fmt(p.width)}</td>
-                      <td className="border-b border-border p-2">{fmt(p.height)}</td>
-                      <td className="border-b border-border p-2">{p.quantity}</td>
-                      <td className="border-b border-border p-2">{p.material}</td>
-                      <td className="border-b border-border p-2">{fmt(p.thickness)}</td>
-                      <td className="border-b border-border p-2">{p.grainDirection}</td>
-                      <td className="border-b border-border p-2">
-                        <TapeCell piece={p} />
-                      </td>
-                      <td className="border-b border-border p-2">{p.operations.length}</td>
-                      <td className="border-b border-border p-2">
-                        <StatusTag status={worst} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {filtered.length > 400 && (
-              <p className="p-2 text-xs text-muted-foreground">
-                Exibindo 400 de {filtered.length} peças (use o filtro para refinar).
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-4">
-            {selected ? (
-              <>
-                <PieceViewer piece={selected} />
-                <BandingRotationPanel
-                  piece={selected}
-                  onChange={(patch) => updatePiece(selected.id, patch)}
-                />
-                <HingePanel
-                  piece={selected}
-                  onUpdate={(opId, patch) => updateOperation(selected.id, opId, patch)}
-                />
-                <OperationsPanel
-                  piece={selected}
-                  onUpdate={(opId, patch) => updateOperation(selected.id, opId, patch)}
-                  onAdd={(op) => addOperation(selected.id, op)}
-                  onRemove={(opId) => removeOperation(selected.id, opId)}
-                />
-                <Inspector piece={selected} onChange={(patch) => updatePiece(selected.id, patch)} onRemove={() => {
-                  removePiece(selected.id);
-                  setSelectedId(null);
-                  toast.success("Peça removida. Reprocesse o nesting.");
-                }} />
-                <section className="panel p-4">
-                  <h2 className="tech-label mb-2">Rastreabilidade — ver origem</h2>
-                  <button
-                    onClick={() => downloadBlob(generatePieceDxf(selected), `PECA_${selected.code}.dxf`, "application/dxf")}
-                    className="mt-3 w-full rounded border border-border bg-card px-3 py-1.5 text-xs hover:bg-secondary"
-                  >
-                    Exportar DXF da peça
-                  </button>
-                </section>
-              </>
-            ) : (
-              <p className="panel p-4 text-sm text-muted-foreground">Selecione uma peça na tabela para editar.</p>
-            )}
-          </div>
+        <div className="panel pecas-list flex flex-col overflow-auto">
+          <table className="w-full border-collapse text-xs">
+            <thead className="sticky top-0 z-10">
+              <tr className="bg-secondary">
+                {["", "Código", "Nome", "Compr. X", "Larg. Y", "Qtd", "Material", "Esp.", "Veio", "Fita", "Ops", "Status"].map(
+                  (h, i) => (
+                    <th key={i} className="tech-label border-b border-border p-2 text-left">
+                      {h}
+                    </th>
+                  ),
+                )}
+              </tr>
+            </thead>
+            <tbody className="num">
+              {filtered.slice(0, 400).map((p) => {
+                const issues = validation.issues.filter((i) => i.pieceId === p.id);
+                const worst = issues.find((i) => i.severity === "CRITICAL")
+                  ? "CRITICAL"
+                  : issues.find((i) => i.severity === "ERROR")
+                    ? "ERROR"
+                    : issues.length
+                      ? "WARNING"
+                      : "VALID";
+                return (
+                  <tr key={p.id} className="odd:bg-card hover:bg-secondary">
+                    <td className="border-b border-border p-2">
+                      <button
+                        onClick={() => openEditor(p.id)}
+                        title="Abrir editor da peça em nova janela"
+                        className="rounded border border-accent bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent hover:bg-accent/20"
+                      >
+                        Editar ↗
+                      </button>
+                    </td>
+                    <td className="border-b border-border p-2 font-medium">{p.code}</td>
+                    <td className="border-b border-border p-2">{p.name}</td>
+                    <td className="border-b border-border p-2">{fmt(p.width)}</td>
+                    <td className="border-b border-border p-2">{fmt(p.height)}</td>
+                    <td className="border-b border-border p-2">{p.quantity}</td>
+                    <td className="border-b border-border p-2">{p.material}</td>
+                    <td className="border-b border-border p-2">{fmt(p.thickness)}</td>
+                    <td className="border-b border-border p-2">{p.grainDirection}</td>
+                    <td className="border-b border-border p-2">
+                      <TapeCell piece={p} />
+                    </td>
+                    <td className="border-b border-border p-2">{p.operations.length}</td>
+                    <td className="border-b border-border p-2">
+                      <StatusTag status={worst} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {filtered.length > 400 && (
+            <p className="p-2 text-xs text-muted-foreground">
+              Exibindo 400 de {filtered.length} peças (use o filtro para refinar).
+            </p>
+          )}
         </div>
       )}
     </div>
