@@ -359,13 +359,6 @@ export function ImportPanel() {
  ├── ${jsonInfo.structure.join("\n ├── ")}
  └── configurações`}
           </pre>
-          {jsonInfo.warnings.length > 0 && (
-            <ul className="mt-3 space-y-1 text-xs text-warning">
-              {jsonInfo.warnings.map((w, i) => (
-                <li key={i}>⚠ {w}</li>
-              ))}
-            </ul>
-          )}
         </section>
       )}
     </div>
