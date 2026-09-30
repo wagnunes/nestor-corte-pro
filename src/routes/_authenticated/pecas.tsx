@@ -58,7 +58,6 @@ function PecasPage() {
     <div>
       <PageHeader
         title="Peças"
-        description="Cada peça é um elemento real de fabricação, com rastreabilidade até a linha do arquivo original."
         actions={
           <div className="flex items-center gap-2">
             <input
