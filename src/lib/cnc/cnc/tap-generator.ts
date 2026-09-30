@@ -73,10 +73,12 @@ export function generateTap(ordered: CncOperation[], cnc: CncSettings, post: Pos
   let firstMoveAfterChange = true;
   let lastSegmentName = "";
   let currentKind: CncOpKind | undefined;
+  let currentOperationId: string | undefined;
+  let currentPass: number | undefined;
 
   const rapid = (x: number, y: number, z: number | null) => {
     raw.push(post.rapid(x, y, z));
-    moves.push({ g: "G00", x, y, z, tool: tool!, kind: currentKind });
+    moves.push({ g: "G00", x, y, z, tool: tool!, kind: currentKind, operationId: currentOperationId, pass: currentPass });
     pos = { x, y };
     afterRapid = true;
   };
@@ -89,18 +91,20 @@ export function generateTap(ordered: CncOperation[], cnc: CncSettings, post: Pos
   const feed = (x: number, y: number, z: number, f: number) => {
     const ff = feedF(f);
     raw.push(post.feed(x, y, z, ff));
-    moves.push({ g: "G1", x, y, z, f: ff, tool: tool!, kind: currentKind });
+    moves.push({ g: "G1", x, y, z, f: ff, tool: tool!, kind: currentKind, operationId: currentOperationId, pass: currentPass });
     pos = { x, y };
   };
   const arc = (cw: boolean, x: number, y: number, cx: number, cy: number, f: number) => {
     const ff = feedF(f);
     const i = cx - pos.x, j = cy - pos.y;
     raw.push(post.arc(cw, x, y, i, j, ff));
-    moves.push({ g: cw ? "G2" : "G3", x, y, i, j, f: ff, tool: tool!, fromX: pos.x, fromY: pos.y, kind: currentKind });
+    moves.push({ g: cw ? "G2" : "G3", x, y, i, j, f: ff, tool: tool!, fromX: pos.x, fromY: pos.y, kind: currentKind, operationId: currentOperationId, pass: currentPass });
     pos = { x, y };
   };
 
   for (const op of ordered) {
+    currentOperationId = op.id;
+    currentPass = undefined;
     const t = tm.get(op.tool)!;
     if (tool === null) {
       raw.push(...post.header(t.number, t.spindle, cnc.author));
@@ -154,6 +158,7 @@ export function generateTap(ordered: CncOperation[], cnc: CncSettings, post: Pos
       const useRamp = (cnc.rampEnabled ?? true) && (t.number === (cnc.rampTool ?? 3) || rampKind) && rampL > 0
         && path.segs[0]?.kind === "line";
       for (let li = 0; li < levels.length; li++) {
+        currentPass = op.kind === "OUTER_CUT" && op.levels?.length === 2 ? li + 1 : undefined;
         const z = levels[li]!;
         if (li > 0 && !path.closed) rapid(path.start.x, path.start.y, cnc.safeZ);
         if (useRamp && !path.closed) {

@@ -103,7 +103,7 @@ export function mapSheetOperations(
       issues.push({ level: "ERROR", message: `${piece.code}: ${g}`, ...ref });
       return;
     }
-    ops.push({ id: `op${++seq}`, kind, layer, tool: tool.number, depth, zCut, ...ref, ...g });
+    ops.push({ id: `op${++seq}`, instanceId: placed.instanceId, kind, layer, tool: tool.number, depth, zCut, ...ref, ...g });
   };
 
   for (const placed of sheet.items) {
