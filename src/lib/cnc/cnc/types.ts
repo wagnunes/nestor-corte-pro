@@ -134,6 +134,8 @@ export interface CncPath {
 
 export interface CncOperation {
   id: string;
+  /** Identifica a cópia da peça nesta chapa. */
+  instanceId?: string;
   kind: CncOpKind;
   layer: string;
   pieceCode: string;
@@ -155,8 +157,8 @@ export interface CncOperation {
 }
 
 export type CncMove =
-  | { g: "G00" | "G1"; x: number; y: number; z: number | null; f?: number | undefined; tool: number; kind?: CncOpKind | undefined }
-  | { g: "G2" | "G3"; x: number; y: number; i: number; j: number; f?: number | undefined; tool: number; fromX: number; fromY: number; kind?: CncOpKind | undefined };
+  | { g: "G00" | "G1"; x: number; y: number; z: number | null; f?: number | undefined; tool: number; kind?: CncOpKind | undefined; operationId?: string | undefined; pass?: number | undefined }
+  | { g: "G2" | "G3"; x: number; y: number; i: number; j: number; f?: number | undefined; tool: number; fromX: number; fromY: number; kind?: CncOpKind | undefined; operationId?: string | undefined; pass?: number | undefined };
 
 export interface CncIssue {
   level: "ERROR" | "WARNING";
