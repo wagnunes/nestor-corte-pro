@@ -183,20 +183,6 @@ function PecasPage() {
                 }} />
                 <section className="panel p-4">
                   <h2 className="tech-label mb-2">Rastreabilidade — ver origem</h2>
-                  {(() => {
-                    const t = traceInstance(selected, nesting, nesting?.sheets.flatMap((s) => s.items).find((i) => i.pieceId === selected.id)?.instanceId ?? null);
-                    return (
-                      <dl className="num space-y-1 text-xs">
-                        <Line k="Arquivo" v={t.file} />
-                        <Line k="Linha CSV" v={t.line !== null ? String(t.line) : "—"} />
-                        <Line k="Caminho JSON" v={t.jsonPath ?? "—"} />
-                        <Line k="Operações" v={String(t.operations)} />
-                        <Line k="Chapa" v={t.sheet ?? "não posicionada"} />
-                        <Line k="Posição" v={t.x !== null ? `X ${fmt(t.x)} / Y ${fmt(t.y)}` : "—"} />
-                        <Line k="Rotação" v={t.rotation !== null ? `${t.rotation}°` : "—"} />
-                      </dl>
-                    );
-                  })()}
                   <button
                     onClick={() => downloadBlob(generatePieceDxf(selected), `PECA_${selected.code}.dxf`, "application/dxf")}
                     className="mt-3 w-full rounded border border-border bg-card px-3 py-1.5 text-xs hover:bg-secondary"
