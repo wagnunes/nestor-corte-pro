@@ -280,18 +280,6 @@ export function ImportPanel() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-xs text-muted-foreground">
-            {promob.kind === "RHEX"
-              ? "Mapeamento automático: Materials.Code → material/espessura e tamanho da chapa · Parts.Description → nome · Module → código · XLength → X · YLength → Y · Quantity → quantidade · Borders (Top/Bottom/Left/Right) → fitas de borda · Materials.Texture → veio (rotação bloqueada) · Jobs com Radius → furos (Ø = 2 × Radius; Cross = passante) · Jobs com XLength/YLength → rasgos e rebaixos (canto inferior-esquerdo do AABB) · Contour.Vertices e Jobs de contorno (Strategy Contour/Perfil) → usinagem de contorno (OUTER_CUT, perfil real na camada 01_CORTE do DXF, croqui e plano de corte) · Face Upper/Lower → face superior/inferior."
-              : "Mapeamento automático: ID_UNICO → código · DESCRICAO → nome · COMPRIMENTO → X · PROFUNDIDADE → Y · ESP_CHAPA → espessura · VEIO → veio · FITA/LAM_* → fitas de borda · CNC.Holes/FUROS → furos (passante ou cego pela profundidade) · Grooves/FRESAS → canais. Chapa do projeto ajustada por COMP_CHAPA × PROF_CHAPA."}
-          </p>
-          {promob.res.warnings.length > 0 && (
-            <ul className="mt-3 space-y-1 text-xs text-warning">
-              {promob.res.warnings.slice(0, 20).map((w, i) => (
-                <li key={i}>⚠ {w}</li>
-              ))}
-            </ul>
-          )}
         </section>
       )}
 
