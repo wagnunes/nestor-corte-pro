@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildAllTapsZip, cncSettingsOf, exportSheetTap, type SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
-import { CNC_OP_KINDS, CNC_OP_LABELS, DEFAULT_CNC_SETTINGS, type CncSettings, type CncTool } from "@/lib/cnc/cnc/types";
+import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/lib/cnc/cnc/types";
 import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
 import { applyProfile, loadProfiles, profileFromSettings, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
 import { parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
@@ -172,9 +172,6 @@ function CncPage() {
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => save({ tools: [...cnc.tools, { number: Math.max(0, ...cnc.tools.map((t) => t.number)) + 1, description: "Nova ferramenta", diameter: 6, spindle: 18000, feed: 3000, plungeFeed: 500, passDepth: 0 }] })} className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-secondary">
               <Plus className="size-3.5" /> Adicionar ferramenta
-            </button>
-            <button type="button" onClick={() => { save({ tools: DEFAULT_CNC_SETTINGS.tools.map((t) => ({ ...t })) }); toast.success("Ferramentas do FERRAMENTAS.vtdb carregadas"); }} className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-secondary">
-              <Download className="size-3.5" /> Carregar ferramentas do FERRAMENTAS.vtdb
             </button>
             <button type="button" disabled={loadingVtdb} onClick={() => vtdbInputRef.current?.click()} className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-secondary disabled:opacity-40">
               <Upload className="size-3.5" /> {loadingVtdb ? "Lendo arquivo…" : "Carregar .vtdb do computador"}

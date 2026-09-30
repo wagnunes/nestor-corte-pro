@@ -127,20 +127,29 @@ describe("exportação TAP Raizen", () => {
 });
 
 import { autoToolForLayer } from "./tool-manager";
-import { DEFAULT_CNC_SETTINGS } from "./types";
+import { DEFAULT_CNC_SETTINGS, type CncSettings } from "./types";
+/** Banco de ferramentas local do teste (a lista padrão do sistema é vazia). */
+const TEST_TOOLS: CncSettings = {
+  ...DEFAULT_CNC_SETTINGS,
+  tools: [
+    { number: 3, description: "FRESA T3 6MM (corte)", diameter: 6, spindle: 21000, feed: 7500, plungeFeed: 500, passDepth: 0 },
+    { number: 4, description: "BROCA NP 8MM", diameter: 8, spindle: 16000, feed: 600, plungeFeed: 600, passDepth: 0 },
+    { number: 35, description: "BROCA CANECO 35MM", diameter: 35, spindle: 6000, feed: 400, plungeFeed: 400, passDepth: 0 },
+  ],
+};
 describe("associação automática camada → broca", () => {
   it("05_FUROS_D8_P11 associa a broca Ø8", () => {
-    expect(autoToolForLayer("05_FUROS_D8_P11", DEFAULT_CNC_SETTINGS)?.number).toBe(4);
-    expect(autoToolForLayer("03_FUROS_D35_P13", DEFAULT_CNC_SETTINGS)).toBeNull();
-    expect(autoToolForLayer("03_FUROS_D35_P13", { ...DEFAULT_CNC_SETTINGS, hole35Mode: "DRILL" })?.number).toBe(35);
+    expect(autoToolForLayer("05_FUROS_D8_P11", TEST_TOOLS)?.number).toBe(4);
+    expect(autoToolForLayer("03_FUROS_D35_P13", TEST_TOOLS)).toBeNull();
+    expect(autoToolForLayer("03_FUROS_D35_P13", { ...TEST_TOOLS, hole35Mode: "DRILL" })?.number).toBe(35);
   });
 
   it("01_CORTE, 05_RECORTES e 04_CANAIS associam a fresa Ø6 de corte (T3)", () => {
-    expect(autoToolForLayer("01_CORTE", DEFAULT_CNC_SETTINGS)?.number).toBe(3);
-    expect(autoToolForLayer("05_RECORTES", DEFAULT_CNC_SETTINGS)?.number).toBe(3);
-    expect(autoToolForLayer("04_CANAIS", DEFAULT_CNC_SETTINGS)?.number).toBe(3);
+    expect(autoToolForLayer("01_CORTE", TEST_TOOLS)?.number).toBe(3);
+    expect(autoToolForLayer("05_RECORTES", TEST_TOOLS)?.number).toBe(3);
+    expect(autoToolForLayer("04_CANAIS", TEST_TOOLS)?.number).toBe(3);
     // Sem fresa Ø6 no banco, não associa nada (cai no padrão por tipo).
-    const semFresa6 = { ...DEFAULT_CNC_SETTINGS, tools: DEFAULT_CNC_SETTINGS.tools.filter((t) => !(Math.abs(t.diameter - 6) <= 0.05 && /FRESA/i.test(t.description))) };
+    const semFresa6 = { ...TEST_TOOLS, tools: TEST_TOOLS.tools.filter((t) => !(Math.abs(t.diameter - 6) <= 0.05 && /FRESA/i.test(t.description))) };
     expect(autoToolForLayer("01_CORTE", semFresa6)).toBeNull();
   });
 });
