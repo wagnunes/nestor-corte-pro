@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Download, Printer, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
@@ -106,6 +106,7 @@ function PlanoCortePage() {
             <label className="flex items-center gap-2 py-2 text-sm"><input type="checkbox" checked={showBanding} onChange={(e) => setShowBanding(e.target.checked)} /> Fitas de borda</label>
           </section>
           <section className="space-y-2"><h2 className="tech-label mb-3">Exportar</h2>
+            <Button asChild variant="outline" className="w-full"><Link to="/marcacao-caneta">Gerar marcação com caneta</Link></Button>
             <Button className="w-full" onClick={openPdf}><Printer className="size-4" /> Baixar / visualizar PDF</Button>
             <Button variant="outline" className="w-full" onClick={() => downloadBlob(svg, `${sheetFileBase(sheet)}.svg`, "image/svg+xml;charset=utf-8")}><Download className="size-4" /> SVG desta chapa</Button>
           </section>
