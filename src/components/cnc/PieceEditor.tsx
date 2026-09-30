@@ -21,7 +21,7 @@ export function Toggle({ on, onClick, children }: { on: boolean; onClick: () => 
   );
 }
 
-export function PieceViewer({ piece, highlightId }: { piece: Piece; highlightId?: string | null }) {
+export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: Piece; highlightId?: string | null; emphasis?: boolean }) {
   const [showBanding, setShowBanding] = useState(true);
   const [showHoles, setShowHoles] = useState(true);
   const [showGrooves, setShowGrooves] = useState(true);
@@ -83,9 +83,16 @@ export function PieceViewer({ piece, highlightId }: { piece: Piece; highlightId?
             aria-label={`Croqui da peça ${piece.code}`}
           >
             {/* corpo da peça */}
-            <rect x={0} y={0} width={cw} height={ch} fill="var(--color-secondary)" opacity={0.65} />
+            <rect
+              x={0}
+              y={0}
+              width={cw}
+              height={ch}
+              fill={emphasis ? "color-mix(in oklab, var(--color-foreground) 9%, var(--color-card))" : "var(--color-secondary)"}
+              opacity={emphasis ? 1 : 0.65}
+            />
             {showGrid && (
-              <g stroke="currentColor" strokeWidth={0.8} opacity={0.18}>
+              <g stroke="currentColor" strokeWidth={0.8} opacity={emphasis ? 0.32 : 0.18}>
                 {gridLinesX.map((v) => (
                   <line key={`gx${v}`} x1={v * u} y1={0} x2={v * u} y2={ch} />
                 ))}
@@ -95,10 +102,10 @@ export function PieceViewer({ piece, highlightId }: { piece: Piece; highlightId?
               </g>
             )}
             {/* contorno */}
-            <rect x={0} y={0} width={cw} height={ch} fill="none" stroke="currentColor" strokeWidth={3} />
+            <rect x={0} y={0} width={cw} height={ch} fill="none" stroke="currentColor" strokeWidth={emphasis ? 4.5 : 3} />
 
             {/* cotas */}
-            <g stroke="currentColor" strokeWidth={1.2} opacity={0.65}>
+            <g stroke="currentColor" strokeWidth={1.2} opacity={emphasis ? 0.9 : 0.65}>
               <line x1={0} y1={ch + 26} x2={cw} y2={ch + 26} />
               <line x1={0} y1={ch + 18} x2={0} y2={ch + 34} />
               <line x1={cw} y1={ch + 18} x2={cw} y2={ch + 34} />
@@ -112,7 +119,7 @@ export function PieceViewer({ piece, highlightId }: { piece: Piece; highlightId?
               textAnchor="middle"
               fill="currentColor"
               fontSize={26}
-              opacity={0.75}
+              opacity={emphasis ? 0.95 : 0.75}
             >
               {fmt(w)} mm
             </text>
@@ -122,7 +129,7 @@ export function PieceViewer({ piece, highlightId }: { piece: Piece; highlightId?
               textAnchor="middle"
               fill="currentColor"
               fontSize={26}
-              opacity={0.75}
+              opacity={emphasis ? 0.95 : 0.75}
               transform={`rotate(-90 -36 ${ch / 2})`}
             >
               {fmt(h)} mm

@@ -74,7 +74,7 @@ function PieceEditorPage() {
       </header>
       <div className="grid gap-4 lg:grid-cols-[1fr_420px]">
         <div className="space-y-4">
-          <PieceViewer piece={piece} />
+          <PieceViewer piece={piece} emphasis />
           <OperationsPanel
             piece={piece}
             onUpdate={(opId, patch) => updateOperation(piece.id, opId, patch)}
