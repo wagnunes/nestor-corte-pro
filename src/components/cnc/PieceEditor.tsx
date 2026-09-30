@@ -119,7 +119,7 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
               textAnchor="middle"
               fill="currentColor"
               fontSize={26}
-              opacity={0.75}
+              opacity={emphasis ? 0.95 : 0.75}
             >
               {fmt(w)} mm
             </text>
@@ -129,7 +129,7 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
               textAnchor="middle"
               fill="currentColor"
               fontSize={26}
-              opacity={0.75}
+              opacity={emphasis ? 0.95 : 0.75}
               transform={`rotate(-90 -36 ${ch / 2})`}
             >
               {fmt(h)} mm
