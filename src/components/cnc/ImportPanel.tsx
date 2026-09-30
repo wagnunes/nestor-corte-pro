@@ -30,7 +30,7 @@ export function ImportPanel() {
   const [table, setTable] = useState<CsvTable | null>(null);
   const [mapping, setMapping] = useState<PieceField[]>([]);
   const [csvName, setCsvName] = useState("");
-  const [jsonInfo, setJsonInfo] = useState<{ name: string; structure: string[]; warnings: string[] } | null>(null);
+  const [, setJsonInfo] = useState<{ name: string; structure: string[]; warnings: string[] } | null>(null);
   const [promob, setPromob] = useState<{
     name: string;
     kind: "CSV" | "JSON" | "PDF" | "RHEX";
@@ -351,16 +351,6 @@ export function ImportPanel() {
         </section>
       )}
 
-      {jsonInfo && (
-        <section className="panel mt-4 p-4">
-          <h2 className="tech-label mb-2">Estrutura JSON — {jsonInfo.name}</h2>
-          <pre className="num overflow-x-auto rounded border border-border bg-card p-3 text-xs">
-{`JSON
- ├── ${jsonInfo.structure.join("\n ├── ")}
- └── configurações`}
-          </pre>
-        </section>
-      )}
     </div>
   );
 }
