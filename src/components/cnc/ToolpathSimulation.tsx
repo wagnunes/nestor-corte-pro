@@ -679,7 +679,7 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
             <div className="technical-viewer__legend">
               {innerCuts.length > 0 && <><span className="technical-viewer__legend-item text-warning">┄┄ Recorte original</span><span className="technical-viewer__legend-item text-op-pocket">━━ Trajetória compensada</span></>}
               <span className="technical-viewer__legend-item text-op-cut">━━ Área usinada</span><span className="technical-viewer__legend-item text-warning">┄┄ Movimento rápido</span><span>Contorno = peça · círculo = diâmetro real</span>
-              {selectedPasses.length > 0 && <><span className="technical-viewer__legend-item text-warning">┄┄ 1ª · película</span><span className="technical-viewer__legend-item text-info">━━ 2ª · corte total</span></>}
+              {selectedPasses.length > 0 && <><span className="technical-viewer__legend-item text-warning">┄┄ 1ª · película</span><span className="technical-viewer__legend-item text-info">━━ 2ª · corte total</span><span>Forte = percorrido · suave = pendente</span></>}
             </div>
           </div>
         </div>
