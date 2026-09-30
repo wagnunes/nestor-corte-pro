@@ -482,12 +482,7 @@ function EtiquetasPage() {
               );
             })}
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">X positivo move para a direita; Y positivo move para baixo. Valores negativos movem no sentido oposto.</p>
         </div>
-        <p className="w-full text-xs text-muted-foreground">
-          Impressão em bobina define o tamanho da página igual ao da etiqueta ({widthMm} x {heightMm} mm), garantindo
-          escala 1:1 na impressora térmica.
-        </p>
         <fieldset className="w-full border-t border-border pt-3">
           <legend className="tech-label">Perfis de etiqueta</legend>
           <div className="flex flex-wrap items-center gap-2">
