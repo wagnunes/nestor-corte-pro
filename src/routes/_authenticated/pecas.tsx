@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { fmt } from "@/lib/cnc/geometry";
 import { useCnc } from "@/lib/cnc/store";
-import { traceInstance } from "@/lib/cnc/audit";
 import { generatePieceDxf } from "@/lib/cnc/dxf";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import type { CNCOperation, Face, GrainDirection, OperationType, Piece } from "@/lib/cnc/types";
@@ -38,7 +37,6 @@ function PecasPage() {
     removeOperation,
     removePiece,
     validation,
-    nesting,
   } = useCnc();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
@@ -183,20 +181,6 @@ function PecasPage() {
                 }} />
                 <section className="panel p-4">
                   <h2 className="tech-label mb-2">Rastreabilidade — ver origem</h2>
-                  {(() => {
-                    const t = traceInstance(selected, nesting, nesting?.sheets.flatMap((s) => s.items).find((i) => i.pieceId === selected.id)?.instanceId ?? null);
-                    return (
-                      <dl className="num space-y-1 text-xs">
-                        <Line k="Arquivo" v={t.file} />
-                        <Line k="Linha CSV" v={t.line !== null ? String(t.line) : "—"} />
-                        <Line k="Caminho JSON" v={t.jsonPath ?? "—"} />
-                        <Line k="Operações" v={String(t.operations)} />
-                        <Line k="Chapa" v={t.sheet ?? "não posicionada"} />
-                        <Line k="Posição" v={t.x !== null ? `X ${fmt(t.x)} / Y ${fmt(t.y)}` : "—"} />
-                        <Line k="Rotação" v={t.rotation !== null ? `${t.rotation}°` : "—"} />
-                      </dl>
-                    );
-                  })()}
                   <button
                     onClick={() => downloadBlob(generatePieceDxf(selected), `PECA_${selected.code}.dxf`, "application/dxf")}
                     className="mt-3 w-full rounded border border-border bg-card px-3 py-1.5 text-xs hover:bg-secondary"
@@ -852,15 +836,6 @@ function OperationsPanel({
         )}
       </div>
     </section>
-  );
-}
-
-function Line({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="flex justify-between gap-2">
-      <dt className="text-muted-foreground">{k}</dt>
-      <dd className="truncate">{v}</dd>
-    </div>
   );
 }
 
