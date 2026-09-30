@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { fmt } from "@/lib/cnc/geometry";
 import { useCnc } from "@/lib/cnc/store";
-import { traceInstance } from "@/lib/cnc/audit";
 import { generatePieceDxf } from "@/lib/cnc/dxf";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import type { CNCOperation, Face, GrainDirection, OperationType, Piece } from "@/lib/cnc/types";
@@ -38,7 +37,6 @@ function PecasPage() {
     removeOperation,
     removePiece,
     validation,
-    nesting,
   } = useCnc();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
@@ -838,15 +836,6 @@ function OperationsPanel({
         )}
       </div>
     </section>
-  );
-}
-
-function Line({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="flex justify-between gap-2">
-      <dt className="text-muted-foreground">{k}</dt>
-      <dd className="truncate">{v}</dd>
-    </div>
   );
 }
 
