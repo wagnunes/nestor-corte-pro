@@ -398,10 +398,11 @@ function PieceViewer({ piece, highlightId }: { piece: Piece; highlightId?: strin
       </div>
 
       <div className="technical-viewer__canvas p-4">
-        <div className="rounded border border-border bg-card p-3 shadow-inner">
+        <div className="piece-viewer__frame rounded border border-border bg-card p-3 shadow-inner">
           <svg
             viewBox={`${-pad} ${-pad} ${cw + pad * 2} ${ch + pad * 2}`}
-            className="block w-full text-foreground"
+            preserveAspectRatio="xMidYMid meet"
+            className="block h-full w-full text-foreground"
             role="img"
             aria-label={`Croqui da peça ${piece.code}`}
           >
