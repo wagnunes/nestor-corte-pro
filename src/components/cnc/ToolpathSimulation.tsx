@@ -10,7 +10,7 @@ import { CNC_OP_LABELS, type CncMove, type CncOpKind, type CncOperation, type Cn
 
 type Point = { x: number; y: number };
 type ViewBox = { x: number; y: number; w: number; h: number };
-type Motion = { points: Point[]; rapid: boolean; tool: number; kind: CncOpKind | undefined; operationId?: string; pass?: number; fromZ: number | null; z: number | null; g: CncMove["g"]; start: number; end: number; distance: number };
+type Motion = { points: Point[]; rapid: boolean; tool: number; kind: CncOpKind | undefined; operationId?: string | undefined; pass?: number | undefined; fromZ: number | null; z: number | null; g: CncMove["g"]; start: number; end: number; distance: number };
 type Segment = { a: Point; b: Point };
 
 /** Read the same ordered motions as the .TAP, including vertical plunges and circular interpolation. */

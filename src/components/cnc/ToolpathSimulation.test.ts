@@ -23,7 +23,7 @@ describe("simulação dos movimentos do TAP", () => {
     expect(passes.map((p) => [p.instanceId, p.pass, p.z])).toEqual([["copia1", 1, 1], ["copia1", 2, -0.2], ["copia2", 1, 1], ["copia2", 2, -0.2]]);
     expect(passes[1]?.start).toBe(motions[3]?.start);
     expect(passes[0]?.start).toBe(motions[1]?.start);
-    expect(smallPiecePasses([{ ...ops[0]!, levels: undefined }, ops[1]!], motions)).toHaveLength(2);
+    expect(smallPiecePasses([{ ...ops[0]!, levels: [] }, ops[1]!], motions)).toHaveLength(2);
     expect(smallPiecePasses([], motions)).toEqual([]);
   });
   it("preserva rápidos, mergulhos verticais, linhas e círculo em dois arcos", () => {

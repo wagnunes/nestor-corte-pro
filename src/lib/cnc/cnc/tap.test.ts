@@ -159,7 +159,7 @@ describe("peças pequenas", () => {
     expect(stages.some((m) => m.pass === 1)).toBe(true);
     expect(stages.some((m) => m.pass === 2)).toBe(true);
     const firstSecond = r.moves.findIndex((m) => m.operationId === op?.id && m.pass === 2);
-    const lastFirst = r.moves.findLastIndex((m) => m.operationId === op?.id && m.pass === 1);
+    const lastFirst = r.moves.reduce((index, m, i) => m.operationId === op?.id && m.pass === 1 ? i : index, -1);
     expect(firstSecond).toBeGreaterThan(lastFirst);
     expect(r.text).not.toContain("pass");
     expect(r.text).not.toContain("op1");

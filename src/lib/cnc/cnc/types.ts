@@ -157,8 +157,8 @@ export interface CncOperation {
 }
 
 export type CncMove =
-  | { g: "G00" | "G1"; x: number; y: number; z: number | null; f?: number | undefined; tool: number; kind?: CncOpKind | undefined; operationId?: string; pass?: number }
-  | { g: "G2" | "G3"; x: number; y: number; i: number; j: number; f?: number | undefined; tool: number; fromX: number; fromY: number; kind?: CncOpKind | undefined; operationId?: string; pass?: number };
+  | { g: "G00" | "G1"; x: number; y: number; z: number | null; f?: number | undefined; tool: number; kind?: CncOpKind | undefined; operationId?: string | undefined; pass?: number | undefined }
+  | { g: "G2" | "G3"; x: number; y: number; i: number; j: number; f?: number | undefined; tool: number; fromX: number; fromY: number; kind?: CncOpKind | undefined; operationId?: string | undefined; pass?: number | undefined };
 
 export interface CncIssue {
   level: "ERROR" | "WARNING";
