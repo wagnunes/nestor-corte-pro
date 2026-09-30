@@ -117,6 +117,58 @@ export function ImportPanel() {
     );
   };
 
+  /** Importação de JSON em lote: cada arquivo é detectado (RHEX / Promob / genérico)
+   *  e as peças de todos os arquivos são consolidadas em uma única importação. */
+  const handleJsonFiles = async (files: File[]) => {
+    const allPieces: PromobResult["pieces"] = [];
+    const structure: string[] = [];
+    const warnings: string[] = [];
+    let firstSheet: PromobResult | null = null;
+    let ok = 0;
+    for (const f of files) {
+      const text = await f.text();
+      try {
+        const data: unknown = JSON.parse(text);
+        let res: PromobResult;
+        if (isRhexData(data)) res = parseRhex(data, f.name);
+        else if (isPromobJson(data)) res = parsePromobJson(data, f.name);
+        else res = parseProjectJson(text, f.name);
+        if (res.pieces.length === 0) {
+          warnings.push(`${f.name}: nenhuma peça encontrada.`);
+          continue;
+        }
+        allPieces.push(...res.pieces);
+        structure.push(`${f.name}: ${res.structure.join(", ")}`);
+        warnings.push(...res.warnings);
+        firstSheet ??= res;
+        registerFile({ name: f.name, kind: "JSON", size: text.length });
+        ok += 1;
+      } catch (e) {
+        toast.error(`${f.name}: JSON inválido — ${(e as Error).message}`);
+      }
+    }
+    if (allPieces.length === 0) {
+      toast.error("Nenhuma peça encontrada nos arquivos JSON.");
+      return;
+    }
+    const label = ok === 1 ? files[0]!.name : `${ok} arquivos JSON (lote)`;
+    const combined: PromobResult = {
+      ...(firstSheet as PromobResult),
+      pieces: allPieces,
+      structure,
+      warnings,
+    };
+    setPieces(allPieces, "json");
+    setPromob({ name: label, kind: "JSON", res: combined });
+    setJsonInfo({ name: label, structure, warnings });
+    applySheet(combined);
+    toast.success(
+      ok === 1
+        ? `JSON válido: ${allPieces.length} peças`
+        : `Lote de ${ok} arquivos JSON consolidado: ${allPieces.length} peças.`,
+    );
+  };
+
   const handleJsonText = (text: string, name: string) => {
     try {
       const data: unknown = JSON.parse(text);
