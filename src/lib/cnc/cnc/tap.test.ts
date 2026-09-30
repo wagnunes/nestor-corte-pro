@@ -147,6 +147,25 @@ describe("associação automática camada → broca", () => {
 
 import { orderOperations as __order } from "./tap-generator";
 describe("peças pequenas", () => {
+  it("associa cada passada aos movimentos gerados sem modificar o texto TAP", () => {
+    const small = { ...piece(), width: 200, height: 200, operations: [] };
+    const smallSheet = { ...sheet, items: [{ ...sheet.items[0]!, width: 200, height: 200 }] };
+    const r = exportSheetTap(smallSheet, [small], defaultProject().settings);
+    const op = r.ops.find((o) => o.kind === "OUTER_CUT");
+    expect(r.text).not.toBeNull();
+    expect(op?.instanceId).toBe("i1");
+    expect(op?.levels).toEqual([1, -0.2]);
+    const stages = r.moves.filter((m) => m.operationId === op?.id && m.g !== "G00");
+    expect(stages.some((m) => m.pass === 1)).toBe(true);
+    expect(stages.some((m) => m.pass === 2)).toBe(true);
+    const firstSecond = r.moves.findIndex((m) => m.operationId === op?.id && m.pass === 2);
+    const lastFirst = r.moves.findLastIndex((m) => m.operationId === op?.id && m.pass === 1);
+    expect(firstSecond).toBeGreaterThan(lastFirst);
+    expect(r.text).not.toContain("pass");
+    expect(r.text).not.toContain("op1");
+    const big = exportSheetTap(sheet, [piece()], defaultProject().settings);
+    expect(big.moves.some((m) => m.pass !== undefined)).toBe(false);
+  });
   it("corta pequenas antes das grandes", () => {
     const mk = (id: string, small: boolean) => ({ id, kind: "OUTER_CUT" as const, layer: "01_CORTE", pieceCode: id, operationId: null, tool: 3, depth: 15, zCut: -0.2, diameter: null, small, paths: [{ start: { x: 0, y: 0 }, segs: [{ kind: "line" as const, x: 10, y: 0 }], closed: false }] });
     const out = __order([mk("g1", false), mk("p1", true)]);

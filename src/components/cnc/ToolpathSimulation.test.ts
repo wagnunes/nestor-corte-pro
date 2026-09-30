@@ -1,11 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { defaultProject } from "@/lib/cnc/demo";
 import { DEFAULT_CNC_SETTINGS } from "@/lib/cnc/cnc/types";
-import { applyAxisLock, innerCutComparisons, measurementReadout, simulationFootprints, simulationMotions, snapAxisAlignment, snapMeasurementPoint, zoomViewAt } from "./ToolpathSimulation";
+import { applyAxisLock, innerCutComparisons, measurementReadout, simulationFootprints, simulationMotions, smallPiecePasses, snapAxisAlignment, snapMeasurementPoint, zoomViewAt } from "./ToolpathSimulation";
 import type { SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
-import type { CncMove } from "@/lib/cnc/cnc/types";
+import type { CncMove, CncOperation } from "@/lib/cnc/cnc/types";
 
 describe("simulação dos movimentos do TAP", () => {
+  it("separa as duas passadas por instância e por operação sem confundir códigos iguais", () => {
+    const operation = (id: string, instanceId: string): CncOperation => ({ id, instanceId, kind: "OUTER_CUT", layer: "01_CORTE", pieceCode: "1401", operationId: null, tool: 3, depth: 15, zCut: -0.2, diameter: null, small: true, levels: [1, -0.2], paths: [] });
+    const ops = [operation("op1", "copia1"), operation("op2", "copia2")];
+    const moves: CncMove[] = [
+      { g: "G00", x: 0, y: 0, z: 20, tool: 3, operationId: "op1" },
+      { g: "G1", x: 0, y: 0, z: 1, tool: 3, operationId: "op1", pass: 1 },
+      { g: "G1", x: 50, y: 0, z: 1, tool: 3, operationId: "op1", pass: 1 },
+      { g: "G1", x: 0, y: 0, z: -0.2, tool: 3, operationId: "op1", pass: 2 },
+      { g: "G1", x: 50, y: 0, z: -0.2, tool: 3, operationId: "op1", pass: 2 },
+      { g: "G1", x: 70, y: 0, z: 1, tool: 3, operationId: "op2", pass: 1 },
+      { g: "G1", x: 70, y: 0, z: -0.2, tool: 3, operationId: "op2", pass: 2 },
+    ];
+    const motions = simulationMotions(moves, DEFAULT_CNC_SETTINGS.tools);
+    const passes = smallPiecePasses(ops, motions);
+    expect(passes.map((p) => [p.instanceId, p.pass, p.z])).toEqual([["copia1", 1, 1], ["copia1", 2, -0.2], ["copia2", 1, 1], ["copia2", 2, -0.2]]);
+    expect(passes[1]?.start).toBe(motions[3]?.start);
+    expect(passes[0]?.start).toBe(motions[1]?.start);
+    expect(smallPiecePasses([{ ...ops[0]!, levels: undefined }, ops[1]!], motions)).toHaveLength(2);
+    expect(smallPiecePasses([], motions)).toEqual([]);
+  });
   it("preserva rápidos, mergulhos verticais, linhas e círculo em dois arcos", () => {
     const moves: CncMove[] = [
       { g: "G00", x: 100, y: 200, z: 20.08, tool: 1 },
