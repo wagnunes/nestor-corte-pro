@@ -68,7 +68,7 @@ function PenPage() {
   const zip = async () => {
     if (!results) return;
     const z = new JSZip();
-    results.forEach((x) => z.file(x.filename, x.text));
+    results.filter((x) => !x.error).forEach((x) => z.file(x.filename, x.text));
     downloadBlob(await z.generateAsync({ type: "blob" }), "MARCACAO_CANETA.zip", "application/zip");
   };
 
