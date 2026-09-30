@@ -247,6 +247,38 @@ export function CncProvider({ children }: { children: ReactNode }) {
     }
   }, [state, hydrated]);
 
+  // Sincronização entre janelas (ex.: editor de peças em janela separada).
+  const channelRef = useRef<BroadcastChannel | null>(null);
+  const fromRemote = useRef(false);
+  const tabId = useRef(Math.random().toString(36).slice(2));
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const ch = new BroadcastChannel("cnc-nest-pro");
+    channelRef.current = ch;
+    ch.onmessage = (e: MessageEvent) => {
+      const msg = e.data as { from: string; state: State } | null;
+      if (!msg || msg.from === tabId.current) return;
+      fromRemote.current = true;
+      setState(msg.state);
+    };
+    return () => {
+      ch.close();
+      channelRef.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (!hydrated) return;
+    if (fromRemote.current) {
+      fromRemote.current = false;
+      return;
+    }
+    try {
+      channelRef.current?.postMessage({ from: tabId.current, state });
+    } catch {
+      /* ignora */
+    }
+  }, [state, hydrated]);
+
   const pushUndo = useCallback((s: State) => {
     undoStack.current.push({ pieces: s.pieces, nesting: s.nesting });
     if (undoStack.current.length > 50) undoStack.current.shift();

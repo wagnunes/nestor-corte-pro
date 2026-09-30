@@ -26,6 +26,7 @@ import { Route as AuthenticatedOrcamentoRouteImport } from './routes/_authentica
 import { Route as AuthenticatedPecasRouteImport } from './routes/_authenticated/pecas'
 import { Route as AuthenticatedPlanoCorteRouteImport } from './routes/_authenticated/plano-corte'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
+import { Route as AuthenticatedPecasEditarPieceIdRouteImport } from './routes/_authenticated/pecas_.editar.$pieceId'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
@@ -113,6 +114,12 @@ const AuthenticatedRelatoriosRoute = AuthenticatedRelatoriosRouteImport.update({
   path: '/relatorios',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPecasEditarPieceIdRoute =
+  AuthenticatedPecasEditarPieceIdRouteImport.update({
+    id: '/pecas_/editar/$pieceId',
+    path: '/pecas/editar/$pieceId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByFullPath {
   '/pecas': typeof AuthenticatedPecasRoute
   '/plano-corte': typeof AuthenticatedPlanoCorteRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/pecas/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
@@ -149,6 +157,7 @@ export interface FileRoutesByTo {
   '/plano-corte': typeof AuthenticatedPlanoCorteRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/': typeof AuthenticatedIndexRoute
+  '/pecas/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -169,6 +178,7 @@ export interface FileRoutesById {
   '/_authenticated/plano-corte': typeof AuthenticatedPlanoCorteRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/pecas_/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -189,6 +199,7 @@ export interface FileRouteTypes {
     | '/pecas'
     | '/plano-corte'
     | '/relatorios'
+    | '/pecas/editar/$pieceId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
@@ -207,6 +218,7 @@ export interface FileRouteTypes {
     | '/plano-corte'
     | '/relatorios'
     | '/'
+    | '/pecas/editar/$pieceId'
   id:
     | '__root__'
     | '/_authenticated'
@@ -226,6 +238,7 @@ export interface FileRouteTypes {
     | '/_authenticated/plano-corte'
     | '/_authenticated/relatorios'
     | '/_authenticated/'
+    | '/_authenticated/pecas_/editar/$pieceId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -355,6 +368,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRelatoriosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/pecas_/editar/$pieceId': {
+      id: '/_authenticated/pecas_/editar/$pieceId'
+      path: '/pecas/editar/$pieceId'
+      fullPath: '/pecas/editar/$pieceId'
+      preLoaderRoute: typeof AuthenticatedPecasEditarPieceIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
@@ -373,6 +393,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPlanoCorteRoute: typeof AuthenticatedPlanoCorteRoute
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedPecasEditarPieceIdRoute: typeof AuthenticatedPecasEditarPieceIdRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -390,6 +411,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPlanoCorteRoute: AuthenticatedPlanoCorteRoute,
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedPecasEditarPieceIdRoute: AuthenticatedPecasEditarPieceIdRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
