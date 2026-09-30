@@ -8,7 +8,8 @@ import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { sheetName } from "@/lib/cnc/sheet-naming";
-import { generatePenGcode, penSettingsOf, validatePenSettings, type PenMarkingSettings } from "@/lib/penMarking";
+import { cncSettingsOf } from "@/lib/cnc/cnc/cnc-exporter";
+import { generatePenGcode, PEN_DEPTH, penSettingsOf, validatePenSettings, type PenMarkingSettings } from "@/lib/penMarking";
 
 export const Route = createFileRoute("/_authenticated/marcacao-caneta")({
   head: () => ({
@@ -49,6 +50,7 @@ function PenPage() {
     setProject({ ...project, settings: { ...project.settings, penMarking: { ...o, ...patch } } });
   const n = (k: keyof PenMarkingSettings) => (v: number | null) => set({ [k]: v ?? NaN } as Partial<PenMarkingSettings>);
   const errors = validatePenSettings(o);
+  const tools = cncSettingsOf(project.settings).tools;
   const [generated, setGenerated] = useState(false);
   const [current, setCurrent] = useState(0);
 
@@ -102,18 +104,34 @@ function PenPage() {
           <section className="space-y-2 border-b border-border pb-3">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={o.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> Ativar marcação</label>
             <Button className="w-full" disabled={!o.enabled || errors.length > 0} onClick={() => { setGenerated(true); toast.success("Marcação gerada."); }}><PenLine className="mr-2 h-4 w-4" />Gerar marcação com caneta</Button>
-            {r && (<div className="grid grid-cols-2 gap-2">
+            {r && !r.error && (<div className="grid grid-cols-2 gap-2">
               <Button variant="outline" size="sm" onClick={() => downloadBlob(r.text, r.filename, "text/plain;charset=utf-8")}><Download className="mr-1 h-4 w-4" />Baixar G-code</Button>
               <Button variant="outline" size="sm" onClick={() => navigator.clipboard.writeText(r.text).then(() => toast.success("G-code copiado."))}><Copy className="mr-1 h-4 w-4" />Copiar</Button>
               <Button variant="outline" size="sm" className="col-span-2" onClick={zip}>Baixar todas (.zip)</Button>
             </div>)}
             {errors.map((e) => <p key={e} className="text-xs text-destructive">{e}</p>)}
           </section>
+          <section className="space-y-2 border-b border-border pb-3">
+            <label className="block text-xs"><span className="text-muted-foreground">Ferramenta (porta-caneta)</span>
+              <select className="mt-1 w-full rounded border border-border bg-background px-2 py-1 text-sm" value={o.tool ?? ""}
+                onChange={(e) => set({ tool: e.target.value === "" ? null : Number(e.target.value) })}>
+                <option value="">Sem troca de ferramenta</option>
+                {tools.map((t) => <option key={t.number} value={t.number}>T{t.number} · {t.description} · Ø{t.diameter}</option>)}
+              </select>
+            </label>
+            {tools.length === 0 && <p className="text-xs text-muted-foreground">Nenhuma ferramenta no banco — importe um .vtdb na tela CNC.</p>}
+            {o.tool !== null && !tools.some((t) => t.number === o.tool) && <p className="text-xs text-warning">T{o.tool} não está no banco de ferramentas.</p>}
+            <div className="rounded border border-border px-2 py-1.5 text-xs">
+              <span className="text-muted-foreground">Ponta da caneta nesta chapa</span>
+              <p className="num text-sm font-semibold">{r ? (r.markZ !== null ? `Z ${r.markZ.toFixed(1)} mm` : "Espessura não informada") : nesting.sheets[idx]?.thickness != null ? `Z ${(nesting.sheets[idx]!.thickness! - PEN_DEPTH).toFixed(1)} mm` : "Espessura não informada"}</p>
+              <span className="text-muted-foreground">Espessura − {PEN_DEPTH} mm (para dentro da chapa)</span>
+            </div>
+            {r?.error && <p className="text-xs text-destructive">{r.error}</p>}
+          </section>
           <section className="grid grid-cols-2 gap-2">
             <Num label="Altura do texto (mm)" value={o.textHeight} onChange={n("textHeight")} />
             <Num label="Altura mínima (mm)" value={o.minTextHeight} onChange={n("minTextHeight")} />
             <Num label="Avanço (mm/min)" value={o.feed} onChange={n("feed")} step={100} />
-            <Num label="Z de marcação (mm)" value={o.markZ} onChange={n("markZ")} step={0.1} />
             <Num label="Z seguro (mm)" value={o.safeZ} onChange={n("safeZ")} />
             <Num label="Margem da borda (mm)" value={o.edgeMargin} onChange={n("edgeMargin")} />
             <Num label="Offset caneta X (mm)" value={o.offsetX} onChange={n("offsetX")} step={0.1} />
