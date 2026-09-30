@@ -152,16 +152,13 @@ export function ImportPanel() {
       return;
     }
     const label = ok === 1 ? files[0]!.name : `${ok} arquivos JSON (lote)`;
-    const combined: PromobResult = {
-      ...(firstSheet as PromobResult),
-      pieces: allPieces,
-      structure,
-      warnings,
-    };
     setPieces(allPieces, "json");
-    setPromob({ name: label, kind: "JSON", res: combined });
     setJsonInfo({ name: label, structure, warnings });
-    applySheet(combined);
+    if (firstSheet) {
+      const combined: PromobResult = { ...firstSheet, pieces: allPieces, structure, warnings };
+      setPromob({ name: label, kind: "JSON", res: combined });
+      applySheet(combined);
+    }
     toast.success(
       ok === 1
         ? `JSON válido: ${allPieces.length} peças`
