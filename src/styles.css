@@ -459,6 +459,11 @@
   background-size: 20px 20px, 100px 100px, 100px 100px;
 }
 
+/* Quadro do desenho da peça: altura fixa, a peça inteira reduzida para caber. */
+.piece-viewer__frame {
+  height: clamp(240px, 38vh, 380px);
+}
+
 .technical-viewer__legend {
   display: flex;
   flex-wrap: wrap;
