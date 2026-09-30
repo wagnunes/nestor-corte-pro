@@ -145,15 +145,15 @@ function Preview({ r }: { r: NonNullable<ReturnType<typeof generatePenGcode>[num
   return (
     <div className="technical-viewer flex min-h-0 flex-1 items-center justify-center p-2">
       <svg viewBox={`-20 -20 ${sheet.width + 40} ${H + 40}`} className="h-full max-h-full w-auto max-w-full" role="img" aria-label={`Prévia da marcação ${sheetName(sheet)}`}>
-        <rect x={0} y={0} width={sheet.width} height={H} fill="hsl(var(--card))" stroke="currentColor" strokeWidth={3} />
+        <rect x={0} y={0} width={sheet.width} height={H} fill="var(--card)" stroke="currentColor" strokeWidth={3} />
         {sheet.items.map((it) => (
           <rect key={it.instanceId} x={it.x} y={H - it.y - it.height} width={it.width} height={it.height}
-            fill={skipped.has(it.instanceId) ? "hsl(var(--destructive) / 0.2)" : reduced.has(it.instanceId) ? "hsl(var(--warning) / 0.2)" : "hsl(var(--muted))"}
+            fill={skipped.has(it.instanceId) ? "color-mix(in oklch, var(--destructive) 20%, transparent)" : reduced.has(it.instanceId) ? "color-mix(in oklch, var(--warning) 20%, transparent)" : "var(--muted)"}
             stroke="currentColor" strokeWidth={2} />
         ))}
         {r.marks.map((m) => m.strokes.map((pl, i) => (
           <polyline key={`${m.instanceId}-${i}`} points={pl.map((p) => `${p.x},${H - p.y}`).join(" ")} fill="none"
-            stroke={reduced.has(m.instanceId) ? "hsl(var(--warning))" : "hsl(var(--primary))"} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+            stroke={reduced.has(m.instanceId) ? "var(--warning)" : "var(--primary)"} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
         )))}
       </svg>
     </div>
