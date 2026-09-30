@@ -248,19 +248,34 @@ export function CncProvider({ children }: { children: ReactNode }) {
   }, [state, hydrated]);
 
   // Sincronização entre janelas (ex.: editor de peças em janela separada).
+  // A janela nova pede o estado ("hello"); as abertas respondem. O estado
+  // carregado na abertura nunca é transmitido, para não sobrescrever as outras
+  // janelas (ex.: quando o rascunho local excedeu a cota e está vazio).
   const channelRef = useRef<BroadcastChannel | null>(null);
   const fromRemote = useRef(false);
+  const broadcastReady = useRef(false);
+  const hydratedRef = useRef(false);
+  hydratedRef.current = hydrated;
   const tabId = useRef(Math.random().toString(36).slice(2));
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
     const ch = new BroadcastChannel("cnc-nest-pro");
     channelRef.current = ch;
     ch.onmessage = (e: MessageEvent) => {
-      const msg = e.data as { from: string; state: State } | null;
+      const msg = e.data as { type: "hello" | "state"; from: string; state?: State } | null;
       if (!msg || msg.from === tabId.current) return;
-      fromRemote.current = true;
-      setState(msg.state);
+      if (msg.type === "hello") {
+        if (hydratedRef.current && broadcastReady.current) {
+          ch.postMessage({ type: "state", from: tabId.current, state: stateRef.current });
+        }
+        return;
+      }
+      if (msg.type === "state" && msg.state) {
+        fromRemote.current = true;
+        setState(msg.state);
+      }
     };
+    ch.postMessage({ type: "hello", from: tabId.current });
     return () => {
       ch.close();
       channelRef.current = null;
@@ -268,12 +283,18 @@ export function CncProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     if (!hydrated) return;
+    if (!broadcastReady.current) {
+      // primeira renderização após carregar o rascunho: não transmite
+      broadcastReady.current = true;
+      fromRemote.current = false;
+      return;
+    }
     if (fromRemote.current) {
       fromRemote.current = false;
       return;
     }
     try {
-      channelRef.current?.postMessage({ from: tabId.current, state });
+      channelRef.current?.postMessage({ type: "state", from: tabId.current, state });
     } catch {
       /* ignora */
     }
