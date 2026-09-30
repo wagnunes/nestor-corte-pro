@@ -56,11 +56,18 @@ export function simulationMotions(moves: CncMove[], tools: CncTool[]): Motion[] 
 
 /** Primeira movimentação de corte de cada nível explícito; usa identidade da instância, nunca o código da peça. */
 export function smallPiecePasses(ops: CncOperation[], motions: Motion[]) {
-  return ops.filter((op) => op.kind === "OUTER_CUT" && op.small && op.instanceId && op.levels?.length === 2
-    && op.levels[0] > op.levels[1]).flatMap((op) => op.levels!.map((z, index) => {
-    const motion = motions.find((m) => m.operationId === op.id && m.pass === index + 1 && !m.rapid);
-    return motion ? { instanceId: op.instanceId!, operationId: op.id, pieceCode: op.pieceCode, pass: index + 1, z, start: motion.start } : null;
-  }).filter((step): step is NonNullable<typeof step> => step !== null));
+  return ops.flatMap((op) => {
+    if (op.kind !== "OUTER_CUT" || !op.small || !op.instanceId || op.levels?.length !== 2) return [];
+    const [first, second] = op.levels;
+    if (first === undefined || second === undefined || first <= second) return [];
+    const firstMotion = motions.find((m) => m.operationId === op.id && m.pass === 1 && !m.rapid);
+    const secondMotion = motions.find((m) => m.operationId === op.id && m.pass === 2 && !m.rapid);
+    if (!firstMotion || !secondMotion) return [];
+    return [
+      { instanceId: op.instanceId, operationId: op.id, pieceCode: op.pieceCode, pass: 1, z: first, start: firstMotion.start },
+      { instanceId: op.instanceId, operationId: op.id, pieceCode: op.pieceCode, pass: 2, z: second, start: secondMotion.start },
+    ];
+  });
 }
 
 function at(m: Motion, fraction: number): Point {
@@ -317,9 +324,7 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
   const selected = sheet.items.find((item) => item.instanceId === focus);
   const selectedPasses = smallPasses.filter((step) => step.instanceId === focus);
   const selectedPass = selectedPasses.find((step) => step.operationId === active?.operationId && step.pass === active?.pass);
-  const passPaths = selectedPasses.length && selectedPasses[0]
-    ? result.ops.find((op) => op.id === selectedPasses[0]?.operationId)?.paths.map((path) => pathOf(cncPathPoints(path), sheet.height)) ?? []
-    : [];
+  const selectedPassMotions = selectedPasses.length ? motions.filter((m) => m.operationId === selectedPasses[0]?.operationId && m.pass && !m.rapid && m.distance > 0) : [];
   const margin = selected ? Math.max(40, (tool?.diameter ?? 0) * 2) : 35;
   const baseView: ViewBox = useMemo(() => selected
     ? { x: selected.x - margin, y: sheetRectToSvg(selected.x, selected.y, selected.width, selected.height, sheet.height).y - margin, w: selected.width + 2 * margin, h: selected.height + 2 * margin }
@@ -619,8 +624,19 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
               <path d={remainingRapid.join(" ")} fill="none" stroke="var(--color-warning)" strokeWidth={1.5} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" opacity={0.25} />
               <path d={remainingCut.join(" ")} fill="none" stroke="var(--color-op-cut)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" opacity={0.35} />
               <path d={finishedRapid.join(" ")} fill="none" stroke="var(--color-warning)" strokeWidth={1.5} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" opacity={0.85} />
-              {selectedPasses.length > 0 && <g aria-label={`Contorno das duas passadas da peça ${selectedPasses[0]?.pieceCode}`}>
-                {passPaths.map((d, i) => <path key={i} d={d} fill="none" stroke={selectedPass?.pass === 2 ? "var(--color-info)" : "var(--color-warning)"} strokeWidth={3} strokeDasharray={selectedPass?.pass === 2 ? undefined : "9 6"} vectorEffect="non-scaling-stroke" opacity={0.9} />)}
+              {selectedPasses.length > 0 && <g aria-label={`Trajetórias das duas passadas da peça ${selectedPasses[0]?.pieceCode}`}>
+                {selectedPassMotions.map((m, i) => {
+                  const completed = time >= m.end;
+                  const underway = time > m.start && time < m.end;
+                  const progress = underway ? (time - m.start) / (m.end - m.start) : 0;
+                  const cutAt = Math.floor(progress * (m.points.length - 1));
+                  const traveled = underway ? [...m.points.slice(0, cutAt + 1), at(m, progress)] : m.points;
+                  const color = m.pass === 1 ? "var(--color-warning)" : "var(--color-info)";
+                  return <g key={i}>
+                    <path d={pathOf(m.points, sheet.height)} fill="none" stroke={color} strokeWidth={2.5} strokeDasharray={m.pass === 1 ? "9 6" : undefined} vectorEffect="non-scaling-stroke" opacity={completed ? 0.65 : 0.3} />
+                    {(completed || underway) && <path d={pathOf(traveled, sheet.height)} fill="none" stroke={color} strokeWidth={3.5} strokeDasharray={m.pass === 1 ? "9 6" : undefined} vectorEffect="non-scaling-stroke" opacity={1} />}
+                  </g>;
+                })}
               </g>}
               {footprints.map((footprint, i) => footprint.point
                 ? (() => { const point = sheetPointToSvg(footprint.points[0] ?? { x: 0, y: 0 }, sheet.height); return <circle key={i} cx={point.x} cy={point.y} r={footprint.diameter / 2} fill="var(--color-op-cut)" fillOpacity={0.7} />; })()
