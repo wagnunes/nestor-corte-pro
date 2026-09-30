@@ -19,6 +19,7 @@ import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authen
 import { Route as AuthenticatedDxfRouteImport } from './routes/_authenticated/dxf'
 import { Route as AuthenticatedEstoqueRouteImport } from './routes/_authenticated/estoque'
 import { Route as AuthenticatedEtiquetasRouteImport } from './routes/_authenticated/etiquetas'
+import { Route as AuthenticatedMarcacaoCanetaRouteImport } from './routes/_authenticated/marcacao-caneta'
 import { Route as AuthenticatedNestingRouteImport } from './routes/_authenticated/nesting'
 import { Route as AuthenticatedOperacoesRouteImport } from './routes/_authenticated/operacoes'
 import { Route as AuthenticatedOrcamentoRouteImport } from './routes/_authenticated/orcamento'
@@ -76,6 +77,12 @@ const AuthenticatedEtiquetasRoute = AuthenticatedEtiquetasRouteImport.update({
   path: '/etiquetas',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedMarcacaoCanetaRoute =
+  AuthenticatedMarcacaoCanetaRouteImport.update({
+    id: '/marcacao-caneta',
+    path: '/marcacao-caneta',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedNestingRoute = AuthenticatedNestingRouteImport.update({
   id: '/nesting',
   path: '/nesting',
@@ -117,6 +124,7 @@ export interface FileRoutesByFullPath {
   '/dxf': typeof AuthenticatedDxfRoute
   '/estoque': typeof AuthenticatedEstoqueRoute
   '/etiquetas': typeof AuthenticatedEtiquetasRoute
+  '/marcacao-caneta': typeof AuthenticatedMarcacaoCanetaRoute
   '/nesting': typeof AuthenticatedNestingRoute
   '/operacoes': typeof AuthenticatedOperacoesRoute
   '/orcamento': typeof AuthenticatedOrcamentoRoute
@@ -133,6 +141,7 @@ export interface FileRoutesByTo {
   '/dxf': typeof AuthenticatedDxfRoute
   '/estoque': typeof AuthenticatedEstoqueRoute
   '/etiquetas': typeof AuthenticatedEtiquetasRoute
+  '/marcacao-caneta': typeof AuthenticatedMarcacaoCanetaRoute
   '/nesting': typeof AuthenticatedNestingRoute
   '/operacoes': typeof AuthenticatedOperacoesRoute
   '/orcamento': typeof AuthenticatedOrcamentoRoute
@@ -152,6 +161,7 @@ export interface FileRoutesById {
   '/_authenticated/dxf': typeof AuthenticatedDxfRoute
   '/_authenticated/estoque': typeof AuthenticatedEstoqueRoute
   '/_authenticated/etiquetas': typeof AuthenticatedEtiquetasRoute
+  '/_authenticated/marcacao-caneta': typeof AuthenticatedMarcacaoCanetaRoute
   '/_authenticated/nesting': typeof AuthenticatedNestingRoute
   '/_authenticated/operacoes': typeof AuthenticatedOperacoesRoute
   '/_authenticated/orcamento': typeof AuthenticatedOrcamentoRoute
@@ -172,6 +182,7 @@ export interface FileRouteTypes {
     | '/dxf'
     | '/estoque'
     | '/etiquetas'
+    | '/marcacao-caneta'
     | '/nesting'
     | '/operacoes'
     | '/orcamento'
@@ -188,6 +199,7 @@ export interface FileRouteTypes {
     | '/dxf'
     | '/estoque'
     | '/etiquetas'
+    | '/marcacao-caneta'
     | '/nesting'
     | '/operacoes'
     | '/orcamento'
@@ -206,6 +218,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dxf'
     | '/_authenticated/estoque'
     | '/_authenticated/etiquetas'
+    | '/_authenticated/marcacao-caneta'
     | '/_authenticated/nesting'
     | '/_authenticated/operacoes'
     | '/_authenticated/orcamento'
@@ -293,6 +306,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedEtiquetasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/marcacao-caneta': {
+      id: '/_authenticated/marcacao-caneta'
+      path: '/marcacao-caneta'
+      fullPath: '/marcacao-caneta'
+      preLoaderRoute: typeof AuthenticatedMarcacaoCanetaRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/nesting': {
       id: '/_authenticated/nesting'
       path: '/nesting'
@@ -345,6 +365,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDxfRoute: typeof AuthenticatedDxfRoute
   AuthenticatedEstoqueRoute: typeof AuthenticatedEstoqueRoute
   AuthenticatedEtiquetasRoute: typeof AuthenticatedEtiquetasRoute
+  AuthenticatedMarcacaoCanetaRoute: typeof AuthenticatedMarcacaoCanetaRoute
   AuthenticatedNestingRoute: typeof AuthenticatedNestingRoute
   AuthenticatedOperacoesRoute: typeof AuthenticatedOperacoesRoute
   AuthenticatedOrcamentoRoute: typeof AuthenticatedOrcamentoRoute
@@ -361,6 +382,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDxfRoute: AuthenticatedDxfRoute,
   AuthenticatedEstoqueRoute: AuthenticatedEstoqueRoute,
   AuthenticatedEtiquetasRoute: AuthenticatedEtiquetasRoute,
+  AuthenticatedMarcacaoCanetaRoute: AuthenticatedMarcacaoCanetaRoute,
   AuthenticatedNestingRoute: AuthenticatedNestingRoute,
   AuthenticatedOperacoesRoute: AuthenticatedOperacoesRoute,
   AuthenticatedOrcamentoRoute: AuthenticatedOrcamentoRoute,

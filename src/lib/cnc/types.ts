@@ -142,6 +142,8 @@ export interface ProjectSettings {
   operatorCutDepth?: number | null;
   /** Configuração da exportação CNC (.TAP / pós Raizen). Ausente = padrões. */
   cnc?: import("./cnc/types").CncSettings;
+  /** Marcação com caneta na CNC. Ausente = padrões. */
+  penMarking?: Partial<import("../penMarking").PenMarkingSettings>;
 }
 
 export interface Tool {
