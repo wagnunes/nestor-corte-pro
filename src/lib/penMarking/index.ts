@@ -12,8 +12,11 @@ export interface PenMarkingSettings {
   textHeight: number;
   minTextHeight: number;
   feed: number;
+  /** legado: a altura de marcação agora é sempre espessura da chapa − PEN_DEPTH */
   markZ: number;
   safeZ: number;
+  /** ferramenta (T) do banco CNC usada como porta-caneta; null = sem troca */
+  tool: number | null;
   offsetX: number;
   offsetY: number;
   edgeMargin: number;
@@ -34,7 +37,8 @@ export const DEFAULT_PEN_SETTINGS: PenMarkingSettings = {
   minTextHeight: 5,
   feed: 4000,
   markZ: -1.5,
-  safeZ: 10,
+  safeZ: 30,
+  tool: null,
   offsetX: 0,
   offsetY: 0,
   edgeMargin: 10,
@@ -47,6 +51,12 @@ export const DEFAULT_PEN_SETTINGS: PenMarkingSettings = {
   testX: null,
   testY: null,
 };
+
+/** A ponta da caneta desce 0,1 mm para dentro da chapa (Z zero = mesa). */
+export const PEN_DEPTH = 0.1;
+export function penZ(sheet: Pick<NestedSheet, "thickness">): number | null {
+  return sheet.thickness !== null && sheet.thickness > PEN_DEPTH ? Math.round((sheet.thickness - PEN_DEPTH) * 1000) / 1000 : null;
+}
 
 export const RAPID_FEED = 10000;
 const CHAR_ADVANCE = 0.7;
@@ -63,8 +73,8 @@ export function validatePenSettings(s: PenMarkingSettings): string[] {
   pos(s.feed, "Avanço da caneta");
   if (!Number.isFinite(s.edgeMargin) || s.edgeMargin < 0) e.push("Margem da borda não pode ser negativa.");
   if (!Number.isFinite(s.featureClearance) || s.featureClearance < 0) e.push("Folga de furos/rasgos não pode ser negativa.");
-  if (![s.markZ, s.safeZ, s.offsetX, s.offsetY].every(Number.isFinite)) e.push("Z e offsets devem ser números válidos.");
-  if (!(s.markZ < s.safeZ)) e.push("O Z de marcação deve ser menor que o Z seguro.");
+  if (![s.safeZ, s.offsetX, s.offsetY].every(Number.isFinite)) e.push("Z e offsets devem ser números válidos.");
+  if (s.tool !== null && !(Number.isInteger(s.tool) && s.tool > 0)) e.push("Ferramenta inválida.");
   if (s.minTextHeight > s.textHeight) e.push("A altura mínima deve ser menor ou igual à altura do texto.");
   return e;
 }
@@ -180,6 +190,10 @@ export interface PenSheetResult {
   skipped: { instanceId: string; pieceCode: string; code: string; reason: string }[];
   duplicates: { code: string; pieces: string[] }[];
   minutes: number;
+  /** Z da ponta da caneta nesta chapa (espessura − 0,1 mm); null = espessura não informada */
+  markZ: number | null;
+  /** erro que impede gerar o G-code desta chapa */
+  error: string | null;
 }
 
 const POSTS: Record<PenPost, { header: (n: string, f: string) => string[]; footer: string[]; comment: (s: string) => string }> = {
@@ -223,15 +237,22 @@ export function generatePenGcode(nesting: NestingResult, pieces: Piece[], o: Pen
       cur = last?.[last.length - 1] ?? m.point;
     }
 
+    const markZ = penZ(sheet);
+    const error = markZ === null
+      ? "Espessura da chapa não informada — não é possível calcular a altura da caneta."
+      : !(o.safeZ > markZ) ? `Z seguro (${o.safeZ} mm) deve ficar acima da ponta da caneta (${markZ} mm).` : null;
+    const zMark = markZ ?? 0;
     const L: string[] = [...post.header(asciiName(sheetName(sheet)), o.face === "HIDDEN" ? "OCULTA" : "DE CIMA")];
+    L.push(post.comment(`PONTA DA CANETA Z${f3(zMark)} = ESPESSURA ${sheet.thickness ?? "?"} - ${PEN_DEPTH} MM`));
+    if (o.tool !== null) L.push(`T${o.tool} M6`);
     let pos: Pt = { x: 0, y: 0 };
     let rapid = 0, feedLen = 0;
     const X = (p: Pt) => `X${f3(p.x + o.offsetX)} Y${f3(p.y + o.offsetY)}`;
     L.push(`G0 Z${f3(o.safeZ)}`);
     const drawPoly = (poly: Pt[]) => {
       if (poly.length < 2) return;
-      rapid += Math.hypot(poly[0]!.x - pos.x, poly[0]!.y - pos.y) + 2 * (o.safeZ - o.markZ);
-      L.push(`G0 ${X(poly[0]!)}`, `G1 Z${f3(o.markZ)} F${Math.round(o.feed)}`);
+      rapid += Math.hypot(poly[0]!.x - pos.x, poly[0]!.y - pos.y) + 2 * (o.safeZ - zMark);
+      L.push(`G0 ${X(poly[0]!)}`, `G1 Z${f3(zMark)} F${Math.round(o.feed)}`);
       for (let i = 1; i < poly.length; i++) { feedLen += Math.hypot(poly[i]!.x - poly[i - 1]!.x, poly[i]!.y - poly[i - 1]!.y); L.push(`G1 ${X(poly[i]!)}`); }
       L.push(`G0 Z${f3(o.safeZ)}`);
       pos = poly[poly.length - 1]!;
@@ -250,7 +271,9 @@ export function generatePenGcode(nesting: NestingResult, pieces: Piece[], o: Pen
     return {
       filename: `${sheetFileBase(sheet)}_CANETA.nc`,
       sheet,
-      text: L.join("\r\n") + "\r\n",
+      text: error ? "" : L.join("\r\n") + "\r\n",
+      markZ,
+      error,
       marks: order,
       reduced: order.filter((m) => m.point.reduced),
       skipped,
