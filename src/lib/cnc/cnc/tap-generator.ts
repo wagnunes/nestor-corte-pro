@@ -47,7 +47,10 @@ export function orderOperations(ops: CncOperation[]): CncOperation[] {
   };
   const inner = byGroup(ops.filter((o) => o.kind !== "OUTER_CUT"), null);
   const lastTool = inner.length ? inner[inner.length - 1]!.tool : null;
-  return [...inner, ...byGroup(ops.filter((o) => o.kind === "OUTER_CUT"), lastTool)];
+  // Corte externo: peças pequenas primeiro (chapa ainda presa), depois as grandes.
+  const small = byGroup(ops.filter((o) => o.kind === "OUTER_CUT" && o.small), lastTool);
+  const smallTool = small.length ? small[small.length - 1]!.tool : lastTool;
+  return [...inner, ...small, ...byGroup(ops.filter((o) => o.kind === "OUTER_CUT" && !o.small), smallTool)];
 }
 
 export interface GenerateResult {
@@ -124,11 +127,11 @@ export function generateTap(ordered: CncOperation[], cnc: CncSettings, post: Pos
     }
 
     const top = op.zCut + (op.depth ?? 0);
-    const levels: number[] = [];
-    if (t.passDepth > 0) {
+    const levels: number[] = op.levels ? [...op.levels] : [];
+    if (!op.levels && t.passDepth > 0) {
       for (let z = top - t.passDepth; z > op.zCut + 1e-6; z -= t.passDepth) levels.push(z);
     }
-    levels.push(op.zCut);
+    if (!op.levels) levels.push(op.zCut);
 
     const s = entry(op);
     if (firstMoveAfterChange) {

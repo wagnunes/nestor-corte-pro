@@ -55,6 +55,12 @@ export interface CncSettings {
   /** distância da rampa ao longo do percurso (mm) */
   rampDistance?: number;
 
+  /** Peças com área abaixo deste limite (m²) são cortadas em duas passagens (película). */
+  smallPieceArea?: number;
+  /** Espessura da película deixada na 1ª passagem (mm acima da mesa). */
+  onionSkin?: number;
+  smallPieceTwoPass?: boolean;
+
   tools: CncTool[];
   toolFor: Record<CncOpKind, number | null>;
   /** Ferramenta por camada da chapa (ex.: "02_FUROS_D15_P13" → 606). Tem prioridade sobre toolFor. */
@@ -75,6 +81,9 @@ export const DEFAULT_CNC_SETTINGS: CncSettings = {
   rampEnabled: true,
   rampTool: 3,
   rampDistance: 40,
+  smallPieceArea: 0.1,
+  onionSkin: 1,
+  smallPieceTwoPass: true,
 
   author: "Wagner Nunes",
   // Ferramentas importadas do banco FERRAMENTAS.vtdb (grupo RYZEN — Vectric).
@@ -139,6 +148,10 @@ export interface CncOperation {
   paths: CncPath[];
   /** Contorno nominal antes da compensação, usado para auditoria visual do recorte interno. */
   nominalPaths?: CncPath[];
+  /** Peça pequena (corte externo em duas passagens). */
+  small?: boolean;
+  /** Níveis Z explícitos de usinagem (sobrepõem passDepth). */
+  levels?: number[];
 }
 
 export type CncMove =
