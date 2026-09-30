@@ -169,45 +169,6 @@ export function ImportPanel() {
     );
   };
 
-  const handleJsonText = (text: string, name: string) => {
-    try {
-      const data: unknown = JSON.parse(text);
-      if (isRhexData(data)) {
-        const res = parseRhex(data, name);
-        if (res.pieces.length === 0) {
-          toast.error("Arquivo .rhex sem peças em \"Parts\".");
-          return;
-        }
-        applyRhexResult(res, name, text.length);
-        const ops = res.pieces.reduce((n, p) => n + p.operations.length, 0);
-        const scale = detectRhexScale(data);
-        toast.success(
-          `Arquivo SMART (.rhex) importado: ${res.pieces.length} peças e ${ops} operações CNC` +
-            (scale.unit === "mm" ? "." : ` · unidade ${scale.unit} convertida para mm.`),
-        );
-        return;
-      }
-      if (isPromobJson(data)) {
-        const res = parsePromobJson(data, name);
-        setPieces(res.pieces, "json");
-        setPromob({ name, kind: "JSON", res });
-        setJsonInfo({ name, structure: res.structure, warnings: res.warnings });
-        applySheet(res);
-        registerFile({ name, kind: "JSON", size: text.length });
-        toast.success(`Formato Promob/Corte Certo detectado: ${res.pieces.length} peças do JSON.`);
-        return;
-      }
-      const res = parseProjectJson(text, name);
-      setPieces(res.pieces, "json");
-      setJsonInfo({ name, structure: res.structure, warnings: res.warnings });
-      registerFile({ name, kind: "JSON", size: text.length });
-      toast.success(`JSON válido: ${res.pieces.length} peças`);
-    } catch (e) {
-      toast.error(`JSON inválido: ${(e as Error).message}`);
-    }
-  };
-
-
   const handlePdfFile = async (file: File) => {
     setPdfStatus("Lendo PDF…");
     try {
