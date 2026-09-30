@@ -264,8 +264,3 @@ function AddPieceForm({
   );
 }
 
-const GROOVE_TYPES: OperationType[] = ["SLOT", "CHANNEL", "RECESS", "POCKET"];
-const HOLE_TYPES: OperationType[] = ["HOLE", "THROUGH_HOLE", "BLIND_HOLE", "DRILLING", "HINGE", "MINIFIX", "DOWEL"];
-const isGroove = (t: string) => (GROOVE_TYPES as string[]).includes(t);
-const isHole = (t: string) => (HOLE_TYPES as string[]).includes(t);
-
