@@ -117,44 +117,54 @@ export function ImportPanel() {
     );
   };
 
-  const handleJsonText = (text: string, name: string) => {
-    try {
-      const data: unknown = JSON.parse(text);
-      if (isRhexData(data)) {
-        const res = parseRhex(data, name);
+  /** Importação de JSON em lote: cada arquivo é detectado (RHEX / Promob / genérico)
+   *  e as peças de todos os arquivos são consolidadas em uma única importação. */
+  const handleJsonFiles = async (files: File[]) => {
+    const allPieces: PromobResult["pieces"] = [];
+    const structure: string[] = [];
+    const warnings: string[] = [];
+    let firstSheet: PromobResult | null = null;
+    let ok = 0;
+    for (const f of files) {
+      const text = await f.text();
+      try {
+        const data: unknown = JSON.parse(text);
+        let res: { pieces: PromobResult["pieces"]; structure: string[]; warnings: string[] };
+        if (isRhexData(data)) res = parseRhex(data, f.name);
+        else if (isPromobJson(data)) res = parsePromobJson(data, f.name);
+        else res = parseProjectJson(text, f.name);
         if (res.pieces.length === 0) {
-          toast.error("Arquivo .rhex sem peças em \"Parts\".");
-          return;
+          warnings.push(`${f.name}: nenhuma peça encontrada.`);
+          continue;
         }
-        applyRhexResult(res, name, text.length);
-        const ops = res.pieces.reduce((n, p) => n + p.operations.length, 0);
-        const scale = detectRhexScale(data);
-        toast.success(
-          `Arquivo SMART (.rhex) importado: ${res.pieces.length} peças e ${ops} operações CNC` +
-            (scale.unit === "mm" ? "." : ` · unidade ${scale.unit} convertida para mm.`),
-        );
-        return;
+        allPieces.push(...res.pieces);
+        structure.push(`${f.name}: ${res.structure.join(", ")}`);
+        warnings.push(...res.warnings);
+        if (!firstSheet && (isRhexData(data) || isPromobJson(data))) firstSheet = res as PromobResult;
+        registerFile({ name: f.name, kind: "JSON", size: text.length });
+        ok += 1;
+      } catch (e) {
+        toast.error(`${f.name}: JSON inválido — ${(e as Error).message}`);
       }
-      if (isPromobJson(data)) {
-        const res = parsePromobJson(data, name);
-        setPieces(res.pieces, "json");
-        setPromob({ name, kind: "JSON", res });
-        setJsonInfo({ name, structure: res.structure, warnings: res.warnings });
-        applySheet(res);
-        registerFile({ name, kind: "JSON", size: text.length });
-        toast.success(`Formato Promob/Corte Certo detectado: ${res.pieces.length} peças do JSON.`);
-        return;
-      }
-      const res = parseProjectJson(text, name);
-      setPieces(res.pieces, "json");
-      setJsonInfo({ name, structure: res.structure, warnings: res.warnings });
-      registerFile({ name, kind: "JSON", size: text.length });
-      toast.success(`JSON válido: ${res.pieces.length} peças`);
-    } catch (e) {
-      toast.error(`JSON inválido: ${(e as Error).message}`);
     }
+    if (allPieces.length === 0) {
+      toast.error("Nenhuma peça encontrada nos arquivos JSON.");
+      return;
+    }
+    const label = ok === 1 ? files[0]!.name : `${ok} arquivos JSON (lote)`;
+    setPieces(allPieces, "json");
+    setJsonInfo({ name: label, structure, warnings });
+    if (firstSheet) {
+      const combined: PromobResult = { ...firstSheet, pieces: allPieces, structure, warnings };
+      setPromob({ name: label, kind: "JSON", res: combined });
+      applySheet(combined);
+    }
+    toast.success(
+      ok === 1
+        ? `JSON válido: ${allPieces.length} peças`
+        : `Lote de ${ok} arquivos JSON consolidado: ${allPieces.length} peças.`,
+    );
   };
-
 
   const handlePdfFile = async (file: File) => {
     setPdfStatus("Lendo PDF…");
@@ -226,7 +236,9 @@ export function ImportPanel() {
         <DropZone
           title="Arquivo JSON (operações CNC)"
           accept=".json"
-          onText={handleJsonText}
+          hint="Vários arquivos de uma vez — peças consolidadas em lote"
+          multiple
+          onFiles={handleJsonFiles}
         />
         <DropZone
           title="Arquivos RHEX (SMART / Gabster)"
