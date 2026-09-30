@@ -129,7 +129,7 @@ export function ImportPanel() {
       const text = await f.text();
       try {
         const data: unknown = JSON.parse(text);
-        let res: PromobResult;
+        let res: { pieces: PromobResult["pieces"]; structure: string[]; warnings: string[] };
         if (isRhexData(data)) res = parseRhex(data, f.name);
         else if (isPromobJson(data)) res = parsePromobJson(data, f.name);
         else res = parseProjectJson(text, f.name);
@@ -140,7 +140,7 @@ export function ImportPanel() {
         allPieces.push(...res.pieces);
         structure.push(`${f.name}: ${res.structure.join(", ")}`);
         warnings.push(...res.warnings);
-        firstSheet ??= res;
+        if (!firstSheet && (isRhexData(data) || isPromobJson(data))) firstSheet = res as PromobResult;
         registerFile({ name: f.name, kind: "JSON", size: text.length });
         ok += 1;
       } catch (e) {
