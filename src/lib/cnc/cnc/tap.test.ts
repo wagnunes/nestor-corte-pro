@@ -144,3 +144,12 @@ describe("associação automática camada → broca", () => {
     expect(autoToolForLayer("01_CORTE", semFresa6)).toBeNull();
   });
 });
+
+import { orderOperations as __order } from "./tap-generator";
+describe("peças pequenas", () => {
+  it("corta pequenas antes das grandes", () => {
+    const mk = (id: string, small: boolean) => ({ id, kind: "OUTER_CUT" as const, layer: "01_CORTE", pieceCode: id, operationId: null, tool: 3, depth: 15, zCut: -0.2, diameter: null, small, paths: [{ start: { x: 0, y: 0 }, segs: [{ kind: "line" as const, x: 10, y: 0 }], closed: false }] });
+    const out = __order([mk("g1", false), mk("p1", true)]);
+    expect(out.map((o) => o.id)).toEqual(["p1", "g1"]);
+  });
+});

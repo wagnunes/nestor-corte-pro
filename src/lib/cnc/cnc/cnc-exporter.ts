@@ -17,6 +17,7 @@ export interface SheetTapResult {
   moves: CncMove[];
   issues: CncIssue[];
   counts: Record<CncOpKind, number>;
+  smallPieces: number;
   moveCounts: Record<"G00" | "G1" | "G2" | "G3", number>;
   toolsUsed: number[];
 }
@@ -57,7 +58,7 @@ export function exportSheetTap(
   const moveCounts = { G00: 0, G1: 0, G2: 0, G3: 0 };
   for (const m of moves) moveCounts[m.g]++;
   if (issues.some((i) => i.level === "ERROR")) text = null;
-  return { filename: sheetTapName(sheet), sheet, text, ops: ordered, moves, issues, counts, moveCounts, toolsUsed };
+  return { filename: sheetTapName(sheet), sheet, text, ops: ordered, moves, issues, counts, smallPieces: ordered.filter((o) => o.small).length, moveCounts, toolsUsed };
 }
 
 export async function buildAllTapsZip(results: SheetTapResult[]): Promise<Blob | null> {

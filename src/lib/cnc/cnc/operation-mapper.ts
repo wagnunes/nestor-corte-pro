@@ -205,6 +205,13 @@ export function mapSheetOperations(
         paths: [rectOutsidePath(placed.x, placed.y, placed.x + placed.width, placed.y + placed.height, toolD / 2)],
       };
     }, true);
+    const last = ops[ops.length - 1];
+    const areaM2 = (placed.width * placed.height) / 1e6;
+    if (last && last.kind === "OUTER_CUT" && last.pieceCode === piece.code && areaM2 < (cnc.smallPieceArea ?? 0.1)) {
+      last.small = true;
+      const skin = cnc.onionSkin ?? 1;
+      if ((cnc.smallPieceTwoPass ?? true) && skin > last.zCut + 1e-6 && skin < surfaceZ - 1e-6) last.levels = [skin, last.zCut];
+    }
   }
   return { ops, issues, surfaceZ };
 }

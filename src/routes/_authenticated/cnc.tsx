@@ -145,6 +145,8 @@ function CncPage() {
           </Field>
           <NumField label="Ferramenta com rampa (T)" value={cnc.rampTool ?? 3} onChange={(v) => save({ rampTool: v })} />
           <NumField label="Distância da rampa (mm)" value={cnc.rampDistance ?? 40} onChange={(v) => save({ rampDistance: v })} />
+          <NumField label="Peça pequena: área abaixo de (m²)" value={cnc.smallPieceArea ?? 0.1} onChange={(v) => save({ smallPieceArea: v })} />
+          <NumField label="Película na 1ª passagem (mm)" value={cnc.onionSkin ?? 1} onChange={(v) => save({ onionSkin: v })} />
         </div>
 
         <div className="overflow-x-auto">
@@ -295,6 +297,7 @@ function CncPage() {
                 <span>Recortes <strong>{r.counts.INNER_CUT}</strong></span>
                 <span>Pockets <strong>{r.counts.POCKET}</strong></span>
                 <span>Externos <strong>{r.counts.OUTER_CUT}</strong></span>
+                <span>Peças pequenas (2 passagens) <strong>{r.smallPieces}</strong></span>
               </div>
             </div>
             <div className="px-4 py-3">
