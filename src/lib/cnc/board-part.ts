@@ -16,7 +16,8 @@ import { NOT_INFORMED } from "./types";
 import type { GrainDirection, Piece } from "./types";
 import type { PromobResult } from "./promob";
 
-type Rec = Record<string, unknown>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Rec = { [k: string]: any } & { Parts?: unknown; RawMaterial?: unknown; Parent?: unknown; Attributes?: unknown; UniqueID?: unknown; CODE?: unknown; Description?: unknown; Width?: unknown; Height?: unknown; Depth?: unknown; Quantity?: unknown; Unit?: unknown; Faces?: unknown; Operations?: unknown; Type?: unknown; Name?: unknown; Material?: unknown; VeinAlignment?: unknown };
 
 const num = (v: unknown): number | null => {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
