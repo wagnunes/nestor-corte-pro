@@ -26,7 +26,7 @@ import { Route as AuthenticatedOrcamentoRouteImport } from './routes/_authentica
 import { Route as AuthenticatedPecasRouteImport } from './routes/_authenticated/pecas'
 import { Route as AuthenticatedPlanoCorteRouteImport } from './routes/_authenticated/plano-corte'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
-import { Route as AuthenticatedPecasEditarPieceIdRouteImport } from './routes/_authenticated/pecas.editar.$pieceId'
+import { Route as AuthenticatedPecasEditarPieceIdRouteImport } from './routes/_authenticated/pecas_.editar.$pieceId'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
@@ -116,9 +116,9 @@ const AuthenticatedRelatoriosRoute = AuthenticatedRelatoriosRouteImport.update({
 } as any)
 const AuthenticatedPecasEditarPieceIdRoute =
   AuthenticatedPecasEditarPieceIdRouteImport.update({
-    id: '/editar/$pieceId',
-    path: '/editar/$pieceId',
-    getParentRoute: () => AuthenticatedPecasRoute,
+    id: '/pecas_/editar/$pieceId',
+    path: '/pecas/editar/$pieceId',
+    getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -135,7 +135,7 @@ export interface FileRoutesByFullPath {
   '/nesting': typeof AuthenticatedNestingRoute
   '/operacoes': typeof AuthenticatedOperacoesRoute
   '/orcamento': typeof AuthenticatedOrcamentoRoute
-  '/pecas': typeof AuthenticatedPecasRouteWithChildren
+  '/pecas': typeof AuthenticatedPecasRoute
   '/plano-corte': typeof AuthenticatedPlanoCorteRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/pecas/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
@@ -153,7 +153,7 @@ export interface FileRoutesByTo {
   '/nesting': typeof AuthenticatedNestingRoute
   '/operacoes': typeof AuthenticatedOperacoesRoute
   '/orcamento': typeof AuthenticatedOrcamentoRoute
-  '/pecas': typeof AuthenticatedPecasRouteWithChildren
+  '/pecas': typeof AuthenticatedPecasRoute
   '/plano-corte': typeof AuthenticatedPlanoCorteRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/': typeof AuthenticatedIndexRoute
@@ -174,11 +174,11 @@ export interface FileRoutesById {
   '/_authenticated/nesting': typeof AuthenticatedNestingRoute
   '/_authenticated/operacoes': typeof AuthenticatedOperacoesRoute
   '/_authenticated/orcamento': typeof AuthenticatedOrcamentoRoute
-  '/_authenticated/pecas': typeof AuthenticatedPecasRouteWithChildren
+  '/_authenticated/pecas': typeof AuthenticatedPecasRoute
   '/_authenticated/plano-corte': typeof AuthenticatedPlanoCorteRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
-  '/_authenticated/pecas/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
+  '/_authenticated/pecas_/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -238,7 +238,7 @@ export interface FileRouteTypes {
     | '/_authenticated/plano-corte'
     | '/_authenticated/relatorios'
     | '/_authenticated/'
-    | '/_authenticated/pecas/editar/$pieceId'
+    | '/_authenticated/pecas_/editar/$pieceId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -368,26 +368,15 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRelatoriosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/pecas/editar/$pieceId': {
-      id: '/_authenticated/pecas/editar/$pieceId'
-      path: '/editar/$pieceId'
+    '/_authenticated/pecas_/editar/$pieceId': {
+      id: '/_authenticated/pecas_/editar/$pieceId'
+      path: '/pecas/editar/$pieceId'
       fullPath: '/pecas/editar/$pieceId'
       preLoaderRoute: typeof AuthenticatedPecasEditarPieceIdRouteImport
-      parentRoute: typeof AuthenticatedPecasRoute
+      parentRoute: typeof AuthenticatedRouteRoute
     }
   }
 }
-
-interface AuthenticatedPecasRouteChildren {
-  AuthenticatedPecasEditarPieceIdRoute: typeof AuthenticatedPecasEditarPieceIdRoute
-}
-
-const AuthenticatedPecasRouteChildren: AuthenticatedPecasRouteChildren = {
-  AuthenticatedPecasEditarPieceIdRoute: AuthenticatedPecasEditarPieceIdRoute,
-}
-
-const AuthenticatedPecasRouteWithChildren =
-  AuthenticatedPecasRoute._addFileChildren(AuthenticatedPecasRouteChildren)
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedChapasRoute: typeof AuthenticatedChapasRoute
@@ -400,10 +389,11 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedNestingRoute: typeof AuthenticatedNestingRoute
   AuthenticatedOperacoesRoute: typeof AuthenticatedOperacoesRoute
   AuthenticatedOrcamentoRoute: typeof AuthenticatedOrcamentoRoute
-  AuthenticatedPecasRoute: typeof AuthenticatedPecasRouteWithChildren
+  AuthenticatedPecasRoute: typeof AuthenticatedPecasRoute
   AuthenticatedPlanoCorteRoute: typeof AuthenticatedPlanoCorteRoute
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedPecasEditarPieceIdRoute: typeof AuthenticatedPecasEditarPieceIdRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -417,10 +407,11 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedNestingRoute: AuthenticatedNestingRoute,
   AuthenticatedOperacoesRoute: AuthenticatedOperacoesRoute,
   AuthenticatedOrcamentoRoute: AuthenticatedOrcamentoRoute,
-  AuthenticatedPecasRoute: AuthenticatedPecasRouteWithChildren,
+  AuthenticatedPecasRoute: AuthenticatedPecasRoute,
   AuthenticatedPlanoCorteRoute: AuthenticatedPlanoCorteRoute,
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedPecasEditarPieceIdRoute: AuthenticatedPecasEditarPieceIdRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
