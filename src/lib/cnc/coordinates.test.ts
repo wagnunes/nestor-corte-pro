@@ -5,6 +5,7 @@ import { defaultProject } from "./demo";
 import type { NestedSheet, Piece, PlacedPiece } from "./types";
 import { sheetPointToSvg, sheetRectToSvg, svgPointToSheet } from "./coordinates";
 import { exportSheetTap } from "./cnc/cnc-exporter";
+import { TEST_CNC_SETTINGS } from "./cnc/test-tools";
 
 const basePiece: Piece = {
   id: "p", code: "P", name: "Teste", material: "MDF", thickness: 15, width: 100, height: 60, quantity: 1,
@@ -44,7 +45,7 @@ describe("convenção cartesiana da chapa", () => {
     const dxf = parseDxf(generateSheetDxf(sheet, [basePiece], defaultProject().settings));
     const hole = dxf.entities.find((entity) => entity.type === "CIRCLE" && entity.layer.includes("FUROS"));
     expect(hole?.points[0]).toEqual(expected);
-    const tap = exportSheetTap(sheet, [basePiece], defaultProject().settings);
+    const tap = exportSheetTap(sheet, [basePiece], { ...defaultProject().settings, cnc: TEST_CNC_SETTINGS });
     const drill = tap.ops.find((operation) => operation.operationId === "h");
     expect(drill?.point).toEqual(expected);
     expect(tap.text).toContain(`X${expected.x.toFixed(3)}Y${expected.y.toFixed(3)}`);

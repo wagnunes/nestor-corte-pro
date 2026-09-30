@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultProject } from "@/lib/cnc/demo";
-import { DEFAULT_CNC_SETTINGS } from "@/lib/cnc/cnc/types";
+import { TEST_CNC_SETTINGS, TEST_CNC_TOOLS } from "@/lib/cnc/cnc/test-tools";
 import { applyAxisLock, innerCutComparisons, measurementReadout, simulationFootprints, simulationMotions, smallPiecePasses, snapAxisAlignment, snapMeasurementPoint, zoomViewAt } from "./ToolpathSimulation";
 import type { SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
 import type { CncMove, CncOperation } from "@/lib/cnc/cnc/types";
@@ -18,7 +18,7 @@ describe("simulação dos movimentos do TAP", () => {
       { g: "G1", x: 70, y: 0, z: 1, tool: 3, operationId: "op2", pass: 1 },
       { g: "G1", x: 70, y: 0, z: -0.2, tool: 3, operationId: "op2", pass: 2 },
     ];
-    const motions = simulationMotions(moves, DEFAULT_CNC_SETTINGS.tools);
+    const motions = simulationMotions(moves, TEST_CNC_TOOLS);
     const passes = smallPiecePasses(ops, motions);
     expect(passes.map((p) => [p.instanceId, p.pass, p.z])).toEqual([["copia1", 1, 1], ["copia1", 2, -0.2], ["copia2", 1, 1], ["copia2", 2, -0.2]]);
     expect(passes[1]?.start).toBe(motions[3]?.start);
@@ -35,7 +35,7 @@ describe("simulação dos movimentos do TAP", () => {
       { g: "G3", x: 90, y: 200, fromX: 110, fromY: 200, i: -10, j: 0, tool: 8 },
       { g: "G3", x: 110, y: 200, fromX: 90, fromY: 200, i: 10, j: 0, tool: 8 },
     ];
-    const motions = simulationMotions(moves, defaultProject().settings.cnc?.tools ?? []);
+    const motions = simulationMotions(moves, TEST_CNC_SETTINGS.tools);
     expect(motions).toHaveLength(moves.length);
     const [, plunge, rapid, , firstArc, secondArc] = motions;
     if (!plunge || !rapid || !firstArc || !secondArc) throw new Error("Movimentos incompletos");
@@ -50,7 +50,7 @@ describe("simulação dos movimentos do TAP", () => {
   });
 
   it("usa o diâmetro de cada ferramenta para a marca usinada, sem marcar rápidos nem ar acima da chapa", () => {
-    const tools = DEFAULT_CNC_SETTINGS.tools;
+    const tools = TEST_CNC_TOOLS;
     const moves: CncMove[] = [
       { g: "G00", x: 10, y: 10, z: 20, tool: 1 },
       { g: "G1", x: 10, y: 10, z: 18, tool: 1, f: 600 },

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defaultProject } from "../demo";
+import { TEST_CNC_SETTINGS } from "./test-tools";
 import type { NestedSheet, Piece } from "../types";
 import { cncSettingsOf, exportSheetTap } from "./cnc-exporter";
 import { rectOutsidePath } from "./geometry-parser";
@@ -28,7 +29,7 @@ const sheet: NestedSheet = {
 };
 
 describe("exportação TAP Raizen", () => {
-  const settings = defaultProject().settings;
+  const settings = { ...defaultProject().settings, cnc: TEST_CNC_SETTINGS };
   // rasgo de 7 mm precisa de fresa ≤ 7
   const r = exportSheetTap(sheet, [piece()], settings);
 
@@ -127,20 +128,20 @@ describe("exportação TAP Raizen", () => {
 });
 
 import { autoToolForLayer } from "./tool-manager";
-import { DEFAULT_CNC_SETTINGS } from "./types";
+const TEST_TOOLS = TEST_CNC_SETTINGS;
 describe("associação automática camada → broca", () => {
   it("05_FUROS_D8_P11 associa a broca Ø8", () => {
-    expect(autoToolForLayer("05_FUROS_D8_P11", DEFAULT_CNC_SETTINGS)?.number).toBe(4);
-    expect(autoToolForLayer("03_FUROS_D35_P13", DEFAULT_CNC_SETTINGS)).toBeNull();
-    expect(autoToolForLayer("03_FUROS_D35_P13", { ...DEFAULT_CNC_SETTINGS, hole35Mode: "DRILL" })?.number).toBe(35);
+    expect(autoToolForLayer("05_FUROS_D8_P11", TEST_TOOLS)?.number).toBe(4);
+    expect(autoToolForLayer("03_FUROS_D35_P13", TEST_TOOLS)).toBeNull();
+    expect(autoToolForLayer("03_FUROS_D35_P13", { ...TEST_TOOLS, hole35Mode: "DRILL" })?.number).toBe(35);
   });
 
   it("01_CORTE, 05_RECORTES e 04_CANAIS associam a fresa Ø6 de corte (T3)", () => {
-    expect(autoToolForLayer("01_CORTE", DEFAULT_CNC_SETTINGS)?.number).toBe(3);
-    expect(autoToolForLayer("05_RECORTES", DEFAULT_CNC_SETTINGS)?.number).toBe(3);
-    expect(autoToolForLayer("04_CANAIS", DEFAULT_CNC_SETTINGS)?.number).toBe(3);
+    expect(autoToolForLayer("01_CORTE", TEST_TOOLS)?.number).toBe(3);
+    expect(autoToolForLayer("05_RECORTES", TEST_TOOLS)?.number).toBe(3);
+    expect(autoToolForLayer("04_CANAIS", TEST_TOOLS)?.number).toBe(3);
     // Sem fresa Ø6 no banco, não associa nada (cai no padrão por tipo).
-    const semFresa6 = { ...DEFAULT_CNC_SETTINGS, tools: DEFAULT_CNC_SETTINGS.tools.filter((t) => !(Math.abs(t.diameter - 6) <= 0.05 && /FRESA/i.test(t.description))) };
+    const semFresa6 = { ...TEST_TOOLS, tools: TEST_TOOLS.tools.filter((t) => !(Math.abs(t.diameter - 6) <= 0.05 && /FRESA/i.test(t.description))) };
     expect(autoToolForLayer("01_CORTE", semFresa6)).toBeNull();
   });
 });
@@ -150,7 +151,7 @@ describe("peças pequenas", () => {
   it("associa cada passada aos movimentos gerados sem modificar o texto TAP", () => {
     const small = { ...piece(), width: 200, height: 200, operations: [] };
     const smallSheet = { ...sheet, items: [{ ...sheet.items[0]!, width: 200, height: 200 }] };
-    const r = exportSheetTap(smallSheet, [small], defaultProject().settings);
+    const r = exportSheetTap(smallSheet, [small], { ...defaultProject().settings, cnc: TEST_CNC_SETTINGS });
     const op = r.ops.find((o) => o.kind === "OUTER_CUT");
     expect(r.text).not.toBeNull();
     expect(op?.instanceId).toBe("i1");
@@ -163,7 +164,7 @@ describe("peças pequenas", () => {
     expect(firstSecond).toBeGreaterThan(lastFirst);
     expect(r.text).not.toContain("pass");
     expect(r.text).not.toContain("op1");
-    const big = exportSheetTap(sheet, [piece()], defaultProject().settings);
+    const big = exportSheetTap(sheet, [piece()], { ...defaultProject().settings, cnc: TEST_CNC_SETTINGS });
     expect(big.moves.some((m) => m.pass !== undefined)).toBe(false);
   });
   it("corta pequenas antes das grandes", () => {

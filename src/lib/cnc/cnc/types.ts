@@ -86,23 +86,8 @@ export const DEFAULT_CNC_SETTINGS: CncSettings = {
   smallPieceTwoPass: true,
 
   author: "Wagner Nunes",
-  // Ferramentas importadas do banco FERRAMENTAS.vtdb (grupo RYZEN — Vectric).
-  // O arquivo não armazena avanços/rotação; esses valores são padrões editáveis.
-  tools: [
-    { number: 1, description: "BROCA 5MM 202", diameter: 5, spindle: 16000, feed: 600, plungeFeed: 600, passDepth: 0 },
-    { number: 2, description: "FRESA 6MM (rasgos)", diameter: 6, spindle: 16000, feed: 3000, plungeFeed: 500, passDepth: 0 },
-    { number: 8, description: "FRESA 6MM (pockets)", diameter: 6, spindle: 18000, feed: 5000, plungeFeed: 500, passDepth: 0 },
-    { number: 3, description: "FRESA T3 6MM (corte)", diameter: 6, spindle: 21000, feed: 7500, plungeFeed: 500, passDepth: 0 },
-    { number: 101, description: "BROCA 3MM 101", diameter: 3, spindle: 16000, feed: 600, plungeFeed: 600, passDepth: 0 },
-    { number: 4, description: "BROCA NP 8MM", diameter: 8, spindle: 16000, feed: 600, plungeFeed: 600, passDepth: 0 },
-    { number: 606, description: "BROCA 15MM 606", diameter: 15, spindle: 12000, feed: 500, plungeFeed: 500, passDepth: 0 },
-    { number: 35, description: "BROCA CANECO 35MM", diameter: 35, spindle: 6000, feed: 400, plungeFeed: 400, passDepth: 0 },
-    { number: 5, description: "FRESA 8MM", diameter: 8, spindle: 16000, feed: 4000, plungeFeed: 500, passDepth: 0 },
-    { number: 6, description: "FRESA CURVA MDF 59,3MM", diameter: 59.3, spindle: 12000, feed: 3000, plungeFeed: 400, passDepth: 0 },
-    { number: 7, description: "FRESA CAVA 45MM", diameter: 45, spindle: 12000, feed: 3000, plungeFeed: 400, passDepth: 0 },
-    { number: 9, description: "FRESA 50MM LIMPEZA", diameter: 50, spindle: 12000, feed: 4000, plungeFeed: 400, passDepth: 0 },
-    { number: 10, description: "V-BIT CORTE 45 (32MM 90°)", diameter: 32, spindle: 18000, feed: 3000, plungeFeed: 400, passDepth: 0 },
-  ],
+  // Sem lista padrão embutida: o operador importa um .vtdb ou cadastra manualmente.
+  tools: [],
   toolFor: {
     DRILL: 1,
     BORE: 8,
