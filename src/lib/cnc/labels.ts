@@ -86,6 +86,18 @@ function letterFor(index: number): string {
   return out;
 }
 
+/** Letra de cada peça pela ordem da lista do projeto (A, B, ..., Z, AA...). */
+export function pieceLetters(pieces: Piece[]): Map<string, string> {
+  const letters = new Map<string, string>();
+  pieces.forEach((p, i) => letters.set(p.id, letterFor(i)));
+  return letters;
+}
+
+/** Código do canto superior direito da etiqueta (ex.: "2.S") — fonte única para etiqueta e caneta CNC. */
+export function instanceCode(letters: Map<string, string>, pieceId: string, copyIndex: number): string {
+  return `${copyIndex + 1}.${letters.get(pieceId) ?? "A"}`;
+}
+
 function moduleOf(piece: Piece): string {
   // 1) Módulo vindo do arquivo importado (SMART/Gabster: Module + LabelData.smart_03; Promob: MODULO/MODULO_DESCRICAO)
   const m = piece.module;
