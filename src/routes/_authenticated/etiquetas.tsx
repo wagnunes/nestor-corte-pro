@@ -482,6 +482,7 @@ function EtiquetasPage() {
               );
             })}
           </div>
+        </div>
         <fieldset className="w-full border-t border-border pt-3">
           <legend className="tech-label">Perfis de etiqueta</legend>
           <div className="flex flex-wrap items-center gap-2">
