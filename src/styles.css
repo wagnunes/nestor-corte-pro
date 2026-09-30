@@ -700,3 +700,10 @@
 .cnc-canvas {
   background-color: var(--color-muted);
 }
+
+/* Tela Peças: lista fixa, rolagem só dentro da tabela */
+.pecas-list { max-height: calc(100vh - 220px); }
+@media (min-width: 1024px) {
+  .pecas-page { height: calc(100vh - 120px); display: flex; flex-direction: column; overflow: hidden; }
+  .pecas-page .pecas-list { flex: 1; min-height: 0; max-height: none; }
+}

@@ -12,7 +12,7 @@ import {
   PieceViewer,
 } from "@/components/cnc/PieceEditor";
 
-export const Route = createFileRoute("/_authenticated/pecas/editar/$pieceId")({
+export const Route = createFileRoute("/_authenticated/pecas_/editar/$pieceId")({
   head: () => ({
     meta: [
       { title: "Editor de peça — CNC NEST PRO" },
