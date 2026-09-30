@@ -278,7 +278,9 @@ export function ImportPanel() {
         <DropZone
           title="Arquivo JSON (operações CNC)"
           accept=".json"
-          onText={handleJsonText}
+          hint="Vários arquivos de uma vez — peças consolidadas em lote"
+          multiple
+          onFiles={handleJsonFiles}
         />
         <DropZone
           title="Arquivos RHEX (SMART / Gabster)"
