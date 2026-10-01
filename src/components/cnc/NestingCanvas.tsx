@@ -13,6 +13,7 @@ import { Maximize2, Minus, Plus } from "lucide-react";
 interface Props {
   sheets: NestedSheet[];
   activeIndex: number;
+  focusRequest: number;
   onActiveIndexChange: (index: number) => void;
   pieces: Piece[];
   settings: ProjectSettings;
@@ -72,7 +73,7 @@ function colorFor(colors: OperationColors, layer: string): string {
 }
 
 /** Um único plano visual para o lote; cada peça mantém as coordenadas locais da sua chapa. */
-export function NestingCanvas({ sheets, activeIndex, onActiveIndexChange, pieces, settings, colors, selected, onSelect, onMove, onDragStart, collisionEnabled = true }: Props) {
+export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndexChange, pieces, settings, colors, selected, onSelect, onMove, onDragStart, collisionEnabled = true }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ width: 800, height: 560 });
   const layout = useMemo(() => layoutSheets(sheets, viewport.width, viewport.height), [sheets, viewport.width, viewport.height]);
@@ -141,13 +142,11 @@ export function NestingCanvas({ sheets, activeIndex, onActiveIndexChange, pieces
   }, [layout.slots]);
   const focusRef = useRef(focusSheet);
   focusRef.current = focusSheet;
-  const previousActive = useRef(activeIndex);
-  const canvasSelection = useRef(false);
+  const previousRequest = useRef(focusRequest);
   useEffect(() => {
-    if (previousActive.current !== activeIndex && !canvasSelection.current) focusRef.current(activeIndex);
-    previousActive.current = activeIndex;
-    canvasSelection.current = false;
-  }, [activeIndex]);
+    if (previousRequest.current !== focusRequest) focusRef.current(activeIndex);
+    previousRequest.current = focusRequest;
+  }, [focusRequest, activeIndex]);
 
   const toSheetCoords = (clientX: number, clientY: number, slot: Slot, current = viewRef.current) => {
     const rect = wrapRef.current?.getBoundingClientRect();
@@ -167,10 +166,7 @@ export function NestingCanvas({ sheets, activeIndex, onActiveIndexChange, pieces
   const onPointerDown = (e: React.PointerEvent, slot?: Slot, item?: PlacedPiece) => {
     if (e.button !== 0) return;
     wrapRef.current?.setPointerCapture(e.pointerId);
-    if (slot && slot.index !== activeIndex) {
-      canvasSelection.current = true;
-      onActiveIndexChange(slot.index);
-    }
+    if (slot && slot.index !== activeIndex) onActiveIndexChange(slot.index);
     if (item && slot) {
       const c = toSheetCoords(e.clientX, e.clientY, slot);
       onSelect(item.instanceId);
