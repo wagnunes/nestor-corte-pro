@@ -179,7 +179,10 @@ function NestingPage() {
         <section className="nesting-center flex min-h-0 min-w-0 flex-col" aria-label="Visualização do nesting">
           {sheet ? (
             <NestingCanvas
-              sheet={sheet}
+              key={nesting?.createdAt}
+              sheets={nesting?.sheets ?? []}
+              activeIndex={sheetIdx}
+              onActiveIndexChange={setSheetIdx}
               pieces={pieces}
               settings={project.settings}
               colors={colors}
