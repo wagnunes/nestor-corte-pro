@@ -213,9 +213,9 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
             const flipY = (y: number, h: number) => sheetRectToSvg(0, y, 0, h, sheet.height).y;
             return (
               <div key={sheet.index} className="absolute" style={{ left: slot.x, top: slot.y, width: sheet.width, height: sheet.height }}>
-                <div className="absolute left-0 flex w-full items-end justify-between gap-4 overflow-hidden" style={{ bottom: sheet.height + 12, height: LABEL_HEIGHT - 16, fontSize: 48 }}>
-                  <span className="truncate font-semibold text-foreground">{sheetName(sheet)}</span>
-                  <span className="num shrink-0 text-muted-foreground">{round(sheet.utilization, 1)}%</span>
+                <div className="absolute left-0 flex w-full flex-col justify-end overflow-hidden" style={{ bottom: sheet.height + 12, height: LABEL_HEIGHT - 16 }}>
+                  <span className="truncate font-semibold text-foreground" style={{ fontSize: 48 }}>{sheetName(sheet)}</span>
+                  <span className="num text-muted-foreground" style={{ fontSize: 33 }}>{sheet.width} × {sheet.height} mm · {sheet.items.length} peças · {round(sheet.utilization, 1)}%</span>
                 </div>
                 <svg width={sheet.width} height={sheet.height} onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, slot); }} aria-label={`${sheetName(sheet)}, ${sheet.width} × ${sheet.height} mm, ${sheet.items.length} peças`}>
                   <rect x={0} y={0} width={sheet.width} height={sheet.height} fill="var(--color-card)" stroke={slot.index === activeIndex ? "var(--color-primary)" : "var(--color-foreground)"} strokeWidth={slot.index === activeIndex ? 9 : 3} />
