@@ -60,6 +60,7 @@ function NestingPage() {
     validation,
   } = useCnc();
   const [sheetIdx, setSheetIdx] = useState(0);
+  const [focusRequest, setFocusRequest] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ stage: string; pct: number } | null>(null);
   const [collisionOn, setCollisionOn] = useState(true);
@@ -79,7 +80,8 @@ function NestingPage() {
     toast.success("Nesting concluído e nova versão registrada.");
   };
 
-  const sheet = nesting?.sheets[sheetIdx];
+  const activeSheetIdx = nesting?.sheets[sheetIdx] ? sheetIdx : 0;
+  const sheet = nesting?.sheets[activeSheetIdx];
   const selectedItem = sheet?.items.find((i) => i.instanceId === selected) ?? null;
   const selectedPiece = pieces.find((p) => p.id === selectedItem?.pieceId) ?? null;
   const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet);
@@ -96,9 +98,9 @@ function NestingPage() {
                 {nesting.sheets.map((s, i) => {
                   const conflict = s.items.some((item) => clearanceValidation.conflictingInstanceIds.has(item.instanceId));
                   return (
-                    <Button key={s.index} type="button" variant="outline" onClick={() => { setSheetIdx(i); setSelected(null); setMoveTarget(null); }}
-                      aria-current={i === sheetIdx ? "true" : undefined}
-                      className={`h-auto w-full min-w-0 justify-start whitespace-normal px-2.5 py-2 text-left ${i === sheetIdx ? "border-primary bg-primary/10" : ""} ${conflict ? "border-critical text-critical" : ""}`}>
+                    <Button key={s.index} type="button" variant="outline" onClick={() => { setSheetIdx(i); setFocusRequest((n) => n + 1); setSelected(null); setMoveTarget(null); }}
+                      aria-current={i === activeSheetIdx ? "true" : undefined}
+                      className={`h-auto w-full min-w-0 justify-start whitespace-normal px-2.5 py-2 text-left ${i === activeSheetIdx ? "border-primary bg-primary/10" : ""} ${conflict ? "border-critical text-critical" : ""}`}>
                       <span className="min-w-0 w-full">
                         <span className="num block break-words text-xs font-semibold">{sheetName(s)}{conflict ? " · CONFLITO" : ""}</span>
                         <span className="num mt-1 block text-xs text-muted-foreground">{fmt(s.width)} × {fmt(s.height)} mm · {s.items.length} peças</span>
@@ -179,7 +181,11 @@ function NestingPage() {
         <section className="nesting-center flex min-h-0 min-w-0 flex-col" aria-label="Visualização do nesting">
           {sheet ? (
             <NestingCanvas
-              sheet={sheet}
+              key={nesting?.createdAt}
+              sheets={nesting?.sheets ?? []}
+              activeIndex={activeSheetIdx}
+              focusRequest={focusRequest}
+              onActiveIndexChange={setSheetIdx}
               pieces={pieces}
               settings={project.settings}
               colors={colors}
@@ -224,7 +230,7 @@ function NestingPage() {
                         const target = nesting.sheets.find((s) => s.index === moveTarget);
                         toast.success(`${selectedItem.code} movida para ${target ? sheetName(target) : "a chapa selecionada"}.`);
                         const idx = nesting.sheets.findIndex((s) => s.index === moveTarget);
-                        if (idx >= 0) setSheetIdx(idx);
+                         if (idx >= 0) { setSheetIdx(idx); setFocusRequest((n) => n + 1); }
                         setMoveTarget(null);
                       }}
                     ><ArrowRightLeft className="size-3.5" /> Mover</Button>

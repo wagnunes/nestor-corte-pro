@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CoordinateAxes } from "@/components/cnc/CoordinateAxes";
 import { sheetRectToSvg, svgPointToSheet } from "@/lib/cnc/coordinates";
 import { round } from "@/lib/cnc/geometry";
@@ -11,20 +11,44 @@ import { Button } from "@/components/ui/button";
 import { Maximize2, Minus, Plus } from "lucide-react";
 
 interface Props {
-  sheet: NestedSheet;
+  sheets: NestedSheet[];
+  activeIndex: number;
+  focusRequest: number;
+  onActiveIndexChange: (index: number) => void;
   pieces: Piece[];
   settings: ProjectSettings;
   colors: OperationColors;
   selected: string | null;
   onSelect: (instanceId: string | null) => void;
   onMove: (instanceId: string, x: number, y: number) => boolean;
-  /** Chamado uma vez ao iniciar o arraste de uma peça. */
   onDragStart?: () => void;
-  /** Quando falso, sobreposições são permitidas e destacadas. */
   collisionEnabled?: boolean;
 }
 
-/** IDs das peças que se sobrepõem a alguma outra na chapa. */
+type Slot = { sheet: NestedSheet; index: number; x: number; y: number };
+const GAP = 170;
+const LABEL_HEIGHT = 120;
+const PAD = 60;
+const MIN_SCALE = 0.001;
+
+function layoutSheets(sheets: NestedSheet[], width: number, height: number) {
+  if (!sheets.length) return { slots: [] as Slot[], width: 0, height: 0 };
+  let best: { slots: Slot[]; width: number; height: number; fit: number } | null = null;
+  for (let columns = 1; columns <= Math.min(sheets.length, 6); columns++) {
+    const rows = Math.ceil(sheets.length / columns);
+    const colWidths = Array.from({ length: columns }, (_, c) => Math.max(...sheets.filter((_, i) => i % columns === c).map((s) => s.width)));
+    const rowHeights = Array.from({ length: rows }, (_, r) => Math.max(...sheets.filter((_, i) => Math.floor(i / columns) === r).map((s) => s.height + LABEL_HEIGHT)));
+    const w = colWidths.reduce((a, b) => a + b, 0) + GAP * (columns - 1) + PAD * 2;
+    const h = rowHeights.reduce((a, b) => a + b, 0) + GAP * (rows - 1) + PAD * 2;
+    const xOffsets = colWidths.map((_, c) => PAD + colWidths.slice(0, c).reduce((a, b) => a + b, 0) + GAP * c);
+    const yOffsets = rowHeights.map((_, r) => PAD + rowHeights.slice(0, r).reduce((a, b) => a + b, 0) + GAP * r);
+    const slots = sheets.map((sheet, index) => ({ sheet, index, x: (xOffsets[index % columns] ?? PAD) + ((colWidths[index % columns] ?? sheet.width) - sheet.width) / 2, y: (yOffsets[Math.floor(index / columns)] ?? PAD) + LABEL_HEIGHT }));
+    const fit = Math.min((width - 24) / w, (height - 24) / h);
+    if (!best || fit > best.fit) best = { slots, width: w, height: h, fit };
+  }
+  return best ?? { slots: [], width: 0, height: 0 };
+}
+
 function overlappingIds(items: PlacedPiece[]): Set<string> {
   const out = new Set<string>();
   for (let i = 0; i < items.length; i++) {
@@ -48,44 +72,38 @@ function colorFor(colors: OperationColors, layer: string): string {
   return colors.CORTE;
 }
 
-/** Visualizador CAD 2D com zoom, pan, seleção e arraste validado. */
-export function NestingCanvas({
-  sheet,
-  pieces,
-  settings,
-  colors,
-  selected,
-  onSelect,
-  onMove,
-  onDragStart,
-  collisionEnabled = true,
-}: Props) {
+/** Um único plano visual para o lote; cada peça mantém as coordenadas locais da sua chapa. */
+export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndexChange, pieces, settings, colors, selected, onSelect, onMove, onDragStart, collisionEnabled = true }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState({ width: 800, height: 560 });
+  const layout = useMemo(() => layoutSheets(sheets, viewport.width, viewport.height), [sheets, viewport.width, viewport.height]);
   const [view, setView] = useState({ scale: 0.28, tx: 20, ty: 20 });
   const viewRef = useRef(view);
   viewRef.current = view;
   const [drag, setDrag] = useState<
     | { mode: "pan"; startX: number; startY: number; tx: number; ty: number }
-    | { mode: "piece"; id: string; offX: number; offY: number; ok: boolean }
+    | { mode: "piece"; id: string; slot: Slot; offX: number; offY: number; ok: boolean }
     | null
   >(null);
-  const [cursor, setCursor] = useState({ x: 0, y: 0 });
+  const [cursor, setCursor] = useState<{ x: number; y: number; sheet: string } | null>(null);
 
   const fit = useCallback(() => {
-    const w = wrapRef.current?.clientWidth ?? 800;
-    const h = wrapRef.current?.clientHeight ?? 560;
-    const scale = Math.min((w - 40) / sheet.width, (h - 40) / sheet.height);
-    setView({ scale, tx: (w - sheet.width * scale) / 2, ty: (h - sheet.height * scale) / 2 });
-  }, [sheet.index, sheet.width, sheet.height]);
+    const w = wrapRef.current?.clientWidth ?? viewport.width;
+    const h = wrapRef.current?.clientHeight ?? viewport.height;
+    if (!layout.width || !layout.height) return;
+    const scale = Math.max(MIN_SCALE, Math.min((w - 24) / layout.width, (h - 24) / layout.height));
+    setView({ scale, tx: (w - layout.width * scale) / 2, ty: (h - layout.height * scale) / 2 });
+  }, [layout.width, layout.height, viewport.width, viewport.height]);
 
   useEffect(() => {
-    fit();
     const el = wrapRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(fit);
+    const observer = new ResizeObserver(() => setViewport({ width: el.clientWidth, height: el.clientHeight }));
     observer.observe(el);
+    setViewport({ width: el.clientWidth, height: el.clientHeight });
     return () => observer.disconnect();
-  }, [fit]);
+  }, []);
+  useEffect(() => { fit(); }, [fit]);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -97,7 +115,7 @@ export function NestingCanvas({
       const my = e.clientY - rect.top;
       const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
       const current = viewRef.current;
-      const scale = Math.min(2, Math.max(0.03, current.scale * Math.exp(-dy * 0.0015)));
+      const scale = Math.min(4, Math.max(MIN_SCALE, current.scale * Math.exp(-dy * 0.0015)));
       setView({ scale, tx: mx - (mx - current.tx) * scale / current.scale, ty: my - (my - current.ty) * scale / current.scale });
     };
     el.addEventListener("wheel", wheel, { passive: false });
@@ -110,177 +128,124 @@ export function NestingCanvas({
     const mx = el.clientWidth / 2;
     const my = el.clientHeight / 2;
     setView((v) => {
-      const scale = Math.min(2, Math.max(0.03, v.scale * factor));
+      const scale = Math.min(4, Math.max(MIN_SCALE, v.scale * factor));
       return { scale, tx: mx - (mx - v.tx) * scale / v.scale, ty: my - (my - v.ty) * scale / v.scale };
     });
   };
 
-  const toSheetCoords = (clientX: number, clientY: number) => {
+  const focusSheet = useCallback((index: number) => {
+    const slot = layout.slots[index];
+    const el = wrapRef.current;
+    if (!slot || !el) return;
+    const scale = Math.max(MIN_SCALE, Math.min(2, (el.clientWidth - 48) / slot.sheet.width, (el.clientHeight - 72) / (slot.sheet.height + LABEL_HEIGHT)));
+    setView({ scale, tx: el.clientWidth / 2 - (slot.x + slot.sheet.width / 2) * scale, ty: el.clientHeight / 2 - (slot.y + (slot.sheet.height - LABEL_HEIGHT) / 2) * scale });
+  }, [layout.slots]);
+  const focusRef = useRef(focusSheet);
+  focusRef.current = focusSheet;
+  const previousRequest = useRef(focusRequest);
+  useEffect(() => {
+    if (previousRequest.current !== focusRequest) focusRef.current(activeIndex);
+    previousRequest.current = focusRequest;
+  }, [focusRequest, activeIndex]);
+
+  const toSheetCoords = (clientX: number, clientY: number, slot: Slot, current = viewRef.current) => {
     const rect = wrapRef.current?.getBoundingClientRect();
     if (!rect) return { x: 0, y: 0 };
-    const px = clientX - rect.left - view.tx;
-    const py = clientY - rect.top - view.ty;
-    return svgPointToSheet({ x: px / view.scale, y: py / view.scale }, sheet.height);
+    return svgPointToSheet({ x: (clientX - rect.left - current.tx) / current.scale - slot.x, y: (clientY - rect.top - current.ty) / current.scale - slot.y }, slot.sheet.height);
+  };
+  const locate = (clientX: number, clientY: number) => {
+    const rect = wrapRef.current?.getBoundingClientRect();
+    if (!rect) return undefined;
+    const x = (clientX - rect.left - viewRef.current.tx) / viewRef.current.scale;
+    const y = (clientY - rect.top - viewRef.current.ty) / viewRef.current.scale;
+    return layout.slots.find((slot) => x >= slot.x && x <= slot.x + slot.sheet.width && y >= slot.y && y <= slot.y + slot.sheet.height);
   };
 
   const byId = new Map(pieces.map((p) => [p.id, p]));
-  const overlaps = overlappingIds(sheet.items);
-  const clearanceConflicts = validateNestingClearances(
-    {
-      sheets: [sheet],
-      unplaced: [],
-      totalPieces: sheet.items.length,
-      averageUtilization: sheet.utilization,
-      createdAt: "",
-    },
-    settings.sheet,
-  ).conflictingInstanceIds;
-
-  const onPointerDown = (e: React.PointerEvent, item?: PlacedPiece) => {
-    wrapRef.current?.setPointerCapture?.(e.pointerId);
-    if (item) {
-      const c = toSheetCoords(e.clientX, e.clientY);
+  const conflicts = validateNestingClearances({ sheets, unplaced: [], totalPieces: 0, averageUtilization: 0, createdAt: "" }, settings.sheet).conflictingInstanceIds;
+  const onPointerDown = (e: React.PointerEvent, slot?: Slot, item?: PlacedPiece) => {
+    if (e.button !== 0) return;
+    wrapRef.current?.setPointerCapture(e.pointerId);
+    if (slot && slot.index !== activeIndex) onActiveIndexChange(slot.index);
+    if (item && slot) {
+      const c = toSheetCoords(e.clientX, e.clientY, slot);
       onSelect(item.instanceId);
       onDragStart?.();
-      setDrag({ mode: "piece", id: item.instanceId, offX: c.x - item.x, offY: c.y - item.y, ok: true });
+      setDrag({ mode: "piece", id: item.instanceId, slot, offX: c.x - item.x, offY: c.y - item.y, ok: true });
     } else {
       onSelect(null);
-      setDrag({ mode: "pan", startX: e.clientX, startY: e.clientY, tx: view.tx, ty: view.ty });
+      setDrag({ mode: "pan", startX: e.clientX, startY: e.clientY, tx: viewRef.current.tx, ty: viewRef.current.ty });
     }
   };
-
   const onPointerMove = (e: React.PointerEvent) => {
-    const c = toSheetCoords(e.clientX, e.clientY);
-    setCursor(c);
+    const hovered = locate(e.clientX, e.clientY);
+    setCursor(hovered ? { ...toSheetCoords(e.clientX, e.clientY, hovered), sheet: sheetName(hovered.sheet) } : null);
     if (!drag) return;
     if (drag.mode === "pan") {
       setView((v) => ({ ...v, tx: drag.tx + (e.clientX - drag.startX), ty: drag.ty + (e.clientY - drag.startY) }));
     } else {
+      const c = toSheetCoords(e.clientX, e.clientY, drag.slot);
       const ok = onMove(drag.id, c.x - drag.offX, c.y - drag.offY);
       if (ok !== drag.ok) setDrag({ ...drag, ok });
     }
   };
 
-  const px = (mm: number) => mm * view.scale;
-  const flipY = (y: number, h: number) => sheetRectToSvg(0, y, 0, h, sheet.height).y * view.scale;
-
   return (
     <div className="technical-viewer flex min-h-0 flex-1 flex-col">
       <div className="technical-viewer__bar">
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="tech-label">{sheetName(sheet)}</span>
-          <span className="num text-muted-foreground">
-            {sheet.width} × {sheet.height} mm
-          </span>
-          <span className="num text-muted-foreground">· {sheet.items.length} peças</span>
-          <span className="num text-success">· {round(sheet.utilization, 2)}%</span>
+          <span className="tech-label">Lote completo</span>
+          <span className="num text-muted-foreground">{sheets.length} chapas · {sheets.reduce((count, sheet) => count + sheet.items.length, 0)} peças</span>
         </div>
         <div className="flex items-center gap-2 text-xs">
-          <span className="num text-muted-foreground">
-            X {round(cursor.x, 2)} / Y {round(cursor.y, 2)} mm
-          </span>
-          <Button variant="outline" size="icon" className="size-7" onClick={fit} title="Ajustar chapa" aria-label="Ajustar chapa"><Maximize2 className="size-3.5" /></Button>
+          <span className="num text-muted-foreground hidden sm:inline">{cursor ? `${cursor.sheet} · X ${round(cursor.x, 2)} / Y ${round(cursor.y, 2)} mm` : "X — / Y — mm"}</span>
+          <Button variant="outline" size="icon" className="size-7" onClick={fit} title="Ajustar lote" aria-label="Ajustar lote"><Maximize2 className="size-3.5" /></Button>
           <Button variant="outline" size="icon" className="size-7" onClick={() => zoom(1.2)} title="Ampliar" aria-label="Ampliar"><Plus className="size-3.5" /></Button>
           <Button variant="outline" size="icon" className="size-7" onClick={() => zoom(1 / 1.2)} title="Reduzir" aria-label="Reduzir"><Minus className="size-3.5" /></Button>
         </div>
       </div>
-      <div
-        ref={wrapRef}
-        className="technical-viewer__canvas min-h-0 flex-1 touch-none select-none"
-        onPointerDown={(e) => onPointerDown(e)}
-        onPointerMove={onPointerMove}
-        onPointerUp={() => setDrag(null)}
-        onPointerCancel={() => setDrag(null)}
-      >
+      <div ref={wrapRef} className="technical-viewer__canvas min-h-0 flex-1 touch-none select-none" onPointerDown={(e) => onPointerDown(e)} onPointerMove={onPointerMove} onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)}>
         <CoordinateAxes className="bottom-3 left-3" />
-        <svg
-          className="absolute left-0 top-0"
-          width={px(sheet.width)}
-          height={px(sheet.height)}
-          style={{ transform: `translate(${view.tx}px, ${view.ty}px)` }}
-        >
-          <rect
-            x={0}
-            y={0}
-            width={px(sheet.width)}
-            height={px(sheet.height)}
-            fill="var(--color-card)"
-            stroke="var(--color-foreground)"
-            strokeWidth={1}
-          />
-          <rect
-            x={px(settings.sheet.margin)}
-            y={px(settings.sheet.margin)}
-            width={px(sheet.width - 2 * settings.sheet.margin)}
-            height={px(sheet.height - 2 * settings.sheet.margin)}
-            fill="none"
-            stroke="var(--color-muted-foreground)"
-            strokeDasharray="4 4"
-            strokeWidth={0.7}
-          />
-          {sheet.items.map((item) => {
-            const piece = byId.get(item.pieceId);
-            const isSel = selected === item.instanceId;
-            const x = px(item.x);
-            const y = flipY(item.y, item.height);
-            const w = px(item.width);
-            const h = px(item.height);
-            const rotated = item.rotation === 90 || item.rotation === 270;
-            const over = overlaps.has(item.instanceId) || clearanceConflicts.has(item.instanceId);
+        <div className="absolute left-0 top-0" style={{ width: layout.width, height: layout.height, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`, transformOrigin: "0 0" }}>
+          {layout.slots.map((slot) => {
+            const sheet = slot.sheet;
+            const overlaps = overlappingIds(sheet.items);
+            const flipY = (y: number, h: number) => sheetRectToSvg(0, y, 0, h, sheet.height).y;
             return (
-              <g key={item.instanceId} onPointerDown={(e) => (e.stopPropagation(), onPointerDown(e, item))}>
-                <rect
-                  x={x}
-                  y={y}
-                  width={w}
-                  height={h}
-                  fill={
-                    over
-                      ? "color-mix(in oklab, var(--color-critical) 18%, transparent)"
-                      : isSel
-                        ? "color-mix(in oklab, var(--color-accent) 22%, transparent)"
-                        : "color-mix(in oklab, var(--color-op-cut) 10%, transparent)"
-                  }
-                  stroke={over ? "var(--color-critical)" : isSel ? "var(--color-primary)" : colors.CORTE}
-                  strokeWidth={over || isSel ? 2 : 1}
-                  strokeDasharray={over ? "5 3" : undefined}
-                  className="cursor-move"
-                />
-                {piece && <PieceOperations piece={piece} item={item} px={px} flipY={flipY} colors={colors} />}
-                {piece && (piece.grainDirection === "horizontal" || piece.grainDirection === "vertical") && (
-                  <GrainArrow
-                    x={x}
-                    y={y}
-                    w={w}
-                    h={h}
-                    horizontal={(piece.grainDirection === "horizontal") !== rotated}
-                    color={colors.VEIO}
-                  />
-                )}
-                {w > 46 && h > 22 && (
-                  <text x={x + 5} y={y + 13} fontSize={10} fill="var(--color-foreground)" className="num pointer-events-none">
-                    {item.code}
-                  </text>
-                )}
-                {w > 70 && h > 36 && (
-                  <text x={x + 5} y={y + 25} fontSize={9} fill="var(--color-muted-foreground)" className="num pointer-events-none">
-                    {round(item.width, 0)}×{round(item.height, 0)} {item.rotation}°
-                  </text>
-                )}
-              </g>
+              <div key={sheet.index} className="absolute" style={{ left: slot.x, top: slot.y, width: sheet.width, height: sheet.height }}>
+                <div className="absolute left-0 flex w-full flex-col justify-end overflow-hidden" style={{ bottom: sheet.height + 12, height: LABEL_HEIGHT - 16 }}>
+                  <span className="truncate font-semibold text-foreground" style={{ fontSize: 48 }}>{sheetName(sheet)}</span>
+                  <span className="num text-muted-foreground" style={{ fontSize: 33 }}>{sheet.width} × {sheet.height} mm · {sheet.items.length} peças · {round(sheet.utilization, 1)}%</span>
+                </div>
+                <svg width={sheet.width} height={sheet.height} onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, slot); }} aria-label={`${sheetName(sheet)}, ${sheet.width} × ${sheet.height} mm, ${sheet.items.length} peças`}>
+                  <rect x={0} y={0} width={sheet.width} height={sheet.height} fill="var(--color-card)" stroke={slot.index === activeIndex ? "var(--color-primary)" : "var(--color-foreground)"} strokeWidth={slot.index === activeIndex ? 9 : 3} />
+                  <rect x={settings.sheet.margin} y={settings.sheet.margin} width={Math.max(0, sheet.width - 2 * settings.sheet.margin)} height={Math.max(0, sheet.height - 2 * settings.sheet.margin)} fill="none" stroke="var(--color-muted-foreground)" strokeDasharray="24 24" strokeWidth={3} />
+                  {sheet.items.map((item) => {
+                    const piece = byId.get(item.pieceId);
+                    const isSel = selected === item.instanceId;
+                    const x = item.x;
+                    const y = flipY(item.y, item.height);
+                    const w = item.width;
+                    const h = item.height;
+                    const rotated = item.rotation === 90 || item.rotation === 270;
+                    const over = overlaps.has(item.instanceId) || conflicts.has(item.instanceId);
+                    return (
+                      <g key={item.instanceId} onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, slot, item); }}>
+                        <rect x={x} y={y} width={w} height={h} fill={over ? "color-mix(in oklab, var(--color-critical) 18%, transparent)" : isSel ? "color-mix(in oklab, var(--color-accent) 22%, transparent)" : "color-mix(in oklab, var(--color-op-cut) 10%, transparent)"} stroke={over ? "var(--color-critical)" : isSel ? "var(--color-primary)" : colors.CORTE} strokeWidth={over || isSel ? 7 : 4} strokeDasharray={over ? "20 12" : undefined} className="cursor-move" />
+                        {piece && <PieceOperations piece={piece} item={item} px={(mm) => mm} flipY={flipY} colors={colors} />}
+                        {piece && (piece.grainDirection === "horizontal" || piece.grainDirection === "vertical") && <GrainArrow x={x} y={y} w={w} h={h} horizontal={(piece.grainDirection === "horizontal") !== rotated} color={colors.VEIO} />}
+                        {w > 130 && h > 70 && <text x={x + 14} y={y + 40} fontSize={32} fill="var(--color-foreground)" className="num pointer-events-none">{item.code}</text>}
+                        {w > 220 && h > 125 && <text x={x + 14} y={y + 80} fontSize={26} fill="var(--color-muted-foreground)" className="num pointer-events-none">{round(w, 0)}×{round(h, 0)} {item.rotation}°</text>}
+                      </g>
+                    );
+                  })}
+                </svg>
+              </div>
             );
           })}
-        </svg>
-        {collisionEnabled && drag?.mode === "piece" && !drag.ok && (
-          <div className="absolute bottom-2 left-2 rounded border border-critical/50 bg-critical/15 px-2 py-1 text-xs text-critical">
-            Posição inválida: colisão ou fora da área útil
-          </div>
-        )}
-        {!collisionEnabled && (
-          <div className="absolute bottom-2 left-2 rounded border border-warning/50 bg-warning/15 px-2 py-1 text-xs text-warning">
-            Colisão desligada — movimentação livre; sobreposições em vermelho
-          </div>
-        )}
+        </div>
+        {collisionEnabled && drag?.mode === "piece" && !drag.ok && <div className="absolute bottom-2 left-2 rounded border border-critical/50 bg-critical/15 px-2 py-1 text-xs text-critical">Posição inválida: colisão ou fora da área útil</div>}
+        {!collisionEnabled && <div className="absolute bottom-2 left-2 rounded border border-warning/50 bg-warning/15 px-2 py-1 text-xs text-warning">Colisão desligada — movimentação livre; sobreposições em vermelho</div>}
       </div>
       <div className="technical-viewer__legend" aria-label="Legenda da visualização">
         <span className="technical-viewer__legend-item" style={{ color: colors.CORTE }}><i className="technical-viewer__swatch" /> corte</span>
