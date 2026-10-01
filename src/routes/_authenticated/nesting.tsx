@@ -80,7 +80,8 @@ function NestingPage() {
     toast.success("Nesting concluído e nova versão registrada.");
   };
 
-  const sheet = nesting?.sheets[sheetIdx];
+  const activeSheetIdx = nesting?.sheets[sheetIdx] ? sheetIdx : 0;
+  const sheet = nesting?.sheets[activeSheetIdx];
   const selectedItem = sheet?.items.find((i) => i.instanceId === selected) ?? null;
   const selectedPiece = pieces.find((p) => p.id === selectedItem?.pieceId) ?? null;
   const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet);
@@ -98,8 +99,8 @@ function NestingPage() {
                   const conflict = s.items.some((item) => clearanceValidation.conflictingInstanceIds.has(item.instanceId));
                   return (
                     <Button key={s.index} type="button" variant="outline" onClick={() => { setSheetIdx(i); setFocusRequest((n) => n + 1); setSelected(null); setMoveTarget(null); }}
-                      aria-current={i === sheetIdx ? "true" : undefined}
-                      className={`h-auto w-full min-w-0 justify-start whitespace-normal px-2.5 py-2 text-left ${i === sheetIdx ? "border-primary bg-primary/10" : ""} ${conflict ? "border-critical text-critical" : ""}`}>
+                      aria-current={i === activeSheetIdx ? "true" : undefined}
+                      className={`h-auto w-full min-w-0 justify-start whitespace-normal px-2.5 py-2 text-left ${i === activeSheetIdx ? "border-primary bg-primary/10" : ""} ${conflict ? "border-critical text-critical" : ""}`}>
                       <span className="min-w-0 w-full">
                         <span className="num block break-words text-xs font-semibold">{sheetName(s)}{conflict ? " · CONFLITO" : ""}</span>
                         <span className="num mt-1 block text-xs text-muted-foreground">{fmt(s.width)} × {fmt(s.height)} mm · {s.items.length} peças</span>
@@ -182,7 +183,7 @@ function NestingPage() {
             <NestingCanvas
               key={nesting?.createdAt}
               sheets={nesting?.sheets ?? []}
-              activeIndex={sheetIdx}
+              activeIndex={activeSheetIdx}
               focusRequest={focusRequest}
               onActiveIndexChange={setSheetIdx}
               pieces={pieces}
