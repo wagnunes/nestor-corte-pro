@@ -89,52 +89,29 @@ function NestingPage() {
   return (
     <div className="nesting-page flex min-h-0 flex-col">
       <PageHeader title="Nesting" />
-      <div className="nesting-workspace grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(220px,250px)_minmax(0,1fr)_minmax(280px,320px)]">
-        <aside className="nesting-side min-w-0 space-y-3 overflow-y-auto pr-1" aria-label="Informações das chapas">
-          <section className="border-b border-border pb-3">
-            <h2 className="tech-label mb-2">Chapas do plano</h2>
-            {nesting ? (
-              <div className="space-y-1.5">
-                {nesting.sheets.map((s, i) => {
-                  const conflict = s.items.some((item) => clearanceValidation.conflictingInstanceIds.has(item.instanceId));
-                  return (
-                    <Button key={s.index} type="button" variant="outline" onClick={() => { setSheetIdx(i); setFocusRequest((n) => n + 1); setSelected(null); setMoveTarget(null); }}
-                      aria-current={i === activeSheetIdx ? "true" : undefined}
-                      className={`h-auto w-full min-w-0 justify-start whitespace-normal px-2.5 py-2 text-left ${i === activeSheetIdx ? "border-primary bg-primary/10" : ""} ${conflict ? "border-critical text-critical" : ""}`}>
-                      <span className="min-w-0 w-full">
-                        <span className="num block break-words text-xs font-semibold">{sheetName(s)}{conflict ? " · CONFLITO" : ""}</span>
-                        <span className="num mt-1 block text-xs text-muted-foreground">{fmt(s.width)} × {fmt(s.height)} mm · {s.items.length} peças</span>
-                        <span className="num mt-0.5 block text-xs text-muted-foreground">{s.material || "NÃO INFORMADO"} · {s.thickness == null ? "NÃO INFORMADO" : `${fmt(s.thickness)} mm`}</span>
-                        <span className="num mt-0.5 block text-xs text-primary">Aproveitamento {round(s.utilization, 1)}%</span>
-                      </span>
-                    </Button>
-                  );
-                })}
-              </div>
-            ) : <p className="text-sm text-muted-foreground">Nenhuma chapa gerada.</p>}
-          </section>
-          {nesting && <>
-            <section className="border-b border-border pb-3">
-              <h2 className="tech-label mb-2">Resumo do nesting</h2>
-              <dl className="num space-y-1 text-sm">
-                <Row k="Chapas" v={String(nesting.sheets.length)} />
-                <Row k="Peças posicionadas" v={String(nesting.totalPieces)} />
-                <Row k="Aproveitamento médio" v={`${round(nesting.averageUtilization, 2)}%`} />
-                <Row k="Desperdício médio" v={`${round(100 - nesting.averageUtilization, 2)}%`} />
-                <Row k="Não posicionadas" v={String(nesting.unplaced.length)} />
-              </dl>
-              {nesting.unplaced.length > 0 && (
-                <ul className="mt-2 space-y-1 text-xs text-critical">
-                  {nesting.unplaced.map((u, i) => (
-                    <li key={i}>
-                      {u.code}: {u.reason}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+      <div className="nesting-workspace grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
+        <section className="nesting-center flex min-h-0 min-w-0 flex-col" aria-label="Visualização do nesting">
+          {sheet ? (
+            <NestingCanvas
+              key={nesting?.createdAt}
+              sheets={nesting?.sheets ?? []}
+              activeIndex={activeSheetIdx}
+              focusRequest={focusRequest}
+              onActiveIndexChange={setSheetIdx}
+              pieces={pieces}
+              settings={project.settings}
+              colors={colors}
+              selected={selected}
+              onSelect={setSelected}
+              onMove={(id, x, y) => movePlaced(id, x, y, !collisionOn, false)}
+              onDragStart={beginDrag}
+              collisionEnabled={collisionOn}
+            />
+          ) : <div className="technical-viewer flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">Nenhum nesting executado. Carregue peças e clique em “Gerar plano de corte”.</div>}
+        </section>
 
-            <section className="pb-3">
+        <aside className="nesting-side min-w-0 space-y-3 overflow-y-auto pl-1" aria-label="Configurações do nesting">
+            <section className="border-b border-border pb-3">
               <h2 className="tech-label mb-2">Peça selecionada</h2>
               {selectedItem && selectedPiece ? (
                 <>
@@ -175,30 +152,6 @@ function NestingPage() {
                 </p>
               )}
             </section>
-          </>}
-        </aside>
-
-        <section className="nesting-center flex min-h-0 min-w-0 flex-col" aria-label="Visualização do nesting">
-          {sheet ? (
-            <NestingCanvas
-              key={nesting?.createdAt}
-              sheets={nesting?.sheets ?? []}
-              activeIndex={activeSheetIdx}
-              focusRequest={focusRequest}
-              onActiveIndexChange={setSheetIdx}
-              pieces={pieces}
-              settings={project.settings}
-              colors={colors}
-              selected={selected}
-              onSelect={setSelected}
-              onMove={(id, x, y) => movePlaced(id, x, y, !collisionOn, false)}
-              onDragStart={beginDrag}
-              collisionEnabled={collisionOn}
-            />
-          ) : <div className="technical-viewer flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">Nenhum nesting executado. Carregue peças e clique em “Gerar plano de corte”.</div>}
-        </section>
-
-        <aside className="nesting-side min-w-0 space-y-3 overflow-y-auto pl-1" aria-label="Configurações do nesting">
           <section className="border-b border-border pb-3" aria-label="Mover peça para outra chapa">
             <h2 className="tech-label mb-2 flex items-center gap-2"><ArrowRightLeft className="size-4" /> Mover peça para outra chapa</h2>
             {selectedItem && nesting && sheet ? <>
