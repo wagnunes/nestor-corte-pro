@@ -41,7 +41,7 @@ function layoutSheets(sheets: NestedSheet[], width: number, height: number) {
     const h = rowHeights.reduce((a, b) => a + b, 0) + GAP * (rows - 1) + PAD * 2;
     const xOffsets = colWidths.map((_, c) => PAD + colWidths.slice(0, c).reduce((a, b) => a + b, 0) + GAP * c);
     const yOffsets = rowHeights.map((_, r) => PAD + rowHeights.slice(0, r).reduce((a, b) => a + b, 0) + GAP * r);
-    const slots = sheets.map((sheet, index) => ({ sheet, index, x: xOffsets[index % columns] + (colWidths[index % columns] - sheet.width) / 2, y: yOffsets[Math.floor(index / columns)] + LABEL_HEIGHT }));
+    const slots = sheets.map((sheet, index) => ({ sheet, index, x: (xOffsets[index % columns] ?? PAD) + ((colWidths[index % columns] ?? sheet.width) - sheet.width) / 2, y: (yOffsets[Math.floor(index / columns)] ?? PAD) + LABEL_HEIGHT }));
     const fit = Math.min((width - 24) / w, (height - 24) / h);
     if (!best || fit > best.fit) best = { slots, width: w, height: h, fit };
   }
