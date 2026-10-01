@@ -142,16 +142,11 @@ export function NestingCanvas({ sheets, activeIndex, onActiveIndexChange, pieces
   const focusRef = useRef(focusSheet);
   focusRef.current = focusSheet;
   const previousActive = useRef(activeIndex);
-  const focusRequested = useRef(false);
-  const requestFocus = (index: number) => {
-    focusRequested.current = true;
-    onActiveIndexChange(index);
-    if (index === activeIndex) focusRef.current(index);
-  };
+  const canvasSelection = useRef(false);
   useEffect(() => {
-    if (previousActive.current !== activeIndex && focusRequested.current) focusRef.current(activeIndex);
+    if (previousActive.current !== activeIndex && !canvasSelection.current) focusRef.current(activeIndex);
     previousActive.current = activeIndex;
-    focusRequested.current = false;
+    canvasSelection.current = false;
   }, [activeIndex]);
 
   const toSheetCoords = (clientX: number, clientY: number, slot: Slot, current = viewRef.current) => {
@@ -172,7 +167,10 @@ export function NestingCanvas({ sheets, activeIndex, onActiveIndexChange, pieces
   const onPointerDown = (e: React.PointerEvent, slot?: Slot, item?: PlacedPiece) => {
     if (e.button !== 0) return;
     wrapRef.current?.setPointerCapture(e.pointerId);
-    if (slot) onActiveIndexChange(slot.index);
+    if (slot && slot.index !== activeIndex) {
+      canvasSelection.current = true;
+      onActiveIndexChange(slot.index);
+    }
     if (item && slot) {
       const c = toSheetCoords(e.clientX, e.clientY, slot);
       onSelect(item.instanceId);
