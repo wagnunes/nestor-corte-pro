@@ -14,3 +14,4 @@
 - [ ] Conferir a apresentação das telas após o login em computador e celular — depende de uma sessão de teste no Supabase externo.
 - [x] Visualizar e navegar pelas duas passadas das peças pequenas na simulação CNC, sem alterar o .TAP.
 - [x] Exibir todas as chapas do lote no mesmo quadro do Nesting, mantendo edição por chapa e zoom local.
+- [x] Retirar a barra esquerda do Nesting e colocar a peça selecionada na coluna direita.

@@ -25,4 +25,4 @@
 - Telas de produção ficam em src/routes/_authenticated/ (AppShell no layout); /auth e /reset-password são públicas.
 - /auth e AppShell usam os mesmos SVGs Nestor; tokens da marca ficam escopados em .nestor-auth/.app-workbench e .cnc-page mantém console claro para preservar contraste técnico.
 - Sobras têm RLS por user_id; runNesting as usa antes de chapas inteiras, com baixa ao salvar.
-- Nesting: lote inteiro num visor, coordenadas locais por chapa; Plano, DXF, CNC e Nesting: área fixa, dados à esquerda, visor central, ajustes à direita; zoom local não muda exportações.
+- Nesting: lote no visor à esquerda, peça selecionada/ajustes à direita, sem barra esquerda; coordenadas locais. Plano, DXF, CNC: três colunas; zoom não afeta exportações.
