@@ -1,0 +1,203 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Palette, Trash2, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { z } from "zod";
+import { PageHeader } from "@/components/cnc/AppShell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { supabase } from "@/integrations/supabase/client";
+
+export const Route = createFileRoute("/_authenticated/texturas")({
+  head: () => ({
+    meta: [
+      { title: "Biblioteca de texturas · Nestor Corte Pro" },
+      { name: "description", content: "Cadastro de texturas e cores dos materiais das chapas." },
+      { property: "og:title", content: "Biblioteca de texturas · Nestor Corte Pro" },
+      { property: "og:description", content: "Cadastro de texturas e cores dos materiais das chapas." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: TexturasPage,
+});
+
+const CATEGORIES = [
+  { value: "madeirado", label: "Madeirado" },
+  { value: "unicolor", label: "Unicolor" },
+  { value: "pedra", label: "Pedra" },
+  { value: "tecido", label: "Tecido" },
+  { value: "outros", label: "Outros" },
+] as const;
+const GRAIN = [
+  { value: "vertical", label: "Vertical (Y)" },
+  { value: "horizontal", label: "Horizontal (X)" },
+  { value: "none", label: "Sem veio" },
+] as const;
+
+const formSchema = z.object({
+  name: z.string().trim().min(1, "Informe o nome do material").max(200),
+  brand: z.string().trim().max(120),
+  category: z.enum(["madeirado", "unicolor", "pedra", "tecido", "outros"]),
+  color_hex: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida"),
+  grain_direction: z.enum(["vertical", "horizontal", "none"]),
+});
+
+interface TextureRow {
+  id: string;
+  name: string;
+  brand: string | null;
+  category: string;
+  color_hex: string;
+  texture_path: string | null;
+  grain_direction: string;
+  url: string | null;
+}
+
+async function fetchTextures(): Promise<TextureRow[]> {
+  const { data, error } = await supabase
+    .from("material_textures")
+    .select("id,name,brand,category,color_hex,texture_path,grain_direction")
+    .order("name");
+  if (error) throw error;
+  const paths = data.map((r) => r.texture_path).filter((p): p is string => !!p);
+  const urls = new Map<string, string>();
+  if (paths.length) {
+    const { data: signed } = await supabase.storage.from("textures").createSignedUrls(paths, 3600);
+    signed?.forEach((s) => s.path && s.signedUrl && urls.set(s.path, s.signedUrl));
+  }
+  return data.map((r) => ({ ...r, url: r.texture_path ? urls.get(r.texture_path) ?? null : null }));
+}
+
+const EMPTY = { name: "", brand: "", category: "unicolor", color_hex: "#d9d9d9", grain_direction: "vertical" };
+
+function TexturasPage() {
+  const qc = useQueryClient();
+  const { data = [], isLoading, error } = useQuery({ queryKey: ["textures"], queryFn: fetchTextures });
+  const [form, setForm] = useState<Record<string, string>>(EMPTY);
+  const [file, setFile] = useState<File | null>(null);
+  const [search, setSearch] = useState("");
+  const [cat, setCat] = useState("todas");
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const parsed = formSchema.safeParse(form);
+      if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Dados inválidos");
+      if (file && !file.type.startsWith("image/")) throw new Error("Envie um arquivo de imagem");
+      if (file && file.size > 5 * 1024 * 1024) throw new Error("Imagem acima de 5 MB");
+      const { data: u } = await supabase.auth.getUser();
+      if (!u.user) throw new Error("Sessão expirada");
+      let texture_path: string | null = null;
+      if (file) {
+        const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+        texture_path = `${u.user.id}/${crypto.randomUUID()}.${ext}`;
+        const up = await supabase.storage.from("textures").upload(texture_path, file, { contentType: file.type });
+        if (up.error) throw up.error;
+      }
+      const v = parsed.data;
+      const { error } = await supabase.from("material_textures").insert({
+        user_id: u.user.id,
+        name: v.name,
+        brand: v.brand || null,
+        category: v.category,
+        color_hex: v.color_hex,
+        grain_direction: v.grain_direction,
+        texture_path,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Textura cadastrada");
+      setForm(EMPTY);
+      setFile(null);
+      qc.invalidateQueries({ queryKey: ["textures"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const remove = useMutation({
+    mutationFn: async (row: TextureRow) => {
+      if (row.texture_path) await supabase.storage.from("textures").remove([row.texture_path]);
+      const { error } = await supabase.from("material_textures").delete().eq("id", row.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Textura excluída");
+      qc.invalidateQueries({ queryKey: ["textures"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return data.filter(
+      (r) =>
+        (cat === "todas" || r.category === cat) &&
+        (!q || r.name.toLowerCase().includes(q) || (r.brand ?? "").toLowerCase().includes(q)),
+    );
+  }, [data, search, cat]);
+
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+  const selectCls = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Biblioteca de texturas" description="Cores e texturas dos materiais, usadas na visualização das peças." />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <section className="space-y-3 rounded-md border border-border bg-card p-3">
+          <div className="flex flex-wrap gap-2">
+            <Input className="max-w-xs" placeholder="Buscar por nome ou fabricante" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <select className={`${selectCls} max-w-[180px]`} value={cat} onChange={(e) => setCat(e.target.value)}>
+              <option value="todas">Todas as categorias</option>
+              {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            </select>
+            <span className="num self-center text-xs text-muted-foreground">{filtered.length} de {data.length}</span>
+          </div>
+          {isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
+          {error && <p className="text-sm text-critical">Erro ao carregar: {(error as Error).message}</p>}
+          {!isLoading && !filtered.length && <p className="text-sm text-muted-foreground">Nenhuma textura cadastrada.</p>}
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
+            {filtered.map((r) => (
+              <div key={r.id} className="overflow-hidden rounded-md border border-border bg-background">
+                <div
+                  className="h-28 w-full bg-cover bg-center"
+                  style={{ backgroundColor: r.color_hex, backgroundImage: r.url ? `url("${r.url}")` : undefined }}
+                />
+                <div className="space-y-1 p-2">
+                  <div className="truncate text-sm font-semibold" title={r.name}>{r.name}</div>
+                  <div className="truncate text-xs text-muted-foreground">{r.brand || "Fabricante não informado"}</div>
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>{CATEGORIES.find((c) => c.value === r.category)?.label ?? r.category} · {GRAIN.find((g) => g.value === r.grain_direction)?.label}</span>
+                    <Button variant="ghost" size="icon" className="size-7" aria-label={`Excluir ${r.name}`} disabled={remove.isPending}
+                      onClick={() => confirm(`Excluir a textura "${r.name}"?`) && remove.mutate(r)}>
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+        <aside className="space-y-3 rounded-md border border-border bg-card p-3">
+          <h2 className="flex items-center gap-2 text-sm font-semibold"><Palette className="size-4" /> Nova textura</h2>
+          <div className="space-y-1"><Label>Nome do material</Label><Input value={form.name} onChange={set("name")} placeholder="Ex.: Carvalho Natural" maxLength={200} /></div>
+          <div className="space-y-1"><Label>Fabricante</Label><Input value={form.brand} onChange={set("brand")} placeholder="Ex.: Guararapes" maxLength={120} /></div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1"><Label>Categoria</Label>
+              <select className={selectCls} value={form.category} onChange={set("category")}>{CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></div>
+            <div className="space-y-1"><Label>Veio</Label>
+              <select className={selectCls} value={form.grain_direction} onChange={set("grain_direction")}>{GRAIN.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}</select></div>
+          </div>
+          <div className="space-y-1"><Label>Cor base</Label>
+            <div className="flex gap-2"><input type="color" value={form.color_hex} onChange={set("color_hex")} className="h-9 w-12 rounded border border-input bg-background" /><Input value={form.color_hex} onChange={set("color_hex")} className="num" /></div></div>
+          <div className="space-y-1"><Label>Imagem da textura (até 5 MB)</Label>
+            <Input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
+          <Button className="w-full" onClick={() => save.mutate()} disabled={save.isPending}><Upload className="size-4" /> {save.isPending ? "Salvando…" : "Cadastrar textura"}</Button>
+        </aside>
+      </div>
+    </div>
+  );
+}
