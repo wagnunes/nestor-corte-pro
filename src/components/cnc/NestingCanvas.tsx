@@ -87,10 +87,12 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
   });
   const texturesByName = useMemo(() => {
     const matches = new Map<string, (typeof textures)[number] | null>();
+    const ambiguous = new Set<string>();
     for (const texture of textures) {
       const key = materialKey(texture.name);
-      // Never guess between two catalog entries with the same material name.
-      matches.set(key, matches.has(key) ? null : texture);
+      // Never guess between catalog entries with the same material name.
+      if (matches.has(key)) ambiguous.add(key);
+      matches.set(key, ambiguous.has(key) ? null : texture);
     }
     return matches;
   }, [textures]);
