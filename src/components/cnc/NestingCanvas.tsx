@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { CoordinateAxes } from "@/components/cnc/CoordinateAxes";
 import { sheetRectToSvg, svgPointToSheet } from "@/lib/cnc/coordinates";
 import { round } from "@/lib/cnc/geometry";
@@ -7,8 +8,9 @@ import type { OperationColors } from "@/lib/cnc/store";
 import { layerForOperation } from "@/lib/cnc/dxf";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { sheetName } from "@/lib/cnc/sheet-naming";
+import { fetchNestingTextures, materialKey } from "@/lib/cnc/material-textures";
 import { Button } from "@/components/ui/button";
-import { Maximize2, Minus, Plus } from "lucide-react";
+import { Images, Maximize2, Minus, Plus } from "lucide-react";
 
 interface Props {
   sheets: NestedSheet[];
@@ -75,6 +77,22 @@ function colorFor(colors: OperationColors, layer: string): string {
 /** Um único plano visual para o lote; cada peça mantém as coordenadas locais da sua chapa. */
 export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndexChange, pieces, settings, colors, selected, onSelect, onMove, onDragStart, collisionEnabled = true }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const [showTextures, setShowTextures] = useState(true);
+  const { data: textures = [], isError: texturesError } = useQuery({
+    queryKey: ["nesting-textures"],
+    queryFn: fetchNestingTextures,
+    enabled: showTextures,
+    staleTime: 45 * 60 * 1000,
+  });
+  const texturesByName = useMemo(() => {
+    const matches = new Map<string, (typeof textures)[number] | null>();
+    for (const texture of textures) {
+      const key = materialKey(texture.name);
+      // Never guess between two catalog entries with the same material name.
+      matches.set(key, matches.has(key) ? null : texture);
+    }
+    return matches;
+  }, [textures]);
   const [viewport, setViewport] = useState({ width: 800, height: 560 });
   const layout = useMemo(() => layoutSheets(sheets, viewport.width, viewport.height), [sheets, viewport.width, viewport.height]);
   const [view, setView] = useState({ scale: 0.28, tx: 20, ty: 20 });
@@ -199,6 +217,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
         </div>
         <div className="flex items-center gap-2 text-xs">
           <span className="num text-muted-foreground hidden sm:inline">{cursor ? `${cursor.sheet} · X ${round(cursor.x, 2)} / Y ${round(cursor.y, 2)} mm` : "X — / Y — mm"}</span>
+          <Button variant={showTextures ? "secondary" : "outline"} size="icon" className="size-7" onClick={() => setShowTextures((value) => !value)} aria-pressed={showTextures} title={showTextures ? "Ocultar texturas" : "Mostrar texturas"} aria-label={showTextures ? "Ocultar texturas" : "Mostrar texturas"}><Images className="size-3.5" /></Button>
           <Button variant="outline" size="icon" className="size-7" onClick={fit} title="Ajustar lote" aria-label="Ajustar lote"><Maximize2 className="size-3.5" /></Button>
           <Button variant="outline" size="icon" className="size-7" onClick={() => zoom(1.2)} title="Ampliar" aria-label="Ampliar"><Plus className="size-3.5" /></Button>
           <Button variant="outline" size="icon" className="size-7" onClick={() => zoom(1 / 1.2)} title="Reduzir" aria-label="Reduzir"><Minus className="size-3.5" /></Button>
@@ -218,6 +237,17 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
                   <span className="num text-muted-foreground" style={{ fontSize: 33 }}>{sheet.width} × {sheet.height} mm · {sheet.items.length} peças · {round(sheet.utilization, 1)}%</span>
                 </div>
                 <svg width={sheet.width} height={sheet.height} onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, slot); }} aria-label={`${sheetName(sheet)}, ${sheet.width} × ${sheet.height} mm, ${sheet.items.length} peças`}>
+                  {showTextures && <defs>
+                    {[...new Map(sheet.items.map((item) => {
+                      const piece = byId.get(item.pieceId);
+                      const texture = texturesByName.get(materialKey(piece?.material ?? sheet.material ?? ""));
+                      return texture ? [texture.id, texture] as const : ["", null] as const;
+                    }).filter((entry) => entry[1])).values()].map((texture) => texture && texture.url && (
+                      <pattern key={texture.id} id={`nesting-texture-${slot.index}-${texture.id}`} patternUnits="userSpaceOnUse" width="420" height="420" patternTransform={texture.grain_direction === "horizontal" ? "rotate(90)" : undefined}>
+                        <image href={texture.url} width="420" height="420" preserveAspectRatio="xMidYMid slice" />
+                      </pattern>
+                    ))}
+                  </defs>}
                   <rect x={0} y={0} width={sheet.width} height={sheet.height} fill="var(--color-card)" stroke={slot.index === activeIndex ? "var(--color-primary)" : "var(--color-foreground)"} strokeWidth={slot.index === activeIndex ? 9 : 3} />
                   <rect x={settings.sheet.margin} y={settings.sheet.margin} width={Math.max(0, sheet.width - 2 * settings.sheet.margin)} height={Math.max(0, sheet.height - 2 * settings.sheet.margin)} fill="none" stroke="var(--color-muted-foreground)" strokeDasharray="24 24" strokeWidth={3} />
                   {sheet.items.map((item) => {
@@ -229,13 +259,17 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
                     const h = item.height;
                     const rotated = item.rotation === 90 || item.rotation === 270;
                     const over = overlaps.has(item.instanceId) || conflicts.has(item.instanceId);
+                    const texture = showTextures ? texturesByName.get(materialKey(piece?.material ?? sheet.material ?? "")) : null;
+                    const textureColor = texture && /^#[0-9a-fA-F]{6}$/.test(texture.color_hex) ? texture.color_hex : null;
                     return (
                       <g key={item.instanceId} onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, slot, item); }}>
-                        <rect x={x} y={y} width={w} height={h} fill={over ? "color-mix(in oklab, var(--color-critical) 18%, transparent)" : isSel ? "color-mix(in oklab, var(--color-accent) 22%, transparent)" : "color-mix(in oklab, var(--color-op-cut) 10%, transparent)"} stroke={over ? "var(--color-critical)" : isSel ? "var(--color-primary)" : colors.CORTE} strokeWidth={over || isSel ? 7 : 4} strokeDasharray={over ? "20 12" : undefined} className="cursor-move" />
+                        <rect x={x} y={y} width={w} height={h} fill={textureColor ?? (over ? "color-mix(in oklab, var(--color-critical) 18%, transparent)" : isSel ? "color-mix(in oklab, var(--color-accent) 22%, transparent)" : "color-mix(in oklab, var(--color-op-cut) 10%, transparent)")} stroke={over ? "var(--color-critical)" : isSel ? "var(--color-primary)" : colors.CORTE} strokeWidth={over || isSel ? 7 : 4} strokeDasharray={over ? "20 12" : undefined} className="cursor-move" />
+                        {texture?.url && <rect x={x} y={y} width={w} height={h} fill={`url(#nesting-texture-${slot.index}-${texture.id})`} pointerEvents="none" />}
+                        {texture && (over || isSel) && <rect x={x} y={y} width={w} height={h} fill={over ? "var(--color-critical)" : "var(--color-accent)"} opacity="0.22" pointerEvents="none" />}
                         {piece && <PieceOperations piece={piece} item={item} px={(mm) => mm} flipY={flipY} colors={colors} />}
                         {piece && (piece.grainDirection === "horizontal" || piece.grainDirection === "vertical") && <GrainArrow x={x} y={y} w={w} h={h} horizontal={(piece.grainDirection === "horizontal") !== rotated} color={colors.VEIO} />}
-                        {w > 130 && h > 70 && <text x={x + 14} y={y + 40} fontSize={32} fill="var(--color-foreground)" className="num pointer-events-none">{item.code}</text>}
-                        {w > 220 && h > 125 && <text x={x + 14} y={y + 80} fontSize={26} fill="var(--color-muted-foreground)" className="num pointer-events-none">{round(w, 0)}×{round(h, 0)} {item.rotation}°</text>}
+                        {w > 130 && h > 70 && <text x={x + 14} y={y + 40} fontSize={32} fill="var(--color-foreground)" stroke={texture ? "var(--color-card)" : undefined} strokeWidth={texture ? 8 : undefined} paintOrder={texture ? "stroke" : undefined} className="num pointer-events-none">{item.code}</text>}
+                        {w > 220 && h > 125 && <text x={x + 14} y={y + 80} fontSize={26} fill="var(--color-muted-foreground)" stroke={texture ? "var(--color-card)" : undefined} strokeWidth={texture ? 7 : undefined} paintOrder={texture ? "stroke" : undefined} className="num pointer-events-none">{round(w, 0)}×{round(h, 0)} {item.rotation}°</text>}
                       </g>
                     );
                   })}
@@ -246,6 +280,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
         </div>
         {collisionEnabled && drag?.mode === "piece" && !drag.ok && <div className="absolute bottom-2 left-2 rounded border border-critical/50 bg-critical/15 px-2 py-1 text-xs text-critical">Posição inválida: colisão ou fora da área útil</div>}
         {!collisionEnabled && <div className="absolute bottom-2 left-2 rounded border border-warning/50 bg-warning/15 px-2 py-1 text-xs text-warning">Colisão desligada — movimentação livre; sobreposições em vermelho</div>}
+        {showTextures && texturesError && <div className="absolute bottom-2 right-2 border border-warning/50 bg-card px-2 py-1 text-xs text-warning">Não foi possível carregar as texturas.</div>}
       </div>
       <div className="technical-viewer__legend" aria-label="Legenda da visualização">
         <span className="technical-viewer__legend-item" style={{ color: colors.CORTE }}><i className="technical-viewer__swatch" /> corte</span>
