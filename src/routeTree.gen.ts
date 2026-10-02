@@ -26,6 +26,7 @@ import { Route as AuthenticatedOrcamentoRouteImport } from './routes/_authentica
 import { Route as AuthenticatedPecasRouteImport } from './routes/_authenticated/pecas'
 import { Route as AuthenticatedPlanoCorteRouteImport } from './routes/_authenticated/plano-corte'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
+import { Route as AuthenticatedTexturasRouteImport } from './routes/_authenticated/texturas'
 import { Route as AuthenticatedPecasEditarPieceIdRouteImport } from './routes/_authenticated/pecas_.editar.$pieceId'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
@@ -114,6 +115,11 @@ const AuthenticatedRelatoriosRoute = AuthenticatedRelatoriosRouteImport.update({
   path: '/relatorios',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedTexturasRoute = AuthenticatedTexturasRouteImport.update({
+  id: '/texturas',
+  path: '/texturas',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedPecasEditarPieceIdRoute =
   AuthenticatedPecasEditarPieceIdRouteImport.update({
     id: '/pecas_/editar/$pieceId',
@@ -138,6 +144,7 @@ export interface FileRoutesByFullPath {
   '/pecas': typeof AuthenticatedPecasRoute
   '/plano-corte': typeof AuthenticatedPlanoCorteRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/texturas': typeof AuthenticatedTexturasRoute
   '/pecas/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
 }
 export interface FileRoutesByTo {
@@ -156,6 +163,7 @@ export interface FileRoutesByTo {
   '/pecas': typeof AuthenticatedPecasRoute
   '/plano-corte': typeof AuthenticatedPlanoCorteRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/texturas': typeof AuthenticatedTexturasRoute
   '/': typeof AuthenticatedIndexRoute
   '/pecas/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
 }
@@ -177,6 +185,7 @@ export interface FileRoutesById {
   '/_authenticated/pecas': typeof AuthenticatedPecasRoute
   '/_authenticated/plano-corte': typeof AuthenticatedPlanoCorteRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/_authenticated/texturas': typeof AuthenticatedTexturasRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/pecas_/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
 }
@@ -199,6 +208,7 @@ export interface FileRouteTypes {
     | '/pecas'
     | '/plano-corte'
     | '/relatorios'
+    | '/texturas'
     | '/pecas/editar/$pieceId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -217,6 +227,7 @@ export interface FileRouteTypes {
     | '/pecas'
     | '/plano-corte'
     | '/relatorios'
+    | '/texturas'
     | '/'
     | '/pecas/editar/$pieceId'
   id:
@@ -237,6 +248,7 @@ export interface FileRouteTypes {
     | '/_authenticated/pecas'
     | '/_authenticated/plano-corte'
     | '/_authenticated/relatorios'
+    | '/_authenticated/texturas'
     | '/_authenticated/'
     | '/_authenticated/pecas_/editar/$pieceId'
   fileRoutesById: FileRoutesById
@@ -368,6 +380,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRelatoriosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/texturas': {
+      id: '/_authenticated/texturas'
+      path: '/texturas'
+      fullPath: '/texturas'
+      preLoaderRoute: typeof AuthenticatedTexturasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/pecas_/editar/$pieceId': {
       id: '/_authenticated/pecas_/editar/$pieceId'
       path: '/pecas/editar/$pieceId'
@@ -392,6 +411,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPecasRoute: typeof AuthenticatedPecasRoute
   AuthenticatedPlanoCorteRoute: typeof AuthenticatedPlanoCorteRoute
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
+  AuthenticatedTexturasRoute: typeof AuthenticatedTexturasRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedPecasEditarPieceIdRoute: typeof AuthenticatedPecasEditarPieceIdRoute
 }
@@ -410,6 +430,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPecasRoute: AuthenticatedPecasRoute,
   AuthenticatedPlanoCorteRoute: AuthenticatedPlanoCorteRoute,
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
+  AuthenticatedTexturasRoute: AuthenticatedTexturasRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedPecasEditarPieceIdRoute: AuthenticatedPecasEditarPieceIdRoute,
 }
