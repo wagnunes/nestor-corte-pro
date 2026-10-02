@@ -497,7 +497,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
         await new Promise((r) => setTimeout(r, 60));
       }
       onProgress?.("Executando nesting", 0);
-      const result = runNesting(state.pieces, state.project.settings, (pct) => onProgress?.("Executando nesting", pct), offcuts);
+      const result = runNesting(state.pieces, state.project.settings, (pct) => onProgress?.("Executando nesting", pct), offcuts, { advanced: state.project.settings.nestingQuality !== "fast", timeLimitMs: 6000 });
       onProgress?.("Auditoria", 100);
       onProgress?.("Gerando DXF", 100);
       setState((s) => {

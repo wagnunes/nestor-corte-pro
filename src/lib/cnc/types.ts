@@ -144,6 +144,8 @@ export interface ProjectSettings {
   cnc?: import("./cnc/types").CncSettings;
   /** Marcação com caneta na CNC. Ausente = padrões. */
   penMarking?: Partial<import("../penMarking").PenMarkingSettings>;
+  /** Qualidade do nesting: rápido (20 combinações) ou avançado (com busca local). Ausente = avançado. */
+  nestingQuality?: "fast" | "advanced";
 }
 
 export interface Tool {
