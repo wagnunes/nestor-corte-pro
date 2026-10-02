@@ -11,6 +11,55 @@ function entry(op: CncOperation): Pt {
   return op.point && op.kind === "DRILL" ? op.point : op.paths[0]?.start ?? { x: 0, y: 0 };
 }
 
+function exitOf(o: CncOperation): Pt {
+  const last = o.paths[o.paths.length - 1];
+  const lastSeg = last?.segs[last.segs.length - 1];
+  return lastSeg ? { x: lastSeg.x, y: lastSeg.y } : entry(o);
+}
+
+/** Deslocamento em vazio de uma sequência a partir de `start`. */
+export function routeTravel(seq: CncOperation[], start: Pt = { x: 0, y: 0 }): number {
+  let d = 0, p = start;
+  for (const o of seq) { const e = entry(o); d += Math.hypot(e.x - p.x, e.y - p.y); p = exitOf(o); }
+  return d;
+}
+
+/**
+ * Melhora a rota do vizinho mais próximo com 2-opt (só para operações cuja
+ * entrada = saída, onde inverter um trecho não muda a geometria) e Or-opt
+ * (reinsere cada operação na melhor posição). Aceita apenas reduções.
+ */
+function improveRoute(seq: CncOperation[], start: Pt): CncOperation[] {
+  if (seq.length < 3 || seq.length > 600) return seq;
+  let best = [...seq];
+  let bestD = routeTravel(best, start);
+  const symmetric = best.every((o) => { const a = entry(o), b = exitOf(o); return Math.hypot(a.x - b.x, a.y - b.y) < 1e-6; });
+  const deadline = Date.now() + 400;
+  for (let round = 0; round < 8 && Date.now() < deadline; round++) {
+    let gained = false;
+    if (symmetric) {
+      for (let i = 0; i < best.length - 1 && Date.now() < deadline; i++) {
+        for (let k = i + 1; k < best.length; k++) {
+          const cand = [...best.slice(0, i), ...best.slice(i, k + 1).reverse(), ...best.slice(k + 1)];
+          const d = routeTravel(cand, start);
+          if (d < bestD - 1e-6) { best = cand; bestD = d; gained = true; }
+        }
+      }
+    }
+    for (let i = 0; i < best.length && Date.now() < deadline; i++) {
+      const without = [...best.slice(0, i), ...best.slice(i + 1)];
+      for (let j = 0; j <= without.length; j++) {
+        if (j === i) continue;
+        const cand = [...without.slice(0, j), best[i]!, ...without.slice(j)];
+        const d = routeTravel(cand, start);
+        if (d < bestD - 1e-6) { best = cand; bestD = d; gained = true; break; }
+      }
+    }
+    if (!gained) break;
+  }
+  return best;
+}
+
 /** Ordem determinística: não-externos agrupados por ferramenta, corte externo sempre por último. */
 export function orderOperations(ops: CncOperation[]): CncOperation[] {
   const byGroup = (list: CncOperation[], startTool: number | null) => {
@@ -28,19 +77,22 @@ export function orderOperations(ops: CncOperation[]): CncOperation[] {
       const prios = [...new Set(ofTool.map((o) => PRIORITY[o.kind]))].sort((a, b) => a - b);
       for (const p of prios) {
         const rest = ofTool.filter((o) => PRIORITY[o.kind] === p).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+        const seq: CncOperation[] = [];
+        let cur = pos;
         while (rest.length) {
           let best = 0, bd = Infinity;
           rest.forEach((o, i) => {
             const e = entry(o);
-            const d = Math.hypot(e.x - pos.x, e.y - pos.y);
+            const d = Math.hypot(e.x - cur.x, e.y - cur.y);
             if (d < bd - 1e-9) { bd = d; best = i; }
           });
           const o = rest.splice(best, 1)[0]!;
-          out.push(o);
-          const last = o.paths[o.paths.length - 1];
-          const lastSeg = last?.segs[last.segs.length - 1];
-          pos = lastSeg ? { x: lastSeg.x, y: lastSeg.y } : entry(o);
+          seq.push(o);
+          cur = exitOf(o);
         }
+        const improved = improveRoute(seq, pos);
+        out.push(...improved);
+        if (improved.length) pos = exitOf(improved[improved.length - 1]!);
       }
     }
     return out;

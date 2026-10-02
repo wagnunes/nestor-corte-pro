@@ -18,6 +18,8 @@ export interface SheetTapResult {
   issues: CncIssue[];
   counts: Record<CncOpKind, number>;
   smallPieces: number;
+  /** Distância em vazio (G00, mm) e de corte (G1/G2/G3, mm). */
+  travel: { rapid: number; cut: number };
   moveCounts: Record<"G00" | "G1" | "G2" | "G3", number>;
   toolsUsed: number[];
 }
@@ -58,7 +60,15 @@ export function exportSheetTap(
   const moveCounts = { G00: 0, G1: 0, G2: 0, G3: 0 };
   for (const m of moves) moveCounts[m.g]++;
   if (issues.some((i) => i.level === "ERROR")) text = null;
-  return { filename: sheetTapName(sheet), sheet, text, ops: ordered, moves, issues, counts, smallPieces: ordered.filter((o) => o.small).length, moveCounts, toolsUsed };
+  const travel = { rapid: 0, cut: 0 };
+  let px = 0, py = 0;
+  for (const m of moves) {
+    const x = m.x ?? px, y = m.y ?? py;
+    const d = Math.hypot(x - px, y - py);
+    if (m.g === "G00") travel.rapid += d; else travel.cut += d;
+    px = x; py = y;
+  }
+  return { filename: sheetTapName(sheet), sheet, text, ops: ordered, moves, issues, counts, smallPieces: ordered.filter((o) => o.small).length, travel, moveCounts, toolsUsed };
 }
 
 export async function buildAllTapsZip(results: SheetTapResult[]): Promise<Blob | null> {

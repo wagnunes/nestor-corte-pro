@@ -58,7 +58,9 @@ function NestingPage() {
     undo,
     redo,
     validation,
+    setProject,
   } = useCnc();
+  const quality = project.settings.nestingQuality ?? "advanced";
   const [sheetIdx, setSheetIdx] = useState(0);
   const [focusRequest, setFocusRequest] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
@@ -208,6 +210,14 @@ function NestingPage() {
                 Colisão: {collisionOn ? "ativa" : "desligada"}
               </Button>
             </div>
+            <label className="mt-3 block text-xs text-muted-foreground">Qualidade do nesting
+              <select aria-label="Qualidade do nesting" value={quality}
+                onChange={(e) => setProject({ ...project, settings: { ...project.settings, nestingQuality: e.target.value as "fast" | "advanced" } })}
+                className="mt-1 w-full rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground">
+                <option value="advanced">Avançado — mais aproveitamento (até ~6 s)</option>
+                <option value="fast">Rápido</option>
+              </select>
+            </label>
             <Button onClick={run} className="mt-3 w-full" disabled={progress !== null}>
               <Play className="size-4" /> {nesting ? "Reprocessar" : "Gerar plano de corte"}
             </Button>
