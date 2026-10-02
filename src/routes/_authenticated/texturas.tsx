@@ -76,7 +76,7 @@ const EMPTY = { name: "", brand: "", category: "unicolor", color_hex: "#d9d9d9",
 function TexturasPage() {
   const qc = useQueryClient();
   const { data = [], isLoading, error } = useQuery({ queryKey: ["textures"], queryFn: fetchTextures });
-  const [form, setForm] = useState<Record<string, string>>(EMPTY);
+  const [form, setForm] = useState<typeof EMPTY>(EMPTY);
   const [file, setFile] = useState<File | null>(null);
   const [search, setSearch] = useState("");
   const [cat, setCat] = useState("todas");
@@ -139,7 +139,7 @@ function TexturasPage() {
     );
   }, [data, search, cat]);
 
-  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
   const selectCls = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
 
