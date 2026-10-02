@@ -14,6 +14,45 @@ export type Database = {
   }
   public: {
     Tables: {
+      material_textures: {
+        Row: {
+          brand: string | null
+          category: string
+          color_hex: string
+          created_at: string
+          grain_direction: string
+          id: string
+          name: string
+          texture_path: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          brand?: string | null
+          category?: string
+          color_hex?: string
+          created_at?: string
+          grain_direction?: string
+          id?: string
+          name: string
+          texture_path?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          brand?: string | null
+          category?: string
+          color_hex?: string
+          created_at?: string
+          grain_direction?: string
+          id?: string
+          name?: string
+          texture_path?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       nesting_results: {
         Row: {
           created_at: string
