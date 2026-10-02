@@ -245,11 +245,31 @@ function groupKey(p: Piece, settings: ProjectSettings): string {
   return `${th === null ? "NA" : th.toFixed(2)}|${mat}`;
 }
 
+export interface NestingOptions {
+  /** Busca local adicional após as 20 combinações (mais aproveitamento). */
+  advanced?: boolean;
+  /** Tempo máximo total da busca avançada (ms). */
+  timeLimitMs?: number;
+}
+
+/** PRNG determinístico: o mesmo lote gera sempre o mesmo resultado. */
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export function runNesting(
   pieces: Piece[],
   settings: ProjectSettings,
   onProgress?: (pct: number) => void,
   offcuts: Offcut[] = [],
+  options: NestingOptions = {},
 ): NestingResult {
   // Agrupa por espessura + material e roda o otimizador em cada grupo separadamente.
   const groups = new Map<string, Piece[]>();
@@ -266,6 +286,7 @@ export function runNesting(
     runNestingGroup(groups.get(k)!, settings, (pct) =>
       onProgress?.(Math.round(((i + pct / 100) / Math.max(1, keys.length)) * 100)),
       offcutsFor(k),
+      { ...options, timeLimitMs: (options.timeLimitMs ?? 6000) / Math.max(1, keys.length) },
     ),
   );
   const sheets: NestedSheet[] = [];
@@ -286,6 +307,7 @@ function runNestingGroup(
   settings: ProjectSettings,
   onProgress?: (pct: number) => void,
   offcuts: Offcut[] = [],
+  options: NestingOptions = {},
 ): NestingResult {
   const { sheet } = settings;
   const first = pieces[0];
@@ -346,29 +368,69 @@ function runNestingGroup(
   // o melhor resultado (menos chapas → maior aproveitamento).
   let bestSheets: MaxRectsSheet[] | null = null;
   let bestKey: number[] = [];
+  let bestOrder: Instance[] = [];
+  let bestH: Heuristic = "BSSF";
+  const packAll = (order: Instance[], h: Heuristic) => {
+    const remaining = [...order];
+    const sheets: MaxRectsSheet[] = [];
+    let guard = 0;
+    while (remaining.length && guard++ < 5000) {
+      const s = packSheet(remaining, usable, sheet.gap, h);
+      if (!s.placed.length) break;
+      sheets.push(s);
+    }
+    const area = (s: MaxRectsSheet) => s.placed.reduce((b, p) => b + p.width * p.height, 0);
+    const totalUsed = sheets.reduce((a, s) => a + area(s), 0);
+    const placedCount = sheets.reduce((a, s) => a + s.placed.length, 0);
+    const last = sheets[sheets.length - 1];
+    // menos peças perdidas → menos chapas → última chapa mais vazia (sobra maior) → mais área
+    return { sheets, key: [feasible.length - placedCount, sheets.length, last ? area(last) : 0, -totalUsed] };
+  };
   const combos = SORTERS.length * HEURISTICS.length;
   let done = 0;
 
+  const advanced = !!options.advanced && feasible.length > 2;
   for (const sorter of SORTERS) {
     for (const h of HEURISTICS) {
-      const remaining = [...feasible].sort(sorter);
-      const sheets: MaxRectsSheet[] = [];
-      let guard = 0;
-      while (remaining.length && guard++ < 5000) {
-        const s = packSheet(remaining, usable, sheet.gap, h);
-        if (!s.placed.length) break;
-        sheets.push(s);
-      }
-      const totalUsed = sheets.reduce((a, s) => a + s.placed.reduce((b, p) => b + p.width * p.height, 0), 0);
-      const placedCount = sheets.reduce((a, s) => a + s.placed.length, 0);
-      // menos peças perdidas → menos chapas → maior densidade
-      const key = [feasible.length - placedCount, sheets.length, -totalUsed];
+      const order = [...feasible].sort(sorter);
+      const { sheets, key } = packAll(order, h);
       if (!bestSheets || lex(key, bestKey) < 0) {
         bestSheets = sheets;
         bestKey = key;
+        bestOrder = order;
+        bestH = h;
       }
       done++;
-      onProgress?.(Math.round((done / combos) * 100));
+      onProgress?.(Math.round((done / combos) * (advanced ? 40 : 100)));
+    }
+  }
+
+  // Busca local (modo avançado): trocas/inserções na ordem das peças avaliadas
+  // pelo empacotador real; aceita só melhorias (ou empates com sobra maior).
+  if (advanced && bestSheets && bestSheets.length > 0) {
+    const rand = mulberry32(feasible.length * 7919 + Math.round(usable.width * 31 + usable.height));
+    const limit = Math.max(300, options.timeLimitMs ?? 3000);
+    const t0 = Date.now();
+    let order = bestOrder;
+    let iter = 0;
+    while (Date.now() - t0 < limit && iter < 20000) {
+      iter++;
+      const cand = [...order];
+      const n = cand.length;
+      const i = Math.floor(rand() * n);
+      let j = Math.floor(rand() * n);
+      if (i === j) j = (j + 1) % n;
+      const move = rand();
+      if (move < 0.45) [cand[i], cand[j]] = [cand[j]!, cand[i]!];
+      else if (move < 0.85) { const [it] = cand.splice(i, 1); cand.splice(j, 0, it!); }
+      else { const a = Math.min(i, j), b = Math.max(i, j); cand.splice(a, b - a + 1, ...cand.slice(a, b + 1).reverse()); }
+      const h = rand() < 0.15 ? HEURISTICS[Math.floor(rand() * HEURISTICS.length)]! : bestH;
+      const r = packAll(cand, h);
+      if (lex(r.key, bestKey) <= 0) {
+        if (lex(r.key, bestKey) < 0) { bestSheets = r.sheets; bestKey = r.key; bestH = h; }
+        order = cand;
+      }
+      if (iter % 10 === 0) onProgress?.(40 + Math.round(Math.min(1, (Date.now() - t0) / limit) * 60));
     }
   }
 

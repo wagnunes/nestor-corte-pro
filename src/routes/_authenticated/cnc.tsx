@@ -295,6 +295,8 @@ function CncPage() {
                 <span>Pockets <strong>{r.counts.POCKET}</strong></span>
                 <span>Externos <strong>{r.counts.OUTER_CUT}</strong></span>
                 <span>Peças pequenas (2 passagens) <strong>{r.smallPieces}</strong></span>
+                <span>Deslocamento em vazio <strong>{(r.travel.rapid / 1000).toFixed(1)} m</strong></span>
+                <span>Percurso de corte <strong>{(r.travel.cut / 1000).toFixed(1)} m</strong></span>
               </div>
             </div>
             <div className="px-4 py-3">
