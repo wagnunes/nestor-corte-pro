@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Palette, Trash2, Upload } from "lucide-react";
+import { Check, Palette, Pencil, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { PageHeader } from "@/components/cnc/AppShell";
@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { useCnc } from "@/lib/cnc/store";
+import { materialBaseName, materialKey } from "@/lib/cnc/material-textures";
 
 export const Route = createFileRoute("/_authenticated/texturas")({
   head: () => ({
@@ -76,10 +78,26 @@ const EMPTY = { name: "", brand: "", category: "unicolor", color_hex: "#d9d9d9",
 function TexturasPage() {
   const qc = useQueryClient();
   const { data = [], isLoading, error } = useQuery({ queryKey: ["textures"], queryFn: fetchTextures });
+  const { pieces } = useCnc();
   const [form, setForm] = useState<typeof EMPTY>(EMPTY);
   const [file, setFile] = useState<File | null>(null);
+  const [editing, setEditing] = useState<TextureRow | null>(null);
   const [search, setSearch] = useState("");
   const [cat, setCat] = useState("todas");
+
+  const projectMaterials = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const p of pieces) {
+      const base = materialBaseName(p.material ?? "");
+      if (!base || /^n[aã]o informado$/i.test(base)) continue;
+      const key = materialKey(base);
+      if (!names.has(key)) names.set(key, base);
+    }
+    const textureKeys = new Set(data.map((t) => materialKey(t.name)));
+    return [...names.entries()].map(([key, name]) => ({ name, has: textureKeys.has(key) })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  }, [pieces, data]);
+
+  const resetForm = () => { setForm(EMPTY); setFile(null); setEditing(null); };
 
   const save = useMutation({
     mutationFn: async () => {
@@ -87,9 +105,11 @@ function TexturasPage() {
       if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Dados inválidos");
       if (file && !file.type.startsWith("image/")) throw new Error("Envie um arquivo de imagem");
       if (file && file.size > 5 * 1024 * 1024) throw new Error("Imagem acima de 5 MB");
+      const key = materialKey(parsed.data.name);
+      if (data.some((t) => t.id !== editing?.id && materialKey(t.name) === key)) throw new Error("Já existe uma textura com esse nome");
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Sessão expirada");
-      let texture_path: string | null = null;
+      let texture_path: string | null = editing?.texture_path ?? null;
       if (file) {
         const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
         texture_path = `${u.user.id}/${crypto.randomUUID()}.${ext}`;
@@ -97,22 +117,28 @@ function TexturasPage() {
         if (up.error) throw up.error;
       }
       const v = parsed.data;
-      const { error } = await supabase.from("material_textures").insert({
-        user_id: u.user.id,
+      const row = {
         name: v.name,
         brand: v.brand || null,
         category: v.category,
         color_hex: v.color_hex,
         grain_direction: v.grain_direction,
         texture_path,
-      });
-      if (error) throw error;
+      };
+      if (editing) {
+        const { error } = await supabase.from("material_textures").update(row).eq("id", editing.id);
+        if (error) throw error;
+        if (file && editing.texture_path) await supabase.storage.from("textures").remove([editing.texture_path]);
+      } else {
+        const { error } = await supabase.from("material_textures").insert({ ...row, user_id: u.user.id });
+        if (error) throw error;
+      }
     },
     onSuccess: () => {
-      toast.success("Textura cadastrada");
-      setForm(EMPTY);
-      setFile(null);
+      toast.success(editing ? "Textura atualizada" : "Textura cadastrada");
+      resetForm();
       qc.invalidateQueries({ queryKey: ["textures"] });
+      qc.invalidateQueries({ queryKey: ["nesting-textures"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -171,10 +197,16 @@ function TexturasPage() {
                   <div className="truncate text-xs text-muted-foreground">{r.brand || "Fabricante não informado"}</div>
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span>{CATEGORIES.find((c) => c.value === r.category)?.label ?? r.category} · {GRAIN.find((g) => g.value === r.grain_direction)?.label}</span>
+                    <span className="flex">
+                    <Button variant="ghost" size="icon" className="size-7" aria-label={`Editar ${r.name}`}
+                      onClick={() => { setEditing(r); setFile(null); setForm({ name: r.name, brand: r.brand ?? "", category: r.category, color_hex: r.color_hex, grain_direction: r.grain_direction }); }}>
+                      <Pencil className="size-3.5" />
+                    </Button>
                     <Button variant="ghost" size="icon" className="size-7" aria-label={`Excluir ${r.name}`} disabled={remove.isPending}
                       onClick={() => confirm(`Excluir a textura "${r.name}"?`) && remove.mutate(r)}>
                       <Trash2 className="size-3.5" />
                     </Button>
+                    </span>
                   </div>
                 </div>
               </div>
@@ -182,7 +214,7 @@ function TexturasPage() {
           </div>
         </section>
         <aside className="space-y-3 rounded-md border border-border bg-card p-3">
-          <h2 className="flex items-center gap-2 text-sm font-semibold"><Palette className="size-4" /> Nova textura</h2>
+          <h2 className="flex items-center gap-2 text-sm font-semibold"><Palette className="size-4" /> {editing ? "Editar textura" : "Nova textura"}</h2>
           <div className="space-y-1"><Label>Nome do material</Label><Input value={form.name} onChange={set("name")} placeholder="Ex.: Carvalho Natural" maxLength={200} /></div>
           <div className="space-y-1"><Label>Fabricante</Label><Input value={form.brand} onChange={set("brand")} placeholder="Ex.: Guararapes" maxLength={120} /></div>
           <div className="grid grid-cols-2 gap-2">
@@ -195,7 +227,19 @@ function TexturasPage() {
             <div className="flex gap-2"><input type="color" value={form.color_hex} onChange={set("color_hex")} className="h-9 w-12 rounded border border-input bg-background" /><Input value={form.color_hex} onChange={set("color_hex")} className="num" /></div></div>
           <div className="space-y-1"><Label>Imagem da textura (até 5 MB)</Label>
             <Input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
-          <Button className="w-full" onClick={() => save.mutate()} disabled={save.isPending}><Upload className="size-4" /> {save.isPending ? "Salvando…" : "Cadastrar textura"}</Button>
+          <Button className="w-full" onClick={() => save.mutate()} disabled={save.isPending}><Upload className="size-4" /> {save.isPending ? "Salvando…" : editing ? "Salvar alterações" : "Cadastrar textura"}</Button>
+          {editing && <Button variant="outline" className="w-full" onClick={resetForm}>Cancelar edição</Button>}
+          <div className="space-y-2 border-t border-border pt-3">
+            <h3 className="text-sm font-semibold">Materiais do projeto aberto</h3>
+            <p className="text-xs text-muted-foreground">O nome da textura deve ser igual ao do material (a espessura é ignorada). Clique para usar o nome.</p>
+            {!projectMaterials.length && <p className="text-xs text-muted-foreground">Nenhuma peça carregada.</p>}
+            <ul className="space-y-1">{projectMaterials.map((m) => (
+              <li key={m.name}><button type="button" onClick={() => setForm((f) => ({ ...f, name: m.name }))}
+                className="flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs hover:bg-secondary">
+                <span className="truncate">{m.name}</span>
+                {m.has ? <span className="flex items-center gap-1 text-nestor-green"><Check className="size-3" /> com textura</span> : <span className="text-muted-foreground">sem textura</span>}
+              </button></li>))}</ul>
+          </div>
         </aside>
       </div>
     </div>
