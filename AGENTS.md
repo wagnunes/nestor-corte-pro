@@ -26,3 +26,4 @@
 - /auth e AppShell usam os mesmos SVGs Nestor; tokens da marca ficam escopados em .nestor-auth/.app-workbench e .cnc-page mantém console claro para preservar contraste técnico.
 - Sobras têm RLS por user_id; runNesting as usa antes de chapas inteiras, com baixa ao salvar.
 - Nesting: lote no visor à esquerda, peça selecionada/ajustes à direita, sem barra esquerda; coordenadas locais. Plano, DXF, CNC: três colunas; zoom não afeta exportações.
+- Texturas do Nesting vêm do catálogo privado por nome exato normalizado do material, só nas peças; manter fundo da chapa neutro e exportações independentes da visualização.
