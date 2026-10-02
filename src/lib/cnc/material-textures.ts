@@ -15,11 +15,18 @@ export function materialKey(name: string): string {
 }
 
 export async function fetchNestingTextures(): Promise<MaterialTexture[]> {
-  const { data, error } = await supabase
-    .from("material_textures")
-    .select("id,name,color_hex,texture_path,grain_direction")
-    .order("name");
-  if (error) throw error;
+  const data: { id: string; name: string; color_hex: string; texture_path: string | null; grain_direction: string }[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data: page, error } = await supabase
+      .from("material_textures")
+      .select("id,name,color_hex,texture_path,grain_direction")
+      .order("name")
+      .order("id")
+      .range(offset, offset + 499);
+    if (error) throw error;
+    data.push(...page);
+    if (page.length < 500) break;
+  }
 
   const paths = [...new Set(data.map((row) => row.texture_path).filter((path): path is string => !!path))];
   const urls = new Map<string, string>();

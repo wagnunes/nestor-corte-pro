@@ -83,6 +83,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
     queryFn: fetchNestingTextures,
     enabled: showTextures,
     staleTime: 45 * 60 * 1000,
+    refetchInterval: 45 * 60 * 1000,
   });
   const texturesByName = useMemo(() => {
     const matches = new Map<string, (typeof textures)[number] | null>();
@@ -230,6 +231,13 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
             const sheet = slot.sheet;
             const overlaps = overlappingIds(sheet.items);
             const flipY = (y: number, h: number) => sheetRectToSvg(0, y, 0, h, sheet.height).y;
+            const sheetTextures = new Map<string, (typeof textures)[number]>();
+            if (showTextures) {
+              for (const item of sheet.items) {
+                const texture = texturesByName.get(materialKey(byId.get(item.pieceId)?.material ?? sheet.material ?? ""));
+                if (texture?.url) sheetTextures.set(texture.id, texture);
+              }
+            }
             return (
               <div key={sheet.index} className="absolute" style={{ left: slot.x, top: slot.y, width: sheet.width, height: sheet.height }}>
                 <div className="absolute left-0 flex w-full flex-col justify-end overflow-hidden" style={{ bottom: sheet.height + 12, height: LABEL_HEIGHT - 16 }}>
@@ -238,13 +246,9 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
                 </div>
                 <svg width={sheet.width} height={sheet.height} onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, slot); }} aria-label={`${sheetName(sheet)}, ${sheet.width} × ${sheet.height} mm, ${sheet.items.length} peças`}>
                   {showTextures && <defs>
-                    {[...new Map(sheet.items.map((item) => {
-                      const piece = byId.get(item.pieceId);
-                      const texture = texturesByName.get(materialKey(piece?.material ?? sheet.material ?? ""));
-                      return texture ? [texture.id, texture] as const : ["", null] as const;
-                    }).filter((entry) => entry[1])).values()].map((texture) => texture && texture.url && (
+                    {[...sheetTextures.values()].map((texture) => (
                       <pattern key={texture.id} id={`nesting-texture-${slot.index}-${texture.id}`} patternUnits="userSpaceOnUse" width="420" height="420" patternTransform={texture.grain_direction === "horizontal" ? "rotate(90)" : undefined}>
-                        <image href={texture.url} width="420" height="420" preserveAspectRatio="xMidYMid slice" />
+                        <image href={texture.url ?? undefined} width="420" height="420" preserveAspectRatio="xMidYMid slice" />
                       </pattern>
                     ))}
                   </defs>}
