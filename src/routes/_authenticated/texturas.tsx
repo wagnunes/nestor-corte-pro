@@ -76,10 +76,26 @@ const EMPTY = { name: "", brand: "", category: "unicolor", color_hex: "#d9d9d9",
 function TexturasPage() {
   const qc = useQueryClient();
   const { data = [], isLoading, error } = useQuery({ queryKey: ["textures"], queryFn: fetchTextures });
+  const { pieces } = useCnc();
   const [form, setForm] = useState<typeof EMPTY>(EMPTY);
   const [file, setFile] = useState<File | null>(null);
+  const [editing, setEditing] = useState<TextureRow | null>(null);
   const [search, setSearch] = useState("");
   const [cat, setCat] = useState("todas");
+
+  const projectMaterials = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const p of pieces) {
+      const base = materialBaseName(p.material ?? "");
+      if (!base || /^n[aã]o informado$/i.test(base)) continue;
+      const key = materialKey(base);
+      if (!names.has(key)) names.set(key, base);
+    }
+    const textureKeys = new Set(data.map((t) => materialKey(t.name)));
+    return [...names.entries()].map(([key, name]) => ({ name, has: textureKeys.has(key) })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  }, [pieces, data]);
+
+  const resetForm = () => { setForm(EMPTY); setFile(null); setEditing(null); };
 
   const save = useMutation({
     mutationFn: async () => {
@@ -87,9 +103,11 @@ function TexturasPage() {
       if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Dados inválidos");
       if (file && !file.type.startsWith("image/")) throw new Error("Envie um arquivo de imagem");
       if (file && file.size > 5 * 1024 * 1024) throw new Error("Imagem acima de 5 MB");
+      const key = materialKey(parsed.data.name);
+      if (data.some((t) => t.id !== editing?.id && materialKey(t.name) === key)) throw new Error("Já existe uma textura com esse nome");
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Sessão expirada");
-      let texture_path: string | null = null;
+      let texture_path: string | null = editing?.texture_path ?? null;
       if (file) {
         const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
         texture_path = `${u.user.id}/${crypto.randomUUID()}.${ext}`;
@@ -97,22 +115,28 @@ function TexturasPage() {
         if (up.error) throw up.error;
       }
       const v = parsed.data;
-      const { error } = await supabase.from("material_textures").insert({
-        user_id: u.user.id,
+      const row = {
         name: v.name,
         brand: v.brand || null,
         category: v.category,
         color_hex: v.color_hex,
         grain_direction: v.grain_direction,
         texture_path,
-      });
-      if (error) throw error;
+      };
+      if (editing) {
+        const { error } = await supabase.from("material_textures").update(row).eq("id", editing.id);
+        if (error) throw error;
+        if (file && editing.texture_path) await supabase.storage.from("textures").remove([editing.texture_path]);
+      } else {
+        const { error } = await supabase.from("material_textures").insert({ ...row, user_id: u.user.id });
+        if (error) throw error;
+      }
     },
     onSuccess: () => {
-      toast.success("Textura cadastrada");
-      setForm(EMPTY);
-      setFile(null);
+      toast.success(editing ? "Textura atualizada" : "Textura cadastrada");
+      resetForm();
       qc.invalidateQueries({ queryKey: ["textures"] });
+      qc.invalidateQueries({ queryKey: ["nesting-textures"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });

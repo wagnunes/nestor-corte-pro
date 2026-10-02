@@ -9,9 +9,14 @@ export interface MaterialTexture {
   url: string | null;
 }
 
-/** Exact material names, ignoring only accents, casing and redundant spacing. */
+/** Material name without a trailing thickness such as "15mm", "18 mm" or "15,4mm". */
+export function materialBaseName(name: string): string {
+  return name.trim().replace(/\s*\d+(?:[.,]\d+)?\s*mm\s*$/i, "").trim().replace(/\s+/g, " ");
+}
+
+/** Exact material names, ignoring accents, casing, redundant spacing and trailing thickness. */
 export function materialKey(name: string): string {
-  return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+  return materialBaseName(name.normalize("NFD").replace(/[\u0300-\u036f]/g, "")).toLocaleLowerCase("pt-BR");
 }
 
 export async function fetchNestingTextures(): Promise<MaterialTexture[]> {
