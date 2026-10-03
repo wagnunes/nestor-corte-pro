@@ -19,10 +19,10 @@ import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
 export const Route = createFileRoute("/_authenticated/cnc")({
   head: () => ({
     meta: [
-      { title: "Exportar para CNC (.TAP Raizen) — CNC NEST PRO" },
-      { name: "description", content: "Gera arquivos .TAP por chapa otimizada com o pós-processador RAIZEN SOLID TAF, com simulação e validação." },
+      { title: "Exportar para CNC — CNC NEST PRO" },
+      { name: "description", content: "Gera arquivos de máquina por chapa otimizada com pós-processador configurável (Raizen Solid TAF ou .pp do Vectric/Aspire), com simulação e validação." },
       { property: "og:title", content: "Exportar para CNC — CNC NEST PRO" },
-      { property: "og:description", content: "Arquivos .TAP validados por chapa para a máquina Raizen." },
+      { property: "og:description", content: "Arquivos de máquina validados por chapa, com pós-processador configurável." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
