@@ -178,14 +178,16 @@ export function generateTap(
     const t = tm.get(op.tool)!;
     if (tool === null) {
       raw.push(...post.header(t.number, t.spindle, cnc.author));
+      raw.push(`( PONTO ZERO: ${SHEET_ORIGIN_LABELS[origin].toUpperCase()} )`);
       tool = t.number;
       toolsUsed.push(tool);
       firstMoveAfterChange = true;
       // como no TAP de referência, o 1º bloco segue direto o cabeçalho (sem comentário de segmento)
       lastSegmentName = CNC_OP_LABELS[op.kind];
     } else if (tool !== t.number) {
-      raw.push(post.rapid(pos.x, pos.y, cnc.toolChangeZ));
-      moves.push({ g: "G00", x: pos.x, y: pos.y, z: cnc.toolChangeZ, tool, kind: currentKind });
+      const rp = tx(pos.x, pos.y);
+      raw.push(post.rapid(rp.x, rp.y, cnc.toolChangeZ));
+      moves.push({ g: "G00", x: rp.x, y: rp.y, z: cnc.toolChangeZ, tool, kind: currentKind });
       raw.push(...post.toolChange(t.number, t.spindle));
       tool = t.number;
       if (!toolsUsed.includes(tool)) toolsUsed.push(tool);
