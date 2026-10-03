@@ -3,7 +3,7 @@
  * de plano de corte de fábrica (cabeçalho + mapa da chapa com cotas por peça).
  * Saída em SVG (unidades em mm no viewBox) — usada no visualizador e no PDF.
  */
-import { decodePoints, round, type Point } from "./geometry";
+import { decodePoints, round } from "./geometry";
 import { coordinateAxesSvg, sheetPointToSvg, sheetRectToSvg } from "./coordinates";
 import { toSheet } from "./dxf";
 import { cutoutContours, outerContour } from "./nesting-shapes";
@@ -93,13 +93,6 @@ function pieceMapper(piece: Piece, it: PlacedPiece) {
     const p = toSheet(it, piece, lx, ly);
     return [p.x, p.y];
   };
-}
-
-function svgPoints(points: Point[], ox: number, oy: number, sheetHeight: number): string {
-  return points.map((p) => {
-    const screen = sheetPointToSvg(p, sheetHeight, { x: ox, y: oy });
-    return `${round(screen.x, 2)},${round(screen.y, 2)}`;
-  }).join(" ");
 }
 
 /** Forma física da peça; o vazio só existe quando o recorte é comprovadamente passante. */

@@ -20,3 +20,4 @@
 - [x] Ponto zero das chapas: 4 cantos, vale para todo o projeto, .TAP convertido e indicador de eixos no Nesting
 - [x] Reorientar o posicionamento físico do nesting ao ponto zero escolhido, com furos/recortes girados quando permitido e exportações coerentes.
 - [x] Atualizar o plano ao trocar o ponto zero, impedir exportação desatualizada e mostrar/encaixar pelo contorno real, inclusive em recortes passantes válidos.
+- [x] Mostrar o contorno e os recortes reais das peças no Plano e nos PDFs, sem preencher os vazios passantes.

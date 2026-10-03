@@ -32,7 +32,7 @@ export const Route = createFileRoute("/_authenticated/plano-corte")({
 });
 
 function PlanoCortePage() {
-  const { project, pieces, nesting } = useCnc();
+  const { project, pieces, nesting, nestingStale } = useCnc();
   const [current, setCurrent] = useState(0);
   const [showOps, setShowOps] = useState(true);
   const [showBanding, setShowBanding] = useState(true);
@@ -48,6 +48,7 @@ function PlanoCortePage() {
   const planAspect = svgDimensions ? `${svgDimensions[1]} / ${svgDimensions[2]}` : "1 / 1.5";
 
   const openPdf = () => {
+    if (nestingStale) { toast.error("Plano desatualizado. Reprocesse o Nesting antes de exportar."); return; }
     if (!nesting) return;
     const html = planHtml(project, pieces, nesting, { showOperations: showOps, showBanding });
     const w = window.open("", "_blank");
@@ -107,8 +108,8 @@ function PlanoCortePage() {
           </section>
           <section className="space-y-2"><h2 className="tech-label mb-3">Exportar</h2>
             <Button asChild variant="outline" className="w-full"><Link to="/marcacao-caneta">Gerar marcação com caneta</Link></Button>
-            <Button className="w-full" onClick={openPdf}><Printer className="size-4" /> Baixar / visualizar PDF</Button>
-            <Button variant="outline" className="w-full" onClick={() => downloadBlob(svg, `${sheetFileBase(sheet)}.svg`, "image/svg+xml;charset=utf-8")}><Download className="size-4" /> SVG desta chapa</Button>
+            <Button className="w-full" onClick={openPdf} disabled={nestingStale}><Printer className="size-4" /> Baixar / visualizar PDF</Button>
+            <Button variant="outline" className="w-full" disabled={nestingStale} onClick={() => downloadBlob(svg, `${sheetFileBase(sheet)}.svg`, "image/svg+xml;charset=utf-8")}><Download className="size-4" /> SVG desta chapa</Button>
           </section>
         </aside>
       </div>
