@@ -38,7 +38,26 @@ function CncPage() {
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
   const [profileName, setProfileName] = useState("");
   const [loadingVtdb, setLoadingVtdb] = useState(false);
+  const [loadingPp, setLoadingPp] = useState(false);
   const vtdbInputRef = useRef<HTMLInputElement>(null);
+  const ppInputRef = useRef<HTMLInputElement>(null);
+
+  const importPostProcessor = async (file: File) => {
+    setLoadingPp(true);
+    try {
+      const text = await file.text();
+      if (/raizen/i.test(text) && /solid/i.test(text)) {
+        save({ postProcessor: "RAIZEN SOLID TAF" });
+        toast.success(`Pós-processador "${file.name}" reconhecido: RAIZEN SOLID TAF aplicado.`);
+      } else {
+        toast.error(`O arquivo "${file.name}" não é um pós-processador RAIZEN SOLID TAF. O sistema gera .TAP apenas com esse pós.`);
+      }
+    } catch {
+      toast.error("Falha ao ler o arquivo de pós-processador.");
+    } finally {
+      setLoadingPp(false);
+    }
+  };
 
   const saveCurrentAsProfile = () => {
     const name = profileName.trim() || cnc.machineName || "Perfil sem nome";
@@ -180,7 +199,25 @@ function CncPage() {
 
         <div className="grid gap-3">
           <Field label="Nome da máquina"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.machineName} onChange={(e) => save({ machineName: e.target.value })} /></Field>
-          <Field label="Pós-processador"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.postProcessor} readOnly /></Field>
+          <Field label="Pós-processador">
+            <div className="flex items-center gap-2">
+              <input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.postProcessor} readOnly />
+              <button type="button" disabled={loadingPp} onClick={() => ppInputRef.current?.click()} className="flex shrink-0 items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-secondary disabled:opacity-40">
+                <Upload className="size-3.5" /> {loadingPp ? "Lendo…" : "Importar .pp"}
+              </button>
+              <input
+                ref={ppInputRef}
+                type="file"
+                accept=".pp"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void importPostProcessor(file);
+                }}
+              />
+            </div>
+          </Field>
           <Field label="Unidade"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value="mm" readOnly /></Field>
           <Field label="Ponto zero da chapa">
             <select
