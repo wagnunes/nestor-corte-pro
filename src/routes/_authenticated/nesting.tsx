@@ -8,6 +8,7 @@ import { NestingCanvas } from "@/components/cnc/NestingCanvas";
 import { OffcutsPanel, toNestingOffcuts, useOffcuts } from "@/components/cnc/OffcutsPanel";
 import { fmt, round } from "@/lib/cnc/geometry";
 import { useCnc } from "@/lib/cnc/store";
+import { cncSettingsOf } from "@/lib/cnc/cnc/cnc-exporter";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { sheetName } from "@/lib/cnc/sheet-naming";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
