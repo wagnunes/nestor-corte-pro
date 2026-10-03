@@ -8,8 +8,10 @@ import { NestingCanvas } from "@/components/cnc/NestingCanvas";
 import { OffcutsPanel, toNestingOffcuts, useOffcuts } from "@/components/cnc/OffcutsPanel";
 import { fmt, round } from "@/lib/cnc/geometry";
 import { useCnc } from "@/lib/cnc/store";
+import { cncSettingsOf } from "@/lib/cnc/cnc/cnc-exporter";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { sheetName } from "@/lib/cnc/sheet-naming";
+import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 
 export const Route = createFileRoute("/_authenticated/nesting")({
   head: () => ({
@@ -216,6 +218,19 @@ function NestingPage() {
                 className="mt-1 w-full rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground">
                 <option value="advanced">Avançado — mais aproveitamento (até ~6 s)</option>
                 <option value="fast">Rápido</option>
+              </select>
+            </label>
+            <label className="mt-3 block text-xs text-muted-foreground">Ponto zero da chapa
+              <select aria-label="Ponto zero da chapa" value={project.settings.cnc?.sheetOrigin ?? "bl"}
+                onChange={(e) => {
+                  const origin = e.target.value as SheetOrigin;
+                  setProject({ ...project, settings: { ...project.settings, cnc: { ...cncSettingsOf(project.settings), sheetOrigin: origin } } });
+                  toast.success(`Ponto zero da chapa: ${SHEET_ORIGIN_LABELS[origin]}. Vale para os arquivos .TAP do projeto.`);
+                }}
+                className="mt-1 w-full rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground">
+                {(Object.keys(SHEET_ORIGIN_LABELS) as SheetOrigin[]).map((o) => (
+                  <option key={o} value={o}>{SHEET_ORIGIN_LABELS[o]}</option>
+                ))}
               </select>
             </label>
             <Button onClick={run} className="mt-3 w-full" disabled={progress !== null}>
