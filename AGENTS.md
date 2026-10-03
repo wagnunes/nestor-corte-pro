@@ -28,3 +28,4 @@
 - Nesting: lote no visor à esquerda, peça selecionada/ajustes à direita, sem barra esquerda; coordenadas locais. Plano, DXF, CNC: três colunas; zoom não afeta exportações.
 - Texturas do Nesting vêm do catálogo privado por nome exato normalizado do material, só nas peças; manter fundo da chapa neutro e exportações independentes da visualização.
 - Nesting avançado = busca local determinística sobre as 20 combinações, aceitando só melhorias; ordem do .TAP refinada por 2-opt/Or-opt dentro de cada grupo ferramenta/prioridade, sem mudar geometria.
+- Prévia animada CNC deriva ordem e categorias de `SheetTapResult.moves` emitidos junto com o .TAP, sem reinterpretar DXF nem alterar o pós-processador, para que a conferência reflita o arquivo exportável.

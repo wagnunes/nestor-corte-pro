@@ -678,6 +678,7 @@
   --color-info: var(--info);
   --color-success: var(--success);
   --color-op-cut: var(--op-cut);
+  --color-op-hole: var(--op-hole);
   color-scheme: light;
   color: var(--color-foreground);
   margin: -1rem;
