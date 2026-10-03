@@ -272,7 +272,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
                     const over = overlaps.has(item.instanceId) || conflicts.has(item.instanceId);
                     const texture = showTextures ? texturesByName.get(materialKey(piece?.material ?? sheet.material ?? "")) : null;
                     const textureColor = texture && /^#[0-9a-fA-F]{6}$/.test(texture.color_hex) ? texture.color_hex : null;
-                    const inscriptionRotation = sheetOrigin === "tr" && item.rotation === 180 ? `rotate(180 ${x + w / 2} ${y + h / 2})` : undefined;
+                    const inscriptionRotation = sheetOrigin === "tr" && piece && !piece.rotationLocked ? `rotate(180 ${x + w / 2} ${y + h / 2})` : undefined;
                     return (
                       <g key={item.instanceId} onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, slot, item); }}>
                         <rect x={x} y={y} width={w} height={h} fill={textureColor ?? (over ? "color-mix(in oklab, var(--color-critical) 18%, transparent)" : isSel ? "color-mix(in oklab, var(--color-accent) 22%, transparent)" : "color-mix(in oklab, var(--color-op-cut) 10%, transparent)")} stroke={over ? "var(--color-critical)" : isSel ? "var(--color-primary)" : colors.CORTE} strokeWidth={over || isSel ? 7 : 4} strokeDasharray={over ? "20 12" : undefined} className="cursor-move" />
