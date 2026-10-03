@@ -12,6 +12,8 @@ import type { CncTool } from "./types";
 export interface PpVariable {
   mode: "A" | "C";
   decimals: number;
+  /** Letra impressa antes do valor (campo de formato da VAR, ex.: X, F, S). */
+  letter: string;
 }
 
 export interface ParsedVectricPp {
@@ -65,11 +67,13 @@ export function parseVectricPp(source: string): ParsedVectricPp {
       if (parts.length) blocks[current]!.push(parts.join(""));
       continue;
     }
-    const varMatch = /^VAR\s+(\w+)\s*=\s*\[(\w+)\|([AC])\|[^|\]]*\|(\d+)(?:\.(\d+))?\]/i.exec(line);
+    const varMatch = /^VAR\s+(\w+)\s*=\s*\[(\w+)\|([AC])\|([A-Z]?)[^|\]]*\|(\d+)(?:\.(\d+))?\]/i.exec(line);
     if (varMatch) {
-      vars[varMatch[2]!.toUpperCase()] = {
+      const token = varMatch[2]!.toUpperCase();
+      vars[token] = {
         mode: varMatch[3]!.toUpperCase() as "A" | "C",
-        decimals: varMatch[5] ? Number(varMatch[5]) : 0,
+        letter: (varMatch[4] || token[0]!).toUpperCase(),
+        decimals: varMatch[6] ? Number(varMatch[6]) : 0,
       };
       continue;
     }
@@ -79,7 +83,7 @@ export function parseVectricPp(source: string): ParsedVectricPp {
     const val = kv[2]!.trim();
     if (key === "POST_NAME") name = unquote(val);
     else if (key === "FILE_EXTENSION") extension = unquote(val).replace(/^\./, "").toLowerCase() || "tap";
-    else if (key === "LINE_ENDING") lineEnding = parseLineEnding(val);
+    else if (key === "LINE_ENDING") lineEnding = parseLineEnding(unquote(val));
     else if (key === "LINE_NUMBER_START") lnStart = Number(val);
     else if (key === "LINE_NUMBER_INCREMENT") lnInc = Number(val) || 1;
     else if (key === "LINE_NUMBER_MAXIMUM") lnMax = Number(val) || 999999;
@@ -121,10 +125,11 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
 
   const fmt = (token: string, value: number | string): string => {
     if (typeof value === "string") return value;
-    const d = pp.vars[token]?.decimals ?? 3;
+    const v = pp.vars[token];
+    const d = v?.decimals ?? 3;
     const s = value.toFixed(d);
     const zero = (0).toFixed(d);
-    return s === `-${zero}` ? zero : s;
+    return `${v?.letter ?? token[0]}${s === `-${zero}` ? zero : s}`;
   };
 
   const render = (block: string, values: Record<string, number | string | undefined>): string[] => {

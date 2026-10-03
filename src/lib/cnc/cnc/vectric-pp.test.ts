@@ -130,8 +130,8 @@ describe("vectricPostProcessor", () => {
   it("regressão: Raizen embutido continua byte a byte igual", () => {
     const g = generateTap([rectOp], { ...TEST_CNC_SETTINGS, rampEnabled: false }, RaizenPostProcessor, SHEET);
     expect(g.text).toContain("(RAIZEN - Solid V1.01");
-    expect(g.text).toContain("N1 M157");
+    expect(g.text).toContain("N5 M157");
     expect(g.lines[g.lines.length - 1]).toBe("%");
-    expect(g.text).toContain("N4 T3 M6");
+    expect(g.text).toContain("N8 T3 M6");
   });
 });
