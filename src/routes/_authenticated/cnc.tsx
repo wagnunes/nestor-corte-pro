@@ -32,7 +32,7 @@ export const Route = createFileRoute("/_authenticated/cnc")({
 const num = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(",", ".")));
 
 function CncPage() {
-  const { nesting, pieces, project, setProject } = useCnc();
+  const { nesting, nestingStale, pieces, project, setProject } = useCnc();
   const cnc = cncSettingsOf(project.settings);
   const [idx, setIdx] = useState(0);
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
@@ -308,11 +308,11 @@ function CncPage() {
                 <option key={i} value={i}>{x.filename.replace(".tap", "")} {x.text ? "✓" : "✗"}</option>
               ))}
               </select>
-              <button type="button" disabled={!r.text} onClick={() => { if (!r.text) return; downloadBlob(r.text, r.filename); toast.success(`${r.filename} exportado`); }} className="flex h-9 items-center gap-1.5 rounded bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40">
+              <button type="button" disabled={!r.text || nestingStale} onClick={() => { if (!r.text || nestingStale) return; downloadBlob(r.text, r.filename); toast.success(`${r.filename} exportado`); }} className="flex h-9 items-center gap-1.5 rounded bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40">
               <Download className="size-4" /> EXPORTAR TAP
               </button>
               {results.length > 1 && (
-              <button type="button" disabled={results.some((x) => !x.text)} onClick={async () => { const z = await buildAllTapsZip(results); if (z) downloadBlob(z, "CHAPAS_TAP.zip"); }} className="flex h-9 items-center gap-1.5 rounded border border-border bg-card px-3 text-sm font-medium hover:bg-secondary disabled:opacity-40">
+              <button type="button" disabled={nestingStale || results.some((x) => !x.text)} onClick={async () => { if (nestingStale) return; const z = await buildAllTapsZip(results); if (z) downloadBlob(z, "CHAPAS_TAP.zip"); }} className="flex h-9 items-center gap-1.5 rounded border border-border bg-card px-3 text-sm font-medium hover:bg-secondary disabled:opacity-40">
                 <Download className="size-4" /> Exportar todas (ZIP)
               </button>)}
             </div>

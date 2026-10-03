@@ -187,7 +187,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
   };
 
   const byId = new Map(pieces.map((p) => [p.id, p]));
-  const conflicts = validateNestingClearances({ sheets, unplaced: [], totalPieces: 0, averageUtilization: 0, createdAt: "" }, settings.sheet).conflictingInstanceIds;
+  const conflicts = validateNestingClearances({ sheets, unplaced: [], totalPieces: 0, averageUtilization: 0, createdAt: "" }, settings.sheet, pieces, settings).conflictingInstanceIds;
   const onPointerDown = (e: React.PointerEvent, slot?: Slot, item?: PlacedPiece) => {
     if (e.button !== 0) return;
     wrapRef.current?.setPointerCapture(e.pointerId);

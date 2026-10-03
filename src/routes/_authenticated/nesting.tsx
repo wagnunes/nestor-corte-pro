@@ -88,7 +88,7 @@ function NestingPage() {
   const sheet = nesting?.sheets[activeSheetIdx];
   const selectedItem = sheet?.items.find((i) => i.instanceId === selected) ?? null;
   const selectedPiece = pieces.find((p) => p.id === selectedItem?.pieceId) ?? null;
-  const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet);
+  const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet, pieces, project.settings);
 
   return (
     <div className="nesting-page flex min-h-0 flex-col">
