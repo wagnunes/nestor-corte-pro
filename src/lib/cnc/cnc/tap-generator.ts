@@ -1,5 +1,6 @@
 /** TapGenerator: ordena operações, agrupa por ferramenta e monta o arquivo com o pós. */
 import { CNC_OP_LABELS, type CncMove, type CncOperation, type CncOpKind, type CncSettings, type Pt } from "./types";
+import { originMirrorsArcs, SHEET_ORIGIN_LABELS, transformForOrigin, type SheetOrigin } from "../coordinates";
 import type { PostProcessor } from "./raizen-post";
 import { ToolManager } from "./tool-manager";
 
@@ -112,8 +113,18 @@ export interface GenerateResult {
   toolsUsed: number[];
 }
 
-export function generateTap(ordered: CncOperation[], cnc: CncSettings, post: PostProcessor): GenerateResult {
-  // X/Y seguem diretamente a origem inferior-esquerda da chapa. Z+ afasta da mesa.
+export function generateTap(
+  ordered: CncOperation[],
+  cnc: CncSettings,
+  post: PostProcessor,
+  sheet?: { width: number; height: number },
+): GenerateResult {
+  // X/Y seguem a origem inferior-esquerda da chapa, convertidas ao ponto zero
+  // escolhido (cnc.sheetOrigin) na emissão de cada movimento. Z+ afasta da mesa.
+  const origin: SheetOrigin = cnc.sheetOrigin ?? "bl";
+  const flipArc = originMirrorsArcs(origin);
+  const tx = (x: number, y: number): Pt =>
+    sheet ? transformForOrigin(x, y, sheet.width, sheet.height, origin) : { x, y };
   const tm = new ToolManager(cnc);
   const raw: string[] = [];
   const moves: CncMove[] = [];
