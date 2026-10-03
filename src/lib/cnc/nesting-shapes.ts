@@ -59,7 +59,7 @@ function shape(piece: Piece, item: PlacedPiece, settings: ProjectSettings): Shap
 }
 
 function inflated(paths: Clipper.Paths, gap: number): Clipper.Paths {
-  if (gap <= 0) return paths;
+  if (gap === 0) return paths;
   const offset = new Clipper.ClipperOffset(2, SCALE / 10);
   offset.AddPaths(paths, Clipper.JoinType.jtMiter, Clipper.EndType.etClosedPolygon);
   const result: Clipper.Paths = [];
@@ -80,16 +80,18 @@ function intersection(a: Clipper.Paths, b: Clipper.Paths): number {
 export function shapesClear(a: PlacedPiece, pa: Piece, b: PlacedPiece, pb: Piece, settings: ProjectSettings, gap: number): boolean {
   if (a.x > b.x + b.width + gap || b.x > a.x + a.width + gap || a.y > b.y + b.height + gap || b.y > a.y + a.height + gap) return true;
   const aa = shape(pa, a, settings), bb = shape(pb, b, settings);
-  const expanded = inflated([aa.outer], gap);
-  const overlap = intersection(expanded, [bb.outer]);
-  if (overlap < 1) return true;
-  // A hole belongs to the same material as its enclosing part until it is cut;
-  // only a proven through-cut permits nesting a complete other part inside it.
-  const insideHoles = aa.holes.reduce((sum, hole) => sum + intersection(inflated([hole], -gap), [bb.outer]), 0);
-  if (overlap - insideHoles < 1) return true;
-  const reverse = intersection(inflated([bb.outer], gap), [aa.outer]);
-  const reverseHoles = bb.holes.reduce((sum, hole) => sum + intersection(inflated([hole], -gap), [aa.outer]), 0);
-  return reverse - reverseHoles < 1;
+  // Expanded solid minus contracted holes: the gap is reserved both outside
+  // each part and along the wall of each genuinely through-cut void.
+  const solid = (s: Shape): Clipper.Paths => {
+    const c = new Clipper.Clipper();
+    c.AddPaths(inflated([s.outer], gap), Clipper.PolyType.ptSubject, true);
+    const holes = s.holes.flatMap((hole) => inflated([hole], -gap));
+    if (holes.length) c.AddPaths(holes, Clipper.PolyType.ptClip, true);
+    const result: Clipper.Paths = [];
+    c.Execute(Clipper.ClipType.ctDifference, result, Clipper.PolyFillType.pftNonZero, Clipper.PolyFillType.pftNonZero);
+    return result;
+  };
+  return intersection(solid(aa), solid(bb)) < 1;
 }
 
 export function shapeWithinSheet(item: PlacedPiece, piece: Piece, width: number, height: number, margin: number): boolean {
