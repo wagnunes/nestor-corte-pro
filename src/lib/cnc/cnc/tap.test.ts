@@ -43,7 +43,7 @@ describe("exportação TAP Raizen", () => {
     expect(lines[7]).toBe("N8 T1 M6");
     expect(lines[9]).toBe("N10 M150");
     expect(lines[10]).toBe("( PONTO ZERO: INFERIOR ESQUERDO )");
-    expect(lines[11]).toMatch(/^N11G00X\d+\.\d{3}Y\d+\.\d{3}$/);
+    expect(lines[11]).toMatch(/^N12G00X\d+\.\d{3}Y\d+\.\d{3}$/);
     expect(lines.some((l) => /^N\d+G1X[\d.]+Y[\d.]+Z14\.000F600\.0$/.test(l))).toBe(true);
     expect(lines.some((l) => /G00X[\d.]+Y[\d.]+Z20\.080$/.test(l))).toBe(true);
     expect(lines.some((l) => /G3X[\d.-]+Y[\d.-]+I-?[\d.]+J-?[\d.]+/.test(l))).toBe(true);
