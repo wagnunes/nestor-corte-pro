@@ -398,6 +398,8 @@ function runNestingGroup(
     height: sheet.height - 2 * sheet.margin,
   };
   const { list, skipped } = expandInstances(pieces, settings);
+  const byId = new Map(pieces.map((p) => [p.id, p]));
+  const hasContours = pieces.some((p) => (p.contour?.length ?? 0) >= 3 || p.operations.some((op) => op.type === "INNER_CUT" || op.type === "RECESS"));
 
   // Peças que não caberiam em nenhuma chapa (nem rotacionadas) → registradas antes.
   const impossible: NestingResult["unplaced"] = [];
@@ -437,6 +439,7 @@ function runNestingGroup(
       }
     }
     if (best) {
+      if (hasContours) best.s.placed = fillByContour(best.rest, best.s.placed, ou, settings, byId, "bl");
       offcutSheets.push({ offcut, s: best.s });
       feasible = best.rest;
     }
@@ -513,6 +516,26 @@ function runNestingGroup(
   }
 
   const sheetsOut = bestSheets ?? [];
+  if (hasContours) {
+    // The MaxRects result remains a safe baseline; contour candidates may add
+    // pieces in free voids without ever removing a previously placed part.
+    const rest = [...feasible].filter((inst) => !sheetsOut.some((s) => s.placed.some((p) => p.instanceId === `${inst.pieceId}#${inst.copyIndex}`)));
+    for (const s of sheetsOut) s.placed = fillByContour(rest, s.placed, usable, settings, byId, "bl");
+    // Compare a contour-first layout as well: concave profiles may interleave
+    // even when their bounding boxes would not permit MaxRects to place them.
+    const trial = [...feasible].sort(SORTERS[0]);
+    const contourSheets: MaxRectsSheet[] = [];
+    let guard = 0;
+    while (trial.length && guard++ < 5000) {
+      const sheet = new MaxRectsSheet(usable, settings.sheet.gap);
+      sheet.placed = fillByContour(trial, [], usable, settings, byId, "bl");
+      if (!sheet.placed.length) break;
+      contourSheets.push(sheet);
+    }
+    if (!trial.length && (contourSheets.length < sheetsOut.length || (contourSheets.length === sheetsOut.length && contourSheets[contourSheets.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0) < sheetsOut[sheetsOut.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0)))) {
+      sheetsOut.splice(0, sheetsOut.length, ...contourSheets);
+    }
+  }
   const placedIds = new Set([
     ...sheetsOut.flatMap((s) => s.placed.map((p) => p.instanceId)),
     ...offcutSheets.flatMap((o) => o.s.placed.map((p) => p.instanceId)),
@@ -527,7 +550,7 @@ function runNestingGroup(
   onProgress?.(100);
 
   const toSheet = (s: MaxRectsSheet, width: number, height: number, offcutId?: string): NestedSheet => {
-    const usedArea = s.placed.reduce((a, p) => a + p.width * p.height, 0);
+    const usedArea = s.placed.reduce((a, p) => a + actualArea(byId.get(p.pieceId) ?? { width: p.width, height: p.height } as Piece), 0);
     const origin = settings.cnc?.sheetOrigin ?? "bl";
     return {
       index: 0,
