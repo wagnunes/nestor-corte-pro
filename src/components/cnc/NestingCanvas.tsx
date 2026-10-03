@@ -11,6 +11,9 @@ import { sheetName } from "@/lib/cnc/sheet-naming";
 import { fetchNestingTextures, materialKey } from "@/lib/cnc/material-textures";
 import { Button } from "@/components/ui/button";
 import { Images, Maximize2, Minus, Plus } from "lucide-react";
+import { cutoutContours, outerContour, shapesClear } from "@/lib/cnc/nesting-shapes";
+import { toSheet } from "@/lib/cnc/dxf";
+import { decodePoints } from "@/lib/cnc/geometry";
 
 interface Props {
   sheets: NestedSheet[];
@@ -51,13 +54,14 @@ function layoutSheets(sheets: NestedSheet[], width: number, height: number) {
   return best ?? { slots: [], width: 0, height: 0 };
 }
 
-function overlappingIds(items: PlacedPiece[]): Set<string> {
+function overlappingIds(items: PlacedPiece[], pieces: Map<string, Piece>, settings: ProjectSettings): Set<string> {
   const out = new Set<string>();
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
       const a = items[i]!;
       const b = items[j]!;
-      if (a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height) {
+      const pa = pieces.get(a.pieceId), pb = pieces.get(b.pieceId);
+      if (pa && pb && !shapesClear(a, pa, b, pb, settings, settings.sheet.gap)) {
         out.add(a.instanceId);
         out.add(b.instanceId);
       }
@@ -236,7 +240,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
         <div className="absolute left-0 top-0" style={{ width: layout.width, height: layout.height, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`, transformOrigin: "0 0" }}>
           {layout.slots.map((slot) => {
             const sheet = slot.sheet;
-            const overlaps = overlappingIds(sheet.items);
+            const overlaps = overlappingIds(sheet.items, byId, settings);
             const flipY = (y: number, h: number) => sheetRectToSvg(0, y, 0, h, sheet.height).y;
             const sheetTextures = new Map<string, (typeof textures)[number]>();
             if (showTextures) {
@@ -261,6 +265,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
                   </defs>}
                   <rect x={0} y={0} width={sheet.width} height={sheet.height} fill="var(--color-card)" stroke={slot.index === activeIndex ? "var(--color-primary)" : "var(--color-foreground)"} strokeWidth={slot.index === activeIndex ? 9 : 3} />
                   <rect x={settings.sheet.margin} y={settings.sheet.margin} width={Math.max(0, sheet.width - 2 * settings.sheet.margin)} height={Math.max(0, sheet.height - 2 * settings.sheet.margin)} fill="none" stroke="var(--color-muted-foreground)" strokeDasharray="24 24" strokeWidth={3} />
+                  <circle cx={sheetOrigin === "br" || sheetOrigin === "tr" ? sheet.width : 0} cy={sheetOrigin === "tl" || sheetOrigin === "tr" ? 0 : sheet.height} r={18} fill="var(--color-primary)" stroke="var(--color-card)" strokeWidth={4} pointerEvents="none" />
                   {sheet.items.map((item) => {
                     const piece = byId.get(item.pieceId);
                     const isSel = selected === item.instanceId;
@@ -273,11 +278,16 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
                     const texture = showTextures ? texturesByName.get(materialKey(piece?.material ?? sheet.material ?? "")) : null;
                     const textureColor = texture && /^#[0-9a-fA-F]{6}$/.test(texture.color_hex) ? texture.color_hex : null;
                     const inscriptionRotation = sheetOrigin === "tr" && piece && !piece.rotationLocked ? `rotate(180 ${x + w / 2} ${y + h / 2})` : undefined;
+                    const outline = piece ? outerContour(piece, item).map((p) => `${p.x},${flipY(p.y, 0)}`).join(" ") : undefined;
+                    const holes = piece ? cutoutContours(piece, item, settings).map((hole) => hole.map((p) => `${p.x},${flipY(p.y, 0)}`).join(" ")) : [];
+                    const form = outline ? { points: outline } : { points: `${x},${y} ${x + w},${y} ${x + w},${y + h} ${x},${y + h}` };
                     return (
                       <g key={item.instanceId} onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, slot, item); }}>
-                        <rect x={x} y={y} width={w} height={h} fill={textureColor ?? (over ? "color-mix(in oklab, var(--color-critical) 18%, transparent)" : isSel ? "color-mix(in oklab, var(--color-accent) 22%, transparent)" : "color-mix(in oklab, var(--color-op-cut) 10%, transparent)")} stroke={over ? "var(--color-critical)" : isSel ? "var(--color-primary)" : colors.CORTE} strokeWidth={over || isSel ? 7 : 4} strokeDasharray={over ? "20 12" : undefined} className="cursor-move" />
-                        {texture?.url && <rect x={x} y={y} width={w} height={h} fill={`url(#nesting-texture-${slot.index}-${texture.id})`} pointerEvents="none" />}
-                        {texture && (over || isSel) && <rect x={x} y={y} width={w} height={h} fill={over ? "var(--color-critical)" : "var(--color-accent)"} opacity="0.22" pointerEvents="none" />}
+                        {piece?.contour && piece.contour.length >= 3 && <rect x={x} y={y} width={w} height={h} fill="none" stroke="var(--color-muted-foreground)" strokeWidth={1} strokeDasharray="12 12" pointerEvents="none" />}
+                        <polygon {...form} fill={textureColor ?? (over ? "color-mix(in oklab, var(--color-critical) 18%, transparent)" : isSel ? "color-mix(in oklab, var(--color-accent) 22%, transparent)" : "color-mix(in oklab, var(--color-op-cut) 10%, transparent)")} stroke={over ? "var(--color-critical)" : isSel ? "var(--color-primary)" : colors.CORTE} strokeWidth={over || isSel ? 7 : 4} strokeDasharray={over ? "20 12" : undefined} className="cursor-move" />
+                        {texture?.url && <polygon {...form} fill={`url(#nesting-texture-${slot.index}-${texture.id})`} pointerEvents="none" />}
+                        {texture && (over || isSel) && <polygon {...form} fill={over ? "var(--color-critical)" : "var(--color-accent)"} opacity="0.22" pointerEvents="none" />}
+                        {holes.map((points, idx) => <polygon key={idx} points={points} fill="var(--color-card)" stroke={colors.POCKET} strokeWidth={2} pointerEvents="none" />)}
                         {piece && <PieceOperations piece={piece} item={item} px={(mm) => mm} flipY={flipY} colors={colors} />}
                         {piece && (piece.grainDirection === "horizontal" || piece.grainDirection === "vertical") && <GrainArrow x={x} y={y} w={w} h={h} horizontal={(piece.grainDirection === "horizontal") !== rotated} color={colors.VEIO} />}
                         {w > 130 && h > 70 && <text x={x + 14} y={y + 40} transform={inscriptionRotation} fontSize={32} fill="var(--color-foreground)" stroke={texture ? "var(--color-card)" : undefined} strokeWidth={texture ? 8 : undefined} paintOrder={texture ? "stroke" : undefined} className="num pointer-events-none">{item.code}</text>}
@@ -350,24 +360,13 @@ function PieceOperations({
   flipY: (y: number, h: number) => number;
   colors: OperationColors;
 }) {
-  const pw = piece.width ?? 0;
-  const ph = piece.height ?? 0;
-  const map = (lx: number, ly: number) => {
-    switch (item.rotation) {
-      case 90:
-        return { x: item.x + (ph - ly), y: item.y + lx };
-      case 180:
-        return { x: item.x + (pw - lx), y: item.y + (ph - ly) };
-      case 270:
-        return { x: item.x + ly, y: item.y + (pw - lx) };
-      default:
-        return { x: item.x + lx, y: item.y + ly };
-    }
-  };
+  const map = (lx: number, ly: number) => toSheet(item, piece, lx, ly);
   return (
     <g pointerEvents="none">
       {piece.operations.map((op) => {
         const stroke = colorFor(colors, layerForOperation(op.type));
+        const poly = decodePoints(op.metadata?.["points"]);
+        if (poly.length >= 3) return <polygon key={op.id} points={poly.map((p) => { const m = map(p.x, p.y); return `${px(m.x)},${flipY(m.y, 0)}`; }).join(" ")} fill="none" stroke={stroke} strokeWidth={2} />;
         if (op.diameter !== null && op.x !== null && op.y !== null) {
           const c = map(op.x, op.y);
           const r = px(op.diameter / 2);
