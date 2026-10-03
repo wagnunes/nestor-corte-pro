@@ -1,0 +1,18 @@
+# Nesting pelo formato real das peças e pelo ponto zero
+
+## Resultado esperado
+- As peças aparecem no Nesting com o mesmo contorno, furos e recortes representados no DXF gerado, na posição e rotação corretas.
+- Peças com formato irregular podem se encaixar nos espaços que seu contorno realmente deixa; o plano parte do canto escolhido como ponto zero em todas as chapas, inclusive sobras.
+- Nenhum ganho de aproveitamento pode comprometer margem, distância entre cortes, operações internas ou segurança da usinagem. DXF e .TAP continuam correspondendo ao plano mostrado.
+
+## O que será feito
+1. **Unificar a geometria.** Usar o contorno real já associado a cada peça para desenho, encaixe e validação, com retângulo como alternativa quando não houver contorno válido. Desenhar no Nesting também recortes poligonais presentes nos dados, respeitando as mesmas posições e rotações das saídas DXF.
+2. **Encaixar por contorno.** Substituir a decisão de ocupação baseada apenas no retângulo envolvente por encaixe de polígonos com verificação robusta de interseção e distância mínima entre cortes. Gerar posições candidatas próximas ao canto selecionado e aos limites/contornos das peças já colocadas; preservar margem, GAP, veio, bloqueios de rotação e agrupamento por material/espessura. Procurar posições nos vazios de peças recortadas **somente** quando o recorte for comprovadamente passante, fechado, geometricamente válido e couber outra peça com as folgas exigidas; caso contrário, manter o vazio indisponível para encaixe.
+3. **Sincronizar o ponto zero.** Ao alterar o canto, recalcular o plano antes de apresentá-lo como atual. Exibir o marcador 0,0 no canto físico de cada chapa, em vez de apenas um indicador fixo no quadro. Usar a mesma orientação nas sobras e na edição manual. Impedir exportar um plano desatualizado após mudar o ponto zero ou a geometria.
+4. **Conferir consistência.** Garantir que a peça movimentada, girada ou transferida siga a mesma validação de contorno do encaixe automático; atualizar aproveitamento sem contar áreas vazias como material aproveitado. Comparar as posições, contornos e operações do Nesting com o DXF R12 e com os movimentos do .TAP, mantendo a conversão para o zero da máquina somente na emissão do .TAP.
+5. **Validar cenários reais.** Testar os quatro cantos e chapas de sobra, peças retangulares e irregulares, rotações permitidas/bloqueadas, cavidades passantes e não passantes, GAP/margem, edição manual e projetos salvos anteriormente. Conferir visualmente lado a lado Nesting, DXF e CNC em tela grande e estreita.
+
+## Detalhes técnicos
+- O modelo `Piece.contour` já guarda contornos importados; o DXF R12 e o gerador CNC já usam esse campo. O visor do Nesting desenha apenas `PlacedPiece.width/height`; o empacotador e a validação de folgas também operam por retângulos. Isso explica por que desenhar só um polígono na tela não resolveria o aproveitamento solicitado.
+- Adotar uma biblioteca mantida de geometria poligonal para operações booleanas/offsets e cálculo de espaços de colisão, com precisão fixa em milímetros e testes de degeneração. Conservar as caixas envolventes para rejeição rápida, mas validar cada colocação por geometria real. Não tratar furos de broca ou bolsões cegos como espaço livre; só recortes passantes documentados nos dados poderão receber outra peça.
+- A configuração de canto já é armazenada no projeto, mas a mudança atual só marca o plano como desatualizado, enquanto o visor troca imediatamente os eixos. Vincular o resultado à orientação usada no processamento e não permitir misturar posições antigas com o novo zero. Preservar coordenadas internas com origem inferior esquerda e evitar espelhamento ou conversão duplicada nas exportações.
