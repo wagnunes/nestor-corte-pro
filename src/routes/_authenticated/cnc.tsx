@@ -99,13 +99,38 @@ function CncPage() {
   const updateTool = (i: number, patch: Partial<CncTool>) =>
     save({ tools: cnc.tools.map((t, k) => (k === i ? { ...t, ...patch } : t)) });
 
+  const [tab, setTab] = useState<"simulacao" | "configuracoes">("simulacao");
+
   return (
     <div className="cnc-page sheet-workspace-page flex min-h-0 flex-col">
       <PageHeader title="Exportar para CNC" />
-      <div className="sheet-workspace grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
+      <div className="flex items-center gap-1 border-b border-border px-1" role="tablist" aria-label="Guias da tela CNC">
+        {([
+          ["simulacao", "Simulação e exportação"],
+          ["configuracoes", "Configurações CNC / Pós-processador"],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={cn(
+              "rounded-t border-b-2 px-4 py-2 text-sm font-medium transition-colors",
+              tab === key
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="sheet-workspace grid min-h-0 flex-1 gap-3">
 
-      <aside className="sheet-workspace-side min-w-0 space-y-4 overflow-y-auto pl-1 lg:order-2" aria-label="Configurações CNC">
-        <h2 className="text-sm font-semibold">Configurações CNC / Pós-processador Raizen</h2>
+      {tab === "configuracoes" && (
+      <aside className="sheet-workspace-side grid min-w-0 content-start gap-4 overflow-y-auto pl-1 xl:grid-cols-2" aria-label="Configurações CNC">
+        <h2 className="text-sm font-semibold xl:col-span-2">Configurações CNC / Pós-processador Raizen</h2>
 
         <div className="rounded border border-border bg-secondary/30 p-3 space-y-2">
           <p className="tech-label">Perfis de máquina (reutilizáveis em qualquer projeto)</p>
@@ -183,7 +208,7 @@ function CncPage() {
           <NumField label="Película na 1ª passagem (mm)" value={cnc.onionSkin ?? 1} onChange={(v) => save({ onionSkin: v })} />
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto xl:col-span-2">
           <table className="w-full min-w-[720px] text-xs">
             <thead className="text-left text-muted-foreground">
               <tr><th className="p-1">Ferramenta</th><th className="p-1">Descrição</th><th className="p-1">Diâmetro</th><th className="p-1">Spindle</th><th className="p-1">Avanço corte</th><th className="p-1">Avanço mergulho</th><th className="p-1">Prof. por passada (0 = única)</th><th /></tr>
@@ -234,7 +259,7 @@ function CncPage() {
           </div>
         </div>
 
-        <div>
+        <div className="xl:col-span-2">
           <p className="tech-label mb-2">Ferramenta por camada da chapa{r ? ` — ${r.filename.replace(".tap", "")}` : ""}</p>
           {sheetLayers.length === 0 ? (
             <p className="text-xs text-muted-foreground">Execute o nesting para listar as camadas das chapas.</p>
@@ -274,7 +299,7 @@ function CncPage() {
           </div>
         </div>
 
-        <details className="rounded border border-border bg-secondary/30 p-3">
+        <details className="rounded border border-border bg-secondary/30 p-3 xl:col-span-2">
           <summary className="cursor-pointer text-xs font-medium">Padrão por tipo de operação (fallback)</summary>
           <div className="mt-3 grid gap-2">
             {CNC_OP_KINDS.map((k) => (
@@ -289,11 +314,17 @@ function CncPage() {
           <p className="mt-2 text-xs text-muted-foreground">Furos com diâmetro diferente da broca da camada são feitos por interpolação circular (G2/G3) com a ferramenta de "Furo interpolado".</p>
         </details>
       </aside>
+      )}
 
-      {!nesting || !r ? (
-        <p className="technical-viewer order-1 flex min-h-0 items-center justify-center p-6 text-sm text-muted-foreground">Execute o nesting para gerar os arquivos .TAP.</p>
+      {tab === "simulacao" && (!nesting || !r ? (
+        <p className="technical-viewer flex min-h-0 items-center justify-center p-6 text-sm text-muted-foreground">Execute o nesting para gerar os arquivos .TAP.</p>
       ) : (
-        <section className="cnc-console order-1 flex min-h-0 min-w-0 flex-col overflow-hidden border border-border bg-card lg:order-1" aria-label="Visualização CNC">
+        <section className="cnc-console flex min-h-0 min-w-0 flex-col overflow-hidden border border-border bg-card" aria-label="Visualização CNC">
+          {nestingStale && (
+            <p className="flex items-center gap-2 border-b border-warning/40 bg-warning/10 px-4 py-2 text-xs font-medium text-warning">
+              <AlertTriangle className="size-4" /> NESTING DESATUALIZADO — reprocesse o nesting antes de exportar os arquivos .TAP.
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
               <span className={cn("size-2.5 shrink-0 rounded-full", r.text ? "bg-success" : "bg-critical")} />
@@ -355,7 +386,7 @@ function CncPage() {
             <ToolpathSimulation result={r} pieces={pieces} tools={cnc.tools} />
           </div>
         </section>
-      )}
+      ))}
       </div>
     </div>
   );
