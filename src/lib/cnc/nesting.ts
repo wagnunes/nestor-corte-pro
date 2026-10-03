@@ -7,6 +7,7 @@ import { checkCollision, type Rect } from "./geometry";
 import { assignSheetMaterialIndexes } from "./sheet-naming";
 import type { NestedSheet, NestingResult, Piece, PlacedPiece, ProjectSettings, Rotation } from "./types";
 import { offcutKey, type Offcut } from "./offcuts";
+import type { SheetOrigin } from "./coordinates";
 
 interface Instance {
   pieceId: string;
@@ -245,6 +246,25 @@ function groupKey(p: Piece, settings: ProjectSettings): string {
   return `${th === null ? "NA" : th.toFixed(2)}|${mat}`;
 }
 
+/** Reorienta o resultado físico do encaixe, mantendo o modelo em origem inferior esquerda.
+ * Inverter a posição dos retângulos não inverte a geometria local da peça: somente
+ * a rotação de 180° (quando permitida) altera furos, recortes e contornos locais.
+ */
+function orientSheetItems(items: PlacedPiece[], width: number, height: number, origin: SheetOrigin, pieces: Piece[]): PlacedPiece[] {
+  if (origin === "bl") return items;
+  const byId = new Map(pieces.map((piece) => [piece.id, piece]));
+  return items.map((item) => {
+    const piece = byId.get(item.pieceId);
+    const canRotate = piece && !piece.rotationLocked;
+    return {
+      ...item,
+      x: origin === "br" || origin === "tr" ? width - item.x - item.width : item.x,
+      y: origin === "tl" || origin === "tr" ? height - item.y - item.height : item.y,
+      rotation: origin === "tr" && canRotate ? ((item.rotation + 180) % 360) as Rotation : item.rotation,
+    };
+  });
+}
+
 export interface NestingOptions {
   /** Busca local adicional após as 20 combinações (mais aproveitamento). */
   advanced?: boolean;
@@ -450,6 +470,7 @@ function runNestingGroup(
 
   const toSheet = (s: MaxRectsSheet, width: number, height: number, offcutId?: string): NestedSheet => {
     const usedArea = s.placed.reduce((a, p) => a + p.width * p.height, 0);
+    const origin = settings.cnc?.sheetOrigin ?? "bl";
     return {
       index: 0,
       materialIndex: 0,
@@ -457,7 +478,7 @@ function runNestingGroup(
       height,
       thickness: groupThickness,
       material: groupMaterial,
-      items: s.placed,
+      items: orientSheetItems(s.placed, width, height, origin, pieces),
       usedArea,
       usableArea: s.usableArea,
       utilization: (usedArea / s.usableArea) * 100,
