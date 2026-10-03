@@ -17,3 +17,4 @@
 - [x] Retirar a barra esquerda do Nesting e colocar a peça selecionada na coluna direita.
 - [x] Aplicar texturas cadastradas apenas às peças no Nesting, com alternância rápida e fundo da chapa neutro.
 - [x] Distinguir cortes, furos e deslocamentos na prévia animada CNC e navegar pela sequência antes da exportação.
+- [x] Ponto zero das chapas: 4 cantos, vale para todo o projeto, .TAP convertido e indicador de eixos no Nesting

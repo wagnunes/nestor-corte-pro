@@ -29,3 +29,4 @@
 - Texturas do Nesting vêm do catálogo privado por nome exato normalizado do material, só nas peças; manter fundo da chapa neutro e exportações independentes da visualização.
 - Nesting avançado = busca local determinística sobre as 20 combinações, aceitando só melhorias; ordem do .TAP refinada por 2-opt/Or-opt dentro de cada grupo ferramenta/prioridade, sem mudar geometria.
 - Prévia animada CNC deriva ordem e categorias de `SheetTapResult.moves` emitidos junto com o .TAP, sem reinterpretar DXF nem alterar o pós-processador, para que a conferência reflita o arquivo exportável.
+- Ponto zero da chapa: `CncSettings.sheetOrigin` (bl/br/tl/tr, padrão bl) vale para todo o projeto; o .TAP converte X/Y na emissão (`transformForOrigin`), troca G2↔G3 ao espelhar um eixo e registra o canto no cabeçalho; DXF e modelo interno continuam na origem inferior esquerda.
