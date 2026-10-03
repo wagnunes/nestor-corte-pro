@@ -124,9 +124,9 @@ describe("vectricPostProcessor", () => {
     const feeds = g.lines.filter((l) => l.includes("G01"));
     expect(feeds.length).toBeGreaterThan(3);
     // mergulho com F500 (avanço diferente) → F aparece; contorno repete F7500 → omitido
-    expect(feeds[1]).toContain("F500.0");
-    expect(feeds[2]).toContain("F7500.0");
-    expect(feeds[3]).not.toContain("F");
+    expect(feeds[0]).toContain("F500.0");
+    expect(feeds[1]).toContain("F7500.0");
+    expect(feeds[2]).not.toContain("F");
   });
 
   it("regressão: Raizen embutido continua byte a byte igual", () => {
