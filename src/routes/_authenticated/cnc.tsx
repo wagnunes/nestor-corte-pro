@@ -129,8 +129,8 @@ function CncPage() {
       <div className="sheet-workspace grid min-h-0 flex-1 gap-3">
 
       {tab === "configuracoes" && (
-      <aside className="sheet-workspace-side min-w-0 space-y-4 overflow-y-auto pl-1" aria-label="Configurações CNC">
-        <h2 className="text-sm font-semibold">Configurações CNC / Pós-processador Raizen</h2>
+      <aside className="sheet-workspace-side grid min-w-0 content-start gap-4 overflow-y-auto pl-1 xl:grid-cols-2" aria-label="Configurações CNC">
+        <h2 className="text-sm font-semibold xl:col-span-2">Configurações CNC / Pós-processador Raizen</h2>
 
         <div className="rounded border border-border bg-secondary/30 p-3 space-y-2">
           <p className="tech-label">Perfis de máquina (reutilizáveis em qualquer projeto)</p>
@@ -381,7 +381,7 @@ function CncPage() {
             <ToolpathSimulation result={r} pieces={pieces} tools={cnc.tools} />
           </div>
         </section>
-      )}
+      ))}
       </div>
     </div>
   );
