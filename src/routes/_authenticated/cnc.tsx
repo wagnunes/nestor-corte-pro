@@ -8,6 +8,7 @@ import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildAllTapsZip, cncSettingsOf, exportSheetTap, type SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
 import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/lib/cnc/cnc/types";
+import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
 import { applyProfile, loadProfiles, profileFromSettings, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
 import { parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
@@ -135,6 +136,18 @@ function CncPage() {
           <Field label="Nome da máquina"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.machineName} onChange={(e) => save({ machineName: e.target.value })} /></Field>
           <Field label="Pós-processador"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.postProcessor} readOnly /></Field>
           <Field label="Unidade"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value="mm" readOnly /></Field>
+          <Field label="Ponto zero da chapa">
+            <select
+              aria-label="Ponto zero da chapa"
+              className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
+              value={cnc.sheetOrigin ?? "bl"}
+              onChange={(e) => save({ sheetOrigin: e.target.value as SheetOrigin })}
+            >
+              {(Object.keys(SHEET_ORIGIN_LABELS) as SheetOrigin[]).map((o) => (
+                <option key={o} value={o}>{SHEET_ORIGIN_LABELS[o]}</option>
+              ))}
+            </select>
+          </Field>
           <Field label="Autor no cabeçalho"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.author} onChange={(e) => save({ author: e.target.value })} /></Field>
           <NumField label="Altura de segurança (Z)" value={cnc.safeZ} onChange={(v) => save({ safeZ: v })} />
           <NumField label="Z de troca de ferramenta" value={cnc.toolChangeZ} onChange={(v) => save({ toolChangeZ: v })} />
