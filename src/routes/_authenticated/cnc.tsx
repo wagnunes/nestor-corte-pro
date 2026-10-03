@@ -208,7 +208,7 @@ function CncPage() {
           <NumField label="Película na 1ª passagem (mm)" value={cnc.onionSkin ?? 1} onChange={(v) => save({ onionSkin: v })} />
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto xl:col-span-2">
           <table className="w-full min-w-[720px] text-xs">
             <thead className="text-left text-muted-foreground">
               <tr><th className="p-1">Ferramenta</th><th className="p-1">Descrição</th><th className="p-1">Diâmetro</th><th className="p-1">Spindle</th><th className="p-1">Avanço corte</th><th className="p-1">Avanço mergulho</th><th className="p-1">Prof. por passada (0 = única)</th><th /></tr>
@@ -259,7 +259,7 @@ function CncPage() {
           </div>
         </div>
 
-        <div>
+        <div className="xl:col-span-2">
           <p className="tech-label mb-2">Ferramenta por camada da chapa{r ? ` — ${r.filename.replace(".tap", "")}` : ""}</p>
           {sheetLayers.length === 0 ? (
             <p className="text-xs text-muted-foreground">Execute o nesting para listar as camadas das chapas.</p>
@@ -299,7 +299,7 @@ function CncPage() {
           </div>
         </div>
 
-        <details className="rounded border border-border bg-secondary/30 p-3">
+        <details className="rounded border border-border bg-secondary/30 p-3 xl:col-span-2">
           <summary className="cursor-pointer text-xs font-medium">Padrão por tipo de operação (fallback)</summary>
           <div className="mt-3 grid gap-2">
             {CNC_OP_KINDS.map((k) => (
