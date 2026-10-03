@@ -222,7 +222,7 @@ export function simulationFootprints(motions: Motion[], tools: CncTool[], thickn
     const lastIndex = Math.floor(fraction * (motion.points.length - 1));
     const firstIndex = Math.ceil(entry * (motion.points.length - 1));
     const points = [start, ...motion.points.slice(firstIndex, lastIndex + 1), end];
-    return [{ points, diameter, point: motion.distance < 0.001 }];
+    return [{ points, diameter, point: motion.distance < 0.001, category: motionCategory(motion) }];
   });
 }
 
@@ -699,6 +699,7 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
                 ? (() => { const point = sheetPointToSvg(footprint.points[0] ?? { x: 0, y: 0 }, sheet.height); return <circle key={i} cx={point.x} cy={point.y} r={footprint.diameter / 2} fill={footprint.category === "hole" ? "var(--color-op-hole)" : "var(--color-op-cut)"} fillOpacity={0.75} />; })()
                 : <path key={i} d={pathOf(footprint.points, sheet.height)} fill="none" stroke={footprint.category === "hole" ? "var(--color-op-hole)" : "var(--color-op-cut)"} strokeWidth={footprint.diameter} strokeLinecap="round" strokeLinejoin="round" opacity={0.7} />)}
               {active && <g transform={`translate(${sheetPointToSvg(tip, sheet.height).x} ${sheetPointToSvg(tip, sheet.height).y})`}>
+                {category === "hole" && isCutting && <circle r={Math.max(10, (diameter ?? 0) / 2 + 5)} fill="none" stroke="var(--color-op-hole)" strokeWidth={2.5} vectorEffect="non-scaling-stroke" />}
                 {diameter !== null && <circle aria-label={`Ferramenta T${active.tool}, diâmetro ${diameter} mm`} r={diameter / 2} fill={isCutting ? category === "hole" ? "var(--color-op-hole)" : "var(--color-op-cut)" : "var(--color-warning)"} fillOpacity={0.35} stroke={isCutting ? category === "hole" ? "var(--color-op-hole)" : "var(--color-op-cut)" : "var(--color-warning)"} strokeWidth={1} vectorEffect="non-scaling-stroke" />}
                 <circle r={diameter === null ? 1 : Math.min(0.6, diameter / 8)} fill="var(--color-foreground)" />
               </g>}
