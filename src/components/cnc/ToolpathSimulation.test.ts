@@ -1,11 +1,41 @@
 import { describe, expect, it } from "vitest";
 import { defaultProject } from "@/lib/cnc/demo";
 import { TEST_CNC_SETTINGS, TEST_CNC_TOOLS } from "@/lib/cnc/cnc/test-tools";
-import { applyAxisLock, innerCutComparisons, measurementReadout, simulationFootprints, simulationMotions, smallPiecePasses, snapAxisAlignment, snapMeasurementPoint, zoomViewAt } from "./ToolpathSimulation";
+import { applyAxisLock, innerCutComparisons, measurementReadout, motionCategory, simulationFootprints, simulationMotions, simulationSequence, smallPiecePasses, snapAxisAlignment, snapMeasurementPoint, zoomViewAt } from "./ToolpathSimulation";
 import type { SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
 import type { CncMove, CncOperation } from "@/lib/cnc/cnc/types";
 
 describe("simulação dos movimentos do TAP", () => {
+  it("distingue furação vertical, interpolada, cortes e deslocamentos sem corte", () => {
+    const moves: CncMove[] = [
+      { g: "G00", x: 10, y: 20, z: 20, tool: 1, kind: "DRILL", operationId: "f1" },
+      { g: "G1", x: 10, y: 20, z: 8, tool: 1, kind: "DRILL", operationId: "f1" },
+      { g: "G3", x: 20, y: 20, fromX: 10, fromY: 20, i: 5, j: 0, tool: 8, kind: "BORE", operationId: "f2" },
+      { g: "G1", x: 30, y: 20, z: 8, tool: 3, kind: "OUTER_CUT", operationId: "c1" },
+    ];
+    const motions = simulationMotions(moves, TEST_CNC_TOOLS);
+    expect(motions.map(motionCategory)).toEqual(["rapid", "hole", "hole", "cut"]);
+    expect(motions[1]?.distance).toBe(0);
+    const footprints = simulationFootprints(motions, TEST_CNC_TOOLS, 15, motions.at(-1)?.end ?? 0);
+    expect(footprints.map((f) => [f.category, f.point])).toEqual([["hole", true], ["hole", false], ["cut", false]]);
+  });
+
+  it("navega pelas operações na mesma ordem dos movimentos emitidos, sem duplicar passadas", () => {
+    const op = (id: string, kind: CncOperation["kind"]): CncOperation => ({ id, kind, layer: "01_CORTE", pieceCode: id, operationId: null, tool: 3, depth: 15, zCut: -0.2, diameter: null, paths: [] });
+    const ops = [op("c1", "OUTER_CUT"), op("f1", "DRILL")];
+    const moves: CncMove[] = [
+      { g: "G00", x: 10, y: 10, z: 20, tool: 1, operationId: "f1", kind: "DRILL" },
+      { g: "G1", x: 10, y: 10, z: 5, tool: 1, operationId: "f1", kind: "DRILL" },
+      { g: "G00", x: 20, y: 20, z: 20, tool: 3, operationId: "c1", kind: "OUTER_CUT" },
+      { g: "G1", x: 40, y: 20, z: 1, tool: 3, operationId: "c1", kind: "OUTER_CUT", pass: 1 },
+      { g: "G1", x: 40, y: 20, z: -0.2, tool: 3, operationId: "c1", kind: "OUTER_CUT", pass: 2 },
+    ];
+    const motions = simulationMotions(moves, TEST_CNC_TOOLS);
+    expect(simulationSequence(motions, ops)).toEqual([
+      { id: "f1", kind: "DRILL", code: "f1", tool: 1, start: motions[0]?.start },
+      { id: "c1", kind: "OUTER_CUT", code: "c1", tool: 3, start: motions[2]?.start },
+    ]);
+  });
   it("separa as duas passadas por instância e por operação sem confundir códigos iguais", () => {
     const operation = (id: string, instanceId: string): CncOperation => ({ id, instanceId, kind: "OUTER_CUT", layer: "01_CORTE", pieceCode: "1401", operationId: null, tool: 3, depth: 15, zCut: -0.2, diameter: null, small: true, levels: [1, -0.2], paths: [] });
     const ops = [operation("op1", "copia1"), operation("op2", "copia2")];
