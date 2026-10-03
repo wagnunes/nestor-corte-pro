@@ -99,12 +99,37 @@ function CncPage() {
   const updateTool = (i: number, patch: Partial<CncTool>) =>
     save({ tools: cnc.tools.map((t, k) => (k === i ? { ...t, ...patch } : t)) });
 
+  const [tab, setTab] = useState<"simulacao" | "configuracoes">("simulacao");
+
   return (
     <div className="cnc-page sheet-workspace-page flex min-h-0 flex-col">
       <PageHeader title="Exportar para CNC" />
-      <div className="sheet-workspace grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
+      <div className="flex items-center gap-1 border-b border-border px-1" role="tablist" aria-label="Guias da tela CNC">
+        {([
+          ["simulacao", "Simulação e exportação"],
+          ["configuracoes", "Configurações CNC / Pós-processador"],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={cn(
+              "rounded-t border-b-2 px-4 py-2 text-sm font-medium transition-colors",
+              tab === key
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="sheet-workspace grid min-h-0 flex-1 gap-3">
 
-      <aside className="sheet-workspace-side min-w-0 space-y-4 overflow-y-auto pl-1 lg:order-2" aria-label="Configurações CNC">
+      {tab === "configuracoes" && (
+      <aside className="sheet-workspace-side min-w-0 space-y-4 overflow-y-auto pl-1" aria-label="Configurações CNC">
         <h2 className="text-sm font-semibold">Configurações CNC / Pós-processador Raizen</h2>
 
         <div className="rounded border border-border bg-secondary/30 p-3 space-y-2">
