@@ -314,11 +314,12 @@ function CncPage() {
           <p className="mt-2 text-xs text-muted-foreground">Furos com diâmetro diferente da broca da camada são feitos por interpolação circular (G2/G3) com a ferramenta de "Furo interpolado".</p>
         </details>
       </aside>
+      )}
 
-      {!nesting || !r ? (
-        <p className="technical-viewer order-1 flex min-h-0 items-center justify-center p-6 text-sm text-muted-foreground">Execute o nesting para gerar os arquivos .TAP.</p>
+      {tab === "simulacao" && (!nesting || !r ? (
+        <p className="technical-viewer flex min-h-0 items-center justify-center p-6 text-sm text-muted-foreground">Execute o nesting para gerar os arquivos .TAP.</p>
       ) : (
-        <section className="cnc-console order-1 flex min-h-0 min-w-0 flex-col overflow-hidden border border-border bg-card lg:order-1" aria-label="Visualização CNC">
+        <section className="cnc-console flex min-h-0 min-w-0 flex-col overflow-hidden border border-border bg-card" aria-label="Visualização CNC">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
               <span className={cn("size-2.5 shrink-0 rounded-full", r.text ? "bg-success" : "bg-critical")} />
