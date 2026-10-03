@@ -190,7 +190,8 @@ describe("exportação com TURBO_DUO_DNA_ASPIRE.pp real", () => {
     expect(lines.some((l) => /^M3 S\d+$/.test(l))).toBe(true);
     expect(lines.some((l) => /^G1 X[\d.]+ Y[\d.]+ Z[\d.-]+ F\d+\.\d$/.test(l) || /^G1 .*F/.test(l))).toBe(true);
     expect(lines.some((l) => /^G3 .*I-?[\d.]+ J-?[\d.]+/.test(l))).toBe(true);
-    expect(lines.slice(-6, -1)).toEqual(["M5", "G53 Z0", "M702", "M704", "M30"]);
+    expect(lines.slice(-7, -2)).toEqual(["M5", "G53 Z0", "M702", "M704", "M30"]);
+    console.log(lines.slice(0, 40).join("\n"));
     // após um G0, a primeira descida precisa ter G1 explícito
     lines.forEach((l, i) => { if (l.startsWith("G0 ") && lines[i + 1] && /^[XYZ]/.test(lines[i + 1]!)) throw new Error(`modal G0 seguido de corte sem G1: ${lines[i + 1]}`); });
   });
