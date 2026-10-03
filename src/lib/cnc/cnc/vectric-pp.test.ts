@@ -87,7 +87,7 @@ describe("parseVectricPp", () => {
     expect(pp.extension).toBe("nc");
     expect(pp.lineEnding).toBe("\r\n");
     expect(pp.lineNumbering).toEqual({ start: 10, increment: 10, maximum: 99999 });
-    expect(pp.blocks.HEADER).toHaveLength(3);
+    expect(pp.blocks["HEADER"]).toHaveLength(3);
   });
 
   it("bloqueia variável desconhecida", () => {

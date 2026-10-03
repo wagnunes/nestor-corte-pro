@@ -182,7 +182,7 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
     header: (t, s) => render("HEADER", base(t, s)),
     toolChange: (t, s) => render("TOOLCHANGE", base(t, s)),
     segment: (name) =>
-      pp.blocks.NEW_SEGMENT?.length ? render("NEW_SEGMENT", {}) : [`(${name.replace(/[()]/g, "")})`],
+      pp.blocks["NEW_SEGMENT"]?.length ? render("NEW_SEGMENT", {}) : [`(${name.replace(/[()]/g, "")})`],
     rapid: (x, y, z) => render("RAPID_MOVE", { X: x, Y: y, Z: z ?? undefined })[0] ?? "",
     feed: (x, y, z, f) => render("FEED_MOVE", { X: x, Y: y, Z: z, F: f, FC: f, FP: f })[0] ?? "",
     arc: (cw, x, y, i, j, f) =>
