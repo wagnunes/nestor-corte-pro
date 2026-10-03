@@ -283,19 +283,19 @@ function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usabl
       ys.add(p.y); ys.add(p.y - inst.height);
     }
   }
-  const grid = Math.max(10, Math.min(inst.width, inst.height) / 4);
+  const grid = Math.max(30, Math.min(inst.width, inst.height) / 3);
   if (items.length) {
     for (let x = usable.x; x <= usable.x + usable.width - inst.width; x += grid) xs.add(x);
     for (let y = usable.y; y <= usable.y + usable.height - inst.height; y += grid) ys.add(y);
   }
   const orderedX = [...xs].filter((x) => x >= usable.x - 1e-6 && x + inst.width <= usable.x + usable.width + 1e-6).sort((a, b) => right ? b - a : a - b);
   const orderedY = [...ys].filter((y) => y >= usable.y - 1e-6 && y + inst.height <= usable.y + usable.height + 1e-6).sort((a, b) => top ? b - a : a - b);
-  return { orderedX, orderedY };
+  return { orderedX: orderedX.slice(0, 35), orderedY: orderedY.slice(0, 35) };
 }
 
 function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin): PlacedPiece[] {
   const out = [...placed];
-  for (let i = 0; i < remaining.length && remaining.length <= 100 && out.length <= 100;) {
+  for (let i = 0; i < remaining.length && out.length <= 40;) {
     const inst = remaining[i];
     if (!inst) break;
     const piece = byId.get(inst.pieceId);
