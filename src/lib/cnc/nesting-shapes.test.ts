@@ -9,7 +9,7 @@ const piece = (id: string, contour?: { x: number; y: number }[]): Piece => ({
   id, code: id, name: id, material: "MDF", thickness: 15,
   width: 200, height: 200, quantity: 1, grainDirection: "none", rotationLocked: false,
   edgeBanding: { top: false, bottom: false, left: false, right: false },
-  face: "TOP", origin: { file: "test", line: 1, jsonPath: null }, operations: [], contour,
+  face: "TOP", origin: { file: "test", line: 1, jsonPath: null }, operations: [], ...(contour ? { contour } : {}),
 });
 const placed = (p: Piece, x: number, y: number): PlacedPiece => ({
   instanceId: `${p.id}#1`, pieceId: p.id, code: p.code, x, y, width: p.width ?? 0, height: p.height ?? 0, rotation: 0, copyIndex: 1,

@@ -15,7 +15,7 @@ function validPolygon(points: Point[]): boolean {
   if (!finite(points)) return false;
   const p = path(points);
   if (Math.abs(Clipper.Clipper.Area(p)) < SCALE * SCALE) return false;
-  const simple = Clipper.Clipper.SimplifyPolygon(p);
+  const simple = Clipper.Clipper.SimplifyPolygon(p, Clipper.PolyFillType.pftNonZero);
   return simple.length === 1 && Math.abs(area(simple) - Math.abs(Clipper.Clipper.Area(p))) < SCALE * SCALE;
 }
 
