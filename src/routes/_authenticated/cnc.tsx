@@ -62,6 +62,14 @@ function CncPage() {
     saveProfiles(next);
   };
 
+  const updateProfileOrigin = (id: string, origin: SheetOrigin) => {
+    const next = profiles.map((p) => (p.id === id ? { ...p, settings: { ...p.settings, sheetOrigin: origin } } : p));
+    setProfiles(next);
+    saveProfiles(next);
+    const p = next.find((x) => x.id === id);
+    if (p) toast.success(`Ponto zero de "${p.name}": ${SHEET_ORIGIN_LABELS[origin]}. Clique em Aplicar para usar no projeto.`);
+  };
+
   const save = (patch: Partial<CncSettings>) =>
     setProject({ ...project, settings: { ...project.settings, cnc: { ...cnc, ...patch } } });
 
@@ -122,6 +130,19 @@ function CncPage() {
                   <span className="text-xs text-muted-foreground">
                     {p.settings.tools.length} ferramentas · Z seguro {p.settings.safeZ} · sobrecorte {p.settings.throughOvercut}
                   </span>
+                  <label className="flex w-full items-center gap-2 text-xs text-muted-foreground">
+                    Ponto zero padrão
+                    <select
+                      aria-label={`Ponto zero padrão do perfil ${p.name}`}
+                      className="rounded border border-input bg-card px-1.5 py-0.5 text-xs text-foreground"
+                      value={p.settings.sheetOrigin ?? "bl"}
+                      onChange={(e) => updateProfileOrigin(p.id, e.target.value as SheetOrigin)}
+                    >
+                      {(Object.keys(SHEET_ORIGIN_LABELS) as SheetOrigin[]).map((o) => (
+                        <option key={o} value={o}>{SHEET_ORIGIN_LABELS[o]}</option>
+                      ))}
+                    </select>
+                  </label>
                   <span className="ml-auto flex items-center gap-1">
                     <button type="button" onClick={() => applyProfileById(p.id)} className="rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary">Aplicar</button>
                     <button type="button" aria-label={`Excluir perfil ${p.name}`} onClick={() => deleteProfile(p.id)} className="rounded p-1 hover:bg-secondary"><Trash2 className="size-3.5" /></button>
