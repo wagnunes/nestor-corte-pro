@@ -164,7 +164,7 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
     return {
       T: tool,
       S: spindle,
-      TOOLNAME: t?.description ?? `T${tool}`,
+      TOOLNAME: (t?.description ?? `T${tool}`).replace(/[()]/g, ""),
       TOOL_DIA: t?.diameter,
       SAFEZ: ctx.safeZ,
       XH: 0,
