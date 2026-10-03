@@ -284,15 +284,16 @@ function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usabl
     }
   }
   const grid = Math.max(10, Math.min(inst.width, inst.height) / 4);
-  for (let x = usable.x; x <= usable.x + usable.width - inst.width; x += grid) xs.add(x);
-  for (let y = usable.y; y <= usable.y + usable.height - inst.height; y += grid) ys.add(y);
+  if (items.length) {
+    for (let x = usable.x; x <= usable.x + usable.width - inst.width; x += grid) xs.add(x);
+    for (let y = usable.y; y <= usable.y + usable.height - inst.height; y += grid) ys.add(y);
+  }
   const orderedX = [...xs].filter((x) => x >= usable.x - 1e-6 && x + inst.width <= usable.x + usable.width + 1e-6).sort((a, b) => right ? b - a : a - b);
   const orderedY = [...ys].filter((y) => y >= usable.y - 1e-6 && y + inst.height <= usable.y + usable.height + 1e-6).sort((a, b) => top ? b - a : a - b);
   return { orderedX, orderedY };
 }
 
-function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>): PlacedPiece[] {
-  const origin = settings.cnc?.sheetOrigin ?? "bl";
+function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin): PlacedPiece[] {
   const out = [...placed];
   for (let i = 0; i < remaining.length;) {
     const inst = remaining[i];
@@ -307,7 +308,7 @@ function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rec
       for (const y of orderedY) {
         for (const x of orderedX) {
           const candidate: PlacedPiece = { instanceId: `${inst.pieceId}#${inst.copyIndex}`, pieceId: inst.pieceId, code: inst.code, x, y, width: w, height: h, rotation: turn ? 90 : 0, copyIndex: inst.copyIndex };
-          if (shapeWithinSheet(candidate, piece, usable.x + usable.width + usable.x, usable.y + usable.height + usable.y, usable.x) &&
+          if (shapeWithinSheet(candidate, piece, usable.x * 2 + usable.width, usable.y * 2 + usable.height, usable.x) &&
               out.every((other) => { const p = byId.get(other.pieceId); return !p || shapesClear(candidate, piece, other, p, settings, settings.sheet.gap); })) {
             found = candidate; break;
           }
