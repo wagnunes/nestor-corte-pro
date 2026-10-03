@@ -270,7 +270,7 @@ function CncPage() {
               <Plus className="size-3.5" /> Adicionar ferramenta
             </button>
             <button type="button" disabled={loadingVtdb} onClick={() => vtdbInputRef.current?.click()} className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-secondary disabled:opacity-40">
-              <Upload className="size-3.5" /> {loadingVtdb ? "Lendo arquivo…" : "Carregar .vtdb do computador"}
+              <Upload className="size-3.5" /> {loadingVtdb ? "Lendo arquivo…" : "Importar ferramentas (.vtdb)"}
             </button>
             <input
               ref={vtdbInputRef}
