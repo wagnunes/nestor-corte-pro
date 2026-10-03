@@ -1,6 +1,8 @@
 import { EPS } from "./geometry";
 import { sheetName } from "./sheet-naming";
 import type { Issue, NestingResult, PlacedPiece, Severity, SheetSpec, ValidationStatus } from "./types";
+import type { Piece, ProjectSettings } from "./types";
+import { shapesClear, shapeWithinSheet } from "./nesting-shapes";
 
 export const REQUIRED_GAP_MM = 7;
 export const REQUIRED_MARGIN_MM = 15;
@@ -25,7 +27,10 @@ function piecesViolateGap(a: PlacedPiece, b: PlacedPiece, gap: number): boolean 
 export function validateNestingClearances(
   nesting: NestingResult | null,
   sheetSpec: SheetSpec,
+  pieces?: Piece[],
+  settings?: ProjectSettings,
 ): NestingValidationResult {
+  const byId = new Map(pieces?.map((p) => [p.id, p]) ?? []);
   const issues: Issue[] = [];
   const conflictingInstanceIds = new Set<string>();
   let sequence = 0;
@@ -52,6 +57,12 @@ export function validateNestingClearances(
         const right = sheet.width - (item.x + item.width);
         const top = sheet.height - (item.y + item.height);
         const minimum = Math.min(left, bottom, right, top);
+        const piece = byId.get(item.pieceId);
+        if (piece && !shapeWithinSheet(item, piece, sheet.width, sheet.height, REQUIRED_MARGIN_MM)) {
+          add("SHEET_MARGIN_CONFLICT", `${sheetName(sheet)}: peça ${item.code} ultrapassa a margem mínima.`, [item.instanceId]);
+          continue;
+        }
+        if (piece) continue;
         if (minimum < REQUIRED_MARGIN_MM - EPS) {
           add(
             "SHEET_MARGIN_CONFLICT",
@@ -65,7 +76,9 @@ export function validateNestingClearances(
         for (let j = i + 1; j < sheet.items.length; j++) {
           const a = sheet.items[i];
           const b = sheet.items[j];
-          if (!a || !b || !piecesViolateGap(a, b, REQUIRED_GAP_MM)) continue;
+          if (!a || !b) continue;
+          const pa = byId.get(a.pieceId), pb = byId.get(b.pieceId);
+          if (pa && pb && settings ? shapesClear(a, pa, b, pb, settings, REQUIRED_GAP_MM) : !piecesViolateGap(a, b, REQUIRED_GAP_MM)) continue;
           const gapX = axisGap(a.x, a.width, b.x, b.width);
           const gapY = axisGap(a.y, a.height, b.y, b.height);
           const measured = Math.max(gapX, gapY);
