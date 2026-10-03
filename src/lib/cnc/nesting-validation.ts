@@ -78,7 +78,9 @@ export function validateNestingClearances(
           const b = sheet.items[j];
           if (!a || !b) continue;
           const pa = byId.get(a.pieceId), pb = byId.get(b.pieceId);
-          if (pa && pb && settings ? shapesClear(a, pa, b, pb, settings, REQUIRED_GAP_MM) : !piecesViolateGap(a, b, REQUIRED_GAP_MM)) continue;
+          if (pa && pb && settings
+            ? shapesClear(a, pa, b, pb, settings, REQUIRED_GAP_MM - EPS)
+            : !piecesViolateGap(a, b, REQUIRED_GAP_MM)) continue;
           const gapX = axisGap(a.x, a.width, b.x, b.width);
           const gapY = axisGap(a.y, a.height, b.y, b.height);
           const measured = Math.max(gapX, gapY);

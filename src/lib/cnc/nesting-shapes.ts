@@ -84,8 +84,8 @@ export function shapesClear(a: PlacedPiece, pa: Piece, b: PlacedPiece, pb: Piece
   // each part and along the wall of each genuinely through-cut void.
   const solid = (s: Shape): Clipper.Paths => {
     const c = new Clipper.Clipper();
-    c.AddPaths(inflated([s.outer], gap), Clipper.PolyType.ptSubject, true);
-    const holes = s.holes.flatMap((hole) => inflated([hole], -gap));
+    c.AddPaths(inflated([s.outer], gap / 2), Clipper.PolyType.ptSubject, true);
+    const holes = s.holes.flatMap((hole) => inflated([hole], -gap / 2));
     if (holes.length) c.AddPaths(holes, Clipper.PolyType.ptClip, true);
     const result: Clipper.Paths = [];
     c.Execute(Clipper.ClipType.ctDifference, result, Clipper.PolyFillType.pftNonZero, Clipper.PolyFillType.pftNonZero);

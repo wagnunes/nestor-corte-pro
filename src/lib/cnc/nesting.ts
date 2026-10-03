@@ -311,7 +311,7 @@ function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rec
           const rotation = origin === "tr" && !piece.rotationLocked ? ((baseRotation + 180) % 360) as Rotation : baseRotation as Rotation;
           const candidate: PlacedPiece = { instanceId: `${inst.pieceId}#${inst.copyIndex}`, pieceId: inst.pieceId, code: inst.code, x, y, width: w, height: h, rotation, copyIndex: inst.copyIndex };
           if (shapeWithinSheet(candidate, piece, usable.x * 2 + usable.width, usable.y * 2 + usable.height, usable.x) &&
-              out.every((other) => { const p = byId.get(other.pieceId); return !p || shapesClear(candidate, piece, other, p, settings, settings.sheet.gap); })) {
+              out.every((other) => { const p = byId.get(other.pieceId); return p ? shapesClear(candidate, piece, other, p, settings, settings.sheet.gap) : !checkCollision({ x, y, width: w, height: h }, other, settings.sheet.gap); })) {
             found = candidate; break;
           }
         }
