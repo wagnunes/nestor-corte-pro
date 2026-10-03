@@ -198,6 +198,61 @@ function CncPage() {
           )}
         </div>
 
+        <div className="rounded border border-border bg-secondary/30 p-3">
+          <p className="tech-label mb-2">Ferramentas</p>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[620px] text-xs">
+              <thead className="text-left text-muted-foreground">
+                <tr><th className="p-1">Ferramenta</th><th className="p-1">Descrição</th><th className="p-1">Diâmetro</th><th className="p-1">Spindle</th><th className="p-1">Avanço corte</th><th className="p-1">Avanço mergulho</th><th className="p-1">Prof. por passada (0 = única)</th><th /></tr>
+              </thead>
+              <tbody>
+                {cnc.tools.map((t, i) => (
+                  <tr key={i} className="border-t border-border">
+                    <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-16" value={t.number} onChange={(e) => updateTool(i, { number: num(e.target.value) })} /></td>
+                    <td className="p-1"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={t.description} onChange={(e) => updateTool(i, { description: e.target.value })} /></td>
+                    <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-20" defaultValue={t.diameter} onBlur={(e) => updateTool(i, { diameter: num(e.target.value) })} /></td>
+                    <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.spindle} onBlur={(e) => updateTool(i, { spindle: num(e.target.value) })} /></td>
+                    <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.feed} onBlur={(e) => updateTool(i, { feed: num(e.target.value) })} /></td>
+                    <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.plungeFeed} onBlur={(e) => updateTool(i, { plungeFeed: num(e.target.value) })} /></td>
+                    <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-20" defaultValue={t.passDepth} onBlur={(e) => updateTool(i, { passDepth: num(e.target.value) })} /></td>
+                    <td className="p-1"><button type="button" aria-label="Remover ferramenta" onClick={() => save({ tools: cnc.tools.filter((_, k) => k !== i) })} className="rounded p-1 hover:bg-secondary"><Trash2 className="size-3.5" /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => save({ tools: [...cnc.tools, { number: Math.max(0, ...cnc.tools.map((t) => t.number)) + 1, description: "Nova ferramenta", diameter: 6, spindle: 18000, feed: 3000, plungeFeed: 500, passDepth: 0 }] })} className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-secondary">
+              <Plus className="size-3.5" /> Adicionar ferramenta
+            </button>
+            <button type="button" disabled={loadingVtdb} onClick={() => vtdbInputRef.current?.click()} className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-secondary disabled:opacity-40">
+              <Upload className="size-3.5" /> {loadingVtdb ? "Lendo arquivo…" : "Importar ferramentas (.vtdb)"}
+            </button>
+            <input
+              ref={vtdbInputRef}
+              type="file"
+              accept=".vtdb"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                setLoadingVtdb(true);
+                try {
+                  const tools = await parseVtdb(file);
+                  save({ tools });
+                  toast.success(`${tools.length} ferramentas importadas de ${file.name}`);
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Falha ao ler o arquivo .vtdb");
+                } finally {
+                  setLoadingVtdb(false);
+                }
+              }}
+            />
+          </div>
+        </div>
+        </div>
+
         <div className="grid gap-3">
           <Field label="Nome da máquina"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.machineName} onChange={(e) => save({ machineName: e.target.value })} /></Field>
           <Field label="Pós-processador">
