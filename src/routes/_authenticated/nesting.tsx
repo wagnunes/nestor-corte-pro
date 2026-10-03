@@ -225,7 +225,7 @@ function NestingPage() {
                 onChange={(e) => {
                   const origin = e.target.value as SheetOrigin;
                   setProject({ ...project, settings: { ...project.settings, cnc: { ...cncSettingsOf(project.settings), sheetOrigin: origin } } });
-                  toast.success(`Ponto zero da chapa: ${SHEET_ORIGIN_LABELS[origin]}. Vale para os arquivos .TAP do projeto.`);
+                   toast.success(`Ponto zero: ${SHEET_ORIGIN_LABELS[origin]}. Reprocesse o nesting para reposicionar as peças antes de exportar.`);
                 }}
                 className="mt-1 w-full rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground">
                 {(Object.keys(SHEET_ORIGIN_LABELS) as SheetOrigin[]).map((o) => (
