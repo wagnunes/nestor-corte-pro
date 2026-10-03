@@ -8,6 +8,7 @@ import { assignSheetMaterialIndexes } from "./sheet-naming";
 import type { NestedSheet, NestingResult, Piece, PlacedPiece, ProjectSettings, Rotation } from "./types";
 import { offcutKey, type Offcut } from "./offcuts";
 import type { SheetOrigin } from "./coordinates";
+import { actualArea, outerContour, shapesClear, shapeWithinSheet } from "./nesting-shapes";
 
 interface Instance {
   pieceId: string;
@@ -263,6 +264,62 @@ function orientSheetItems(items: PlacedPiece[], width: number, height: number, o
       rotation: origin === "tr" && canRotate ? ((item.rotation + 180) % 360) as Rotation : item.rotation,
     };
   });
+}
+
+/** Candidate corners from real edges and vertices, complemented by a bounded
+ *  grid for openings whose walls do not align with bounding rectangles. */
+function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usable: Rect, inst: Instance, origin: SheetOrigin) {
+  const right = origin === "br" || origin === "tr";
+  const top = origin === "tl" || origin === "tr";
+  const baseX = right ? usable.x + usable.width - inst.width : usable.x;
+  const baseY = top ? usable.y + usable.height - inst.height : usable.y;
+  const xs = new Set<number>([baseX]);
+  const ys = new Set<number>([baseY]);
+  for (const item of items) {
+    const piece = byId.get(item.pieceId);
+    if (!piece) continue;
+    for (const p of outerContour(piece, item)) {
+      xs.add(p.x); xs.add(p.x - inst.width);
+      ys.add(p.y); ys.add(p.y - inst.height);
+    }
+  }
+  const grid = Math.max(10, Math.min(inst.width, inst.height) / 4);
+  for (let x = usable.x; x <= usable.x + usable.width - inst.width; x += grid) xs.add(x);
+  for (let y = usable.y; y <= usable.y + usable.height - inst.height; y += grid) ys.add(y);
+  const orderedX = [...xs].filter((x) => x >= usable.x - 1e-6 && x + inst.width <= usable.x + usable.width + 1e-6).sort((a, b) => right ? b - a : a - b);
+  const orderedY = [...ys].filter((y) => y >= usable.y - 1e-6 && y + inst.height <= usable.y + usable.height + 1e-6).sort((a, b) => top ? b - a : a - b);
+  return { orderedX, orderedY };
+}
+
+function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>): PlacedPiece[] {
+  const origin = settings.cnc?.sheetOrigin ?? "bl";
+  const out = [...placed];
+  for (let i = 0; i < remaining.length;) {
+    const inst = remaining[i];
+    if (!inst) break;
+    const piece = byId.get(inst.pieceId);
+    if (!piece) { i++; continue; }
+    let found: PlacedPiece | null = null;
+    for (const turn of inst.allowRotation ? [false, true] : [false]) {
+      const w = turn ? inst.height : inst.width, h = turn ? inst.width : inst.height;
+      const candidateInst = { ...inst, width: w, height: h };
+      const { orderedX, orderedY } = contourCandidates(out, byId, usable, candidateInst, origin);
+      for (const y of orderedY) {
+        for (const x of orderedX) {
+          const candidate: PlacedPiece = { instanceId: `${inst.pieceId}#${inst.copyIndex}`, pieceId: inst.pieceId, code: inst.code, x, y, width: w, height: h, rotation: turn ? 90 : 0, copyIndex: inst.copyIndex };
+          if (shapeWithinSheet(candidate, piece, usable.x + usable.width + usable.x, usable.y + usable.height + usable.y, usable.x) &&
+              out.every((other) => { const p = byId.get(other.pieceId); return !p || shapesClear(candidate, piece, other, p, settings, settings.sheet.gap); })) {
+            found = candidate; break;
+          }
+        }
+        if (found) break;
+      }
+      if (found) break;
+    }
+    if (found) { out.push(found); remaining.splice(i, 1); }
+    else i++;
+  }
+  return out;
 }
 
 export interface NestingOptions {
