@@ -140,8 +140,9 @@ export function generateTap(
   let currentPass: number | undefined;
 
   const rapid = (x: number, y: number, z: number | null) => {
-    raw.push(post.rapid(x, y, z));
-    moves.push({ g: "G00", x, y, z, tool: tool!, kind: currentKind, operationId: currentOperationId, pass: currentPass });
+    const p = tx(x, y);
+    raw.push(post.rapid(p.x, p.y, z));
+    moves.push({ g: "G00", x: p.x, y: p.y, z, tool: tool!, kind: currentKind, operationId: currentOperationId, pass: currentPass });
     pos = { x, y };
     afterRapid = true;
   };
@@ -153,15 +154,21 @@ export function generateTap(
   };
   const feed = (x: number, y: number, z: number, f: number) => {
     const ff = feedF(f);
-    raw.push(post.feed(x, y, z, ff));
-    moves.push({ g: "G1", x, y, z, f: ff, tool: tool!, kind: currentKind, operationId: currentOperationId, pass: currentPass });
+    const p = tx(x, y);
+    raw.push(post.feed(p.x, p.y, z, ff));
+    moves.push({ g: "G1", x: p.x, y: p.y, z, f: ff, tool: tool!, kind: currentKind, operationId: currentOperationId, pass: currentPass });
     pos = { x, y };
   };
   const arc = (cw: boolean, x: number, y: number, cx: number, cy: number, f: number) => {
     const ff = feedF(f);
-    const i = cx - pos.x, j = cy - pos.y;
-    raw.push(post.arc(cw, x, y, i, j, ff));
-    moves.push({ g: cw ? "G2" : "G3", x, y, i, j, f: ff, tool: tool!, fromX: pos.x, fromY: pos.y, kind: currentKind, operationId: currentOperationId, pass: currentPass });
+    const p = tx(x, y);
+    const c = tx(cx, cy);
+    const from = tx(pos.x, pos.y);
+    const i = c.x - from.x, j = c.y - from.y;
+    // Espelhar exatamente um eixo inverte o sentido do arco (G2 ↔ G3).
+    const outCw = flipArc ? !cw : cw;
+    raw.push(post.arc(outCw, p.x, p.y, i, j, ff));
+    moves.push({ g: outCw ? "G2" : "G3", x: p.x, y: p.y, i, j, f: ff, tool: tool!, fromX: from.x, fromY: from.y, kind: currentKind, operationId: currentOperationId, pass: currentPass });
     pos = { x, y };
   };
 
