@@ -103,6 +103,7 @@
   --success: oklch(0.52 0.12 155);
   --op-cut: oklch(0.535 0.095 205);
   --op-hole: oklch(0.53 0.19 22);
+  --op-hole: oklch(0.53 0.19 22);
   --op-slot: oklch(0.5 0.14 150);
   --op-pocket: oklch(0.5 0.17 310);
   --op-mark: oklch(0.6 0.15 92);
@@ -678,6 +679,7 @@
   --color-info: var(--info);
   --color-success: var(--success);
   --color-op-cut: var(--op-cut);
+  --color-op-hole: var(--op-hole);
   color-scheme: light;
   color: var(--color-foreground);
   margin: -1rem;
