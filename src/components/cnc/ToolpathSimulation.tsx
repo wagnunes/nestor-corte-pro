@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Crosshair, Gauge, Maximize, Pause, Play, RotateCcw, Ruler, SkipForward, Wrench, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CoordinateAxes } from "@/components/cnc/CoordinateAxes";
-import { sheetPathToSvgPath, sheetPointToSvg, sheetRectToSvg, svgPointToSheet } from "@/lib/cnc/coordinates";
+import { sheetPathToSvgPath, sheetPointToSvg, sheetRectToSvg, svgPointToSheet, transformForOrigin, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { toSheet } from "@/lib/cnc/dxf";
 import type { Piece } from "@/lib/cnc/types";
 import type { SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
@@ -35,28 +35,33 @@ export function simulationSequence(motions: Motion[], ops: CncOperation[]) {
 }
 
 /** Read the same ordered motions as the .TAP, including vertical plunges and circular interpolation. */
-export function simulationMotions(moves: CncMove[], tools: CncTool[]): Motion[] {
+export function simulationMotions(moves: CncMove[], tools: CncTool[], sheet?: { width: number; height: number; origin: SheetOrigin }): Motion[] {
   const result: Motion[] = [];
-  let from: Point = { x: 0, y: 0 };
+  // .TAP movements use the selected machine origin; the sheet and operation outlines
+  // always use physical bottom-left coordinates. Only the drawn movements change basis.
+  const physical = (point: Point): Point => sheet
+    ? transformForOrigin(point.x, point.y, sheet.width, sheet.height, sheet.origin) : point;
+  let from: Point = physical({ x: 0, y: 0 });
   let z: number | null = null;
   let feed = 600;
   let elapsed = 0;
   for (const move of moves) {
-    const end = { x: move.x, y: move.y };
+    const end = physical({ x: move.x, y: move.y });
     let points: Point[] = [from, end];
     let distance = Math.hypot(end.x - from.x, end.y - from.y);
     if (move.g === "G2" || move.g === "G3") {
-      const center = { x: move.fromX + move.i, y: move.fromY + move.j };
-      const radius = Math.hypot(move.i, move.j);
+      const center = physical({ x: move.fromX + move.i, y: move.fromY + move.j });
+      const radius = Math.hypot(from.x - center.x, from.y - center.y);
       const a0 = Math.atan2(from.y - center.y, from.x - center.x);
       const a1 = Math.atan2(end.y - center.y, end.x - center.x);
-      let sweep = move.g === "G3" ? a1 - a0 : a0 - a1;
+      const ccw = sheet && (sheet.origin === "br" || sheet.origin === "tl") ? move.g === "G2" : move.g === "G3";
+      let sweep = ccw ? a1 - a0 : a0 - a1;
       while (sweep <= 0) sweep += 2 * Math.PI;
       const steps = Math.max(8, Math.ceil(sweep / (Math.PI / 36)));
       points = Array.from({ length: steps + 1 }, (_, i) => {
         if (i === 0) return from;
         if (i === steps) return end;
-        const a = a0 + (move.g === "G3" ? 1 : -1) * sweep * i / steps;
+        const a = a0 + (ccw ? 1 : -1) * sweep * i / steps;
         return { x: center.x + radius * Math.cos(a), y: center.y + radius * Math.sin(a) };
       });
       distance = radius * sweep;
@@ -243,7 +248,7 @@ export function zoomViewAt(view: ViewBox, baseView: ViewBox, factor: number, anc
 
 export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTapResult; pieces: Piece[]; tools: CncTool[] }) {
   const { sheet } = result;
-  const motions = useMemo(() => simulationMotions(result.moves, tools), [result.moves, tools]);
+  const motions = useMemo(() => simulationMotions(result.moves, tools, { width: sheet.width, height: sheet.height, origin: result.sheetOrigin ?? "bl" }), [result.moves, tools, sheet.width, sheet.height, result.sheetOrigin]);
   const sequence = useMemo(() => simulationSequence(motions, result.ops), [motions, result.ops]);
   const smallPasses = useMemo(() => smallPiecePasses(result.ops, motions), [result.ops, motions]);
   const duration = motions.at(-1)?.end ?? 0;
@@ -293,6 +298,7 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
   const activePass = smallPasses.find((step) => step.operationId === active?.operationId && step.pass === active?.pass);
   const fraction = active ? Math.max(0, Math.min(1, (time - active.start) / (active.end - active.start))) : 0;
   const tip = active ? at(active, fraction) : { x: 0, y: 0 };
+  const machineTip = transformForOrigin(tip.x, tip.y, sheet.width, sheet.height, result.sheetOrigin ?? "bl");
   const tool = tools.find((t) => t.number === active?.tool);
   const code = active?.g ?? "—";
   const category = active ? motionCategory(active) : null;
@@ -580,8 +586,8 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
             <div className="mt-3 grid grid-cols-2 gap-2">
               <Readout label="Diâmetro" value={diameter === null ? "NÃO INFORMADO" : `${diameter} mm`} />
               <Readout label="Código" value={code} />
-              <Readout label="X" value={`${tip.x.toFixed(3)} mm`} />
-              <Readout label="Y" value={`${tip.y.toFixed(3)} mm`} />
+              <Readout label="X" value={`${machineTip.x.toFixed(3)} mm`} />
+              <Readout label="Y" value={`${machineTip.y.toFixed(3)} mm`} />
               <Readout label="Z" value={`${currentZ?.toFixed(3) ?? "—"} mm`} emphasis />
               <Readout label="Movimento" value={`${motions.length ? Math.min(activeIndex + 1, motions.length) : 0}/${motions.length}`} />
             </div>
@@ -641,7 +647,7 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
             </div>
             <div className="pointer-events-none absolute right-3 top-3 z-10 rounded border border-border bg-card/90 px-3 py-2 text-right shadow-sm">
               <p className="tech-label">Coordenadas atuais</p>
-              <p className="num text-xs font-semibold text-primary">X {tip.x.toFixed(3)} · Y {tip.y.toFixed(3)}</p>
+              <p className="num text-xs font-semibold text-primary">X {machineTip.x.toFixed(3)} · Y {machineTip.y.toFixed(3)}</p>
               <p className="num text-xs font-semibold text-warning">Z {currentZ?.toFixed(3) ?? "—"}</p>
               {activePass && <p className="num text-xs font-semibold text-primary">{activePass.pass}ª passada · alvo Z {activePass.z.toFixed(3)} mm</p>}
             </div>
@@ -731,7 +737,7 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
             <input type="range" aria-label="Posição da simulação" className="block w-full accent-primary" min={0} max={duration || 1} step="any" value={time} onChange={(e) => { setPlaying(false); setTime(Number(e.target.value)); }} disabled={!motions.length} />
             <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 num text-xs">
               <span className="font-medium">Movimento {motions.length ? Math.min(activeIndex + 1, motions.length) : 0}/{motions.length} · {active?.kind ? `${CNC_OP_LABELS[active.kind]} · ` : ""}{code} · T{active?.tool ?? "—"}</span>
-              <span className="text-muted-foreground">X {tip.x.toFixed(3)} · Y {tip.y.toFixed(3)} · Z {currentZ?.toFixed(3) ?? "—"} mm</span>
+              <span className="text-muted-foreground">X {machineTip.x.toFixed(3)} · Y {machineTip.y.toFixed(3)} · Z {currentZ?.toFixed(3) ?? "—"} mm</span>
             </div>
             </div>
             <div className="technical-viewer__legend">
