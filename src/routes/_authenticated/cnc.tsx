@@ -12,16 +12,17 @@ import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
 import { applyProfile, loadProfiles, profileFromSettings, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
 import { parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
+import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
 import { cn } from "@/lib/utils";
 import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
 
 export const Route = createFileRoute("/_authenticated/cnc")({
   head: () => ({
     meta: [
-      { title: "Exportar para CNC (.TAP Raizen) — CNC NEST PRO" },
-      { name: "description", content: "Gera arquivos .TAP por chapa otimizada com o pós-processador RAIZEN SOLID TAF, com simulação e validação." },
+      { title: "Exportar para CNC — CNC NEST PRO" },
+      { name: "description", content: "Gera arquivos de máquina por chapa otimizada com pós-processador configurável (Raizen Solid TAF ou .pp do Vectric/Aspire), com simulação e validação." },
       { property: "og:title", content: "Exportar para CNC — CNC NEST PRO" },
-      { property: "og:description", content: "Arquivos .TAP validados por chapa para a máquina Raizen." },
+      { property: "og:description", content: "Arquivos de máquina validados por chapa, com pós-processador configurável." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -47,16 +48,42 @@ function CncPage() {
     try {
       const text = await file.text();
       if (/raizen/i.test(text) && /solid/i.test(text)) {
-        save({ postProcessor: "RAIZEN SOLID TAF" });
+        save({ postProcessor: "RAIZEN SOLID TAF", activePostId: null });
         toast.success(`Pós-processador "${file.name}" reconhecido: RAIZEN SOLID TAF aplicado.`);
-      } else {
-        toast.error(`O arquivo "${file.name}" não é um pós-processador RAIZEN SOLID TAF. O sistema gera .TAP apenas com esse pós.`);
+        return;
       }
-    } catch {
-      toast.error("Falha ao ler o arquivo de pós-processador.");
+      const parsed = parseVectricPp(text);
+      const id = `pp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const customPosts = [...(cnc.customPosts ?? []), { id, name: parsed.name, extension: parsed.extension, source: text }];
+      save({ customPosts, activePostId: id, postProcessor: parsed.name });
+      toast.success(
+        `Pós "${parsed.name}" importado: saída .${parsed.extension}, ${Object.keys(parsed.blocks).length} blocos reconhecidos. Ele já está ativo.`,
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Falha ao ler o arquivo de pós-processador.");
     } finally {
       setLoadingPp(false);
     }
+  };
+
+  const selectPost = (id: string) => {
+    if (!id) {
+      save({ activePostId: null, postProcessor: "RAIZEN SOLID TAF" });
+      return;
+    }
+    const p = cnc.customPosts?.find((x) => x.id === id);
+    if (p) save({ activePostId: id, postProcessor: p.name });
+  };
+
+  const deleteActivePost = () => {
+    const active = cnc.customPosts?.find((x) => x.id === cnc.activePostId);
+    if (!active) return;
+    save({
+      customPosts: (cnc.customPosts ?? []).filter((x) => x.id !== active.id),
+      activePostId: null,
+      postProcessor: "RAIZEN SOLID TAF",
+    });
+    toast.success(`Pós "${active.name}" removido. Raizen Solid TAF voltou a ser o ativo.`);
   };
 
   const saveCurrentAsProfile = () => {
@@ -149,7 +176,7 @@ function CncPage() {
 
       {tab === "configuracoes" && (
       <aside className="sheet-workspace-side grid min-w-0 content-start gap-4 overflow-y-auto pl-1 xl:grid-cols-2" aria-label="Configurações CNC">
-        <h2 className="text-sm font-semibold xl:col-span-2">Configurações CNC / Pós-processador Raizen</h2>
+        <h2 className="text-sm font-semibold xl:col-span-2">Configurações CNC / Pós-processador</h2>
 
         <div className="grid content-start gap-4">
         <div className="rounded border border-border bg-secondary/30 p-3 space-y-2">
@@ -257,10 +284,25 @@ function CncPage() {
           <Field label="Nome da máquina"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.machineName} onChange={(e) => save({ machineName: e.target.value })} /></Field>
           <Field label="Pós-processador">
             <div className="flex items-center gap-2">
-              <input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.postProcessor} readOnly />
+              <select
+                aria-label="Pós-processador"
+                className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
+                value={cnc.activePostId ?? ""}
+                onChange={(e) => selectPost(e.target.value)}
+              >
+                <option value="">RAIZEN SOLID TAF (embutido)</option>
+                {(cnc.customPosts ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>{p.name} (.{p.extension})</option>
+                ))}
+              </select>
               <button type="button" disabled={loadingPp} onClick={() => ppInputRef.current?.click()} className="flex shrink-0 items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-secondary disabled:opacity-40">
                 <Upload className="size-3.5" /> {loadingPp ? "Lendo…" : "Importar .pp"}
               </button>
+              {cnc.activePostId && (
+                <button type="button" aria-label="Excluir pós-processador ativo" title="Excluir pós importado" onClick={deleteActivePost} className="shrink-0 rounded p-1.5 hover:bg-secondary">
+                  <Trash2 className="size-3.5" />
+                </button>
+              )}
               <input
                 ref={ppInputRef}
                 type="file"

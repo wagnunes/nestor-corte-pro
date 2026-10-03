@@ -37,9 +37,22 @@ export const CNC_OP_LABELS: Record<CncOpKind, string> = {
   OUTER_CUT: "Corte externo",
 };
 
+export interface CustomPost {
+  id: string;
+  name: string;
+  extension: string;
+  /** Texto original do .pp importado, salvo no projeto. */
+  source: string;
+}
+
 export interface CncSettings {
   machineName: string;
-  postProcessor: "RAIZEN SOLID TAF";
+  /** Nome do pós ativo ("RAIZEN SOLID TAF" ou o POST_NAME do .pp importado). */
+  postProcessor: string;
+  /** Pós-processadores .pp importados (Vectric/Aspire), salvos no projeto. */
+  customPosts?: CustomPost[];
+  /** Pós ativo; ausente/null = Raizen embutido. */
+  activePostId?: string | null;
   unit: "mm";
   /** altura de segurança absoluta (Z zero = mesa) */
   safeZ: number;
