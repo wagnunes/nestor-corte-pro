@@ -272,6 +272,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
                     const over = overlaps.has(item.instanceId) || conflicts.has(item.instanceId);
                     const texture = showTextures ? texturesByName.get(materialKey(piece?.material ?? sheet.material ?? "")) : null;
                     const textureColor = texture && /^#[0-9a-fA-F]{6}$/.test(texture.color_hex) ? texture.color_hex : null;
+                    const inscriptionRotation = sheetOrigin === "tr" && item.rotation === 180 ? `rotate(180 ${x + w / 2} ${y + h / 2})` : undefined;
                     return (
                       <g key={item.instanceId} onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, slot, item); }}>
                         <rect x={x} y={y} width={w} height={h} fill={textureColor ?? (over ? "color-mix(in oklab, var(--color-critical) 18%, transparent)" : isSel ? "color-mix(in oklab, var(--color-accent) 22%, transparent)" : "color-mix(in oklab, var(--color-op-cut) 10%, transparent)")} stroke={over ? "var(--color-critical)" : isSel ? "var(--color-primary)" : colors.CORTE} strokeWidth={over || isSel ? 7 : 4} strokeDasharray={over ? "20 12" : undefined} className="cursor-move" />
@@ -279,8 +280,8 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
                         {texture && (over || isSel) && <rect x={x} y={y} width={w} height={h} fill={over ? "var(--color-critical)" : "var(--color-accent)"} opacity="0.22" pointerEvents="none" />}
                         {piece && <PieceOperations piece={piece} item={item} px={(mm) => mm} flipY={flipY} colors={colors} />}
                         {piece && (piece.grainDirection === "horizontal" || piece.grainDirection === "vertical") && <GrainArrow x={x} y={y} w={w} h={h} horizontal={(piece.grainDirection === "horizontal") !== rotated} color={colors.VEIO} />}
-                        {w > 130 && h > 70 && <text x={x + 14} y={y + 40} fontSize={32} fill="var(--color-foreground)" stroke={texture ? "var(--color-card)" : undefined} strokeWidth={texture ? 8 : undefined} paintOrder={texture ? "stroke" : undefined} className="num pointer-events-none">{item.code}</text>}
-                        {w > 220 && h > 125 && <text x={x + 14} y={y + 80} fontSize={26} fill="var(--color-muted-foreground)" stroke={texture ? "var(--color-card)" : undefined} strokeWidth={texture ? 7 : undefined} paintOrder={texture ? "stroke" : undefined} className="num pointer-events-none">{round(w, 0)}×{round(h, 0)} {item.rotation}°</text>}
+                        {w > 130 && h > 70 && <text x={x + 14} y={y + 40} transform={inscriptionRotation} fontSize={32} fill="var(--color-foreground)" stroke={texture ? "var(--color-card)" : undefined} strokeWidth={texture ? 8 : undefined} paintOrder={texture ? "stroke" : undefined} className="num pointer-events-none">{item.code}</text>}
+                        {w > 220 && h > 125 && <text x={x + 14} y={y + 80} transform={inscriptionRotation} fontSize={26} fill="var(--color-muted-foreground)" stroke={texture ? "var(--color-card)" : undefined} strokeWidth={texture ? 7 : undefined} paintOrder={texture ? "stroke" : undefined} className="num pointer-events-none">{round(w, 0)}×{round(h, 0)} {item.rotation}°</text>}
                       </g>
                     );
                   })}

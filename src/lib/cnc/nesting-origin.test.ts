@@ -58,7 +58,7 @@ describe("orientação física do nesting pelo ponto zero", () => {
     const p1 = toSheet(turned.item, turned.piece, 45, 60);
     expect(p1).toEqual({ x: turned.sheet.width - p0.x, y: turned.sheet.height - p0.y });
     const mapped = mapSheetOperations(turned.sheet, [turned.piece], turned.settings, turned.settings.cnc!);
-    expect(mapped.ops.some((op) => op.kind === "DRILL" && op.paths.some((path) => path.start.x === p1.x && path.start.y === p1.y))).toBe(true);
+    expect(mapped.ops.some((op) => op.kind === "DRILL" && op.point?.x === p1.x && op.point?.y === p1.y)).toBe(true);
   });
 
   it("não gira peças com rotação bloqueada, mas as ancora no canto escolhido", () => {
