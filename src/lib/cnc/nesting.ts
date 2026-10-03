@@ -588,7 +588,21 @@ export function canPlaceAt(
   target: PlacedPiece,
   x: number,
   y: number,
+  pieces?: Piece[],
+  settings?: ProjectSettings,
 ): boolean {
+  if (pieces && settings) {
+    const byId = new Map(pieces.map((p) => [p.id, p]));
+    const piece = byId.get(target.pieceId);
+    if (piece) {
+      const moved = { ...target, x, y };
+      return shapeWithinSheet(moved, piece, sheetSpec.width, sheetSpec.height, sheetSpec.margin) && items.every((other) => {
+        if (other.instanceId === target.instanceId) return true;
+        const p = byId.get(other.pieceId);
+        return p ? shapesClear(moved, piece, other, p, settings, sheetSpec.gap) : !checkCollision({ x, y, width: target.width, height: target.height }, other, sheetSpec.gap * 0.999);
+      });
+    }
+  }
   const usable: Rect = {
     x: sheetSpec.margin,
     y: sheetSpec.margin,

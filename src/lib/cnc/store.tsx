@@ -583,8 +583,8 @@ export function CncProvider({ children }: { children: ReactNode }) {
       if (!spot) return "Sem espaço livre na chapa de destino.";
       pushUndo(s);
       const sheets = s.nesting.sheets.map((sh) => {
-        if (sh.index === source.index) return withStats({ ...sh, items: sh.items.filter((i) => i.instanceId !== instanceId) });
-        if (sh.index === target.index) return withStats({ ...sh, items: [...sh.items, { ...item, x: spot.x, y: spot.y }] });
+        if (sh.index === source.index) return withStats({ ...sh, items: sh.items.filter((i) => i.instanceId !== instanceId) }, s.pieces);
+        if (sh.index === target.index) return withStats({ ...sh, items: [...sh.items, { ...item, x: spot.x, y: spot.y }] }, s.pieces);
         return sh;
       });
       const totalPieces = sheets.reduce((n, sh) => n + sh.items.length, 0);
