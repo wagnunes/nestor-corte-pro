@@ -1,4 +1,5 @@
 /** Tipos do módulo "Exportar para CNC" (.TAP). Tudo em mm, coordenadas da chapa, Z zero = mesa. */
+import type { SheetOrigin } from "../coordinates";
 
 export interface CncTool {
   number: number;
@@ -67,6 +68,8 @@ export interface CncSettings {
   toolByLayer: Record<string, number | null>;
   /** Furo Ø35: "BORE" = interpolado com fresa; "DRILL" = broca caneco Ø35. */
   hole35Mode: "BORE" | "DRILL";
+  /** Ponto zero da chapa no .TAP e nas leituras de tela; ausente = inferior esquerdo. */
+  sheetOrigin?: SheetOrigin;
   author: string;
 }
 

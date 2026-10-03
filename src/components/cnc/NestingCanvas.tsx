@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CoordinateAxes } from "@/components/cnc/CoordinateAxes";
-import { sheetRectToSvg, svgPointToSheet } from "@/lib/cnc/coordinates";
+import { sheetRectToSvg, svgPointToSheet, transformForOrigin, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { round } from "@/lib/cnc/geometry";
 import type { NestedSheet, Piece, PlacedPiece, ProjectSettings } from "@/lib/cnc/types";
 import type { OperationColors } from "@/lib/cnc/store";
@@ -198,9 +198,14 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
       setDrag({ mode: "pan", startX: e.clientX, startY: e.clientY, tx: viewRef.current.tx, ty: viewRef.current.ty });
     }
   };
+  const sheetOrigin: SheetOrigin = settings.cnc?.sheetOrigin ?? "bl";
   const onPointerMove = (e: React.PointerEvent) => {
     const hovered = locate(e.clientX, e.clientY);
-    setCursor(hovered ? { ...toSheetCoords(e.clientX, e.clientY, hovered), sheet: sheetName(hovered.sheet) } : null);
+    if (hovered) {
+      const c = toSheetCoords(e.clientX, e.clientY, hovered);
+      const shown = transformForOrigin(c.x, c.y, hovered.sheet.width, hovered.sheet.height, sheetOrigin);
+      setCursor({ ...shown, sheet: sheetName(hovered.sheet) });
+    } else setCursor(null);
     if (!drag) return;
     if (drag.mode === "pan") {
       setView((v) => ({ ...v, tx: drag.tx + (e.clientX - drag.startX), ty: drag.ty + (e.clientY - drag.startY) }));
@@ -227,7 +232,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
         </div>
       </div>
       <div ref={wrapRef} className="technical-viewer__canvas min-h-0 flex-1 touch-none select-none" onPointerDown={(e) => onPointerDown(e)} onPointerMove={onPointerMove} onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)}>
-        <CoordinateAxes className="bottom-3 left-3" />
+        <CoordinateAxes className="bottom-3 left-3" origin={sheetOrigin} />
         <div className="absolute left-0 top-0" style={{ width: layout.width, height: layout.height, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`, transformOrigin: "0 0" }}>
           {layout.slots.map((slot) => {
             const sheet = slot.sheet;

@@ -19,6 +19,32 @@ export interface SheetPoint {
   y: number;
 }
 
+/** Canto da chapa usado como ponto zero na saída .TAP e nas leituras de tela. */
+export type SheetOrigin = "bl" | "br" | "tl" | "tr";
+
+export const SHEET_ORIGIN_LABELS: Record<SheetOrigin, string> = {
+  bl: "Inferior esquerdo",
+  br: "Inferior direito",
+  tl: "Superior esquerdo",
+  tr: "Superior direito",
+};
+
+/**
+ * Converte um ponto do modelo interno (origem inferior esquerda) para o
+ * ponto zero escolhido. Espelha X e/ou Y conforme o canto; Z nunca muda.
+ */
+export function transformForOrigin(x: number, y: number, width: number, height: number, origin: SheetOrigin = "bl"): SheetPoint {
+  return {
+    x: origin === "br" || origin === "tr" ? width - x : x,
+    y: origin === "tl" || origin === "tr" ? height - y : y,
+  };
+}
+
+/** Verdadeiro quando o ponto zero espelha exatamente um eixo (inverte o sentido dos arcos). */
+export function originMirrorsArcs(origin: SheetOrigin = "bl"): boolean {
+  return origin !== "bl" && origin !== "tr";
+}
+
 export interface ScreenOffset {
   x: number;
   y: number;

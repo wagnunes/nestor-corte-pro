@@ -1,5 +1,6 @@
 /** TapGenerator: ordena operações, agrupa por ferramenta e monta o arquivo com o pós. */
 import { CNC_OP_LABELS, type CncMove, type CncOperation, type CncOpKind, type CncSettings, type Pt } from "./types";
+import { originMirrorsArcs, SHEET_ORIGIN_LABELS, transformForOrigin, type SheetOrigin } from "../coordinates";
 import type { PostProcessor } from "./raizen-post";
 import { ToolManager } from "./tool-manager";
 
@@ -112,8 +113,18 @@ export interface GenerateResult {
   toolsUsed: number[];
 }
 
-export function generateTap(ordered: CncOperation[], cnc: CncSettings, post: PostProcessor): GenerateResult {
-  // X/Y seguem diretamente a origem inferior-esquerda da chapa. Z+ afasta da mesa.
+export function generateTap(
+  ordered: CncOperation[],
+  cnc: CncSettings,
+  post: PostProcessor,
+  sheet?: { width: number; height: number },
+): GenerateResult {
+  // X/Y seguem a origem inferior-esquerda da chapa, convertidas ao ponto zero
+  // escolhido (cnc.sheetOrigin) na emissão de cada movimento. Z+ afasta da mesa.
+  const origin: SheetOrigin = cnc.sheetOrigin ?? "bl";
+  const flipArc = originMirrorsArcs(origin);
+  const tx = (x: number, y: number): Pt =>
+    sheet ? transformForOrigin(x, y, sheet.width, sheet.height, origin) : { x, y };
   const tm = new ToolManager(cnc);
   const raw: string[] = [];
   const moves: CncMove[] = [];
@@ -129,8 +140,9 @@ export function generateTap(ordered: CncOperation[], cnc: CncSettings, post: Pos
   let currentPass: number | undefined;
 
   const rapid = (x: number, y: number, z: number | null) => {
-    raw.push(post.rapid(x, y, z));
-    moves.push({ g: "G00", x, y, z, tool: tool!, kind: currentKind, operationId: currentOperationId, pass: currentPass });
+    const p = tx(x, y);
+    raw.push(post.rapid(p.x, p.y, z));
+    moves.push({ g: "G00", x: p.x, y: p.y, z, tool: tool!, kind: currentKind, operationId: currentOperationId, pass: currentPass });
     pos = { x, y };
     afterRapid = true;
   };
@@ -142,15 +154,21 @@ export function generateTap(ordered: CncOperation[], cnc: CncSettings, post: Pos
   };
   const feed = (x: number, y: number, z: number, f: number) => {
     const ff = feedF(f);
-    raw.push(post.feed(x, y, z, ff));
-    moves.push({ g: "G1", x, y, z, f: ff, tool: tool!, kind: currentKind, operationId: currentOperationId, pass: currentPass });
+    const p = tx(x, y);
+    raw.push(post.feed(p.x, p.y, z, ff));
+    moves.push({ g: "G1", x: p.x, y: p.y, z, f: ff, tool: tool!, kind: currentKind, operationId: currentOperationId, pass: currentPass });
     pos = { x, y };
   };
   const arc = (cw: boolean, x: number, y: number, cx: number, cy: number, f: number) => {
     const ff = feedF(f);
-    const i = cx - pos.x, j = cy - pos.y;
-    raw.push(post.arc(cw, x, y, i, j, ff));
-    moves.push({ g: cw ? "G2" : "G3", x, y, i, j, f: ff, tool: tool!, fromX: pos.x, fromY: pos.y, kind: currentKind, operationId: currentOperationId, pass: currentPass });
+    const p = tx(x, y);
+    const c = tx(cx, cy);
+    const from = tx(pos.x, pos.y);
+    const i = c.x - from.x, j = c.y - from.y;
+    // Espelhar exatamente um eixo inverte o sentido do arco (G2 ↔ G3).
+    const outCw = flipArc ? !cw : cw;
+    raw.push(post.arc(outCw, p.x, p.y, i, j, ff));
+    moves.push({ g: outCw ? "G2" : "G3", x: p.x, y: p.y, i, j, f: ff, tool: tool!, fromX: from.x, fromY: from.y, kind: currentKind, operationId: currentOperationId, pass: currentPass });
     pos = { x, y };
   };
 
@@ -160,14 +178,16 @@ export function generateTap(ordered: CncOperation[], cnc: CncSettings, post: Pos
     const t = tm.get(op.tool)!;
     if (tool === null) {
       raw.push(...post.header(t.number, t.spindle, cnc.author));
+      raw.push(`( PONTO ZERO: ${SHEET_ORIGIN_LABELS[origin].toUpperCase()} )`);
       tool = t.number;
       toolsUsed.push(tool);
       firstMoveAfterChange = true;
       // como no TAP de referência, o 1º bloco segue direto o cabeçalho (sem comentário de segmento)
       lastSegmentName = CNC_OP_LABELS[op.kind];
     } else if (tool !== t.number) {
-      raw.push(post.rapid(pos.x, pos.y, cnc.toolChangeZ));
-      moves.push({ g: "G00", x: pos.x, y: pos.y, z: cnc.toolChangeZ, tool, kind: currentKind });
+      const rp = tx(pos.x, pos.y);
+      raw.push(post.rapid(rp.x, rp.y, cnc.toolChangeZ));
+      moves.push({ g: "G00", x: rp.x, y: rp.y, z: cnc.toolChangeZ, tool, kind: currentKind });
       raw.push(...post.toolChange(t.number, t.spindle));
       tool = t.number;
       if (!toolsUsed.includes(tool)) toolsUsed.push(tool);

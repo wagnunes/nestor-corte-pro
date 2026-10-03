@@ -51,7 +51,7 @@ export function exportSheetTap(
   let moves: CncMove[] = [];
   let toolsUsed: number[] = [];
   if (ordered.length) {
-    const g = generateTap(ordered, cnc, post);
+    const g = generateTap(ordered, cnc, post, { width: sheet.width, height: sheet.height });
     moves = g.moves;
     toolsUsed = g.toolsUsed;
     issues.push(...validateTap(g.lines, cnc));
