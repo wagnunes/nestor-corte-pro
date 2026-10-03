@@ -223,7 +223,7 @@ function NestingPage() {
               <select aria-label="Ponto zero da chapa" value={project.settings.cnc?.sheetOrigin ?? "bl"}
                 onChange={(e) => {
                   const origin = e.target.value as SheetOrigin;
-                  setProject({ ...project, settings: { ...project.settings, cnc: { ...(project.settings.cnc ?? {}), sheetOrigin: origin } } });
+                  setProject({ ...project, settings: { ...project.settings, cnc: { ...cncSettingsOf(project.settings), sheetOrigin: origin } } });
                   toast.success(`Ponto zero da chapa: ${SHEET_ORIGIN_LABELS[origin]}. Vale para os arquivos .TAP do projeto.`);
                 }}
                 className="mt-1 w-full rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground">
