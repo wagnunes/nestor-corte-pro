@@ -535,7 +535,7 @@ function runNestingGroup(
       if (!sheet.placed.length) break;
       contourSheets.push(sheet);
     }
-    if (!trial.length && contourSheets.length && sheetsOut.length && (contourSheets.length < sheetsOut.length || (contourSheets.length === sheetsOut.length && contourSheets[contourSheets.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0) < sheetsOut[sheetsOut.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0)))) {
+    if (!trial.length && contourSheets.length && (contourSheets.length < sheetsOut.length || (contourSheets.length === sheetsOut.length && contourSheets[contourSheets.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0) < sheetsOut[sheetsOut.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0)))) {
       sheetsOut.splice(0, sheetsOut.length, ...contourSheets);
     }
   }
