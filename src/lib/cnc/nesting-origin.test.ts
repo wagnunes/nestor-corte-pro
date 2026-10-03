@@ -68,6 +68,22 @@ describe("orientação física do nesting pelo ponto zero", () => {
     expect(item.y + item.height).toBe(sheet.height - 10);
   });
 
+  it("mantém GAP e inverte a orientação 90° para 270° nas peças sem veio", () => {
+    const piece = sample({ width: 850, height: 300, quantity: 2, grainDirection: "none" });
+    const base = result("bl", piece);
+    const turned = result("tr", piece);
+    expect(base.sheet.items).toHaveLength(2);
+    for (const original of base.sheet.items) {
+      const rotated = turned.sheet.items.find((item) => item.instanceId === original.instanceId);
+      expect(rotated).toMatchObject({
+        x: turned.sheet.width - original.x - original.width,
+        y: turned.sheet.height - original.y - original.height,
+        rotation: (original.rotation + 180) % 360,
+      });
+    }
+    expect(turned.sheet.items.some((item) => item.rotation === 270)).toBe(true);
+  });
+
   it("posiciona também as sobras no canto escolhido, usando suas dimensões reais", () => {
     const { settings, piece } = result("tr");
     const sheet = runNesting([piece], settings, undefined, [{ id: "s1", material: "MDF", thickness: 15, width: 700, height: 800 }]).sheets[0];
