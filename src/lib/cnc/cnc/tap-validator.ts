@@ -21,6 +21,8 @@ export function validateTap(lines: string[], cnc: CncSettings, raizen = true): C
   let loaded: number | null = null;
   let spindleOff = true;
   let moveCount = 0;
+  // Pós importados podem omitir X/Y/Z repetidos e o código G (modal).
+  let modal: { x: number | null; y: number | null; g: string } = { x: null, y: null, g: "" };
   lines.forEach((l, idx) => {
     if (raizen) {
       const nm = /^N(\d+)/.exec(l);
@@ -37,17 +39,22 @@ export function validateTap(lines: string[], cnc: CncSettings, raizen = true): C
       if (/ M5$/.test(l)) spindleOff = true;
       if (/ M3 S\d+$/.test(l)) spindleOff = false;
     }
-    const mv = /^(?:N\d+\s*)?(G00|G0\d|G1|G2|G3)(.*)$/.exec(l.trim());
+    let mv = /^(?:N\d+\s*)?(G00|G0\d|G0|G1|G2|G3)(?![\d])(.*)$/.exec(l.trim());
+    if (!mv && !raizen && modal.g && /^(?:N\d+\s*)?[XYZIJ]-?\d/.test(l.trim()))
+      mv = [l, modal.g, l.trim().replace(/^N\d+\s*/, "")] as unknown as RegExpExecArray;
     if (!mv) return;
+    if (!raizen) modal.g = mv[1]!;
     moveCount++;
     if (raizen && (loaded === null || spindleOff)) err(`Linha ${idx + 1}: movimento sem ferramenta/spindle ativo.`);
     const v = (k: string) => {
       const m = new RegExp(`${k}(-?\\d+(?:\\.\\d+)?)`).exec(mv[2]!);
       return m ? Number(m[1]) : null;
     };
-    const x = v("X"), y = v("Y"), z = v("Z");
-    if (x === null || y === null) err(`Linha ${idx + 1}: movimento sem X/Y válidos.`);
-    if ((mv[1] === "G1" || mv[1] === "G01") && z === null) err(`Linha ${idx + 1}: G1 sem Z.`);
+    let x = v("X"), y = v("Y");
+    const z = v("Z");
+    if (!raizen) { x ??= modal.x ?? pos?.x ?? null; y ??= modal.y ?? pos?.y ?? null; modal.x = x; modal.y = y; }
+    if (raizen && (x === null || y === null)) err(`Linha ${idx + 1}: movimento sem X/Y válidos.`);
+    if (raizen && (mv[1] === "G1" || mv[1] === "G01") && z === null) err(`Linha ${idx + 1}: G1 sem Z.`);
     if (mv[1] === "G2" || mv[1] === "G3" || mv[1] === "G02" || mv[1] === "G03") {
       const i = v("I"), j = v("J");
       if (i === null || j === null || !pos || x === null || y === null) err(`Linha ${idx + 1}: arco sem I/J válidos.`);
