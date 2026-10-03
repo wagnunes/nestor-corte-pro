@@ -3,10 +3,12 @@
  * de plano de corte de fábrica (cabeçalho + mapa da chapa com cotas por peça).
  * Saída em SVG (unidades em mm no viewBox) — usada no visualizador e no PDF.
  */
-import { round } from "./geometry";
+import { decodePoints, round, type Point } from "./geometry";
 import { coordinateAxesSvg, sheetPointToSvg, sheetRectToSvg } from "./coordinates";
+import { toSheet } from "./dxf";
+import { cutoutContours, outerContour } from "./nesting-shapes";
 import { buildTapeRegistry, pieceTapes, type TapeRegistry } from "./tapes";
-import type { NestedSheet, NestingResult, Piece, PlacedPiece, Project } from "./types";
+import type { NestedSheet, NestingResult, Piece, PlacedPiece, Project, ProjectSettings } from "./types";
 import { PRINT_TECHNICAL_PALETTE as PALETTE } from "./visual-palette";
 import { sheetName } from "./sheet-naming";
 
@@ -85,39 +87,28 @@ export interface PlanOptions {
   showBanding?: boolean;
 }
 
-/** Mapeia um ponto local da peça (mm, origem inferior-esquerda) para a chapa, respeitando a rotação do encaixe. */
+/** A mesma transformação local→chapa usada na emissão do DXF. */
 function pieceMapper(piece: Piece, it: PlacedPiece) {
-  const pw = piece.width ?? 0;
-  const ph = piece.height ?? 0;
   return (lx: number, ly: number): [number, number] => {
-    switch (it.rotation) {
-      case 90:
-        return [it.x + (ph - ly), it.y + lx];
-      case 180:
-        return [it.x + (pw - lx), it.y + (ph - ly)];
-      case 270:
-        return [it.x + ly, it.y + (pw - lx)];
-      default:
-        return [it.x + lx, it.y + ly];
-    }
+    const p = toSheet(it, piece, lx, ly);
+    return [p.x, p.y];
   };
 }
 
-/**
- * Usinagem de contorno: perfil real da peça (linha contínua preta), com o
- * retângulo envolvente tracejado ao fundo para leitura do encaixe.
- */
-function contourPolygon(piece: Piece, it: PlacedPiece, ox: number, oy: number, sheetHeight: number): string {
-  const map = pieceMapper(piece, it);
-  const pts = (piece.contour ?? [])
-    .map((p) => {
-      const [sx, sy] = map(p.x, p.y);
-      const screen = sheetPointToSvg({ x: sx, y: sy }, sheetHeight, { x: ox, y: oy });
-      return `${round(screen.x, 2)},${round(screen.y, 2)}`;
-    })
-    .join(" ");
-  if (!pts) return "";
-  return `<polygon points="${pts}" fill="none" stroke="${PALETTE.ink}" stroke-width="3.5"/>`;
+function svgPoints(points: Point[], ox: number, oy: number, sheetHeight: number): string {
+  return points.map((p) => {
+    const screen = sheetPointToSvg(p, sheetHeight, { x: ox, y: oy });
+    return `${round(screen.x, 2)},${round(screen.y, 2)}`;
+  }).join(" ");
+}
+
+/** Forma física da peça; o vazio só existe quando o recorte é comprovadamente passante. */
+function pieceShape(piece: Piece, it: PlacedPiece, settings: ProjectSettings, ox: number, oy: number, sheetHeight: number): string {
+  const rings = [outerContour(piece, it), ...cutoutContours(piece, it, settings)];
+  return rings.map((ring) => ring.map((p, index) => {
+    const screen = sheetPointToSvg(p, sheetHeight, { x: ox, y: oy });
+    return `${index === 0 ? "M" : "L"}${round(screen.x, 2)} ${round(screen.y, 2)}`;
+  }).join(" ") + " Z").join(" ");
 }
 
 
@@ -145,6 +136,14 @@ function operationsSvg(
   for (const op of piece.operations) {
     if (op.type === "CUT" || op.type === "OUTER_CUT") continue;
     const through = thickness !== null && op.depth !== null ? op.depth >= thickness - 0.05 : op.type === "THROUGH_HOLE";
+    const polygon = decodePoints(op.metadata?.["points"]);
+    if (polygon.length >= 3) {
+      const pts = polygon.map((p) => toSvg(p.x, p.y)).map(([x, y]) => `${round(x, 2)},${round(y, 2)}`).join(" ");
+      const isPocket = op.type === "POCKET" || op.type === "RECESS" || op.type === "INNER_CUT";
+      const color = isPocket ? OP_COLORS.pocket : OP_COLORS.slot;
+      out.push(`<polygon points="${pts}" fill="${isPocket && !through ? `${color}1f` : "none"}" stroke="${color}" stroke-width="2.2"${through ? "" : ' stroke-dasharray="14 8"'}/>`);
+      continue;
+    }
     if (HOLE_TYPES.has(op.type) && op.diameter && op.x !== null && op.y !== null) {
       const [cx, cy] = toSvg(op.x, op.y);
       const r = Math.max(1.2, op.diameter / 2);
@@ -197,7 +196,7 @@ function operationsSvg(
       continue;
     }
     out.push(
-      `<polygon points="${pts}" fill="${OP_COLORS.pocket}1f" stroke="${OP_COLORS.pocket}" stroke-width="2.2"${
+      `<polygon points="${pts}" fill="${through ? "none" : `${OP_COLORS.pocket}1f`}" stroke="${OP_COLORS.pocket}" stroke-width="2.2"${
         through ? "" : ' stroke-dasharray="14 8"'
       }/>`,
     );
@@ -334,13 +333,12 @@ export function sheetPlanSvg(
         showOps && piece
           ? operationsSvg(piece, it, ox, oy, sheet.height, piece.thickness ?? project.settings.sheet.thickness)
           : "";
-      const clipId = `clip_${sheet.index}_${it.instanceId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
-      const contourSvg = piece?.contour && piece.contour.length >= 3 ? contourPolygon(piece, it, ox, oy, sheet.height) : "";
-      return `<g><clipPath id="${clipId}"><rect x="${x}" y="${y}" width="${it.width}" height="${it.height}"/></clipPath>
- <rect x="${x}" y="${y}" width="${it.width}" height="${it.height}" fill="${fill}" stroke="${PALETTE.ink}" stroke-width="3"${
-        contourSvg ? ' stroke-dasharray="18 12"' : ""
-      }/>
-${contourSvg}
+       const clipId = `clip_${sheet.index}_${it.instanceId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+       const irregular = !!piece?.contour && piece.contour.length >= 3;
+       const shape = piece ? pieceShape(piece, it, project.settings, ox, oy, sheet.height) : `M${x} ${y} h${it.width} v${it.height} h${-it.width} Z`;
+       return `<g><clipPath id="${clipId}"><path d="${shape}" clip-rule="evenodd"/></clipPath>
+ ${irregular ? `<rect x="${x}" y="${y}" width="${it.width}" height="${it.height}" fill="none" stroke="${PALETTE.muted}" stroke-width="2" stroke-dasharray="18 12"/>` : ""}
+ <path d="${shape}" fill="${fill}" fill-rule="evenodd" stroke="${PALETTE.ink}" stroke-width="3.5"/>
 <g clip-path="url(#${clipId})">
  <text x="${x + 10}" y="${y + 34}" font-size="26" fill="${PALETTE.ink}">${esc(tag)}</text>
 ${label}</g>
