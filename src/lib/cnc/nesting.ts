@@ -526,13 +526,13 @@ function runNestingGroup(
     const trial = [...feasible].sort(SORTERS[0]);
     const contourSheets: MaxRectsSheet[] = [];
     let guard = 0;
-    while (trial.length && guard++ < 5000) {
+    while (trial.length && guard++ < 5000 && feasible.length <= 200) {
       const sheet = new MaxRectsSheet(usable, settings.sheet.gap);
       sheet.placed = fillByContour(trial, [], usable, settings, byId, "bl");
       if (!sheet.placed.length) break;
       contourSheets.push(sheet);
     }
-    if (!trial.length && (contourSheets.length < sheetsOut.length || (contourSheets.length === sheetsOut.length && contourSheets[contourSheets.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0) < sheetsOut[sheetsOut.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0)))) {
+    if (!trial.length && contourSheets.length && sheetsOut.length && (contourSheets.length < sheetsOut.length || (contourSheets.length === sheetsOut.length && contourSheets[contourSheets.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0) < sheetsOut[sheetsOut.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0)))) {
       sheetsOut.splice(0, sheetsOut.length, ...contourSheets);
     }
   }
@@ -550,7 +550,7 @@ function runNestingGroup(
   onProgress?.(100);
 
   const toSheet = (s: MaxRectsSheet, width: number, height: number, offcutId?: string): NestedSheet => {
-    const usedArea = s.placed.reduce((a, p) => a + actualArea(byId.get(p.pieceId) ?? { width: p.width, height: p.height } as Piece), 0);
+    const usedArea = s.placed.reduce((a, p) => a + (byId.has(p.pieceId) ? actualArea(byId.get(p.pieceId) as Piece) : p.width * p.height), 0);
     const origin = settings.cnc?.sheetOrigin ?? "bl";
     return {
       index: 0,
