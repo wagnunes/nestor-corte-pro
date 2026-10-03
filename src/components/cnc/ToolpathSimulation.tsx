@@ -586,8 +586,8 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
             <div className="mt-3 grid grid-cols-2 gap-2">
               <Readout label="Diâmetro" value={diameter === null ? "NÃO INFORMADO" : `${diameter} mm`} />
               <Readout label="Código" value={code} />
-              <Readout label="X" value={`${tip.x.toFixed(3)} mm`} />
-              <Readout label="Y" value={`${tip.y.toFixed(3)} mm`} />
+              <Readout label="X" value={`${machineTip.x.toFixed(3)} mm`} />
+              <Readout label="Y" value={`${machineTip.y.toFixed(3)} mm`} />
               <Readout label="Z" value={`${currentZ?.toFixed(3) ?? "—"} mm`} emphasis />
               <Readout label="Movimento" value={`${motions.length ? Math.min(activeIndex + 1, motions.length) : 0}/${motions.length}`} />
             </div>
