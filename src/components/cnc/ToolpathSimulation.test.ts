@@ -4,8 +4,33 @@ import { TEST_CNC_SETTINGS, TEST_CNC_TOOLS } from "@/lib/cnc/cnc/test-tools";
 import { applyAxisLock, innerCutComparisons, measurementReadout, motionCategory, simulationFootprints, simulationMotions, simulationSequence, smallPiecePasses, snapAxisAlignment, snapMeasurementPoint, zoomViewAt } from "./ToolpathSimulation";
 import type { SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
 import type { CncMove, CncOperation } from "@/lib/cnc/cnc/types";
+import { generateTap } from "@/lib/cnc/cnc/tap-generator";
+import { RaizenPostProcessor } from "@/lib/cnc/cnc/raizen-post";
+import type { SheetOrigin } from "@/lib/cnc/coordinates";
 
 describe("simulação dos movimentos do TAP", () => {
+  it.each(["bl", "br", "tl", "tr"] as SheetOrigin[])("alinha rápidos, furos, cortes e arcos com a chapa na origem %s sem mudar o TAP", (origin) => {
+    const sheet = { width: 300, height: 400, origin };
+    const ops: CncOperation[] = [
+      { id: "hole", kind: "DRILL", layer: "FUROS", pieceCode: "P1", operationId: null, tool: 1, depth: 10, zCut: 8, diameter: 5, point: { x: 60, y: 90 }, paths: [] },
+      { id: "cut", kind: "OUTER_CUT", layer: "CORTE", pieceCode: "P1", operationId: null, tool: 3, depth: 18, zCut: -0.2, diameter: null, paths: [{ start: { x: 100, y: 150 }, closed: false, segs: [{ kind: "line", x: 180, y: 150 }, { kind: "arc", x: 100, y: 150, cx: 140, cy: 150, cw: false }] }] },
+    ];
+    const emitted = generateTap(ops, { ...TEST_CNC_SETTINGS, sheetOrigin: origin, rampEnabled: false }, RaizenPostProcessor, sheet);
+    const originalText = emitted.text;
+    const motions = simulationMotions(emitted.moves, TEST_CNC_TOOLS, sheet);
+    expect(emitted.text).toBe(originalText);
+    expect(motions[0]?.points.at(-1)).toEqual({ x: 60, y: 90 });
+    expect(motions.find((m) => m.operationId === "hole" && m.g === "G1")?.points.at(-1)).toEqual({ x: 60, y: 90 });
+    expect(motions.find((m) => m.operationId === "cut" && m.g === "G00")?.points.at(-1)).toEqual({ x: 100, y: 150 });
+    const line = motions.find((m) => m.operationId === "cut" && m.g === "G1" && m.distance > 0);
+    expect(line?.points.at(-1)).toEqual({ x: 180, y: 150 });
+    const arc = motions.find((m) => m.g === "G2" || m.g === "G3");
+    expect(arc?.points[0]).toEqual({ x: 180, y: 150 });
+    expect(arc?.points.at(-1)).toEqual({ x: 100, y: 150 });
+    expect(arc?.points[Math.floor((arc.points.length - 1) / 2)]?.y).toBeGreaterThan(150);
+    expect(simulationFootprints(motions, TEST_CNC_TOOLS, 18, motions.at(-1)?.end ?? 0).some((footprint) => footprint.point && footprint.points[0]?.x === 60 && footprint.points[0]?.y === 90)).toBe(true);
+  });
+
   it("distingue furação vertical, interpolada, cortes e deslocamentos sem corte", () => {
     const moves: CncMove[] = [
       { g: "G00", x: 10, y: 20, z: 20, tool: 1, kind: "DRILL", operationId: "f1" },
