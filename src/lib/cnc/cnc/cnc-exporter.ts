@@ -2,6 +2,7 @@
 import JSZip from "jszip";
 import type { NestedSheet, Piece, ProjectSettings } from "../types";
 import { sheetFileBase } from "../sheet-naming";
+import type { SheetOrigin } from "../coordinates";
 import { mapSheetOperations } from "./operation-mapper";
 import { RaizenPostProcessor, type PostProcessor } from "./raizen-post";
 import { generateTap, orderOperations } from "./tap-generator";
@@ -12,6 +13,8 @@ import { parseVectricPp, vectricPostProcessor } from "./vectric-pp";
 export interface SheetTapResult {
   filename: string;
   sheet: NestedSheet;
+  /** Referencial X/Y dos movimentos emitidos, fixado no momento da geração. */
+  sheetOrigin: SheetOrigin;
   /** null quando há erro — nunca liberar arquivo perigoso */
   text: string | null;
   ops: CncOperation[];
@@ -111,7 +114,7 @@ export function exportSheetTap(
     if (m.g === "G00") travel.rapid += d; else travel.cut += d;
     px = x; py = y;
   }
-  return { filename, sheet, text, ops: ordered, moves, issues, counts, smallPieces: ordered.filter((o) => o.small).length, travel, moveCounts, toolsUsed };
+  return { filename, sheet, sheetOrigin: cnc.sheetOrigin ?? "bl", text, ops: ordered, moves, issues, counts, smallPieces: ordered.filter((o) => o.small).length, travel, moveCounts, toolsUsed };
 }
 
 export async function buildAllTapsZip(results: SheetTapResult[]): Promise<Blob | null> {
