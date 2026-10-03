@@ -176,7 +176,7 @@ function CncPage() {
 
       {tab === "configuracoes" && (
       <aside className="sheet-workspace-side grid min-w-0 content-start gap-4 overflow-y-auto pl-1 xl:grid-cols-2" aria-label="Configurações CNC">
-        <h2 className="text-sm font-semibold xl:col-span-2">Configurações CNC / Pós-processador Raizen</h2>
+        <h2 className="text-sm font-semibold xl:col-span-2">Configurações CNC / Pós-processador</h2>
 
         <div className="grid content-start gap-4">
         <div className="rounded border border-border bg-secondary/30 p-3 space-y-2">
@@ -284,10 +284,25 @@ function CncPage() {
           <Field label="Nome da máquina"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.machineName} onChange={(e) => save({ machineName: e.target.value })} /></Field>
           <Field label="Pós-processador">
             <div className="flex items-center gap-2">
-              <input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.postProcessor} readOnly />
+              <select
+                aria-label="Pós-processador"
+                className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
+                value={cnc.activePostId ?? ""}
+                onChange={(e) => selectPost(e.target.value)}
+              >
+                <option value="">RAIZEN SOLID TAF (embutido)</option>
+                {(cnc.customPosts ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>{p.name} (.{p.extension})</option>
+                ))}
+              </select>
               <button type="button" disabled={loadingPp} onClick={() => ppInputRef.current?.click()} className="flex shrink-0 items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-secondary disabled:opacity-40">
                 <Upload className="size-3.5" /> {loadingPp ? "Lendo…" : "Importar .pp"}
               </button>
+              {cnc.activePostId && (
+                <button type="button" aria-label="Excluir pós-processador ativo" title="Excluir pós importado" onClick={deleteActivePost} className="shrink-0 rounded p-1.5 hover:bg-secondary">
+                  <Trash2 className="size-3.5" />
+                </button>
+              )}
               <input
                 ref={ppInputRef}
                 type="file"
