@@ -88,7 +88,7 @@ function NestingPage() {
   const sheet = nesting?.sheets[activeSheetIdx];
   const selectedItem = sheet?.items.find((i) => i.instanceId === selected) ?? null;
   const selectedPiece = pieces.find((p) => p.id === selectedItem?.pieceId) ?? null;
-  const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet);
+  const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet, pieces, project.settings);
 
   return (
     <div className="nesting-page flex min-h-0 flex-col">
@@ -225,7 +225,7 @@ function NestingPage() {
                 onChange={(e) => {
                   const origin = e.target.value as SheetOrigin;
                   setProject({ ...project, settings: { ...project.settings, cnc: { ...cncSettingsOf(project.settings), sheetOrigin: origin } } });
-                   toast.success(`Ponto zero: ${SHEET_ORIGIN_LABELS[origin]}. Reprocesse o nesting para reposicionar as peças antes de exportar.`);
+                  toast.success(`Ponto zero: ${SHEET_ORIGIN_LABELS[origin]}. ${nesting && !nestingStale ? "Plano atualizado." : "Gere novamente o plano antes de exportar."}`);
                 }}
                 className="mt-1 w-full rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground">
                 {(Object.keys(SHEET_ORIGIN_LABELS) as SheetOrigin[]).map((o) => (

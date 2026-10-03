@@ -34,12 +34,12 @@ export const Route = createFileRoute("/_authenticated/relatorios")({
 });
 
 function RelatoriosPage() {
-  const { project, setProject, pieces, nesting, validation, audit, ocrReport, exportUnlocked, exportUnlockReason, unlockExport } =
+  const { project, setProject, pieces, nesting, nestingStale, validation, audit, ocrReport, exportUnlocked, exportUnlockReason, unlockExport } =
     useCnc();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const ocrBlocked = ocrReport?.blocking ?? false;
-  const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet);
+  const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet, pieces, project.settings);
   const depthPreview = nesting ? analyzeFullPlanDxfDepth(nesting.sheets, pieces, project.settings) : null;
   const cutMode = project.settings.cutDepthMode ?? "PIECE_THICKNESS";
   const operatorDepth = project.settings.operatorCutDepth ?? null;
@@ -52,6 +52,7 @@ function RelatoriosPage() {
   const dxfBlocked = (critical || missingDepthCount > 0) && !exportUnlocked;
 
   const guard = (fn: () => void | Promise<void>, requiresDxf = false) => {
+    if (nestingStale) { toast.error("Plano desatualizado. Reprocesse o Nesting antes de exportar."); return; }
     if (blocked || (requiresDxf && dxfBlocked)) {
       if (requiresDxf && missingDepthCount > 0)
         toast.error(`DXF BLOQUEADO — ${missingDepthCount} operação(ões) de usinagem sem profundidade definida.`);

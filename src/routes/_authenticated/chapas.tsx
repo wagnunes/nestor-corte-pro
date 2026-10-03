@@ -26,7 +26,7 @@ export const Route = createFileRoute("/_authenticated/chapas")({
 });
 
 function ChapasPage() {
-  const { nesting, pieces, project, validation, exportUnlocked } = useCnc();
+  const { nesting, nestingStale, pieces, project, validation, exportUnlocked } = useCnc();
   const blocked = validation.counts.CRITICAL > 0 && !exportUnlocked;
 
   return (
@@ -76,6 +76,7 @@ function ChapasPage() {
                     <td className="border-b border-border p-2">
                       <button
                         onClick={() => {
+                          if (nestingStale) { toast.error("Plano desatualizado. Reprocesse o Nesting antes de exportar."); return; }
                           if (blocked) {
                             toast.error("EXPORTAÇÃO BLOQUEADA — existem erros críticos.");
                             return;

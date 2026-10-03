@@ -8,6 +8,7 @@ import { assignSheetMaterialIndexes } from "./sheet-naming";
 import type { NestedSheet, NestingResult, Piece, PlacedPiece, ProjectSettings, Rotation } from "./types";
 import { offcutKey, type Offcut } from "./offcuts";
 import type { SheetOrigin } from "./coordinates";
+import { actualArea, outerContour, shapesClear, shapeWithinSheet } from "./nesting-shapes";
 
 interface Instance {
   pieceId: string;
@@ -265,6 +266,65 @@ function orientSheetItems(items: PlacedPiece[], width: number, height: number, o
   });
 }
 
+/** Candidate corners from real edges and vertices, complemented by a bounded
+ *  grid for openings whose walls do not align with bounding rectangles. */
+function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usable: Rect, inst: Instance, origin: SheetOrigin) {
+  const right = origin === "br" || origin === "tr";
+  const top = origin === "tl" || origin === "tr";
+  const baseX = right ? usable.x + usable.width - inst.width : usable.x;
+  const baseY = top ? usable.y + usable.height - inst.height : usable.y;
+  const xs = new Set<number>([baseX]);
+  const ys = new Set<number>([baseY]);
+  for (const item of items) {
+    const piece = byId.get(item.pieceId);
+    if (!piece) continue;
+    for (const p of outerContour(piece, item)) {
+      xs.add(p.x); xs.add(p.x - inst.width);
+      ys.add(p.y); ys.add(p.y - inst.height);
+    }
+  }
+  const grid = Math.max(30, Math.min(inst.width, inst.height) / 3);
+  if (items.length) {
+    for (let x = usable.x; x <= usable.x + usable.width - inst.width; x += grid) xs.add(x);
+    for (let y = usable.y; y <= usable.y + usable.height - inst.height; y += grid) ys.add(y);
+  }
+  const orderedX = [...xs].filter((x) => x >= usable.x - 1e-6 && x + inst.width <= usable.x + usable.width + 1e-6).sort((a, b) => right ? b - a : a - b);
+  const orderedY = [...ys].filter((y) => y >= usable.y - 1e-6 && y + inst.height <= usable.y + usable.height + 1e-6).sort((a, b) => top ? b - a : a - b);
+  return { orderedX: orderedX.slice(0, 35), orderedY: orderedY.slice(0, 35) };
+}
+
+function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin): PlacedPiece[] {
+  const out = [...placed];
+  for (let i = 0; i < remaining.length && out.length <= 40;) {
+    const inst = remaining[i];
+    if (!inst) break;
+    const piece = byId.get(inst.pieceId);
+    if (!piece) { i++; continue; }
+    let found: PlacedPiece | null = null;
+    for (const turn of inst.allowRotation ? [false, true] : [false]) {
+      const w = turn ? inst.height : inst.width, h = turn ? inst.width : inst.height;
+      const candidateInst = { ...inst, width: w, height: h };
+      const { orderedX, orderedY } = contourCandidates(out, byId, usable, candidateInst, origin);
+      for (const y of orderedY) {
+        for (const x of orderedX) {
+          const baseRotation = turn ? 90 : 0;
+          const rotation = origin === "tr" && !piece.rotationLocked ? ((baseRotation + 180) % 360) as Rotation : baseRotation as Rotation;
+          const candidate: PlacedPiece = { instanceId: `${inst.pieceId}#${inst.copyIndex}`, pieceId: inst.pieceId, code: inst.code, x, y, width: w, height: h, rotation, copyIndex: inst.copyIndex };
+          if (shapeWithinSheet(candidate, piece, usable.x * 2 + usable.width, usable.y * 2 + usable.height, usable.x) &&
+              out.every((other) => { const p = byId.get(other.pieceId); return p ? shapesClear(candidate, piece, other, p, settings, settings.sheet.gap) : !checkCollision({ x, y, width: w, height: h }, other, settings.sheet.gap); })) {
+            found = candidate; break;
+          }
+        }
+        if (found) break;
+      }
+      if (found) break;
+    }
+    if (found) { out.push(found); remaining.splice(i, 1); }
+    else i++;
+  }
+  return out;
+}
+
 export interface NestingOptions {
   /** Busca local adicional após as 20 combinações (mais aproveitamento). */
   advanced?: boolean;
@@ -340,6 +400,9 @@ function runNestingGroup(
     height: sheet.height - 2 * sheet.margin,
   };
   const { list, skipped } = expandInstances(pieces, settings);
+  const byId = new Map(pieces.map((p) => [p.id, p]));
+  const hasContours = pieces.some((p) => (p.contour?.length ?? 0) >= 3 || p.operations.some((op) => op.type === "INNER_CUT" || op.type === "RECESS"));
+  const origin = settings.cnc?.sheetOrigin ?? "bl";
 
   // Peças que não caberiam em nenhuma chapa (nem rotacionadas) → registradas antes.
   const impossible: NestingResult["unplaced"] = [];
@@ -379,6 +442,7 @@ function runNestingGroup(
       }
     }
     if (best) {
+      if (hasContours) best.s.placed = fillByContour(best.rest, orientSheetItems(best.s.placed, offcut.width, offcut.height, origin, pieces), ou, settings, byId, origin);
       offcutSheets.push({ offcut, s: best.s });
       feasible = best.rest;
     }
@@ -455,6 +519,26 @@ function runNestingGroup(
   }
 
   const sheetsOut = bestSheets ?? [];
+  if (hasContours) {
+    // The MaxRects result remains a safe baseline; contour candidates may add
+    // pieces in free voids without ever removing a previously placed part.
+    const rest = [...feasible].filter((inst) => !sheetsOut.some((s) => s.placed.some((p) => p.instanceId === `${inst.pieceId}#${inst.copyIndex}`)));
+    for (const s of sheetsOut) s.placed = fillByContour(rest, orientSheetItems(s.placed, sheet.width, sheet.height, origin, pieces), usable, settings, byId, origin);
+    // Compare a contour-first layout as well: concave profiles may interleave
+    // even when their bounding boxes would not permit MaxRects to place them.
+    const trial = [...feasible].sort(SORTERS[0]);
+    const contourSheets: MaxRectsSheet[] = [];
+    let guard = 0;
+    while (trial.length && guard++ < 5000 && feasible.length <= 40) {
+      const sheet = new MaxRectsSheet(usable, settings.sheet.gap);
+      sheet.placed = fillByContour(trial, [], usable, settings, byId, origin);
+      if (!sheet.placed.length) break;
+      contourSheets.push(sheet);
+    }
+    if (!trial.length && contourSheets.length && (contourSheets.length < sheetsOut.length || (contourSheets.length === sheetsOut.length && contourSheets[contourSheets.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0) < sheetsOut[sheetsOut.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0)))) {
+      sheetsOut.splice(0, sheetsOut.length, ...contourSheets);
+    }
+  }
   const placedIds = new Set([
     ...sheetsOut.flatMap((s) => s.placed.map((p) => p.instanceId)),
     ...offcutSheets.flatMap((o) => o.s.placed.map((p) => p.instanceId)),
@@ -469,8 +553,7 @@ function runNestingGroup(
   onProgress?.(100);
 
   const toSheet = (s: MaxRectsSheet, width: number, height: number, offcutId?: string): NestedSheet => {
-    const usedArea = s.placed.reduce((a, p) => a + p.width * p.height, 0);
-    const origin = settings.cnc?.sheetOrigin ?? "bl";
+    const usedArea = s.placed.reduce((a, p) => a + (byId.has(p.pieceId) ? actualArea(byId.get(p.pieceId) as Piece) : p.width * p.height), 0);
     return {
       index: 0,
       materialIndex: 0,
@@ -478,7 +561,7 @@ function runNestingGroup(
       height,
       thickness: groupThickness,
       material: groupMaterial,
-      items: orientSheetItems(s.placed, width, height, origin, pieces),
+      items: hasContours ? s.placed : orientSheetItems(s.placed, width, height, origin, pieces),
       usedArea,
       usableArea: s.usableArea,
       utilization: (usedArea / s.usableArea) * 100,
@@ -507,7 +590,21 @@ export function canPlaceAt(
   target: PlacedPiece,
   x: number,
   y: number,
+  pieces?: Piece[],
+  settings?: ProjectSettings,
 ): boolean {
+  if (pieces && settings) {
+    const byId = new Map(pieces.map((p) => [p.id, p]));
+    const piece = byId.get(target.pieceId);
+    if (piece) {
+      const moved = { ...target, x, y };
+      return shapeWithinSheet(moved, piece, sheetSpec.width, sheetSpec.height, sheetSpec.margin) && items.every((other) => {
+        if (other.instanceId === target.instanceId) return true;
+        const p = byId.get(other.pieceId);
+        return p ? shapesClear(moved, piece, other, p, settings, sheetSpec.gap) : !checkCollision({ x, y, width: target.width, height: target.height }, other, sheetSpec.gap * 0.999);
+      });
+    }
+  }
   const usable: Rect = {
     x: sheetSpec.margin,
     y: sheetSpec.margin,

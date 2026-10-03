@@ -9,6 +9,7 @@ import { DEFAULT_TOOLS, defaultProject } from "./demo";
 import type { Offcut } from "./offcuts";
 import { canPlaceAt, nextAllowedRotation, runNesting } from "./nesting";
 import { orientPieceToGrainY } from "./parser";
+import { actualArea } from "./nesting-shapes";
 
 import type { OcrValidationReport } from "./ocr-validation";
 import type {
@@ -412,7 +413,15 @@ export function CncProvider({ children }: { children: ReactNode }) {
     validation,
     audit,
     setProject: (project) =>
-      setState((s) => ({ ...s, project, nestingStale: s.nesting !== null, exportUnlocked: false, exportUnlockReason: "" })),
+      setState((s) => {
+        const originChanged = (s.project.settings.cnc?.sheetOrigin ?? "bl") !== (project.settings.cnc?.sheetOrigin ?? "bl");
+        const geometrySame = JSON.stringify({ ...s.project.settings, cnc: undefined }) === JSON.stringify({ ...project.settings, cnc: undefined });
+        const offcuts = s.nesting?.sheets.filter((sh) => sh.offcutId).map((sh) => ({ id: sh.offcutId as string, width: sh.width, height: sh.height, material: sh.material ?? "", thickness: sh.thickness ?? 0 })) ?? [];
+        const nesting = originChanged && geometrySame && s.nesting && !s.nestingStale
+          ? runNesting(s.pieces, project.settings, undefined, offcuts, { advanced: project.settings.nestingQuality !== "fast", timeLimitMs: 6000 })
+          : s.nesting;
+        return { ...s, project, nesting, nestingStale: originChanged && geometrySame && nesting !== s.nesting ? false : s.nesting !== null, exportUnlocked: false, exportUnlockReason: "" };
+      }),
     setPieces: (pieces, source) =>
       setState((s) => {
         pushUndo(s);
@@ -539,7 +548,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
       if (ignoreCollision) {
         nx = Math.min(Math.max(0, x), Math.max(0, sh.width - target.width));
         ny = Math.min(Math.max(0, y), Math.max(0, sh.height - target.height));
-      } else if (!canPlaceAt(spec, sh.items, target, x, y)) {
+      } else if (!canPlaceAt(spec, sh.items, target, x, y, s.pieces, s.project.settings)) {
         return false;
       }
       if (recordUndo) pushUndo(s);
@@ -570,12 +579,12 @@ export function CncProvider({ children }: { children: ReactNode }) {
       if (target.material && pieceMaterial && norm(target.material) !== norm(pieceMaterial))
         return `Material incompatível: peça ${pieceMaterial} × chapa ${target.material}.`;
       const spec = { ...s.project.settings.sheet, width: target.width, height: target.height };
-      const spot = findFreeSpot(spec, target.items, item, ignoreCollision);
+      const spot = findFreeSpot(spec, target.items, item, ignoreCollision, s.pieces, s.project.settings);
       if (!spot) return "Sem espaço livre na chapa de destino.";
       pushUndo(s);
       const sheets = s.nesting.sheets.map((sh) => {
-        if (sh.index === source.index) return withStats({ ...sh, items: sh.items.filter((i) => i.instanceId !== instanceId) });
-        if (sh.index === target.index) return withStats({ ...sh, items: [...sh.items, { ...item, x: spot.x, y: spot.y }] });
+        if (sh.index === source.index) return withStats({ ...sh, items: sh.items.filter((i) => i.instanceId !== instanceId) }, s.pieces);
+        if (sh.index === target.index) return withStats({ ...sh, items: [...sh.items, { ...item, x: spot.x, y: spot.y }] }, s.pieces);
         return sh;
       });
       const totalPieces = sheets.reduce((n, sh) => n + sh.items.length, 0);
@@ -604,9 +613,10 @@ export function CncProvider({ children }: { children: ReactNode }) {
             const rotation = nextAllowedRotation(i.rotation, piece, s.project.settings);
             if (rotation === i.rotation) return i;
             const quarterTurn = Math.abs(rotation - i.rotation) % 180 === 90;
-            return quarterTurn
+            const candidate = quarterTurn
               ? { ...i, rotation, width: i.height, height: i.width }
               : { ...i, rotation };
+            return canPlaceAt({ ...s.project.settings.sheet, width: sh.width, height: sh.height }, sh.items, candidate, candidate.x, candidate.y, s.pieces, s.project.settings) ? candidate : i;
           }),
         }));
         return {
@@ -689,8 +699,9 @@ export function CncProvider({ children }: { children: ReactNode }) {
 }
 
 /** Recalcula área usada e aproveitamento de uma chapa após alteração manual. */
-function withStats(sheet: NestedSheet): NestedSheet {
-  const usedArea = sheet.items.reduce((n, i) => n + i.width * i.height, 0);
+function withStats(sheet: NestedSheet, pieces: Piece[] = []): NestedSheet {
+  const byId = new Map(pieces.map((p) => [p.id, p]));
+  const usedArea = sheet.items.reduce((n, i) => n + (byId.get(i.pieceId) ? actualArea(byId.get(i.pieceId) as Piece) : i.width * i.height), 0);
   return {
     ...sheet,
     usedArea,
@@ -704,6 +715,8 @@ function findFreeSpot(
   items: PlacedPiece[],
   item: PlacedPiece,
   ignoreCollision: boolean,
+  pieces: Piece[],
+  settings: Project["settings"],
 ): { x: number; y: number } | null {
   const m = sheetSpec.margin;
   const g = sheetSpec.gap;
@@ -724,7 +737,7 @@ function findFreeSpot(
   const cy = [...ys].filter((y) => y >= m - 1e-6 && y <= maxY + 1e-6).sort((a, b) => a - b);
   for (const y of cy) {
     for (const x of cx) {
-      if (canPlaceAt(sheetSpec, others, item, x, y)) return { x, y };
+      if (canPlaceAt(sheetSpec, others, item, x, y, pieces, settings)) return { x, y };
     }
   }
   return ignoreCollision ? { x: m, y: m } : null;

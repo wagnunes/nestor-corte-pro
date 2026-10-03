@@ -159,7 +159,7 @@ export function validateProject(
     }
   }
 
-  issues.push(...validateNestingClearances(nesting, settings.sheet).issues);
+  issues.push(...validateNestingClearances(nesting, settings.sheet, pieces, settings).issues);
 
   const counts: Record<Severity, number> = { CRITICAL: 0, ERROR: 0, WARNING: 0, INFO: 0 };
   for (const i of issues) counts[i.severity] += 1;
