@@ -151,6 +151,7 @@ function CncPage() {
       <aside className="sheet-workspace-side grid min-w-0 content-start gap-4 overflow-y-auto pl-1 xl:grid-cols-2" aria-label="Configurações CNC">
         <h2 className="text-sm font-semibold xl:col-span-2">Configurações CNC / Pós-processador Raizen</h2>
 
+        <div className="grid content-start gap-4">
         <div className="rounded border border-border bg-secondary/30 p-3 space-y-2">
           <p className="tech-label">Perfis de máquina (reutilizáveis em qualquer projeto)</p>
           <div className="flex flex-wrap items-center gap-2">
