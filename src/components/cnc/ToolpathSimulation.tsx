@@ -13,6 +13,27 @@ type ViewBox = { x: number; y: number; w: number; h: number };
 type Motion = { points: Point[]; rapid: boolean; tool: number; kind: CncOpKind | undefined; operationId?: string | undefined; pass?: number | undefined; fromZ: number | null; z: number | null; g: CncMove["g"]; start: number; end: number; distance: number };
 type Segment = { a: Point; b: Point };
 
+export type MotionCategory = "rapid" | "hole" | "cut";
+export function motionCategory(motion: Pick<Motion, "rapid" | "kind">): MotionCategory {
+  if (motion.rapid) return "rapid";
+  if (motion.kind === "DRILL" || motion.kind === "BORE") return "hole";
+  return "cut";
+}
+
+/** Order is taken from emitted movements, not the unexecuted operation list. */
+export function simulationSequence(motions: Motion[], ops: CncOperation[]) {
+  const byId = new Map(ops.map((op) => [op.id, op]));
+  const seen = new Set<string>();
+  return motions.flatMap((motion) => {
+    const id = motion.operationId;
+    if (!id || seen.has(id)) return [];
+    seen.add(id);
+    const op = byId.get(id);
+    if (!op) return [];
+    return [{ id, kind: op.kind, code: op.pieceCode, tool: motion.tool, start: motion.start }];
+  });
+}
+
 /** Read the same ordered motions as the .TAP, including vertical plunges and circular interpolation. */
 export function simulationMotions(moves: CncMove[], tools: CncTool[]): Motion[] {
   const result: Motion[] = [];
@@ -223,11 +244,13 @@ export function zoomViewAt(view: ViewBox, baseView: ViewBox, factor: number, anc
 export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTapResult; pieces: Piece[]; tools: CncTool[] }) {
   const { sheet } = result;
   const motions = useMemo(() => simulationMotions(result.moves, tools), [result.moves, tools]);
+  const sequence = useMemo(() => simulationSequence(motions, result.ops), [motions, result.ops]);
   const smallPasses = useMemo(() => smallPiecePasses(result.ops, motions), [result.ops, motions]);
   const duration = motions.at(-1)?.end ?? 0;
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(5);
+  const [reducedMotion, setReducedMotion] = useState(false);
   const [focus, setFocus] = useState("");
   const [measureEnabled, setMeasureEnabled] = useState(false);
   const [measureStart, setMeasureStart] = useState<Point | null>(null);
@@ -238,6 +261,13 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
   const [measureAxis, setMeasureAxis] = useState<"h" | "v" | null>(null);
   useEffect(() => { setTime(0); setPlaying(false); }, [result]);
   useEffect(() => { setFocus(""); }, [sheet]);
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => { setReducedMotion(query.matches); if (query.matches) setPlaying(false); };
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   useEffect(() => {
     if (!playing || !duration) return;
     let frame = 0;
@@ -265,10 +295,14 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
   const tip = active ? at(active, fraction) : { x: 0, y: 0 };
   const tool = tools.find((t) => t.number === active?.tool);
   const code = active?.g ?? "—";
-  const finishedRapid: string[] = [], remainingRapid: string[] = [], remainingCut: string[] = [];
+  const category = active ? motionCategory(active) : null;
+  const sequenceIndex = sequence.findIndex((step) => step.id === active?.operationId);
+  const currentStep = sequence[sequenceIndex];
+  const finishedRapid: string[] = [];
+  const remaining: Record<MotionCategory, string[]> = { rapid: [], hole: [], cut: [] };
   motions.forEach((m, i) => {
     if (m.distance < 0.001) return;
-    const future = m.rapid ? remainingRapid : remainingCut;
+    const future = remaining[motionCategory(m)];
     const d = pathOf(m.points, sheet.height);
     if (i < activeIndex || time >= duration) { if (m.rapid) finishedRapid.push(d); }
     else if (i > activeIndex) future.push(d);
@@ -459,7 +493,7 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
     <div className="technical-viewer flex min-h-0 flex-1 flex-col">
       <div className="technical-viewer__bar px-3 py-3 sm:px-4">
         <div className="flex items-center gap-2.5">
-          <span className={isCutting ? "size-2.5 rounded-full bg-primary" : "size-2.5 rounded-full bg-warning"} />
+          <span className={category === "hole" && isCutting ? "size-2.5 rounded-full bg-op-hole" : isCutting ? "size-2.5 rounded-full bg-op-cut" : "size-2.5 rounded-full bg-warning"} />
           <div>
             <h3 className="font-display text-sm font-semibold">Simular trajetória CNC</h3>
             <p className="text-xs text-muted-foreground">Percurso real do arquivo .TAP</p>
@@ -467,7 +501,7 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
         </div>
         <div className="flex flex-wrap items-center gap-1">
           <Button type="button" size="icon" variant="outline" aria-label="Reiniciar simulação" title="Reiniciar simulação" onClick={() => { setPlaying(false); setTime(0); }}><RotateCcw /></Button>
-          <Button type="button" size="icon" aria-label={playing ? "Pausar simulação" : "Reproduzir simulação"} title={playing ? "Pausar" : "Reproduzir"} disabled={!motions.length} onClick={() => { if (time >= duration) setTime(0); setPlaying(!playing); }}>{playing ? <Pause /> : <Play />}</Button>
+          <Button type="button" size="icon" aria-label={playing ? "Pausar simulação" : "Reproduzir simulação"} title={reducedMotion ? "Use a sequência ou a linha do tempo para conferir" : playing ? "Pausar" : "Reproduzir"} disabled={!motions.length || reducedMotion} onClick={() => { if (time >= duration) setTime(0); setPlaying(!playing); }}>{playing ? <Pause /> : <Play />}</Button>
           <Button type="button" size="icon" variant="outline" aria-label="Próximo movimento" title="Próximo movimento" disabled={!motions.length || time >= duration} onClick={nextStep}><SkipForward /></Button>
           <select aria-label="Velocidade da prévia" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="h-9 rounded border border-input bg-background px-2 text-xs">
             <option value={1}>1×</option><option value={5}>5×</option><option value={20}>20×</option><option value={100}>100×</option>
@@ -498,6 +532,24 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
               <option value="">Chapa inteira</option>
               {sheet.items.map((item) => <option key={item.instanceId} value={item.instanceId}>Peça {item.code} · {item.width} × {item.height} mm</option>)}
             </select>
+          </div>
+
+          <div className="border-t border-border pt-3" aria-label="Sequência de operações">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="tech-label">Sequência de operações</p>
+              <span className="num text-xs text-muted-foreground">{sequenceIndex < 0 ? 0 : sequenceIndex + 1}/{sequence.length}</span>
+            </div>
+            <div className="max-h-44 space-y-1 overflow-y-auto pr-1 lg:max-h-56">
+              {sequence.map((step, index) => (
+                <Button key={step.id} type="button" size="sm" variant={sequenceIndex === index ? "secondary" : "ghost"} aria-label={`Ir à operação ${index + 1}: ${CNC_OP_LABELS[step.kind]}, peça ${step.code}, ferramenta T${step.tool}`} aria-current={sequenceIndex === index ? "step" : undefined} className="h-auto min-h-8 w-full justify-start gap-2 whitespace-normal px-2 py-1 text-left text-xs" onClick={() => { setPlaying(false); setTime(step.start + 0.00001); }}>
+                  <span className="num w-6 shrink-0 text-muted-foreground">{index + 1}.</span>
+                  <span className={`size-2 shrink-0 rounded-full ${step.kind === "DRILL" || step.kind === "BORE" ? "bg-op-hole" : "bg-op-cut"}`} />
+                  <span className="min-w-0 flex-1 break-words">{CNC_OP_LABELS[step.kind]} · {step.code}</span>
+                  <span className="num shrink-0 text-muted-foreground">T{step.tool}</span>
+                </Button>
+              ))}
+              {!sequence.length && <p className="text-xs text-muted-foreground">Nenhuma operação disponível.</p>}
+            </div>
           </div>
 
           {smallPasses.length > 0 && (
@@ -533,6 +585,10 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
               <Readout label="Z" value={`${currentZ?.toFixed(3) ?? "—"} mm`} emphasis />
               <Readout label="Movimento" value={`${motions.length ? Math.min(activeIndex + 1, motions.length) : 0}/${motions.length}`} />
             </div>
+            <p aria-live="polite" className={`mt-2 text-xs font-semibold ${category === "hole" ? "text-op-hole" : category === "rapid" ? "text-warning" : "text-op-cut"}`}>
+              {category === "rapid" ? "Deslocamento sem corte" : category === "hole" ? "Furação" : category === "cut" ? "Corte" : "—"}
+              {currentStep ? ` · ${CNC_OP_LABELS[currentStep.kind]} · peça ${currentStep.code} · ${sequenceIndex + 1}/${sequence.length}` : ""}
+            </p>
             {activePass && <p className="num mt-2 text-xs font-semibold text-primary">Peça {activePass.pieceCode} · {activePass.pass}ª de 2 · alvo Z {activePass.z.toFixed(3)} mm</p>}
           </div>
 
@@ -621,8 +677,9 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
                   })()}
                 </g>
               ))}
-              <path d={remainingRapid.join(" ")} fill="none" stroke="var(--color-warning)" strokeWidth={1.5} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" opacity={0.25} />
-              <path d={remainingCut.join(" ")} fill="none" stroke="var(--color-op-cut)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" opacity={0.35} />
+              <path d={remaining.rapid.join(" ")} fill="none" stroke="var(--color-warning)" strokeWidth={1.5} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" opacity={0.35} />
+              <path d={remaining.cut.join(" ")} fill="none" stroke="var(--color-op-cut)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" opacity={0.45} />
+              <path d={remaining.hole.join(" ")} fill="none" stroke="var(--color-op-hole)" strokeWidth={2} vectorEffect="non-scaling-stroke" opacity={0.55} />
               <path d={finishedRapid.join(" ")} fill="none" stroke="var(--color-warning)" strokeWidth={1.5} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" opacity={0.85} />
               {selectedPasses.length > 0 && <g aria-label={`Trajetórias das duas passadas da peça ${selectedPasses[0]?.pieceCode}`}>
                 {selectedPassMotions.map((m, i) => {
@@ -639,10 +696,10 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
                 })}
               </g>}
               {footprints.map((footprint, i) => footprint.point
-                ? (() => { const point = sheetPointToSvg(footprint.points[0] ?? { x: 0, y: 0 }, sheet.height); return <circle key={i} cx={point.x} cy={point.y} r={footprint.diameter / 2} fill="var(--color-op-cut)" fillOpacity={0.7} />; })()
-                : <path key={i} d={pathOf(footprint.points, sheet.height)} fill="none" stroke="var(--color-op-cut)" strokeWidth={footprint.diameter} strokeLinecap="round" strokeLinejoin="round" opacity={0.7} />)}
+                ? (() => { const point = sheetPointToSvg(footprint.points[0] ?? { x: 0, y: 0 }, sheet.height); return <circle key={i} cx={point.x} cy={point.y} r={footprint.diameter / 2} fill={footprint.category === "hole" ? "var(--color-op-hole)" : "var(--color-op-cut)"} fillOpacity={0.75} />; })()
+                : <path key={i} d={pathOf(footprint.points, sheet.height)} fill="none" stroke={footprint.category === "hole" ? "var(--color-op-hole)" : "var(--color-op-cut)"} strokeWidth={footprint.diameter} strokeLinecap="round" strokeLinejoin="round" opacity={0.7} />)}
               {active && <g transform={`translate(${sheetPointToSvg(tip, sheet.height).x} ${sheetPointToSvg(tip, sheet.height).y})`}>
-                {diameter !== null && <circle aria-label={`Ferramenta T${active.tool}, diâmetro ${diameter} mm`} r={diameter / 2} fill={isCutting ? "var(--color-op-cut)" : "var(--color-warning)"} fillOpacity={0.35} stroke={isCutting ? "var(--color-op-cut)" : "var(--color-warning)"} strokeWidth={1} vectorEffect="non-scaling-stroke" />}
+                {diameter !== null && <circle aria-label={`Ferramenta T${active.tool}, diâmetro ${diameter} mm`} r={diameter / 2} fill={isCutting ? category === "hole" ? "var(--color-op-hole)" : "var(--color-op-cut)" : "var(--color-warning)"} fillOpacity={0.35} stroke={isCutting ? category === "hole" ? "var(--color-op-hole)" : "var(--color-op-cut)" : "var(--color-warning)"} strokeWidth={1} vectorEffect="non-scaling-stroke" />}
                 <circle r={diameter === null ? 1 : Math.min(0.6, diameter / 8)} fill="var(--color-foreground)" />
               </g>}
               {displayedMeasurement && (measureAxis || measureLock !== "free") && (
@@ -678,7 +735,7 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
             </div>
             <div className="technical-viewer__legend">
               {innerCuts.length > 0 && <><span className="technical-viewer__legend-item text-warning">┄┄ Recorte original</span><span className="technical-viewer__legend-item text-op-pocket">━━ Trajetória compensada</span></>}
-              <span className="technical-viewer__legend-item text-op-cut">━━ Área usinada</span><span className="technical-viewer__legend-item text-warning">┄┄ Movimento rápido</span><span>Contorno = peça · círculo = diâmetro real</span>
+              <span className="technical-viewer__legend-item text-op-cut">━━ Cortes</span><span className="technical-viewer__legend-item text-op-hole">● Furos</span><span className="technical-viewer__legend-item text-warning">┄┄ Sem corte</span><span>Contorno = peça · círculo = diâmetro real</span>
               {selectedPasses.length > 0 && <><span className="technical-viewer__legend-item text-warning">┄┄ 1ª · película</span><span className="technical-viewer__legend-item text-info">━━ 2ª · corte total</span><span>Forte = percorrido · suave = pendente</span></>}
             </div>
           </div>
