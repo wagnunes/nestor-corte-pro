@@ -15,6 +15,8 @@ export interface PostProcessor {
   arc(cw: boolean, x: number, y: number, i: number, j: number, f?: number): string;
   footer(): string[];
   endMark: string;
+  /** Contexto extra (nome do arquivo, ferramentas, limites) para pós importados. */
+  setContext?(ctx: unknown): void;
 }
 
 export function fmt3(v: number): string {
