@@ -47,5 +47,5 @@ export function profileFromSettings(name: string, cnc: CncSettings): MachineProf
 export function applyProfile(profile: MachineProfile, current: CncSettings): CncSettings {
   // Perfis antigos não têm toolByLayer; garante o campo com padrão vazio.
   const s = structuredClone(profile.settings);
-  return { ...s, toolByLayer: s.toolByLayer ?? {}, hole35Mode: s.hole35Mode ?? "BORE", innerCutOffset: s.innerCutOffset ?? 3, author: current.author };
+  return { ...s, toolByLayer: s.toolByLayer ?? {}, hole35Mode: s.hole35Mode ?? "BORE", innerCutOffset: s.innerCutOffset ?? 3, sheetOrigin: s.sheetOrigin ?? "bl", author: current.author };
 }
