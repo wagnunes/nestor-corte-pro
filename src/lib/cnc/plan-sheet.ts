@@ -166,7 +166,9 @@ function operationsSvg(
       .map(([a, b]) => `${round(a, 2)},${round(b, 2)}`)
       .join(" ");
     if (op.type === "MARK" || op.type === "REFERENCE") {
-      out.push(`<polyline points="${pts}" fill="none" stroke="${OP_COLORS.mark}" stroke-width="1.6" stroke-dasharray="12 8"/>`);
+      const [ax, ay] = toSvg(op.x, op.y);
+      const [bx, by] = toSvg(op.x + op.width, op.y + op.height);
+      out.push(`<line x1="${round(ax, 2)}" y1="${round(ay, 2)}" x2="${round(bx, 2)}" y2="${round(by, 2)}" stroke="${OP_COLORS.mark}" stroke-width="1.6" stroke-dasharray="12 8"/>`);
       continue;
     }
     const isPocket = op.type === "POCKET" || op.type === "RECESS";
@@ -174,12 +176,13 @@ function operationsSvg(
       // Rasgo/canal: linha única na espessura real do rasgo, cor cinza
       const horizontal = op.width >= op.height;
       const groove = Math.min(op.width, op.height);
-      const [x1, y1] = horizontal
-        ? toSvg(op.x, op.y + op.height / 2)
-        : toSvg(op.x + op.width / 2, op.y);
-      const [x2, y2] = horizontal
-        ? toSvg(op.x + op.width, op.y + op.height / 2)
-        : toSvg(op.x + op.width / 2, op.y + op.height);
+       const radius = groove / 2;
+       const [x1, y1] = horizontal
+         ? toSvg(op.x + radius, op.y + op.height / 2)
+         : toSvg(op.x + op.width / 2, op.y + radius);
+       const [x2, y2] = horizontal
+         ? toSvg(op.x + op.width - radius, op.y + op.height / 2)
+         : toSvg(op.x + op.width / 2, op.y + op.height - radius);
       out.push(
         `<line x1="${round(x1, 2)}" y1="${round(y1, 2)}" x2="${round(x2, 2)}" y2="${round(y2, 2)}" stroke="${OP_COLORS.slot}" stroke-width="${round(
           Math.max(1.5, groove),
