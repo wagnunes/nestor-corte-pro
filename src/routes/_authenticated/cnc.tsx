@@ -12,6 +12,7 @@ import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
 import { applyProfile, loadProfiles, profileFromSettings, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
 import { parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
+import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
 import { cn } from "@/lib/utils";
 import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
 
@@ -47,16 +48,42 @@ function CncPage() {
     try {
       const text = await file.text();
       if (/raizen/i.test(text) && /solid/i.test(text)) {
-        save({ postProcessor: "RAIZEN SOLID TAF" });
+        save({ postProcessor: "RAIZEN SOLID TAF", activePostId: null });
         toast.success(`Pós-processador "${file.name}" reconhecido: RAIZEN SOLID TAF aplicado.`);
-      } else {
-        toast.error(`O arquivo "${file.name}" não é um pós-processador RAIZEN SOLID TAF. O sistema gera .TAP apenas com esse pós.`);
+        return;
       }
-    } catch {
-      toast.error("Falha ao ler o arquivo de pós-processador.");
+      const parsed = parseVectricPp(text);
+      const id = `pp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const customPosts = [...(cnc.customPosts ?? []), { id, name: parsed.name, extension: parsed.extension, source: text }];
+      save({ customPosts, activePostId: id, postProcessor: parsed.name });
+      toast.success(
+        `Pós "${parsed.name}" importado: saída .${parsed.extension}, ${Object.keys(parsed.blocks).length} blocos reconhecidos. Ele já está ativo.`,
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Falha ao ler o arquivo de pós-processador.");
     } finally {
       setLoadingPp(false);
     }
+  };
+
+  const selectPost = (id: string) => {
+    if (!id) {
+      save({ activePostId: null, postProcessor: "RAIZEN SOLID TAF" });
+      return;
+    }
+    const p = cnc.customPosts?.find((x) => x.id === id);
+    if (p) save({ activePostId: id, postProcessor: p.name });
+  };
+
+  const deleteActivePost = () => {
+    const active = cnc.customPosts?.find((x) => x.id === cnc.activePostId);
+    if (!active) return;
+    save({
+      customPosts: (cnc.customPosts ?? []).filter((x) => x.id !== active.id),
+      activePostId: null,
+      postProcessor: "RAIZEN SOLID TAF",
+    });
+    toast.success(`Pós "${active.name}" removido. Raizen Solid TAF voltou a ser o ativo.`);
   };
 
   const saveCurrentAsProfile = () => {
