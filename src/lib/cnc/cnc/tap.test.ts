@@ -174,3 +174,24 @@ describe("peças pequenas", () => {
     expect(out.map((o) => o.id)).toEqual(["p1", "g1"]);
   });
 });
+
+describe("exportação com TURBO_DUO_DNA_ASPIRE.pp real", () => {
+  const source = readFileSync(join(__dirname, "../__fixtures__/TURBO_DUO_DNA_ASPIRE.pp"), "latin1");
+  const settings = {
+    ...defaultProject().settings,
+    cnc: { ...TEST_CNC_SETTINGS, customPosts: [{ id: "turbo", name: "TURBO", extension: "tap", source }], activePostId: "turbo" },
+  };
+  const r = exportSheetTap(sheet, [piece()], settings);
+  it("gera arquivo válido no formato do pós", () => {
+    expect(r.issues.filter((i) => i.level === "ERROR")).toEqual([]);
+    const lines = r.text!.split("\r\n");
+    expect(lines[0]).toBe("(TURBO_DUO_DNA_ASPIRE)");
+    expect(lines).toContain("M6 T1");
+    expect(lines.some((l) => /^M3 S\d+$/.test(l))).toBe(true);
+    expect(lines.some((l) => /^G1 X[\d.]+ Y[\d.]+ Z[\d.-]+ F\d+\.\d$/.test(l) || /^G1 .*F/.test(l))).toBe(true);
+    expect(lines.some((l) => /^G3 .*I-?[\d.]+ J-?[\d.]+/.test(l))).toBe(true);
+    expect(lines.slice(-7, -2)).toEqual(["M5", "G53 Z0", "M702", "M704", "M30"]);
+    // após um G0, a primeira descida precisa ter G1 explícito
+    lines.forEach((l, i) => { if (l.startsWith("G0 ") && lines[i + 1] && /^[XYZ]/.test(lines[i + 1]!)) throw new Error(`modal G0 seguido de corte sem G1: ${lines[i + 1]}`); });
+  });
+});

@@ -126,10 +126,12 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
   const fmt = (token: string, value: number | string): string => {
     if (typeof value === "string") return value;
     const v = pp.vars[token];
-    const d = v?.decimals ?? 3;
+    // Variável sem VAR declarada (ex.: [T] em "M6 T[T]"): valor puro, sem letra.
+    if (!v) return Number.isInteger(value) ? String(value) : value.toFixed(3);
+    const d = v.decimals;
     const s = value.toFixed(d);
     const zero = (0).toFixed(d);
-    return `${v?.letter ?? token[0]}${s === `-${zero}` ? zero : s}`;
+    return `${v.letter}${s === `-${zero}` ? zero : s}`;
   };
 
   const render = (block: string, values: Record<string, number | string | undefined>): string[] => {
@@ -162,7 +164,7 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
     return {
       T: tool,
       S: spindle,
-      TOOLNAME: t?.description ?? `T${tool}`,
+      TOOLNAME: (t?.description ?? `T${tool}`).replace(/[()]/g, ""),
       TOOL_DIA: t?.diameter,
       SAFEZ: ctx.safeZ,
       XH: 0,
@@ -180,18 +182,34 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
     };
   };
 
+  // Vectric: FIRST_* é usado quando o tipo de movimento muda (ex.: G0 → G1),
+  // pois os blocos seguintes podem omitir o código G (modal).
+  let lastMotion = "";
+  let lastFeed: number | undefined;
+  const motion = (kind: string, first: string, normal: string, vals: Record<string, number | string | undefined>, f?: number) => {
+    const needFirst = lastMotion !== kind || (f !== undefined && f !== lastFeed);
+    const block = needFirst && pp.blocks[first]?.length ? first : normal;
+    const tpl = (pp.blocks[block] ?? []).join(" ");
+    const line = render(block, vals)[0] ?? "";
+    if (/\[F[CP]?\]/i.test(tpl) && f !== undefined) lastFeed = f;
+    lastMotion = kind;
+    return line;
+  };
+
   const post: PostProcessor = {
     name: pp.name,
     extension: pp.extension,
     lineEnding: pp.lineEnding,
-    header: (t, s) => render("HEADER", base(t, s)),
-    toolChange: (t, s) => render("TOOLCHANGE", base(t, s)),
+    header: (t, s) => { lastMotion = ""; return render("HEADER", base(t, s)); },
+    toolChange: (t, s) => { lastMotion = ""; return render("TOOLCHANGE", base(t, s)); },
     segment: (name) =>
       pp.blocks["NEW_SEGMENT"]?.length ? render("NEW_SEGMENT", {}) : [`(${name.replace(/[()]/g, "")})`],
-    rapid: (x, y, z) => render("RAPID_MOVE", { X: x, Y: y, Z: z ?? undefined })[0] ?? "",
-    feed: (x, y, z, f) => render("FEED_MOVE", { X: x, Y: y, Z: z, F: f, FC: f, FP: f })[0] ?? "",
+    rapid: (x, y, z) => motion("G0", "RAPID_MOVE", "RAPID_MOVE", { X: x, Y: y, Z: z ?? undefined }),
+    feed: (x, y, z, f) => motion("G1", "FIRST_FEED_MOVE", "FEED_MOVE", { X: x, Y: y, Z: z, F: f, FC: f, FP: f }, f),
     arc: (cw, x, y, i, j, f) =>
-      render(cw ? "CW_ARC_MOVE" : "CCW_ARC_MOVE", { X: x, Y: y, I: i, J: j, F: f, FC: f })[0] ?? "",
+      cw
+        ? motion("G2", "FIRST_CW_ARC_MOVE", "CW_ARC_MOVE", { X: x, Y: y, I: i, J: j, F: f, FC: f }, f)
+        : motion("G3", "FIRST_CCW_ARC_MOVE", "CCW_ARC_MOVE", { X: x, Y: y, I: i, J: j, F: f, FC: f }, f),
     footer: () => render("FOOTER", base(0, 0)),
     endMark: "",
   };
