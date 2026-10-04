@@ -135,6 +135,24 @@ function CncPage() {
     toast.success(`Perfil "${p.name}" aplicado ao projeto`);
   };
 
+  const startEditProfile = (id: string) => {
+    const p = profiles.find((x) => x.id === id);
+    if (!p) return;
+    save(applyProfile(p, cnc));
+    setEditingProfileId(id);
+    toast.success(`Editando "${p.name}" — ajuste e clique em Salvar alterações.`);
+  };
+
+  const saveProfileEdits = (id: string) => {
+    const p = profiles.find((x) => x.id === id);
+    if (!p) return;
+    const next = profiles.map((x) => (x.id === id ? fillProfile(x, cnc) : x));
+    setProfiles(next);
+    saveProfiles(next);
+    setEditingProfileId(null);
+    toast.success(`Alterações salvas no perfil "${p.name}".`);
+  };
+
   const deleteProfile = (id: string) => {
     const target = profiles.find((p) => p.id === id);
     if (!target) return;
