@@ -43,6 +43,8 @@ export interface CustomPost {
   extension: string;
   /** Texto original do .pp importado, salvo no projeto. */
   source: string;
+  /** Coordenadas negativas a partir do zero (sem espelhar eixos); ausente = padrão pelo nome (TURBO_DUO). */
+  negativeCoords?: boolean;
 }
 
 export interface CncSettings {
@@ -53,6 +55,8 @@ export interface CncSettings {
   customPosts?: CustomPost[];
   /** Pós ativo; ausente/null = Raizen embutido. */
   activePostId?: string | null;
+  /** Derivado do pós ativo na geração (não salvar): coordenadas negativas a partir do zero. */
+  negativeCoords?: boolean;
   unit: "mm";
   /** altura de segurança absoluta (Z zero = mesa) */
   safeZ: number;

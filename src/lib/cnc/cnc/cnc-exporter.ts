@@ -2,7 +2,7 @@
 import JSZip from "jszip";
 import type { NestedSheet, Piece, ProjectSettings } from "../types";
 import { sheetFileBase } from "../sheet-naming";
-import type { SheetOrigin } from "../coordinates";
+import { toMachineXY, type SheetOrigin } from "../coordinates";
 import { mapSheetOperations } from "./operation-mapper";
 import { RaizenPostProcessor, type PostProcessor } from "./raizen-post";
 import { generateTap, orderOperations } from "./tap-generator";
@@ -15,6 +15,8 @@ export interface SheetTapResult {
   sheet: NestedSheet;
   /** Referencial X/Y dos movimentos emitidos, fixado no momento da geração. */
   sheetOrigin: SheetOrigin;
+  /** Movimentos com coordenadas negativas a partir do zero (sem espelhamento). */
+  negativeCoords: boolean;
   /** null quando há erro — nunca liberar arquivo perigoso */
   text: string | null;
   ops: CncOperation[];
@@ -36,12 +38,18 @@ export function cncSettingsOf(settings: ProjectSettings): CncSettings {
 }
 
 /** Resolve o pós ativo: Raizen embutido ou um .pp Vectric importado no projeto. */
-export function resolvePost(cnc: CncSettings): { post: PostProcessor; isRaizen: boolean } | { error: string } {
-  if (!cnc.activePostId) return { post: RaizenPostProcessor, isRaizen: true };
+/** Sinal das coordenadas de um pós importado: escolha salva ou padrão pelo nome (TURBO_DUO → negativas). */
+export function postUsesNegativeCoords(p: { name: string; negativeCoords?: boolean } | null | undefined): boolean {
+  if (!p) return false;
+  return p.negativeCoords ?? /TURBO[_\s-]?DUO/i.test(p.name);
+}
+
+export function resolvePost(cnc: CncSettings): { post: PostProcessor; isRaizen: boolean; negative?: boolean } | { error: string } {
+  if (!cnc.activePostId) return { post: RaizenPostProcessor, isRaizen: true, negative: false };
   const entry = cnc.customPosts?.find((p) => p.id === cnc.activePostId);
   if (!entry) return { error: "Pós-processador selecionado não encontrado no projeto." };
   try {
-    return { post: vectricPostProcessor(parseVectricPp(entry.source)), isRaizen: false };
+    return { post: vectricPostProcessor(parseVectricPp(entry.source)), isRaizen: false, negative: postUsesNegativeCoords(entry) };
   } catch (e) {
     return { error: `Pós-processador "${entry.name}": ${e instanceof Error ? e.message : "falha ao ler o arquivo"}` };
   }
@@ -52,10 +60,12 @@ export function sheetTapName(sheet: NestedSheet, extension = "tap"): string {
 }
 
 /** Limites X/Y/Z das operações ordenadas, para as variáveis XMIN/XMAX/... do pós. */
-function boundsOf(ordered: CncOperation[], cnc: CncSettings) {
+function boundsOf(ordered: CncOperation[], cnc: CncSettings, sheet: { width: number; height: number }) {
+  const origin = cnc.sheetOrigin ?? "bl";
   let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
   let zmin = Infinity, zmax = -Infinity;
-  const pt = (x: number, y: number) => {
+  const pt = (x0: number, y0: number) => {
+    const { x, y } = toMachineXY(x0, y0, sheet.width, sheet.height, origin, !!cnc.negativeCoords);
     xmin = Math.min(xmin, x); xmax = Math.max(xmax, x);
     ymin = Math.min(ymin, y); ymax = Math.max(ymax, y);
   };
@@ -78,10 +88,13 @@ export function exportSheetTap(
   settings: ProjectSettings,
   postOverride?: PostProcessor,
 ): SheetTapResult {
-  const cnc = cncSettingsOf(settings);
+  const base = cncSettingsOf(settings);
+  const resolved0 = postOverride ? null : resolvePost(base);
+  const negative = resolved0 && !("error" in resolved0) ? !!resolved0.negative : false;
+  const cnc: CncSettings = { ...base, negativeCoords: negative };
   const resolved = postOverride
     ? { post: postOverride, isRaizen: postOverride === RaizenPostProcessor }
-    : resolvePost(cnc);
+    : resolved0!;
   const mapped = mapSheetOperations(sheet, pieces, settings, cnc);
   const ordered = orderOperations(mapped.ops);
   const counts = { DRILL: 0, BORE: 0, SLOT: 0, CHANNEL: 0, POCKET: 0, MARK: 0, INNER_CUT: 0, OUTER_CUT: 0 };
@@ -96,7 +109,7 @@ export function exportSheetTap(
   } else if (ordered.length) {
     const post = resolved.post;
     filename = sheetTapName(sheet, post.extension);
-    post.setContext?.({ filename, tools: cnc.tools, safeZ: cnc.safeZ, bounds: boundsOf(ordered, cnc) });
+    post.setContext?.({ filename, tools: cnc.tools, safeZ: cnc.safeZ, bounds: boundsOf(ordered, cnc, sheet) });
     const g = generateTap(ordered, cnc, post, { width: sheet.width, height: sheet.height });
     moves = g.moves;
     toolsUsed = g.toolsUsed;
@@ -114,7 +127,7 @@ export function exportSheetTap(
     if (m.g === "G00") travel.rapid += d; else travel.cut += d;
     px = x; py = y;
   }
-  return { filename, sheet, sheetOrigin: cnc.sheetOrigin ?? "bl", text, ops: ordered, moves, issues, counts, smallPieces: ordered.filter((o) => o.small).length, travel, moveCounts, toolsUsed };
+  return { filename, sheet, sheetOrigin: cnc.sheetOrigin ?? "bl", negativeCoords: negative, text, ops: ordered, moves, issues, counts, smallPieces: ordered.filter((o) => o.small).length, travel, moveCounts, toolsUsed };
 }
 
 export async function buildAllTapsZip(results: SheetTapResult[]): Promise<Blob | null> {
