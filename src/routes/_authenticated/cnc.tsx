@@ -252,14 +252,17 @@ function CncPage() {
           <ul className="space-y-2">
               {profiles.map((p) => {
                 const isActive = p.id === activeProfileId;
+                const isEditing = p.id === editingProfileId;
                 const logo = profileLogo(p, brands);
                 const isEmpty = p.empty || p.settings.tools.length === 0;
                 return (
                 <li key={p.id} className={cn(
                   "flex min-w-0 flex-col gap-2 rounded border p-3 text-sm transition-colors",
-                  isActive
-                    ? "border-primary bg-primary/10 ring-1 ring-primary"
-                    : "border-border bg-card",
+                  isEditing
+                    ? "border-warning bg-warning/10 ring-1 ring-warning"
+                    : isActive
+                      ? "border-primary bg-primary/10 ring-1 ring-primary"
+                      : "border-border bg-card",
                 )}>
                   {logo && (
                     <div className="flex h-24 w-full items-center justify-center border-b border-border pb-3">
@@ -270,6 +273,9 @@ function CncPage() {
                     <span className="break-words font-semibold">{p.name}</span>
                     {isActive && (
                       <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">Em uso</span>
+                    )}
+                    {isEditing && (
+                      <span className="rounded bg-warning px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warning-foreground">Editando</span>
                     )}
                   </span>
                   {isEmpty ? (
