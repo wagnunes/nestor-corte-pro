@@ -6,8 +6,9 @@ A importação está funcionando corretamente. Conferido:
 
 - **Botão e tela**: "Importar ferramentas (.vtdb)" existe na aba Configurações CNC / Pós-processador, coluna esquerda, com estado de carregamento e mensagens de erro claras.
 - **Leitura do arquivo**: `parseVtdb` abre o `.vtdb` (SQLite) com sql.js; o arquivo WASM necessário existe em `public/wasm/sql-wasm.wasm` e é servido corretamente.
-- **Consulta SQL**: testada com um banco simulado — filtra diâmetros inválidos/zero, ordena por nome e retorna as linhas esperadas.
-- **Numeração**: extrai o número do final do nome (ex.: "BROCA 8MM 203" → 203); nomes sem número ou números repetidos recebem o próximo número livre, sem colisões.
+- **Consulta SQL**: testada com banco simulado e com o arquivo real **MACH_DUO.vtdb** enviado — filtra diâmetros inválidos/zero, ordena por nome e retorna as linhas esperadas.
+- **Arquivo real MACH_DUO.vtdb**: contém apenas **1 ferramenta** — "BROCA 5MM T23" (Ø5 mm), que vira a ferramenta nº 23. Se a expectativa era uma lista maior, ela não está neste arquivo.
+- **Numeração**: extrai o número do final do nome (ex.: "BROCA 5MM T23" → 23); nomes sem número ou números repetidos recebem o próximo número livre, sem colisões.
 - **Valores padrão**: avanço/rotação por tipo (broca × fresa) e faixa de diâmetro, já que o .vtdb não guarda esses valores.
 - **Erros**: arquivo sem ferramentas ou inválido mostra aviso em português e não altera a lista atual.
 
