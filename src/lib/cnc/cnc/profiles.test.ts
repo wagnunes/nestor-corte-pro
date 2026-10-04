@@ -86,4 +86,25 @@ describe("perfis permanentes de máquina", () => {
     expect(list.find((p) => p.id === "builtin-mach")).toBeDefined();
     expect(list.find((p) => p.name === "Mach Duo - MDF 18mm")).toBeDefined();
   });
+
+  it("salvar alterações grava no mesmo perfil, preservando id e nome", () => {
+    const original = fillProfile(
+      ensureBuiltinProfiles([]).find((p) => p.id === "builtin-raizen")!,
+      baseSettings,
+    );
+    saveProfiles([original]);
+    const edited = fillProfile(original, {
+      ...baseSettings,
+      tools: [{ id: "t1" }, { id: "t2" }],
+      safeZ: 45,
+    } as unknown as CncSettings);
+    saveProfiles(loadProfiles().map((p) => (p.id === original.id ? edited : p)));
+    const list = loadProfiles();
+    const saved = list.find((p) => p.id === "builtin-raizen")!;
+    expect(saved.name).toBe("RAIZEN MACHINE");
+    expect(saved.settings.tools).toHaveLength(2);
+    expect(saved.settings.safeZ).toBe(45);
+    expect(saved.empty).toBe(false);
+    expect(list.filter((p) => p.id === "builtin-raizen")).toHaveLength(1);
+  });
 });
