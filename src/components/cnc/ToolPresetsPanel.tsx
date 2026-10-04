@@ -31,8 +31,8 @@ export function ToolPresetsPanel({ tools, onApply }: { tools: CncTool[]; onApply
 
   const doSave = async (presetName: string) => {
     const n = presetName.trim();
-    if (!n) return toast.error("Informe um nome para o conjunto.");
-    if (tools.length === 0) return toast.error("Não há ferramentas para salvar.");
+    if (!n) { toast.error("Informe um nome para o conjunto."); return; }
+    if (tools.length === 0) { toast.error("Não há ferramentas para salvar."); return; }
     if (presets.some((p) => p.name === n) && current?.name !== n && !window.confirm(`Substituir o conjunto "${n}"?`)) return;
     setBusy(true);
     try {
