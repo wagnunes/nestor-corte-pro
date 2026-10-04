@@ -1,4 +1,4 @@
-import { autoToolForLayer, layerHoleDiameter } from "@/lib/cnc/cnc/tool-manager";
+import { autoToolForLayer, layerHoleDiameter, hole35Candidates, resolveHole35Tool } from "@/lib/cnc/cnc/tool-manager";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";

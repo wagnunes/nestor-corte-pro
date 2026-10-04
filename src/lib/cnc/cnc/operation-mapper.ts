@@ -4,7 +4,7 @@ import { decodePoints } from "../geometry";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
 import { sheetName } from "../sheet-naming";
 import { circlePath, lineMarkPath, polygonOffsetPath, rectClearPaths, rectOutsidePath } from "./geometry-parser";
-import { ToolManager, autoToolForLayer } from "./tool-manager";
+import { ToolManager, autoToolForLayer, resolveHole35Tool } from "./tool-manager";
 import type { CncIssue, CncOpKind, CncOperation, CncSettings, Pt } from "./types";
 
 export interface MapResult {
