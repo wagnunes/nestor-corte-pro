@@ -148,7 +148,8 @@ describe("perfis permanentes de máquina", () => {
     const current = { ...DEFAULT_CNC_SETTINGS, author: "Operador" };
     const inA = applyProfile(a, current);
     const inB = applyProfile(b, inA);
-    expect(inB).toMatchObject({ machineName: "Máquina B", safeZ: 22, sheetOrigin: "bl", author: "Operador", activePostId: undefined });
+    expect(inB).toMatchObject({ machineName: "Máquina B", safeZ: 22, sheetOrigin: "bl", author: "Operador" });
+    expect(inB.activePostId).toBeUndefined();
     expect(inB.customPosts).toBeUndefined();
     expect(inB.tools[0]?.number).toBe(2);
     expect(applyProfile(a, inB).tools[0]?.number).toBe(1);

@@ -421,11 +421,11 @@ function CncPage() {
                   <tr key={i} className="border-t border-border">
                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-16" value={t.number} onChange={(e) => updateTool(i, { number: num(e.target.value) })} /></td>
                     <td className="p-1"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={t.description} onChange={(e) => updateTool(i, { description: e.target.value })} /></td>
-                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-20" value={t.diameter} onChange={(e) => updateTool(i, { diameter: num(e.target.value) })} /></td>
-                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" value={t.spindle} onChange={(e) => updateTool(i, { spindle: num(e.target.value) })} /></td>
-                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" value={t.feed} onChange={(e) => updateTool(i, { feed: num(e.target.value) })} /></td>
-                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" value={t.plungeFeed} onChange={(e) => updateTool(i, { plungeFeed: num(e.target.value) })} /></td>
-                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-20" value={t.passDepth} onChange={(e) => updateTool(i, { passDepth: num(e.target.value) })} /></td>
+                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-20" defaultValue={t.diameter} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { diameter: v }); }} /></td>
+                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.spindle} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { spindle: v }); }} /></td>
+                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.feed} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { feed: v }); }} /></td>
+                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.plungeFeed} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { plungeFeed: v }); }} /></td>
+                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-20" defaultValue={t.passDepth} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { passDepth: v }); }} /></td>
                     <td className="p-1"><button type="button" aria-label="Remover ferramenta" onClick={() => save({ tools: cnc.tools.filter((_, k) => k !== i) })} className="rounded p-1 hover:bg-secondary"><Trash2 className="size-3.5" /></button></td>
                   </tr>
                 ))}
@@ -729,11 +729,9 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function NumField({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
   return (
     <Field label={label}>
-      <input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" type="number" step="0.001" value={draft} onChange={(e) => { setDraft(e.target.value); const v = num(e.target.value); if (Number.isFinite(v)) onChange(v); }} onBlur={() => setDraft(String(value))} />
+      <input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" type="number" step="0.001" value={Number.isFinite(value) ? value : ""} onChange={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) onChange(v); }} />
     </Field>
   );
 }
