@@ -446,7 +446,7 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
  <svg x="${margin.toFixed(2)}" y="${margin.toFixed(2)}" width="${(W - 2 * margin).toFixed(2)}" height="${innerH.toFixed(2)}" viewBox="0 0 ${W} ${innerH.toFixed(2)}" preserveAspectRatio="none">
  <rect x="1" y="1" width="${W - 2}" height="${innerH - 2}" fill="${PALETTE.surface}" stroke="${PALETTE.ink}" stroke-width="2" />
   ${visible("client") ? positioned("client", `<text x="24" y="${headerY.toFixed(1)}" font-size="${(34 * compact).toFixed(1)}" fill="${PALETTE.ink}">Cliente: ${esc(d.client)}</text>`) : ""}
-  ${visible("sheet") ? positioned("sheet", `<text x="${W - 130}" y="${headerY.toFixed(1)}" text-anchor="end" font-size="${(34 * compact).toFixed(1)}" font-weight="700" fill="${PALETTE.ink}">${esc(d.sheetLabel)}</text>`) + positioned("instance", `<text x="${W - 24}" y="${headerY.toFixed(1)}" text-anchor="end" font-size="${(34 * compact).toFixed(1)}" font-weight="600" fill="${PALETTE.ink}">${esc(d.instanceLabel)}</text>`) : ""}
+  ${visible("sheet") ? positioned("sheet", `<text x="${W - 130}" y="${headerY.toFixed(1)}" text-anchor="end" font-size="${(34 * compact).toFixed(1)}" fill="${PALETTE.ink}">${sheetLabelParts(d.sheetLabel)}</text>`) + positioned("instance", `<text x="${W - 24}" y="${headerY.toFixed(1)}" text-anchor="end" font-size="${(34 * compact).toFixed(1)}" font-weight="600" fill="${PALETTE.ink}">${esc(d.instanceLabel)}</text>`) : ""}
  <line x1="24" y1="${(headerY + 12 * compact).toFixed(1)}" x2="${W - 24}" y2="${(headerY + 12 * compact).toFixed(1)}" stroke="${PALETTE.ink}" stroke-width="2" />
  ${rows.join("\n")}
   ${showSketch && visible("sketch") ? positioned("sketch", sketchSvg(d, sketchBox)) : ""}
