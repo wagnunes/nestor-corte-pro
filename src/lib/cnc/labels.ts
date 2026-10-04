@@ -76,11 +76,11 @@ function esc(s: string): string {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-/** Cabeçalho mostra apenas o número sequencial da chapa, em negrito; sem número, usa o nome completo. */
+/** Cabeçalho mostra "Chapa" + número sequencial em negrito; sem número, usa o nome completo. */
 function sheetLabelParts(sheetLabel: string): string {
   const match = /(\d{1,2})\s*$/.exec(sheetLabel);
   if (!match || !match[1]) return esc(sheetLabel);
-  return `<tspan font-weight="700">${esc(match[1])}</tspan>`;
+  return `Chapa <tspan font-weight="700">${esc(match[1])}</tspan>`;
 }
 
 function letterFor(index: number): string {
