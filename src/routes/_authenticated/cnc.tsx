@@ -222,7 +222,12 @@ function CncPage() {
                       <img src={profileLogo(p.name) ?? undefined} alt={`Logo ${p.name}`} className="max-h-full w-auto max-w-[min(100%,16rem)] object-contain" />
                     </div>
                   )}
-                  <span className="break-words font-semibold">{p.name}</span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="break-words font-semibold">{p.name}</span>
+                    {isActive && (
+                      <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">Em uso</span>
+                    )}
+                  </span>
                   <span className="text-xs leading-relaxed text-muted-foreground">
                     {p.settings.tools.length} ferramentas · Z seguro {p.settings.safeZ} · sobrecorte {p.settings.throughOvercut}
                   </span>
