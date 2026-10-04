@@ -47,6 +47,7 @@ function CncPage() {
   const [idx, setIdx] = useState(0);
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
   const [profileName, setProfileName] = useState("");
+  const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [loadingVtdb, setLoadingVtdb] = useState(false);
   const [toolsVersion, setToolsVersion] = useState(0);
   const [loadingPp, setLoadingPp] = useState(false);
