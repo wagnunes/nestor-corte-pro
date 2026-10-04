@@ -10,6 +10,8 @@ import type { CncSettings } from "./types";
  */
 
 const PROFILES_KEY = "cnc-nest-pro:machine-profiles:v1";
+/** Ids de perfis fixos excluídos pelo usuário: não são recriados automaticamente. */
+const DELETED_BUILTINS_KEY = "cnc-nest-pro:machine-profiles:deleted-builtins:v1";
 
 export type ProfileBrand = "raizen" | "mach" | "etools";
 
@@ -47,12 +49,33 @@ function emptyProfile(brand: ProfileBrand, id: string, name: string): MachinePro
   };
 }
 
+function loadDeletedBuiltinIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DELETED_BUILTINS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** Registra a exclusão definitiva de um perfil fixo: ele não será recriado. */
+export function markBuiltinDeleted(id: string): void {
+  if (!BUILTIN_PROFILES.some((b) => b.id === id)) return;
+  const ids = loadDeletedBuiltinIds();
+  ids.add(id);
+  localStorage.setItem(DELETED_BUILTINS_KEY, JSON.stringify([...ids]));
+}
+
 /** Garante que os perfis fixos de marca existam, sem sobrescrever configurações já salvas. */
 export function ensureBuiltinProfiles(list: MachineProfile[]): MachineProfile[] {
+  const deleted = loadDeletedBuiltinIds();
   const next = [...list];
   for (const b of BUILTIN_PROFILES) {
     // Só o id fixo conta: outro perfil da mesma marca (ex.: "Mach Duo - MDF 18mm")
-    // não impede a recriação do perfil permanente excluído por engano.
+    // não impede a recriação do perfil permanente. Exceção: perfil fixo excluído
+    // de propósito pelo usuário (tombstone) não volta mais.
+    if (deleted.has(b.id)) continue;
     const existing = next.find((p) => p.id === b.id);
     if (!existing) next.unshift(emptyProfile(b.brand, b.id, b.name));
   }
@@ -100,8 +123,15 @@ export function clearProfileSettings(profile: MachineProfile): MachineProfile {
   return { ...profile, settings: { tools: [] } as unknown as Omit<CncSettings, "author">, empty: true };
 }
 
+/** Renomeia um perfil, preservando id e configuração. */
+export function renameProfile(profile: MachineProfile, name: string): MachineProfile {
+  return { ...profile, name: name.trim() || profile.name };
+}
+
 /** Aplica um perfil sobre as configurações atuais, preservando o autor do projeto. */
 export function applyProfile(profile: MachineProfile, current: CncSettings): CncSettings {
+  // Perfil vazio: só marca como ativo, sem apagar a configuração da tela.
+  if (profile.empty || !profile.settings.tools.length) return current;
   // Perfis antigos não têm toolByLayer; garante o campo com padrão vazio.
   const s = structuredClone(profile.settings);
   return { ...s, toolByLayer: s.toolByLayer ?? {}, hole35Mode: s.hole35Mode ?? "BORE", innerCutOffset: s.innerCutOffset ?? 3, sheetOrigin: s.sheetOrigin ?? "bl", author: current.author };
