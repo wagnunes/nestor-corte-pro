@@ -11,7 +11,7 @@ import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/l
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
 import { applyProfile, loadProfiles, profileFromSettings, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
-import { parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
+import { mergeTools, parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
 import { cn } from "@/lib/utils";
 import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
@@ -267,8 +267,22 @@ function CncPage() {
                 setLoadingVtdb(true);
                 try {
                   const tools = await parseVtdb(file);
-                  save({ tools });
-                  toast.success(`${tools.length} ferramentas importadas de ${file.name}`);
+                  if (cnc.tools.length > 0) {
+                    const replace = window.confirm(
+                      `O projeto já tem ${cnc.tools.length} ferramentas cadastradas.\n\nOK = Substituir tudo pelas ${tools.length} do arquivo\nCancelar = Mesclar (manter as atuais e acrescentar as novas)`,
+                    );
+                    if (replace) {
+                      save({ tools });
+                      toast.success(`${tools.length} ferramentas importadas de ${file.name} (lista substituída)`);
+                    } else {
+                      const merged = mergeTools(cnc.tools, tools);
+                      save({ tools: merged });
+                      toast.success(`${tools.length} ferramentas mescladas de ${file.name} (total: ${merged.length})`);
+                    }
+                  } else {
+                    save({ tools });
+                    toast.success(`${tools.length} ferramentas importadas de ${file.name}`);
+                  }
                 } catch (err) {
                   toast.error(err instanceof Error ? err.message : "Falha ao ler o arquivo .vtdb");
                 } finally {
