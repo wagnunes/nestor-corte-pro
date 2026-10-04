@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Copy, Download, Pencil, Plus, Save, TextCursorInput, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, Download, Plus, Save, TextCursorInput, Trash2, Upload } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
@@ -65,7 +65,6 @@ function CncPage() {
       .catch(() => {});
   }, []);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
-  const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
   const [renamingProfileId, setRenamingProfileId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [loadingVtdb, setLoadingVtdb] = useState(false);
@@ -125,6 +124,7 @@ function CncPage() {
       : [...profiles, profileFromSettings(name, cnc)];
     setProfiles(next);
     saveProfiles(next);
+    setActiveProfileId(existing?.id ?? next[next.length - 1]?.id ?? null);
     setProfileName("");
     toast.success(`Perfil "${name}" salvo`);
   };
@@ -132,19 +132,9 @@ function CncPage() {
   const applyProfileById = (id: string) => {
     const p = profiles.find((x) => x.id === id);
     if (!p) return;
-    save(applyProfile(p, cnc));
+    setProject({ ...project, settings: { ...project.settings, cnc: applyProfile(p, cnc) } });
     setActiveProfileId(id);
-    toast.success(`Perfil "${p.name}" aplicado ao projeto`);
-  };
-
-  const startEditProfile = (id: string) => {
-    const p = profiles.find((x) => x.id === id);
-    if (!p) return;
-    // Perfil vazio (fixo ou de marca): não aplica configuração vazia na tela;
-    // apenas entra em modo de edição para gravar a configuração atual nele.
-    if (!p.empty) save(applyProfile(p, cnc));
-    setEditingProfileId(id);
-    toast.success(`Editando "${p.name}" — ajuste e clique em Salvar alterações.`);
+    toast.success(`Perfil "${p.name}" selecionado — alterações salvas automaticamente.`);
   };
 
   const duplicateProfile = (id: string) => {
@@ -165,16 +155,6 @@ function CncPage() {
     toast.success(`Perfil duplicado como "${copy.name}".`);
   };
 
-  const saveProfileEdits = (id: string) => {
-    const p = profiles.find((x) => x.id === id);
-    if (!p) return;
-    const next = profiles.map((x) => (x.id === id ? fillProfile(x, cnc) : x));
-    setProfiles(next);
-    saveProfiles(next);
-    setEditingProfileId(null);
-    toast.success(`Alterações salvas no perfil "${p.name}".`);
-  };
-
   const deleteProfile = (id: string) => {
     const target = profiles.find((p) => p.id === id);
     if (!target) return;
@@ -184,6 +164,7 @@ function CncPage() {
       const next = profiles.map((p) => (p.id === id ? clearProfileSettings(p) : p));
       setProfiles(next);
       saveProfiles(next);
+      if (activeProfileId === id) setActiveProfileId(null);
       toast.success(`Configuração de "${target.name}" limpa. O perfil permanece disponível.`);
       return;
     }
@@ -194,7 +175,6 @@ function CncPage() {
     setProfiles(next);
     saveProfiles(next);
     if (activeProfileId === id) setActiveProfileId(null);
-    if (editingProfileId === id) setEditingProfileId(null);
     toast.success(`Perfil "${target.name}" excluído.`);
   };
 
@@ -216,15 +196,26 @@ function CncPage() {
   };
 
   const updateProfileOrigin = (id: string, origin: SheetOrigin) => {
+    if (id === activeProfileId) {
+      save({ sheetOrigin: origin });
+      return;
+    }
     const next = profiles.map((p) => (p.id === id ? { ...p, settings: { ...p.settings, sheetOrigin: origin } } : p));
     setProfiles(next);
     saveProfiles(next);
     const p = next.find((x) => x.id === id);
-    if (p) toast.success(`Ponto zero de "${p.name}": ${SHEET_ORIGIN_LABELS[origin]}. Clique em Aplicar para usar no projeto.`);
+    if (p) toast.success(`Ponto zero de "${p.name}": ${SHEET_ORIGIN_LABELS[origin]}. Selecione o perfil para usar no projeto.`);
   };
 
-  const save = (patch: Partial<CncSettings>) =>
-    setProject({ ...project, settings: { ...project.settings, cnc: { ...cnc, ...patch } } });
+  const save = (patch: Partial<CncSettings>) => {
+    const updated = { ...cnc, ...patch };
+    setProject({ ...project, settings: { ...project.settings, cnc: updated } });
+    if (activeProfileId && Object.keys(patch).some((key) => key !== "author")) {
+      const next = profiles.map((p) => p.id === activeProfileId ? fillProfile(p, updated) : p);
+      setProfiles(next);
+      saveProfiles(next);
+    }
+  };
 
   const results = useMemo<SheetTapResult[]>(
     () => (nesting ? nesting.sheets.map((s) => exportSheetTap(s, pieces, project.settings)) : []),
@@ -283,7 +274,7 @@ function CncPage() {
 
       {tab === "configuracoes" && (
       <aside className="sheet-workspace-side grid min-w-0 content-start gap-4 overflow-y-auto pl-1 xl:grid-cols-2" aria-label="Configurações CNC">
-        <h2 className="text-sm font-semibold xl:col-span-2">Configurações CNC / Pós-processador</h2>
+        <h2 className="text-sm font-semibold xl:col-span-2">Configurações CNC / Pós-processador{activeProfileId ? ` — ${profiles.find((p) => p.id === activeProfileId)?.name ?? ""}` : ""}</h2>
 
         <div className="grid content-start gap-4">
         <div className="rounded border border-border bg-secondary/30 p-3 space-y-2">
@@ -302,15 +293,12 @@ function CncPage() {
           <ul className="space-y-2">
               {profiles.map((p) => {
                 const isActive = p.id === activeProfileId;
-                const isEditing = p.id === editingProfileId;
                 const logo = profileLogo(p, brands);
-                const isEmpty = p.empty || p.settings.tools.length === 0;
+                const isEmpty = !!p.empty;
                 return (
                 <li key={p.id} className={cn(
                   "flex min-w-0 flex-col gap-2 rounded border p-3 text-sm transition-colors",
-                  isEditing
-                    ? "border-warning bg-warning/10 ring-1 ring-warning"
-                    : isActive
+                   isActive
                       ? "border-primary bg-primary/10 ring-1 ring-primary"
                       : "border-border bg-card",
                 )}>
@@ -350,13 +338,10 @@ function CncPage() {
                     {isActive && (
                       <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">Em uso</span>
                     )}
-                    {isEditing && (
-                      <span className="rounded bg-warning px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warning-foreground">Editando</span>
-                    )}
                   </span>
                   {isEmpty ? (
                     <span className="text-xs leading-relaxed text-muted-foreground">
-                      Sem configuração salva — ajuste as ferramentas e salve com o nome "{p.name}" para preencher este perfil.
+                       Sem configuração salva — selecione este perfil e ajuste as configurações para preenchê-lo.
                     </span>
                   ) : (
                     <span className="text-xs leading-relaxed text-muted-foreground">
@@ -378,32 +363,13 @@ function CncPage() {
                       </select>
                     </label>
                     <span className="flex flex-wrap items-center gap-1">
-                    {isEditing ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => saveProfileEdits(p.id)}
-                          className="flex items-center gap-1 rounded bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground"
-                        >
-                          <Save className="size-3" /> Salvar alterações
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingProfileId(null)}
-                          className="flex items-center gap-1 rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary"
-                        >
-                          <X className="size-3" /> Cancelar
-                        </button>
-                      </>
-                    ) : (
-                      <>
                         <button
                           type="button"
                           onClick={() => applyProfileById(p.id)}
-                          title={isEmpty ? "Perfil sem configuração salva — apenas marca como em uso, sem alterar a tela" : undefined}
+                           title="Selecionar este perfil para editar e salvar automaticamente"
                           className="rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          Aplicar
+                           {isActive ? "Selecionado" : "Selecionar"}
                         </button>
                         <button
                           type="button"
@@ -416,16 +382,6 @@ function CncPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => startEditProfile(p.id)}
-                          disabled={isEmpty && !p.builtin && !p.brandId}
-                          title={isEmpty ? "Gravar a configuração atual neste perfil" : "Editar a configuração salva deste perfil"}
-                          aria-label={`Editar perfil ${p.name}`}
-                          className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <Pencil className="size-3.5" />
-                        </button>
-                        <button
-                          type="button"
                           onClick={() => duplicateProfile(p.id)}
                           disabled={isEmpty}
                           title={isEmpty ? "Perfil sem configuração salva" : "Duplicar este perfil com a mesma configuração"}
@@ -434,13 +390,11 @@ function CncPage() {
                         >
                           <Copy className="size-3.5" />
                         </button>
-                      </>
-                    )}
                     <button
                       type="button"
                       aria-label={p.brandId ? `Limpar configuração do perfil ${p.name}` : `Excluir perfil ${p.name}`}
                       title={p.brandId ? "Limpar configuração (o perfil da marca permanece — exclua na tela Máquinas)" : "Excluir perfil definitivamente"}
-                      disabled={(!!p.brandId && isEmpty) || isEditing}
+                       disabled={!!p.brandId && isEmpty}
                       onClick={() => deleteProfile(p.id)}
                       className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
                     >
@@ -456,22 +410,22 @@ function CncPage() {
 
         <div className="rounded border border-border bg-secondary/30 p-3">
           <p className="tech-label mb-2">Ferramentas</p>
-          <ToolPresetsPanel tools={cnc.tools} onApply={(tools) => { save({ tools, hole35Tool: null }); setToolsVersion((v) => v + 1); }} />
+           <ToolPresetsPanel tools={cnc.tools} onApply={(tools) => { save({ tools, hole35Tool: null }); setToolsVersion((v) => v + 1); }} />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[620px] text-xs">
               <thead className="text-left text-muted-foreground">
                 <tr><th className="p-1">Ferramenta</th><th className="p-1">Descrição</th><th className="p-1">Diâmetro</th><th className="p-1">Spindle</th><th className="p-1">Avanço corte</th><th className="p-1">Avanço mergulho</th><th className="p-1">Prof. por passada (0 = única)</th><th /></tr>
               </thead>
-              <tbody key={toolsVersion}>
+               <tbody key={`${activeProfileId ?? "project"}-${toolsVersion}`}>
                 {cnc.tools.map((t, i) => (
                   <tr key={i} className="border-t border-border">
                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-16" value={t.number} onChange={(e) => updateTool(i, { number: num(e.target.value) })} /></td>
                     <td className="p-1"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={t.description} onChange={(e) => updateTool(i, { description: e.target.value })} /></td>
-                    <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-20" defaultValue={t.diameter} onBlur={(e) => updateTool(i, { diameter: num(e.target.value) })} /></td>
-                    <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.spindle} onBlur={(e) => updateTool(i, { spindle: num(e.target.value) })} /></td>
-                    <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.feed} onBlur={(e) => updateTool(i, { feed: num(e.target.value) })} /></td>
-                    <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.plungeFeed} onBlur={(e) => updateTool(i, { plungeFeed: num(e.target.value) })} /></td>
-                    <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-20" defaultValue={t.passDepth} onBlur={(e) => updateTool(i, { passDepth: num(e.target.value) })} /></td>
+                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-20" defaultValue={t.diameter} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { diameter: v }); }} /></td>
+                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.spindle} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { spindle: v }); }} /></td>
+                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.feed} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { feed: v }); }} /></td>
+                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.plungeFeed} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { plungeFeed: v }); }} /></td>
+                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-20" defaultValue={t.passDepth} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { passDepth: v }); }} /></td>
                     <td className="p-1"><button type="button" aria-label="Remover ferramenta" onClick={() => save({ tools: cnc.tools.filter((_, k) => k !== i) })} className="rounded p-1 hover:bg-secondary"><Trash2 className="size-3.5" /></button></td>
                   </tr>
                 ))}
@@ -592,17 +546,17 @@ function CncPage() {
             </select>
           </Field>
           <Field label="Autor no cabeçalho"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.author} onChange={(e) => save({ author: e.target.value })} /></Field>
-          <NumField label="Altura de segurança (Z)" value={cnc.safeZ} onChange={(v) => save({ safeZ: v })} />
-          <NumField label="Z de troca de ferramenta" value={cnc.toolChangeZ} onChange={(v) => save({ toolChangeZ: v })} />
-          <NumField label="Sobrecorte no corte total (mm)" value={cnc.throughOvercut} onChange={(v) => save({ throughOvercut: v })} />
-          <NumField label="Compensação do recorte interno (mm)" value={cnc.innerCutOffset} onChange={(v) => save({ innerCutOffset: v })} />
+           <NumField label="Altura de segurança (Z)" value={cnc.safeZ} onChange={(v) => save({ safeZ: v })} />
+           <NumField label="Z de troca de ferramenta" value={cnc.toolChangeZ} onChange={(v) => save({ toolChangeZ: v })} />
+           <NumField label="Sobrecorte no corte total (mm)" value={cnc.throughOvercut} onChange={(v) => save({ throughOvercut: v })} />
+           <NumField label="Compensação do recorte interno (mm)" value={cnc.innerCutOffset} onChange={(v) => save({ innerCutOffset: v })} />
           <Field label="Rampa suave na entrada">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={cnc.rampEnabled ?? true} onChange={(e) => save({ rampEnabled: e.target.checked })} /> Adicionar rampas (T{cnc.rampTool ?? 3})</label>
           </Field>
-          <NumField label="Ferramenta com rampa (T)" value={cnc.rampTool ?? 3} onChange={(v) => save({ rampTool: v })} />
-          <NumField label="Distância da rampa (mm)" value={cnc.rampDistance ?? 40} onChange={(v) => save({ rampDistance: v })} />
-          <NumField label="Peça pequena: área abaixo de (m²)" value={cnc.smallPieceArea ?? 0.1} onChange={(v) => save({ smallPieceArea: v })} />
-          <NumField label="Película na 1ª passagem (mm)" value={cnc.onionSkin ?? 1} onChange={(v) => save({ onionSkin: v })} />
+           <NumField label="Ferramenta com rampa (T)" value={cnc.rampTool ?? 3} onChange={(v) => save({ rampTool: v })} />
+           <NumField label="Distância da rampa (mm)" value={cnc.rampDistance ?? 40} onChange={(v) => save({ rampDistance: v })} />
+           <NumField label="Peça pequena: área abaixo de (m²)" value={cnc.smallPieceArea ?? 0.1} onChange={(v) => save({ smallPieceArea: v })} />
+           <NumField label="Película na 1ª passagem (mm)" value={cnc.onionSkin ?? 1} onChange={(v) => save({ onionSkin: v })} />
         </div>
 
         <div className="xl:col-span-2">
@@ -775,9 +729,11 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function NumField({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
   return (
     <Field label={label}>
-      <input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" type="number" step="0.001" defaultValue={value} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) onChange(v); }} />
+      <input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" type="number" step="0.001" value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => { const v = num(draft); if (Number.isFinite(v)) onChange(v); else setDraft(String(value)); }} />
     </Field>
   );
 }

@@ -1,12 +1,11 @@
-import type { CncSettings } from "./types";
+import { DEFAULT_CNC_SETTINGS, type CncSettings } from "./types";
 
 /**
  * Perfis de máquina: salvos fora do projeto (localStorage próprio), para
  * reutilizar ferramentas, avanços, rotações e parâmetros em novos projetos.
  *
- * Perfis de marca (Raizen, Mach Duo) são permanentes: existem sempre, mesmo
- * sem configuração salva, e nunca são excluídos — apenas a configuração pode
- * ser limpa. Cada marca pode ter vários perfis (configurações nomeadas).
+ * Perfis de marca cadastrada permanecem disponíveis mesmo sem configuração;
+ * os perfis fixos de código podem ser removidos pelo operador.
  */
 
 const PROFILES_KEY = "cnc-nest-pro:machine-profiles:v1";
@@ -24,13 +23,13 @@ export interface MachineProfile {
   brand?: ProfileBrand;
   /** Marca cadastrada pelo usuário (tabela machine_brands) que torna o perfil permanente. */
   brandId?: string;
-  /** true = perfil permanente de marca: nunca é excluído, só limpo. */
+  /** Perfil embutido ou cadastrado como marca (a exclusão depende de brandId). */
   builtin?: boolean;
   /** true = perfil sem configuração salva ainda. */
   empty?: boolean;
 }
 
-/** Perfis permanentes de marca, sempre presentes na tela. */
+/** Perfis fixos de marca, salvo quando removidos pelo operador. */
 export const BUILTIN_PROFILES: ReadonlyArray<{ brand: ProfileBrand; id: string; name: string }> = [
   { brand: "raizen", id: "builtin-raizen", name: "RAIZEN MACHINE" },
   { brand: "mach", id: "builtin-mach", name: "MACH DUO" },
@@ -128,11 +127,11 @@ export function renameProfile(profile: MachineProfile, name: string): MachinePro
   return { ...profile, name: name.trim() || profile.name };
 }
 
-/** Aplica um perfil sobre as configurações atuais, preservando o autor do projeto. */
+/** Aplica somente dados do perfil selecionado, preservando o autor do projeto. */
 export function applyProfile(profile: MachineProfile, current: CncSettings): CncSettings {
-  // Perfil vazio: só marca como ativo, sem apagar a configuração da tela.
-  if (profile.empty || !profile.settings.tools.length) return current;
+  // Perfil vazio começa isolado: nunca herda ferramentas ou pós de outra máquina.
+  if (profile.empty) return { ...structuredClone(DEFAULT_CNC_SETTINGS), machineName: profile.name, sheetOrigin: profile.settings.sheetOrigin ?? "bl", author: current.author };
   // Perfis antigos não têm toolByLayer; garante o campo com padrão vazio.
   const s = structuredClone(profile.settings);
-  return { ...s, toolByLayer: s.toolByLayer ?? {}, hole35Mode: s.hole35Mode ?? "BORE", innerCutOffset: s.innerCutOffset ?? 3, sheetOrigin: s.sheetOrigin ?? "bl", author: current.author };
+  return { ...structuredClone(DEFAULT_CNC_SETTINGS), ...s, toolFor: { ...DEFAULT_CNC_SETTINGS.toolFor, ...s.toolFor }, toolByLayer: s.toolByLayer ?? {}, hole35Mode: s.hole35Mode ?? "BORE", innerCutOffset: s.innerCutOffset ?? 3, sheetOrigin: s.sheetOrigin ?? "bl", author: current.author };
 }

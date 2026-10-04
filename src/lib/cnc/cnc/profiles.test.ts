@@ -12,7 +12,7 @@ import {
   saveProfiles,
   type MachineProfile,
 } from "./profiles";
-import type { CncSettings } from "./types";
+import { DEFAULT_CNC_SETTINGS, type CncSettings } from "./types";
 
 const baseSettings = { tools: [{ id: "t1" }], safeZ: 30, throughOvercut: 2 } as unknown as CncSettings;
 
@@ -132,9 +132,36 @@ describe("perfis permanentes de máquina", () => {
     expect(renameProfile(filled, "   ").name).toBe("MACH DUO");
   });
 
-  it("aplicar perfil vazio não apaga a configuração da tela", () => {
+  it("selecionar perfil vazio não herda configuração de outra máquina", () => {
     const empty = ensureBuiltinProfiles([]).find((p) => p.id === "builtin-etools")!;
     const current = { ...baseSettings, author: "Wagner" } as unknown as CncSettings;
-    expect(applyProfile(empty, current)).toBe(current);
+    const selected = applyProfile(empty, current);
+    expect(selected.machineName).toBe("ETOOLS");
+    expect(selected.tools).toEqual([]);
+    expect(selected.safeZ).toBe(DEFAULT_CNC_SETTINGS.safeZ);
+    expect(selected.author).toBe("Wagner");
+  });
+
+  it("alterna entre máquinas com parâmetros, pós e ferramentas isolados", () => {
+    const a = profileFromSettings("Máquina A", { ...DEFAULT_CNC_SETTINGS, machineName: "Máquina A", safeZ: 44, sheetOrigin: "tr", customPosts: [{ id: "post-a", name: "A", extension: "tap", source: "A" }], activePostId: "post-a", tools: [{ number: 1 }] } as CncSettings);
+    const b = profileFromSettings("Máquina B", { ...DEFAULT_CNC_SETTINGS, machineName: "Máquina B", safeZ: 22, sheetOrigin: "bl", tools: [{ number: 2 }] } as CncSettings);
+    const current = { ...DEFAULT_CNC_SETTINGS, author: "Operador" };
+    const inA = applyProfile(a, current);
+    const inB = applyProfile(b, inA);
+    expect(inB).toMatchObject({ machineName: "Máquina B", safeZ: 22, sheetOrigin: "bl", author: "Operador" });
+    expect(inB.activePostId).toBeUndefined();
+    expect(inB.customPosts).toBeUndefined();
+    expect(inB.tools[0]?.number).toBe(2);
+    expect(applyProfile(a, inB).tools[0]?.number).toBe(1);
+  });
+
+  it("salva alterações no perfil selecionado sem modificar o outro", () => {
+    const a = profileFromSettings("A", { ...DEFAULT_CNC_SETTINGS, tools: [{ number: 1 }] } as CncSettings);
+    const b = profileFromSettings("B", { ...DEFAULT_CNC_SETTINGS, tools: [{ number: 2 }] } as CncSettings);
+    const edited = fillProfile(a, { ...applyProfile(a, DEFAULT_CNC_SETTINGS), safeZ: 51, tools: [{ number: 7 }] } as CncSettings);
+    saveProfiles([edited, b]);
+    const restored = loadProfiles();
+    expect(restored.find((p) => p.id === a.id)?.settings).toMatchObject({ safeZ: 51, tools: [{ number: 7 }] });
+    expect(restored.find((p) => p.id === b.id)?.settings.tools).toEqual([{ number: 2 }]);
   });
 });
