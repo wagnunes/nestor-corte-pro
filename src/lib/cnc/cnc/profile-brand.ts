@@ -7,5 +7,5 @@ export function profileBrand(name: string, machineName?: string): "raizen" | "ma
     return null;
   };
 
-  return brandOf(machineName ?? "") ?? brandOf(name);
+  return brandOf(name) ?? brandOf(machineName ?? "");
 }

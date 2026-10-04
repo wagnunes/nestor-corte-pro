@@ -12,6 +12,7 @@ describe("logo dos perfis de máquina", () => {
   it("usa o nome da máquina configurada em perfis personalizados", () => {
     expect(profileBrand("MDF 15mm", "RAIZEN MACHINE")).toBe("raizen");
     expect(profileBrand("MDF 18mm", "MACH DUO")).toBe("mach");
+    expect(profileBrand("Mach Duo - MDF", "RAIZEN MACHINE")).toBe("mach");
   });
 
   it("não atribui logos a nomes de outras máquinas ou coincidências parciais", () => {
