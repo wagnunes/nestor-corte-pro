@@ -21,6 +21,16 @@ describe("configuração e prévia de etiquetas", () => {
     expect(html).toContain(svg);
   });
 
+  it("deixa em negrito apenas o número sequencial da chapa no cabeçalho", () => {
+    const svg = labelSvg(label);
+    expect(svg).toContain('MDF <tspan font-weight="700">01</tspan>');
+    expect(svg).not.toContain('<tspan font-weight="700">Chapa</tspan>');
+    const fallback = labelSvg({ ...label, sheetLabel: "Chapa —" });
+    expect(fallback).toContain(">Chapa —</text>");
+    expect(fallback).not.toContain("<tspan");
+  });
+
+
   it("aplica margens da folha e espaçamento no modo A4", () => {
     const html = labelsHtml([label], { layout: "a4", marginMm: 4, pageMarginMm: 8, gapMm: 3 });
     expect(html).toContain("@page{size:A4 portrait;margin:8mm}");
