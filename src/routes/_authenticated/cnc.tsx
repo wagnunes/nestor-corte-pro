@@ -11,6 +11,7 @@ import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/l
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
 import { applyProfile, loadProfiles, profileFromSettings, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
+import { profileBrand } from "@/lib/cnc/cnc/profile-brand";
 import { mergeTools, parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
 import { cn } from "@/lib/utils";
@@ -34,11 +35,9 @@ export const Route = createFileRoute("/_authenticated/cnc")({
 });
 
 const num = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(",", ".")));
-const profileLogo = (name: string) => {
-  const normalized = name.trim().replace(/\s+/g, " ").toUpperCase();
-  if (normalized === "RAIZEN MACHINE") return raizenLogo.url;
-  if (normalized === "MACH DUO") return machLogo.url;
-  return null;
+const profileLogo = (profile: MachineProfile) => {
+  const brand = profileBrand(profile.name, profile.settings.machineName);
+  return brand === "raizen" ? raizenLogo.url : brand === "mach" ? machLogo.url : null;
 };
 
 function CncPage() {
@@ -210,6 +209,7 @@ function CncPage() {
             <ul className="space-y-2">
               {profiles.map((p) => {
                 const isActive = p.id === activeProfileId;
+                const logo = profileLogo(p);
                 return (
                 <li key={p.id} className={cn(
                   "flex min-w-0 flex-col gap-2 rounded border p-3 text-sm transition-colors",
@@ -217,9 +217,9 @@ function CncPage() {
                     ? "border-primary bg-primary/10 ring-1 ring-primary"
                     : "border-border bg-card",
                 )}>
-                  {profileLogo(p.name) && (
+                  {logo && (
                     <div className="flex h-24 w-full items-center justify-center border-b border-border pb-3">
-                      <img src={profileLogo(p.name) ?? undefined} alt={`Logo ${p.name}`} className="max-h-full w-auto max-w-[min(100%,16rem)] object-contain" />
+                      <img src={logo} alt={`Logo ${p.name}`} className="max-h-full w-auto max-w-[min(100%,16rem)] object-contain" />
                     </div>
                   )}
                   <span className="flex flex-wrap items-center gap-2">

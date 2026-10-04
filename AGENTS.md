@@ -37,3 +37,4 @@
 - Pós importados são salvos no projeto (`CncSettings.customPosts` + `activePostId`); a extensão do arquivo exportado vem do pós ativo (`FILE_EXTENSION`), não é fixa em .tap.
 - Conjuntos de ferramentas por máquina ficam na tabela `tool_presets` (jsonb, RLS por user_id) via server fns autenticadas, separados dos perfis de máquina locais — permitem trocar só a lista de ferramentas entre equipamentos e dispositivos.
 - Sinal das coordenadas é por pós (`CustomPost.negativeCoords`, padrão negativo para nomes TURBO_DUO; Raizen positivo): no modo negativo o .TAP só desloca X/Y para o canto escolhido (`toMachineXY`), sem espelhar nem trocar G2/G3; limites do pós e simulação usam a mesma conversão — evita fresa no lado oposto da chapa.
+- Logos dos perfis CNC são associados pela marca no nome da máquina ou no início do nome do perfil, sem exigir igualdade exata — perfis com descrição adicional preservam a identidade visual sem alterar dados salvos.
