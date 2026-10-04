@@ -7,7 +7,7 @@ describe("toolsFromRows", () => {
   it("extrai o número do final do nome e ordena por número", () => {
     const tools = toolsFromRows([row("BROCA 8MM 203", 8), row("FRESA 6MM 101", 6, 0), row("BROCA 5MM T23", 5)]);
     expect(tools.map((t) => t.number)).toEqual([23, 101, 203]);
-    expect(tools[0].description).toBe("BROCA 5MM T23");
+    expect(tools[0]!.description).toBe("BROCA 5MM T23");
     expect(tools[0].diameter).toBe(5);
   });
 
@@ -47,8 +47,8 @@ describe("mergeTools", () => {
     const imported = toolsFromRows([row("BROCA 8MM T23", 8), row("FRESA 6MM 101", 6, 0)]);
     const merged = mergeTools(existing, imported);
     expect(merged).toHaveLength(3);
-    expect(merged[0].number).toBe(23);
-    expect(merged[0].description).toBe("BROCA 5MM T23");
+    expect(merged[0]!.number).toBe(23);
+    expect(merged[0]!.description).toBe("BROCA 5MM T23");
     const numbers = merged.map((t) => t.number);
     expect(new Set(numbers).size).toBe(3);
     expect(merged.find((t) => t.description === "BROCA 8MM T23")?.number).not.toBe(23);
