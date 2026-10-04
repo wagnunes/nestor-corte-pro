@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Download, Pencil, Plus, Save, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, Download, Pencil, Plus, Save, Trash2, Upload, X } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
@@ -138,9 +138,29 @@ function CncPage() {
   const startEditProfile = (id: string) => {
     const p = profiles.find((x) => x.id === id);
     if (!p) return;
-    save(applyProfile(p, cnc));
+    // Perfil vazio (fixo ou de marca): não aplica configuração vazia na tela;
+    // apenas entra em modo de edição para gravar a configuração atual nele.
+    if (!p.empty) save(applyProfile(p, cnc));
     setEditingProfileId(id);
     toast.success(`Editando "${p.name}" — ajuste e clique em Salvar alterações.`);
+  };
+
+  const duplicateProfile = (id: string) => {
+    const p = profiles.find((x) => x.id === id);
+    if (!p || p.empty) return;
+    const { brandId: _brandId, ...rest } = p;
+    const copy: MachineProfile = {
+      ...rest,
+      id: `profile-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name: `${p.name} (cópia)`,
+      createdAt: new Date().toISOString(),
+      settings: structuredClone(p.settings),
+      builtin: false,
+    };
+    const next = [...profiles, copy];
+    setProfiles(next);
+    saveProfiles(next);
+    toast.success(`Perfil duplicado como "${copy.name}".`);
   };
 
   const saveProfileEdits = (id: string) => {
@@ -333,12 +353,22 @@ function CncPage() {
                         <button
                           type="button"
                           onClick={() => startEditProfile(p.id)}
-                          disabled={isEmpty}
-                          title={isEmpty ? "Perfil sem configuração salva" : "Editar a configuração salva deste perfil"}
+                          disabled={isEmpty && !p.builtin && !p.brandId}
+                          title={isEmpty ? "Gravar a configuração atual neste perfil" : "Editar a configuração salva deste perfil"}
                           aria-label={`Editar perfil ${p.name}`}
                           className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <Pencil className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => duplicateProfile(p.id)}
+                          disabled={isEmpty}
+                          title={isEmpty ? "Perfil sem configuração salva" : "Duplicar este perfil com a mesma configuração"}
+                          aria-label={`Duplicar perfil ${p.name}`}
+                          className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Copy className="size-3.5" />
                         </button>
                       </>
                     )}
