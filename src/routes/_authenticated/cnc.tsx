@@ -212,13 +212,11 @@ function CncPage() {
               <Save className="size-4" /> Salvar configuração atual como perfil
             </button>
           </div>
-          {profiles.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Nenhum perfil salvo. Ajuste ferramentas, avanços e parâmetros e salve para reutilizar em novos projetos.</p>
-          ) : (
-            <ul className="space-y-2">
+          <ul className="space-y-2">
               {profiles.map((p) => {
                 const isActive = p.id === activeProfileId;
                 const logo = profileLogo(p);
+                const isEmpty = p.empty || p.settings.tools.length === 0;
                 return (
                 <li key={p.id} className={cn(
                   "flex min-w-0 flex-col gap-2 rounded border p-3 text-sm transition-colors",
@@ -237,9 +235,15 @@ function CncPage() {
                       <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">Em uso</span>
                     )}
                   </span>
-                  <span className="text-xs leading-relaxed text-muted-foreground">
-                    {p.settings.tools.length} ferramentas · Z seguro {p.settings.safeZ} · sobrecorte {p.settings.throughOvercut}
-                  </span>
+                  {isEmpty ? (
+                    <span className="text-xs leading-relaxed text-muted-foreground">
+                      Sem configuração salva — ajuste as ferramentas e salve com o nome "{p.name}" para preencher este perfil.
+                    </span>
+                  ) : (
+                    <span className="text-xs leading-relaxed text-muted-foreground">
+                      {p.settings.tools.length} ferramentas · Z seguro {p.settings.safeZ} · sobrecorte {p.settings.throughOvercut}
+                    </span>
+                  )}
                   <div className="flex flex-wrap items-end justify-between gap-2 border-t border-border pt-2">
                     <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
                       Ponto zero padrão
@@ -255,15 +259,31 @@ function CncPage() {
                       </select>
                     </label>
                     <span className="flex items-center gap-1">
-                    <button type="button" onClick={() => applyProfileById(p.id)} className="rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary">Aplicar</button>
-                    <button type="button" aria-label={`Excluir perfil ${p.name}`} onClick={() => deleteProfile(p.id)} className="rounded p-1 hover:bg-secondary"><Trash2 className="size-3.5" /></button>
+                    <button
+                      type="button"
+                      onClick={() => applyProfileById(p.id)}
+                      disabled={isEmpty}
+                      title={isEmpty ? "Perfil sem configuração salva" : undefined}
+                      className="rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Aplicar
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={p.builtin ? `Limpar configuração do perfil ${p.name}` : `Excluir perfil ${p.name}`}
+                      title={p.builtin ? "Limpar configuração (o perfil permanece)" : "Excluir perfil"}
+                      disabled={p.builtin && isEmpty}
+                      onClick={() => deleteProfile(p.id)}
+                      className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
                     </span>
                   </div>
                 </li>
                 );
               })}
             </ul>
-          )}
         </div>
 
         <div className="rounded border border-border bg-secondary/30 p-3">
