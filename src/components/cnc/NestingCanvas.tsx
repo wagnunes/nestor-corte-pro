@@ -27,6 +27,7 @@ interface Props {
   onSelect: (instanceId: string | null) => void;
   onMove: (instanceId: string, x: number, y: number) => boolean;
   onDragStart?: () => void;
+  onEditPiece?: (pieceId: string) => void;
   collisionEnabled?: boolean;
 }
 
@@ -79,7 +80,7 @@ function colorFor(colors: OperationColors, layer: string): string {
 }
 
 /** Um único plano visual para o lote; cada peça mantém as coordenadas locais da sua chapa. */
-export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndexChange, pieces, settings, colors, selected, onSelect, onMove, onDragStart, collisionEnabled = true }: Props) {
+export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndexChange, pieces, settings, colors, selected, onSelect, onMove, onDragStart, onEditPiece, collisionEnabled = true }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [showTextures, setShowTextures] = useState(true);
   const { data: textures = [], isError: texturesError } = useQuery({
@@ -282,7 +283,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
                     const holes = piece ? cutoutContours(piece, item, settings).map((hole) => hole.map((p) => `${p.x},${flipY(p.y, 0)}`).join(" ")) : [];
                     const form = outline ? { points: outline } : { points: `${x},${y} ${x + w},${y} ${x + w},${y + h} ${x},${y + h}` };
                     return (
-                      <g key={item.instanceId} onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, slot, item); }}>
+                      <g key={item.instanceId} onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, slot, item); }} onDoubleClick={(e) => { e.stopPropagation(); if (onEditPiece && piece) onEditPiece(piece.id); }}>
                         {piece?.contour && piece.contour.length >= 3 && <rect x={x} y={y} width={w} height={h} fill="none" stroke="var(--color-muted-foreground)" strokeWidth={1} strokeDasharray="12 12" pointerEvents="none" />}
                         <polygon {...form} fill={textureColor ?? (over ? "color-mix(in oklab, var(--color-critical) 18%, transparent)" : isSel ? "color-mix(in oklab, var(--color-accent) 22%, transparent)" : "color-mix(in oklab, var(--color-op-cut) 10%, transparent)")} stroke={over ? "var(--color-critical)" : isSel ? "var(--color-primary)" : colors.CORTE} strokeWidth={over || isSel ? 7 : 4} strokeDasharray={over ? "20 12" : undefined} className="cursor-move" />
                         {texture?.url && <polygon {...form} fill={`url(#nesting-texture-${slot.index}-${texture.id})`} pointerEvents="none" />}
