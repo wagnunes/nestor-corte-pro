@@ -11,7 +11,7 @@ import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/l
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
 import { applyProfile, loadProfiles, profileFromSettings, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
-import { parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
+import { mergeTools, parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
 import { cn } from "@/lib/utils";
 import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
