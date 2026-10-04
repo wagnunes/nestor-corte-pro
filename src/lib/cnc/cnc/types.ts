@@ -81,6 +81,8 @@ export interface CncSettings {
   toolByLayer: Record<string, number | null>;
   /** Furo Ø35: "BORE" = interpolado com fresa; "DRILL" = broca caneco Ø35. */
   hole35Mode: "BORE" | "DRILL";
+  /** Ferramenta escolhida para o furo Ø35 (broca Ø35 ou fresa < Ø35, conforme o modo); null = automática. */
+  hole35Tool?: number | null;
   /** Ponto zero da chapa no .TAP e nas leituras de tela; ausente = inferior esquerdo. */
   sheetOrigin?: SheetOrigin;
   author: string;

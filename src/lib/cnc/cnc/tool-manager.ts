@@ -33,6 +33,44 @@ export function autoToolForLayer(layer: string, s: CncSettings): CncTool | null 
   return hits[0] ?? null;
 }
 
+/** Ferramenta compatível com o furo Ø35 no modo atual: broca Ø35 (DRILL) ou fresa menor que Ø35 (BORE). */
+export function isHole35Compatible(t: CncTool, mode: "BORE" | "DRILL"): boolean {
+  if (mode === "DRILL") return /BROCA/i.test(t.description) && Math.abs(t.diameter - 35) <= 0.05;
+  return !/BROCA/i.test(t.description) && t.diameter > 0 && t.diameter < 34.9;
+}
+
+/** Ferramentas compatíveis com o Ø35, em ordem de sugestão. */
+export function hole35Candidates(s: CncSettings): CncTool[] {
+  const mode = s.hole35Mode === "DRILL" ? "DRILL" : "BORE";
+  const list = s.tools.filter((t) => isHole35Compatible(t, mode)).sort((a, b) => a.number - b.number);
+  if (mode === "BORE") {
+    const score = (t: CncTool) => (/FRESA/i.test(t.description) ? 0 : 2) + (/CORTE/i.test(t.description) ? 0 : 1);
+    list.sort((a, b) => score(a) - score(b) || a.number - b.number);
+  }
+  return list;
+}
+
+/** Sugestão automática para o Ø35. */
+export function autoHole35Tool(s: CncSettings): CncTool | null {
+  return hole35Candidates(s)[0] ?? null;
+}
+
+/** Resolve a ferramenta do Ø35: camada manual → escolha do operador → padrão por tipo (BORE) → automática. */
+export function resolveHole35Tool(s: CncSettings, layer?: string): CncTool | null {
+  const mode = s.hole35Mode === "DRILL" ? "DRILL" : "BORE";
+  const pick = (n: number | null | undefined) => {
+    if (n === null || n === undefined) return null;
+    const t = s.tools.find((x) => x.number === n);
+    return t && isHole35Compatible(t, mode) ? t : null;
+  };
+  return (
+    (layer ? pick(s.toolByLayer[layer]) : null) ??
+    pick(s.hole35Tool) ??
+    (mode === "BORE" ? pick(s.toolFor.BORE) : null) ??
+    autoHole35Tool(s)
+  );
+}
+
 /** ToolManager: resolve ferramenta, avanços e rotação a partir da configuração do usuário. */
 export class ToolManager {
   constructor(private readonly settings: CncSettings) {}

@@ -4,7 +4,7 @@ import { decodePoints } from "../geometry";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
 import { sheetName } from "../sheet-naming";
 import { circlePath, lineMarkPath, polygonOffsetPath, rectClearPaths, rectOutsidePath } from "./geometry-parser";
-import { ToolManager, autoToolForLayer } from "./tool-manager";
+import { ToolManager, autoToolForLayer, resolveHole35Tool } from "./tool-manager";
 import type { CncIssue, CncOpKind, CncOperation, CncSettings, Pt } from "./types";
 
 export interface MapResult {
@@ -130,9 +130,33 @@ export function mapSheetOperations(
         const d = op.diameter;
         // Regra: furo Ø35 é interpolado (BORE) ou furado com a broca Ø35, conforme
         // cnc.hole35Mode; os demais diâmetros usam a broca de mesmo diâmetro do banco.
+        if (Math.abs(d - 35) <= 0.05) {
+          const drill = cnc.hole35Mode === "DRILL";
+          const t35 = resolveHole35Tool(cnc, layer);
+          if (!t35) {
+            issues.push({
+              level: "ERROR",
+              message: drill
+                ? `${piece.code}: furo Ø35 (${layer}) no modo "broca" sem broca Ø35 cadastrada. Cadastre/importe uma broca Ø35 ou troque para "interpolado com fresa" em Configurações CNC.`
+                : `${piece.code}: furo Ø35 (${layer}) no modo "interpolado" sem fresa menor que Ø35 cadastrada. Escolha a ferramenta do Ø35 em Configurações CNC.`,
+              pieceCode: piece.code,
+              operationId: op.id,
+            });
+            continue;
+          }
+          if (drill) {
+            push("DRILL", placed, piece, op, op.depth, () => ({ diameter: d, point: c, paths: [] }), false, t35.number);
+          } else {
+            push("BORE", placed, piece, op, op.depth, (toolD) => {
+              const r = d / 2 - toolD / 2;
+              if (r < 0.05) return `furo Ø${d} menor ou igual à ferramenta Ø${toolD} de interpolação.`;
+              return { diameter: d, point: c, paths: [circlePath(c.x, c.y, r)] };
+            }, false, t35.number);
+          }
+          continue;
+        }
         const manual = tm.get(cnc.toolByLayer[layer] ?? null);
-        const boreMode35 = Math.abs(d - 35) <= 0.05 && cnc.hole35Mode !== "DRILL";
-        const exact = boreMode35 ? undefined : manual && Math.abs(manual.diameter - d) <= 0.05 ? manual : (autoToolForLayer(layer, cnc) ?? undefined);
+        const exact = manual && Math.abs(manual.diameter - d) <= 0.05 ? manual : (autoToolForLayer(layer, cnc) ?? undefined);
         if (exact) {
           push("DRILL", placed, piece, op, op.depth, () => ({ diameter: d, point: c, paths: [] }), false, exact.number);
         } else {
