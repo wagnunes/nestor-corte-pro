@@ -196,23 +196,24 @@ function CncPage() {
   };
 
   const updateProfileOrigin = (id: string, origin: SheetOrigin) => {
+    if (id === activeProfileId) {
+      save({ sheetOrigin: origin });
+      return;
+    }
     const next = profiles.map((p) => (p.id === id ? { ...p, settings: { ...p.settings, sheetOrigin: origin } } : p));
     setProfiles(next);
     saveProfiles(next);
     const p = next.find((x) => x.id === id);
-    if (id === activeProfileId) save({ sheetOrigin: origin });
-    if (p) toast.success(`Ponto zero de "${p.name}": ${SHEET_ORIGIN_LABELS[origin]}.`);
+    if (p) toast.success(`Ponto zero de "${p.name}": ${SHEET_ORIGIN_LABELS[origin]}. Selecione o perfil para usar no projeto.`);
   };
 
   const save = (patch: Partial<CncSettings>) => {
     const updated = { ...cnc, ...patch };
     setProject({ ...project, settings: { ...project.settings, cnc: updated } });
     if (activeProfileId && Object.keys(patch).some((key) => key !== "author")) {
-      setProfiles((previous) => {
-        const next = previous.map((p) => p.id === activeProfileId ? fillProfile(p, updated) : p);
-        saveProfiles(next);
-        return next;
-      });
+      const next = profiles.map((p) => p.id === activeProfileId ? fillProfile(p, updated) : p);
+      setProfiles(next);
+      saveProfiles(next);
     }
   };
 
@@ -545,17 +546,17 @@ function CncPage() {
             </select>
           </Field>
           <Field label="Autor no cabeçalho"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.author} onChange={(e) => save({ author: e.target.value })} /></Field>
-           <NumField key={`safeZ-${activeProfileId}`} label="Altura de segurança (Z)" value={cnc.safeZ} onChange={(v) => save({ safeZ: v })} />
-           <NumField key={`toolChangeZ-${activeProfileId}`} label="Z de troca de ferramenta" value={cnc.toolChangeZ} onChange={(v) => save({ toolChangeZ: v })} />
-           <NumField key={`overcut-${activeProfileId}`} label="Sobrecorte no corte total (mm)" value={cnc.throughOvercut} onChange={(v) => save({ throughOvercut: v })} />
-           <NumField key={`innerCut-${activeProfileId}`} label="Compensação do recorte interno (mm)" value={cnc.innerCutOffset} onChange={(v) => save({ innerCutOffset: v })} />
+           <NumField label="Altura de segurança (Z)" value={cnc.safeZ} onChange={(v) => save({ safeZ: v })} />
+           <NumField label="Z de troca de ferramenta" value={cnc.toolChangeZ} onChange={(v) => save({ toolChangeZ: v })} />
+           <NumField label="Sobrecorte no corte total (mm)" value={cnc.throughOvercut} onChange={(v) => save({ throughOvercut: v })} />
+           <NumField label="Compensação do recorte interno (mm)" value={cnc.innerCutOffset} onChange={(v) => save({ innerCutOffset: v })} />
           <Field label="Rampa suave na entrada">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={cnc.rampEnabled ?? true} onChange={(e) => save({ rampEnabled: e.target.checked })} /> Adicionar rampas (T{cnc.rampTool ?? 3})</label>
           </Field>
-           <NumField key={`rampTool-${activeProfileId}`} label="Ferramenta com rampa (T)" value={cnc.rampTool ?? 3} onChange={(v) => save({ rampTool: v })} />
-           <NumField key={`rampDistance-${activeProfileId}`} label="Distância da rampa (mm)" value={cnc.rampDistance ?? 40} onChange={(v) => save({ rampDistance: v })} />
-           <NumField key={`smallArea-${activeProfileId}`} label="Peça pequena: área abaixo de (m²)" value={cnc.smallPieceArea ?? 0.1} onChange={(v) => save({ smallPieceArea: v })} />
-           <NumField key={`onionSkin-${activeProfileId}`} label="Película na 1ª passagem (mm)" value={cnc.onionSkin ?? 1} onChange={(v) => save({ onionSkin: v })} />
+           <NumField label="Ferramenta com rampa (T)" value={cnc.rampTool ?? 3} onChange={(v) => save({ rampTool: v })} />
+           <NumField label="Distância da rampa (mm)" value={cnc.rampDistance ?? 40} onChange={(v) => save({ rampDistance: v })} />
+           <NumField label="Peça pequena: área abaixo de (m²)" value={cnc.smallPieceArea ?? 0.1} onChange={(v) => save({ smallPieceArea: v })} />
+           <NumField label="Película na 1ª passagem (mm)" value={cnc.onionSkin ?? 1} onChange={(v) => save({ onionSkin: v })} />
         </div>
 
         <div className="xl:col-span-2">
@@ -728,9 +729,11 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function NumField({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
   return (
     <Field label={label}>
-      <input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" type="number" step="0.001" defaultValue={value} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) onChange(v); }} />
+      <input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" type="number" step="0.001" value={draft} onChange={(e) => { setDraft(e.target.value); const v = num(e.target.value); if (Number.isFinite(v)) onChange(v); }} onBlur={() => setDraft(String(value))} />
     </Field>
   );
 }
