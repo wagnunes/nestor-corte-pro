@@ -294,7 +294,7 @@ function CncPage() {
               {profiles.map((p) => {
                 const isActive = p.id === activeProfileId;
                 const logo = profileLogo(p, brands);
-                const isEmpty = p.empty || p.settings.tools.length === 0;
+                const isEmpty = !!p.empty;
                 return (
                 <li key={p.id} className={cn(
                   "flex min-w-0 flex-col gap-2 rounded border p-3 text-sm transition-colors",
