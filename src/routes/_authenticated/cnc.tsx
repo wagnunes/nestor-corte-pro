@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Download, Plus, Save, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Pencil, Plus, Save, Trash2, Upload, X } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
@@ -65,6 +65,7 @@ function CncPage() {
       .catch(() => {});
   }, []);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+  const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
   const [loadingVtdb, setLoadingVtdb] = useState(false);
   const [toolsVersion, setToolsVersion] = useState(0);
   const [loadingPp, setLoadingPp] = useState(false);
@@ -132,6 +133,24 @@ function CncPage() {
     save(applyProfile(p, cnc));
     setActiveProfileId(id);
     toast.success(`Perfil "${p.name}" aplicado ao projeto`);
+  };
+
+  const startEditProfile = (id: string) => {
+    const p = profiles.find((x) => x.id === id);
+    if (!p) return;
+    save(applyProfile(p, cnc));
+    setEditingProfileId(id);
+    toast.success(`Editando "${p.name}" — ajuste e clique em Salvar alterações.`);
+  };
+
+  const saveProfileEdits = (id: string) => {
+    const p = profiles.find((x) => x.id === id);
+    if (!p) return;
+    const next = profiles.map((x) => (x.id === id ? fillProfile(x, cnc) : x));
+    setProfiles(next);
+    saveProfiles(next);
+    setEditingProfileId(null);
+    toast.success(`Alterações salvas no perfil "${p.name}".`);
   };
 
   const deleteProfile = (id: string) => {
@@ -233,14 +252,17 @@ function CncPage() {
           <ul className="space-y-2">
               {profiles.map((p) => {
                 const isActive = p.id === activeProfileId;
+                const isEditing = p.id === editingProfileId;
                 const logo = profileLogo(p, brands);
                 const isEmpty = p.empty || p.settings.tools.length === 0;
                 return (
                 <li key={p.id} className={cn(
                   "flex min-w-0 flex-col gap-2 rounded border p-3 text-sm transition-colors",
-                  isActive
-                    ? "border-primary bg-primary/10 ring-1 ring-primary"
-                    : "border-border bg-card",
+                  isEditing
+                    ? "border-warning bg-warning/10 ring-1 ring-warning"
+                    : isActive
+                      ? "border-primary bg-primary/10 ring-1 ring-primary"
+                      : "border-border bg-card",
                 )}>
                   {logo && (
                     <div className="flex h-24 w-full items-center justify-center border-b border-border pb-3">
@@ -251,6 +273,9 @@ function CncPage() {
                     <span className="break-words font-semibold">{p.name}</span>
                     {isActive && (
                       <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">Em uso</span>
+                    )}
+                    {isEditing && (
+                      <span className="rounded bg-warning px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warning-foreground">Editando</span>
                     )}
                   </span>
                   {isEmpty ? (
@@ -276,21 +301,52 @@ function CncPage() {
                         ))}
                       </select>
                     </label>
-                    <span className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => applyProfileById(p.id)}
-                      disabled={isEmpty}
-                      title={isEmpty ? "Perfil sem configuração salva" : undefined}
-                      className="rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Aplicar
-                    </button>
+                    <span className="flex flex-wrap items-center gap-1">
+                    {isEditing ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => saveProfileEdits(p.id)}
+                          className="flex items-center gap-1 rounded bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground"
+                        >
+                          <Save className="size-3" /> Salvar alterações
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingProfileId(null)}
+                          className="flex items-center gap-1 rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary"
+                        >
+                          <X className="size-3" /> Cancelar
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => applyProfileById(p.id)}
+                          disabled={isEmpty}
+                          title={isEmpty ? "Perfil sem configuração salva" : undefined}
+                          className="rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          Aplicar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startEditProfile(p.id)}
+                          disabled={isEmpty}
+                          title={isEmpty ? "Perfil sem configuração salva" : "Editar a configuração salva deste perfil"}
+                          aria-label={`Editar perfil ${p.name}`}
+                          className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Pencil className="size-3.5" />
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       aria-label={p.builtin ? `Limpar configuração do perfil ${p.name}` : `Excluir perfil ${p.name}`}
                       title={p.builtin ? "Limpar configuração (o perfil permanece)" : "Excluir perfil"}
-                      disabled={p.builtin && isEmpty}
+                      disabled={(p.builtin && isEmpty) || isEditing}
                       onClick={() => deleteProfile(p.id)}
                       className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
                     >
