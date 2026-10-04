@@ -26,9 +26,7 @@ export const Route = createFileRoute("/_authenticated/pecas")({
   component: PecasPage,
 });
 
-function openEditor(id: string) {
-  window.open(`/pecas/editar/${encodeURIComponent(id)}`, "nestor-editor-peca", "width=1100,height=900");
-}
+const openEditor = openPieceEditor;
 
 function PecasPage() {
   const { pieces, addPiece, validation } = useCnc();

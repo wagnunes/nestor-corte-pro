@@ -29,6 +29,15 @@ import { validateProject, type ValidationResult } from "./validation";
 import { PRINT_TECHNICAL_PALETTE as PALETTE } from "./visual-palette";
 
 const STORAGE_KEY = "cnc-nest-pro:v1";
+const SYNC_APP = "cnc-nest-pro-sync";
+/** Janelas do editor abertas por esta janela (sincronização direta via postMessage). */
+const childWindows = new Set<Window>();
+
+/** Abre (ou reaproveita) a janela do editor de peça e a registra para sincronização. */
+export function openPieceEditor(pieceId: string) {
+  const w = window.open(`/pecas/editar/${encodeURIComponent(pieceId)}`, "nestor-editor-peca", "width=1100,height=900");
+  if (w) childWindows.add(w);
+}
 
 export interface OperationColors {
   CORTE: string;

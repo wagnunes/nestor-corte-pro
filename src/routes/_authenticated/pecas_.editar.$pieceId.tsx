@@ -34,7 +34,7 @@ function PieceEditorPage() {
 
   const [waiting, setWaiting] = useState(true);
   useEffect(() => {
-    const t = setTimeout(() => setWaiting(false), 2500);
+    const t = setTimeout(() => setWaiting(false), 5500);
     return () => clearTimeout(t);
   }, []);
 
@@ -48,7 +48,9 @@ function PieceEditorPage() {
     }
     return (
       <div className="app-workbench min-h-screen p-6">
-        <p className="panel p-4 text-sm text-muted-foreground">Peça não encontrada. Mantenha a tela Peças aberta na outra janela e clique em Editar novamente.</p>
+        <p className="panel p-4 text-sm text-muted-foreground">
+          Peça não encontrada. Abra o editor pelo botão Editar (Peças) ou com dois cliques na peça (Nesting), mantendo a janela principal aberta.
+        </p>
       </div>
     );
   }
