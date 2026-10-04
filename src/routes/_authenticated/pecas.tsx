@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { fmt } from "@/lib/cnc/geometry";
-import { useCnc } from "@/lib/cnc/store";
+import { openPieceEditor, useCnc } from "@/lib/cnc/store";
 import type { GrainDirection, Piece } from "@/lib/cnc/types";
 import { Inp, Num, StatusTag, TapeCell } from "@/components/cnc/PieceEditor";
 
@@ -26,9 +26,7 @@ export const Route = createFileRoute("/_authenticated/pecas")({
   component: PecasPage,
 });
 
-function openEditor(id: string) {
-  window.open(`/pecas/editar/${encodeURIComponent(id)}`, "nestor-editor-peca", "width=1100,height=900");
-}
+const openEditor = openPieceEditor;
 
 function PecasPage() {
   const { pieces, addPiece, validation } = useCnc();
