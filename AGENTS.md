@@ -35,3 +35,4 @@
 - Plano e PDF compartilham o mesmo SVG, usando a geometria física do DXF para contorno, rotação e recortes passantes — evita divergência entre visualização e impressão.
 - Pós-processadores .pp do Vectric/Aspire são parseados em `src/lib/cnc/cnc/vectric-pp.ts` (blocos begin/VAR/POST_NAME) e viram um `PostProcessor` comum; o Raizen embutido segue byte a byte idêntico e a validação específica dele só roda quando ele é o ativo — evita divergência entre pós e regressão no padrão de fábrica.
 - Pós importados são salvos no projeto (`CncSettings.customPosts` + `activePostId`); a extensão do arquivo exportado vem do pós ativo (`FILE_EXTENSION`), não é fixa em .tap.
+- Conjuntos de ferramentas por máquina ficam na tabela `tool_presets` (jsonb, RLS por user_id) via server fns autenticadas, separados dos perfis de máquina locais — permitem trocar só a lista de ferramentas entre equipamentos e dispositivos.
