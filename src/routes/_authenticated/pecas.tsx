@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { fmt } from "@/lib/cnc/geometry";
-import { useCnc } from "@/lib/cnc/store";
+import { openPieceEditor, useCnc } from "@/lib/cnc/store";
 import type { GrainDirection, Piece } from "@/lib/cnc/types";
 import { Inp, Num, StatusTag, TapeCell } from "@/components/cnc/PieceEditor";
 
