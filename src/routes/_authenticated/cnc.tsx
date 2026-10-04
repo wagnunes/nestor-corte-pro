@@ -109,6 +109,7 @@ function CncPage() {
     const p = profiles.find((x) => x.id === id);
     if (!p) return;
     save(applyProfile(p, cnc));
+    setActiveProfileId(id);
     toast.success(`Perfil "${p.name}" aplicado ao projeto`);
   };
 
