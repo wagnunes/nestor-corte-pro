@@ -611,6 +611,16 @@
   border-style: dashed;
 }
 
+.import-dropzone__logo {
+  right: 0.75rem;
+  top: 50%;
+  width: clamp(3.5rem, 22%, 5.5rem);
+  max-height: 78%;
+  object-fit: contain;
+  transform: translateY(-50%);
+  opacity: 0.2;
+}
+
 .import-dropzone:hover, .import-dropzone:focus-within {
   border-color: var(--color-primary);
   background: color-mix(in oklab, var(--color-primary) 5%, var(--color-card));
