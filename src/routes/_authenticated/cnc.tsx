@@ -383,18 +383,45 @@ function CncPage() {
             </div>
           )}
           <p className="mt-2 text-xs text-muted-foreground">A escolha vale para todas as chapas que têm a mesma camada. Camadas sem ferramenta específica usam o padrão por tipo abaixo.</p>
-          <div className="mt-3 max-w-sm">
-            <Field label="Furo Ø35 mm (dobradiça)">
-              <select
-                className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
-                value={cnc.hole35Mode}
-                onChange={(e) => save({ hole35Mode: e.target.value as "BORE" | "DRILL" })}
-              >
-                <option value="BORE">Interpolado com fresa (G2/G3)</option>
-                <option value="DRILL">Broca caneco Ø35 (furação direta)</option>
-              </select>
-            </Field>
-          </div>
+          {(() => {
+            const cands = hole35Candidates(cnc);
+            const chosen = resolveHole35Tool(cnc);
+            const manualOk = cnc.hole35Tool != null && cands.some((t) => t.number === cnc.hole35Tool);
+            const drill = cnc.hole35Mode === "DRILL";
+            return (
+              <div className="mt-3 grid max-w-2xl gap-3 sm:grid-cols-2">
+                <Field label="Furo Ø35 mm (dobradiça)">
+                  <select
+                    className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
+                    value={cnc.hole35Mode}
+                    onChange={(e) => save({ hole35Mode: e.target.value as "BORE" | "DRILL", hole35Tool: null })}
+                  >
+                    <option value="BORE">Furo interpolado com fresa (G2/G3)</option>
+                    <option value="DRILL">Furo com broca Ø35 (furação direta)</option>
+                  </select>
+                </Field>
+                <Field label={drill ? "Broca do furo Ø35" : "Fresa da interpolação Ø35"}>
+                  <select
+                    className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
+                    value={manualOk ? String(cnc.hole35Tool) : ""}
+                    onChange={(e) => save({ hole35Tool: e.target.value ? Number(e.target.value) : null })}
+                  >
+                    <option value="">{chosen ? `Automático (T${chosen.number} · ${chosen.description} Ø${chosen.diameter})` : "— nenhuma compatível —"}</option>
+                    {cands.map((t) => (
+                      <option key={t.number} value={t.number}>T{t.number} · {t.description} Ø{t.diameter}</option>
+                    ))}
+                  </select>
+                  <span className="mt-1 block text-xs">
+                    {chosen ? (
+                      <span className="text-muted-foreground">{manualOk ? "MANUAL" : "AUTO"} — usando T{chosen.number}</span>
+                    ) : (
+                      <span className="text-destructive">{drill ? "Cadastre ou importe uma broca Ø35." : "Cadastre ou importe uma fresa menor que Ø35."}</span>
+                    )}
+                  </span>
+                </Field>
+              </div>
+            );
+          })()}
         </div>
 
         <details className="rounded border border-border bg-secondary/30 p-3 xl:col-span-2">
