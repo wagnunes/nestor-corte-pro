@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Copy, Download, Pencil, Plus, Save, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, Download, Pencil, Plus, Save, TextCursorInput, Trash2, Upload, X } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
@@ -12,7 +12,7 @@ import { buildAllTapsZip, cncSettingsOf, exportSheetTap, postUsesNegativeCoords,
 import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/lib/cnc/cnc/types";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
-import { applyProfile, clearProfileSettings, fillProfile, loadProfiles, profileFromSettings, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
+import { applyProfile, clearProfileSettings, fillProfile, loadProfiles, markBuiltinDeleted, profileFromSettings, renameProfile, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
 import { profileBrand } from "@/lib/cnc/cnc/profile-brand";
 import { mergeTools, parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
@@ -66,6 +66,8 @@ function CncPage() {
   }, []);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
+  const [renamingProfileId, setRenamingProfileId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
   const [loadingVtdb, setLoadingVtdb] = useState(false);
   const [toolsVersion, setToolsVersion] = useState(0);
   const [loadingPp, setLoadingPp] = useState(false);
@@ -176,13 +178,41 @@ function CncPage() {
   const deleteProfile = (id: string) => {
     const target = profiles.find((p) => p.id === id);
     if (!target) return;
-    // Perfis permanentes de marca nunca são excluídos: apenas a configuração é limpa.
-    const next = target.builtin
-      ? profiles.map((p) => (p.id === id ? clearProfileSettings(p) : p))
-      : profiles.filter((p) => p.id !== id);
+    // Perfis de marcas cadastradas (tela Máquinas): só limpa a configuração —
+    // a exclusão definitiva é feita na tela Máquinas, removendo o perfil da marca.
+    if (target.brandId) {
+      const next = profiles.map((p) => (p.id === id ? clearProfileSettings(p) : p));
+      setProfiles(next);
+      saveProfiles(next);
+      toast.success(`Configuração de "${target.name}" limpa. O perfil permanece disponível.`);
+      return;
+    }
+    // Perfis fixos de código e perfis comuns: exclusão definitiva, sem recriação.
+    if (!window.confirm(`Excluir o perfil "${target.name}"? Essa ação não pode ser desfeita.`)) return;
+    markBuiltinDeleted(id);
+    const next = profiles.filter((p) => p.id !== id);
     setProfiles(next);
     saveProfiles(next);
-    if (target.builtin) toast.success(`Configuração de "${target.name}" limpa. O perfil permanece disponível.`);
+    if (activeProfileId === id) setActiveProfileId(null);
+    if (editingProfileId === id) setEditingProfileId(null);
+    toast.success(`Perfil "${target.name}" excluído.`);
+  };
+
+  const startRenameProfile = (id: string) => {
+    const p = profiles.find((x) => x.id === id);
+    if (!p) return;
+    setRenamingProfileId(id);
+    setRenameDraft(p.name);
+  };
+
+  const saveProfileRename = (id: string) => {
+    const p = profiles.find((x) => x.id === id);
+    if (!p) return;
+    const next = profiles.map((x) => (x.id === id ? renameProfile(x, renameDraft) : x));
+    setProfiles(next);
+    saveProfiles(next);
+    setRenamingProfileId(null);
+    toast.success(`Perfil renomeado para "${next.find((x) => x.id === id)?.name}".`);
   };
 
   const updateProfileOrigin = (id: string, origin: SheetOrigin) => {
@@ -290,7 +320,33 @@ function CncPage() {
                     </div>
                   )}
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="break-words font-semibold">{p.name}</span>
+                    {renamingProfileId === p.id ? (
+                      <span className="flex flex-wrap items-center gap-1">
+                        <input
+                          className="rounded border border-input bg-card px-2 py-0.5 text-sm"
+                          value={renameDraft}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          aria-label={`Novo nome do perfil ${p.name}`}
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          onClick={() => saveProfileRename(p.id)}
+                          className="rounded bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground"
+                        >
+                          Salvar nome
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRenamingProfileId(null)}
+                          className="rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary"
+                        >
+                          Cancelar
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="break-words font-semibold">{p.name}</span>
+                    )}
                     {isActive && (
                       <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">Em uso</span>
                     )}
@@ -344,11 +400,19 @@ function CncPage() {
                         <button
                           type="button"
                           onClick={() => applyProfileById(p.id)}
-                          disabled={isEmpty}
-                          title={isEmpty ? "Perfil sem configuração salva" : undefined}
+                          title={isEmpty ? "Perfil sem configuração salva — apenas marca como em uso, sem alterar a tela" : undefined}
                           className="rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           Aplicar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startRenameProfile(p.id)}
+                          title="Renomear este perfil"
+                          aria-label={`Renomear perfil ${p.name}`}
+                          className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <TextCursorInput className="size-3.5" />
                         </button>
                         <button
                           type="button"
@@ -374,9 +438,9 @@ function CncPage() {
                     )}
                     <button
                       type="button"
-                      aria-label={p.builtin ? `Limpar configuração do perfil ${p.name}` : `Excluir perfil ${p.name}`}
-                      title={p.builtin ? "Limpar configuração (o perfil permanece)" : "Excluir perfil"}
-                      disabled={(p.builtin && isEmpty) || isEditing}
+                      aria-label={p.brandId ? `Limpar configuração do perfil ${p.name}` : `Excluir perfil ${p.name}`}
+                      title={p.brandId ? "Limpar configuração (o perfil da marca permanece — exclua na tela Máquinas)" : "Excluir perfil definitivamente"}
+                      disabled={(!!p.brandId && isEmpty) || isEditing}
                       onClick={() => deleteProfile(p.id)}
                       className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
                     >
