@@ -3,34 +3,75 @@ import type { CncSettings } from "./types";
 /**
  * Perfis de máquina: salvos fora do projeto (localStorage próprio), para
  * reutilizar ferramentas, avanços, rotações e parâmetros em novos projetos.
+ *
+ * Perfis de marca (Raizen, Mach Duo) são permanentes: existem sempre, mesmo
+ * sem configuração salva, e nunca são excluídos — apenas a configuração pode
+ * ser limpa. Cada marca pode ter vários perfis (configurações nomeadas).
  */
 
 const PROFILES_KEY = "cnc-nest-pro:machine-profiles:v1";
+
+export type ProfileBrand = "raizen" | "mach";
 
 export interface MachineProfile {
   id: string;
   name: string;
   createdAt: string;
   settings: Omit<CncSettings, "author">;
+  /** Marca do perfil fixo; ausente em perfis comuns criados pelo usuário. */
+  brand?: ProfileBrand;
+  /** true = perfil permanente de marca: nunca é excluído, só limpo. */
+  builtin?: boolean;
+  /** true = perfil sem configuração salva ainda. */
+  empty?: boolean;
+}
+
+/** Perfis permanentes de marca, sempre presentes na tela. */
+export const BUILTIN_PROFILES: ReadonlyArray<{ brand: ProfileBrand; id: string; name: string }> = [
+  { brand: "raizen", id: "builtin-raizen", name: "RAIZEN MACHINE" },
+  { brand: "mach", id: "builtin-mach", name: "MACH DUO" },
+];
+
+function emptyProfile(brand: ProfileBrand, id: string, name: string): MachineProfile {
+  return {
+    id,
+    name,
+    createdAt: new Date().toISOString(),
+    brand,
+    builtin: true,
+    empty: true,
+    settings: { tools: [] } as unknown as Omit<CncSettings, "author">,
+  };
+}
+
+/** Garante que os perfis fixos de marca existam, sem sobrescrever configurações já salvas. */
+export function ensureBuiltinProfiles(list: MachineProfile[]): MachineProfile[] {
+  const next = [...list];
+  for (const b of BUILTIN_PROFILES) {
+    const existing = next.find((p) => p.id === b.id || (p.builtin && p.brand === b.brand));
+    if (!existing) next.unshift(emptyProfile(b.brand, b.id, b.name));
+  }
+  return next;
 }
 
 export function loadProfiles(): MachineProfile[] {
   try {
     const raw = localStorage.getItem(PROFILES_KEY);
-    if (!raw) return [];
+    if (!raw) return ensureBuiltinProfiles([]);
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
+    if (!Array.isArray(parsed)) return ensureBuiltinProfiles([]);
+    const valid = parsed.filter(
       (p): p is MachineProfile =>
         !!p && typeof p.id === "string" && typeof p.name === "string" && !!p.settings && Array.isArray(p.settings.tools),
     );
+    return ensureBuiltinProfiles(valid);
   } catch {
-    return [];
+    return ensureBuiltinProfiles([]);
   }
 }
 
 export function saveProfiles(list: MachineProfile[]): void {
-  localStorage.setItem(PROFILES_KEY, JSON.stringify(list));
+  localStorage.setItem(PROFILES_KEY, JSON.stringify(ensureBuiltinProfiles(list)));
 }
 
 export function profileFromSettings(name: string, cnc: CncSettings): MachineProfile {
@@ -41,6 +82,17 @@ export function profileFromSettings(name: string, cnc: CncSettings): MachineProf
     createdAt: new Date().toISOString(),
     settings: structuredClone(settings),
   };
+}
+
+/** Grava a configuração atual em um perfil existente (ex.: perfil fixo de marca). */
+export function fillProfile(profile: MachineProfile, cnc: CncSettings): MachineProfile {
+  const { author: _author, ...settings } = cnc;
+  return { ...profile, settings: structuredClone(settings), empty: false };
+}
+
+/** Limpa apenas a configuração de um perfil permanente, mantendo o perfil. */
+export function clearProfileSettings(profile: MachineProfile): MachineProfile {
+  return { ...profile, settings: { tools: [] } as unknown as Omit<CncSettings, "author">, empty: true };
 }
 
 /** Aplica um perfil sobre as configurações atuais, preservando o autor do projeto. */
