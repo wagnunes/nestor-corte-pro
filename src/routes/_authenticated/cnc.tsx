@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Copy, Download, Pencil, Plus, Save, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, Download, Pencil, Plus, Save, TextCursorInput, Trash2, Upload, X } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
@@ -320,7 +320,33 @@ function CncPage() {
                     </div>
                   )}
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="break-words font-semibold">{p.name}</span>
+                    {renamingProfileId === p.id ? (
+                      <span className="flex flex-wrap items-center gap-1">
+                        <input
+                          className="rounded border border-input bg-card px-2 py-0.5 text-sm"
+                          value={renameDraft}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          aria-label={`Novo nome do perfil ${p.name}`}
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          onClick={() => saveProfileRename(p.id)}
+                          className="rounded bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground"
+                        >
+                          Salvar nome
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRenamingProfileId(null)}
+                          className="rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary"
+                        >
+                          Cancelar
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="break-words font-semibold">{p.name}</span>
+                    )}
                     {isActive && (
                       <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">Em uso</span>
                     )}
@@ -374,11 +400,19 @@ function CncPage() {
                         <button
                           type="button"
                           onClick={() => applyProfileById(p.id)}
-                          disabled={isEmpty}
-                          title={isEmpty ? "Perfil sem configuração salva" : undefined}
+                          title={isEmpty ? "Perfil sem configuração salva — apenas marca como em uso, sem alterar a tela" : undefined}
                           className="rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           Aplicar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startRenameProfile(p.id)}
+                          title="Renomear este perfil"
+                          aria-label={`Renomear perfil ${p.name}`}
+                          className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <TextCursorInput className="size-3.5" />
                         </button>
                         <button
                           type="button"
@@ -404,9 +438,9 @@ function CncPage() {
                     )}
                     <button
                       type="button"
-                      aria-label={p.builtin ? `Limpar configuração do perfil ${p.name}` : `Excluir perfil ${p.name}`}
-                      title={p.builtin ? "Limpar configuração (o perfil permanece)" : "Excluir perfil"}
-                      disabled={(p.builtin && isEmpty) || isEditing}
+                      aria-label={p.brandId ? `Limpar configuração do perfil ${p.name}` : `Excluir perfil ${p.name}`}
+                      title={p.brandId ? "Limpar configuração (o perfil da marca permanece — exclua na tela Máquinas)" : "Excluir perfil definitivamente"}
+                      disabled={(!!p.brandId && isEmpty) || isEditing}
                       onClick={() => deleteProfile(p.id)}
                       className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
                     >
