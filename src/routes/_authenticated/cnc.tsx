@@ -47,6 +47,7 @@ function CncPage() {
   const [idx, setIdx] = useState(0);
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
   const [profileName, setProfileName] = useState("");
+  const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [loadingVtdb, setLoadingVtdb] = useState(false);
   const [toolsVersion, setToolsVersion] = useState(0);
   const [loadingPp, setLoadingPp] = useState(false);
@@ -109,6 +110,7 @@ function CncPage() {
     const p = profiles.find((x) => x.id === id);
     if (!p) return;
     save(applyProfile(p, cnc));
+    setActiveProfileId(id);
     toast.success(`Perfil "${p.name}" aplicado ao projeto`);
   };
 
@@ -206,14 +208,26 @@ function CncPage() {
             <p className="text-xs text-muted-foreground">Nenhum perfil salvo. Ajuste ferramentas, avanços e parâmetros e salve para reutilizar em novos projetos.</p>
           ) : (
             <ul className="space-y-2">
-              {profiles.map((p) => (
-                <li key={p.id} className="flex min-w-0 flex-col gap-2 rounded border border-border bg-card p-3 text-sm">
+              {profiles.map((p) => {
+                const isActive = p.id === activeProfileId;
+                return (
+                <li key={p.id} className={cn(
+                  "flex min-w-0 flex-col gap-2 rounded border p-3 text-sm transition-colors",
+                  isActive
+                    ? "border-primary bg-primary/10 ring-1 ring-primary"
+                    : "border-border bg-card",
+                )}>
                   {profileLogo(p.name) && (
                     <div className="flex h-24 w-full items-center justify-center border-b border-border pb-3">
                       <img src={profileLogo(p.name) ?? undefined} alt={`Logo ${p.name}`} className="max-h-full w-auto max-w-[min(100%,16rem)] object-contain" />
                     </div>
                   )}
-                  <span className="break-words font-semibold">{p.name}</span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="break-words font-semibold">{p.name}</span>
+                    {isActive && (
+                      <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">Em uso</span>
+                    )}
+                  </span>
                   <span className="text-xs leading-relaxed text-muted-foreground">
                     {p.settings.tools.length} ferramentas · Z seguro {p.settings.safeZ} · sobrecorte {p.settings.throughOvercut}
                   </span>
@@ -237,7 +251,8 @@ function CncPage() {
                     </span>
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </div>
