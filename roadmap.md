@@ -23,3 +23,4 @@
 - [x] Mostrar o contorno e os recortes reais das peças no Plano e nos PDFs, sem preencher os vazios passantes.
 - [x] Tela CNC em guias: Simulação e exportação (console em largura total) e Configurações CNC / Pós-processador (grade em duas colunas), sem alterar o .TAP.
 - [x] Alinhar na simulação CNC o percurso emitido com as peças físicas nos quatro pontos zero, preservando coordenadas exibidas e arquivo de máquina.
+- [x] .TAP: coordenadas negativas a partir do ponto zero para TurboDuo (opção por pós)

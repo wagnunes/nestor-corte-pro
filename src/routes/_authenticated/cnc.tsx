@@ -6,7 +6,7 @@ import { AlertTriangle, CheckCircle2, Download, Plus, Save, Trash2, Upload } fro
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
-import { buildAllTapsZip, cncSettingsOf, exportSheetTap, type SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
+import { buildAllTapsZip, cncSettingsOf, exportSheetTap, postUsesNegativeCoords, type SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
 import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/lib/cnc/cnc/types";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
@@ -333,6 +333,24 @@ function CncPage() {
               />
             </div>
           </Field>
+          {(() => {
+            const ap = cnc.customPosts?.find((x) => x.id === cnc.activePostId);
+            if (!ap) return null;
+            const neg = postUsesNegativeCoords(ap);
+            return (
+              <Field label="Sinal das coordenadas">
+                <select
+                  aria-label="Sinal das coordenadas"
+                  className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
+                  value={neg ? "neg" : "pos"}
+                  onChange={(e) => save({ customPosts: (cnc.customPosts ?? []).map((x) => (x.id === ap.id ? { ...x, negativeCoords: e.target.value === "neg" } : x)) })}
+                >
+                  <option value="pos">Positivas (eixos espelhados a partir do zero)</option>
+                  <option value="neg">Negativas a partir do zero (ex.: TurboDuo)</option>
+                </select>
+              </Field>
+            );
+          })()}
           <Field label="Unidade"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value="mm" readOnly /></Field>
           <Field label="Ponto zero da chapa">
             <select

@@ -105,3 +105,19 @@ describe("transformForOrigin", () => {
     expect(transformForOrigin(10, 20, 100, 200, "tr")).toEqual({ x: 90, y: 180 });
   });
 });
+
+describe("coordenadas negativas (TurboDuo)", () => {
+  it("superior direito sai negativo, sem espelhar nem trocar G2/G3", () => {
+    const cnc = { ...TEST_CNC_SETTINGS, rampEnabled: false, sheetOrigin: "tr" as const, negativeCoords: true };
+    const g = generateTap([rectOp, arcOp], cnc, RaizenPostProcessor, SHEET);
+    expect(g.text).toContain(`X${(100 - 1840).toFixed(3)}Y${(200 - 2740).toFixed(3)}`);
+    expect(g.text).toContain("G2");
+    expect(g.text).not.toMatch(/G3X/);
+  });
+  it("exportSheetTap detecta TURBO_DUO pelo nome e aplica aos limites", async () => {
+    const { postUsesNegativeCoords } = await import("./cnc-exporter");
+    expect(postUsesNegativeCoords({ name: "TURBO_DUO_DNA_ASPIRE" })).toBe(true);
+    expect(postUsesNegativeCoords({ name: "TURBO_DUO_DNA_ASPIRE", negativeCoords: false })).toBe(false);
+    expect(postUsesNegativeCoords({ name: "Outro" })).toBe(false);
+  });
+});
