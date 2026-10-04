@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  applyProfile,
   BUILTIN_PROFILES,
   clearProfileSettings,
   ensureBuiltinProfiles,
   fillProfile,
   loadProfiles,
+  markBuiltinDeleted,
   profileFromSettings,
+  renameProfile,
   saveProfiles,
   type MachineProfile,
 } from "./profiles";
@@ -106,5 +109,32 @@ describe("perfis permanentes de máquina", () => {
     expect(saved.settings.safeZ).toBe(45);
     expect(saved.empty).toBe(false);
     expect(list.filter((p) => p.id === "builtin-raizen")).toHaveLength(1);
+  });
+
+  it("perfil fixo excluído não é recriado automaticamente", () => {
+    markBuiltinDeleted("builtin-raizen");
+    saveProfiles([profileFromSettings("Perfil comum", baseSettings)]);
+    const list = loadProfiles();
+    expect(list.find((p) => p.id === "builtin-raizen")).toBeUndefined();
+    expect(list.find((p) => p.id === "builtin-mach")).toBeDefined();
+    expect(list.find((p) => p.name === "Perfil comum")).toBeDefined();
+  });
+
+  it("renomear preserva id e configuração do perfil", () => {
+    const filled = fillProfile(
+      ensureBuiltinProfiles([]).find((p) => p.id === "builtin-mach")!,
+      baseSettings,
+    );
+    const renamed = renameProfile(filled, "Mach Duo Router 01");
+    expect(renamed.id).toBe("builtin-mach");
+    expect(renamed.name).toBe("Mach Duo Router 01");
+    expect(renamed.settings.tools).toHaveLength(1);
+    expect(renameProfile(filled, "   ").name).toBe("MACH DUO");
+  });
+
+  it("aplicar perfil vazio não apaga a configuração da tela", () => {
+    const empty = ensureBuiltinProfiles([]).find((p) => p.id === "builtin-etools")!;
+    const current = { ...baseSettings, author: "Wagner" } as unknown as CncSettings;
+    expect(applyProfile(empty, current)).toBe(current);
   });
 });
