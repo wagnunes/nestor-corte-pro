@@ -40,6 +40,28 @@ export function transformForOrigin(x: number, y: number, width: number, height: 
   };
 }
 
+/**
+ * Coordenada de máquina a partir do canto escolhido. Modo positivo espelha os eixos
+ * (transformForOrigin); modo negativo só desloca: X = x − W / Y = y − H nos cantos
+ * opostos, mantendo o sentido dos eixos (ex.: TurboDuo).
+ */
+export function toMachineXY(x: number, y: number, width: number, height: number, origin: SheetOrigin = "bl", negative = false): SheetPoint {
+  if (!negative) return transformForOrigin(x, y, width, height, origin);
+  return {
+    x: origin === "br" || origin === "tr" ? x - width : x,
+    y: origin === "tl" || origin === "tr" ? y - height : y,
+  };
+}
+
+/** Inversa de toMachineXY: coordenada de máquina → física (origem inferior esquerda). */
+export function fromMachineXY(x: number, y: number, width: number, height: number, origin: SheetOrigin = "bl", negative = false): SheetPoint {
+  if (!negative) return transformForOrigin(x, y, width, height, origin);
+  return {
+    x: origin === "br" || origin === "tr" ? x + width : x,
+    y: origin === "tl" || origin === "tr" ? y + height : y,
+  };
+}
+
 /** Verdadeiro quando o ponto zero espelha exatamente um eixo (inverte o sentido dos arcos). */
 export function originMirrorsArcs(origin: SheetOrigin = "bl"): boolean {
   return origin !== "bl" && origin !== "tr";

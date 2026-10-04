@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Crosshair, Gauge, Maximize, Pause, Play, RotateCcw, Ruler, SkipForward, Wrench, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CoordinateAxes } from "@/components/cnc/CoordinateAxes";
-import { sheetPathToSvgPath, sheetPointToSvg, sheetRectToSvg, svgPointToSheet, transformForOrigin, type SheetOrigin } from "@/lib/cnc/coordinates";
+import { fromMachineXY, sheetPathToSvgPath, sheetPointToSvg, sheetRectToSvg, svgPointToSheet, toMachineXY, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { toSheet } from "@/lib/cnc/dxf";
 import type { Piece } from "@/lib/cnc/types";
 import type { SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
@@ -35,12 +35,12 @@ export function simulationSequence(motions: Motion[], ops: CncOperation[]) {
 }
 
 /** Read the same ordered motions as the .TAP, including vertical plunges and circular interpolation. */
-export function simulationMotions(moves: CncMove[], tools: CncTool[], sheet?: { width: number; height: number; origin: SheetOrigin }): Motion[] {
+export function simulationMotions(moves: CncMove[], tools: CncTool[], sheet?: { width: number; height: number; origin: SheetOrigin; negative?: boolean }): Motion[] {
   const result: Motion[] = [];
   // .TAP movements use the selected machine origin; the sheet and operation outlines
   // always use physical bottom-left coordinates. Only the drawn movements change basis.
   const physical = (point: Point): Point => sheet
-    ? transformForOrigin(point.x, point.y, sheet.width, sheet.height, sheet.origin) : point;
+    ? fromMachineXY(point.x, point.y, sheet.width, sheet.height, sheet.origin, sheet.negative) : point;
   let from: Point = physical({ x: 0, y: 0 });
   let z: number | null = null;
   let feed = 600;
@@ -248,7 +248,7 @@ export function zoomViewAt(view: ViewBox, baseView: ViewBox, factor: number, anc
 
 export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTapResult; pieces: Piece[]; tools: CncTool[] }) {
   const { sheet } = result;
-  const motions = useMemo(() => simulationMotions(result.moves, tools, { width: sheet.width, height: sheet.height, origin: result.sheetOrigin ?? "bl" }), [result.moves, tools, sheet.width, sheet.height, result.sheetOrigin]);
+  const motions = useMemo(() => simulationMotions(result.moves, tools, { width: sheet.width, height: sheet.height, origin: result.sheetOrigin ?? "bl", negative: result.negativeCoords }), [result.moves, tools, sheet.width, sheet.height, result.sheetOrigin, result.negativeCoords]);
   const sequence = useMemo(() => simulationSequence(motions, result.ops), [motions, result.ops]);
   const smallPasses = useMemo(() => smallPiecePasses(result.ops, motions), [result.ops, motions]);
   const duration = motions.at(-1)?.end ?? 0;
@@ -298,7 +298,7 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
   const activePass = smallPasses.find((step) => step.operationId === active?.operationId && step.pass === active?.pass);
   const fraction = active ? Math.max(0, Math.min(1, (time - active.start) / (active.end - active.start))) : 0;
   const tip = active ? at(active, fraction) : { x: 0, y: 0 };
-  const machineTip = transformForOrigin(tip.x, tip.y, sheet.width, sheet.height, result.sheetOrigin ?? "bl");
+  const machineTip = toMachineXY(tip.x, tip.y, sheet.width, sheet.height, result.sheetOrigin ?? "bl", result.negativeCoords);
   const tool = tools.find((t) => t.number === active?.tool);
   const code = active?.g ?? "—";
   const category = active ? motionCategory(active) : null;
