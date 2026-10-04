@@ -74,4 +74,16 @@ describe("perfis permanentes de máquina", () => {
     expect(list.find((p) => p.id === "builtin-mach")).toBeDefined();
     expect(list.find((p) => p.name === "Perfil comum")).toBeDefined();
   });
+
+  it("recria o perfil fixo excluído mesmo havendo outro perfil da mesma marca", () => {
+    const extra: MachineProfile = {
+      ...profileFromSettings("Mach Duo - MDF 18mm", baseSettings),
+      builtin: true,
+      brand: "mach",
+    };
+    saveProfiles([extra]);
+    const list = loadProfiles();
+    expect(list.find((p) => p.id === "builtin-mach")).toBeDefined();
+    expect(list.find((p) => p.name === "Mach Duo - MDF 18mm")).toBeDefined();
+  });
 });
