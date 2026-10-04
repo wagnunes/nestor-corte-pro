@@ -17,7 +17,7 @@ const baseSettings = { tools: [{ id: "t1" }], safeZ: 30, throughOvercut: 2 } as 
 const store = new Map<string, string>();
 beforeEach(() => {
   store.clear();
-  (globalThis as Record<string, unknown>).localStorage = {
+  (globalThis as Record<string, unknown>)["localStorage"] = {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => void store.set(k, v),
     removeItem: (k: string) => void store.delete(k),

@@ -40,7 +40,7 @@ function emptyProfile(brand: ProfileBrand, id: string, name: string): MachinePro
     brand,
     builtin: true,
     empty: true,
-    settings: { tools: [] } as Omit<CncSettings, "author">,
+    settings: { tools: [] } as unknown as Omit<CncSettings, "author">,
   };
 }
 
@@ -92,7 +92,7 @@ export function fillProfile(profile: MachineProfile, cnc: CncSettings): MachineP
 
 /** Limpa apenas a configuração de um perfil permanente, mantendo o perfil. */
 export function clearProfileSettings(profile: MachineProfile): MachineProfile {
-  return { ...profile, settings: { tools: [] } as Omit<CncSettings, "author">, empty: true };
+  return { ...profile, settings: { tools: [] } as unknown as Omit<CncSettings, "author">, empty: true };
 }
 
 /** Aplica um perfil sobre as configurações atuais, preservando o autor do projeto. */
