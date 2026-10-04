@@ -19,6 +19,7 @@ import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authen
 import { Route as AuthenticatedDxfRouteImport } from './routes/_authenticated/dxf'
 import { Route as AuthenticatedEstoqueRouteImport } from './routes/_authenticated/estoque'
 import { Route as AuthenticatedEtiquetasRouteImport } from './routes/_authenticated/etiquetas'
+import { Route as AuthenticatedMaquinasRouteImport } from './routes/_authenticated/maquinas'
 import { Route as AuthenticatedMarcacaoCanetaRouteImport } from './routes/_authenticated/marcacao-caneta'
 import { Route as AuthenticatedNestingRouteImport } from './routes/_authenticated/nesting'
 import { Route as AuthenticatedOperacoesRouteImport } from './routes/_authenticated/operacoes'
@@ -79,6 +80,11 @@ const AuthenticatedEtiquetasRoute = AuthenticatedEtiquetasRouteImport.update({
   path: '/etiquetas',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedMaquinasRoute = AuthenticatedMaquinasRouteImport.update({
+  id: '/maquinas',
+  path: '/maquinas',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedMarcacaoCanetaRoute =
   AuthenticatedMarcacaoCanetaRouteImport.update({
     id: '/marcacao-caneta',
@@ -137,6 +143,7 @@ export interface FileRoutesByFullPath {
   '/dxf': typeof AuthenticatedDxfRoute
   '/estoque': typeof AuthenticatedEstoqueRoute
   '/etiquetas': typeof AuthenticatedEtiquetasRoute
+  '/maquinas': typeof AuthenticatedMaquinasRoute
   '/marcacao-caneta': typeof AuthenticatedMarcacaoCanetaRoute
   '/nesting': typeof AuthenticatedNestingRoute
   '/operacoes': typeof AuthenticatedOperacoesRoute
@@ -156,6 +163,7 @@ export interface FileRoutesByTo {
   '/dxf': typeof AuthenticatedDxfRoute
   '/estoque': typeof AuthenticatedEstoqueRoute
   '/etiquetas': typeof AuthenticatedEtiquetasRoute
+  '/maquinas': typeof AuthenticatedMaquinasRoute
   '/marcacao-caneta': typeof AuthenticatedMarcacaoCanetaRoute
   '/nesting': typeof AuthenticatedNestingRoute
   '/operacoes': typeof AuthenticatedOperacoesRoute
@@ -178,6 +186,7 @@ export interface FileRoutesById {
   '/_authenticated/dxf': typeof AuthenticatedDxfRoute
   '/_authenticated/estoque': typeof AuthenticatedEstoqueRoute
   '/_authenticated/etiquetas': typeof AuthenticatedEtiquetasRoute
+  '/_authenticated/maquinas': typeof AuthenticatedMaquinasRoute
   '/_authenticated/marcacao-caneta': typeof AuthenticatedMarcacaoCanetaRoute
   '/_authenticated/nesting': typeof AuthenticatedNestingRoute
   '/_authenticated/operacoes': typeof AuthenticatedOperacoesRoute
@@ -201,6 +210,7 @@ export interface FileRouteTypes {
     | '/dxf'
     | '/estoque'
     | '/etiquetas'
+    | '/maquinas'
     | '/marcacao-caneta'
     | '/nesting'
     | '/operacoes'
@@ -220,6 +230,7 @@ export interface FileRouteTypes {
     | '/dxf'
     | '/estoque'
     | '/etiquetas'
+    | '/maquinas'
     | '/marcacao-caneta'
     | '/nesting'
     | '/operacoes'
@@ -241,6 +252,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dxf'
     | '/_authenticated/estoque'
     | '/_authenticated/etiquetas'
+    | '/_authenticated/maquinas'
     | '/_authenticated/marcacao-caneta'
     | '/_authenticated/nesting'
     | '/_authenticated/operacoes'
@@ -331,6 +343,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedEtiquetasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/maquinas': {
+      id: '/_authenticated/maquinas'
+      path: '/maquinas'
+      fullPath: '/maquinas'
+      preLoaderRoute: typeof AuthenticatedMaquinasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/marcacao-caneta': {
       id: '/_authenticated/marcacao-caneta'
       path: '/marcacao-caneta'
@@ -404,6 +423,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDxfRoute: typeof AuthenticatedDxfRoute
   AuthenticatedEstoqueRoute: typeof AuthenticatedEstoqueRoute
   AuthenticatedEtiquetasRoute: typeof AuthenticatedEtiquetasRoute
+  AuthenticatedMaquinasRoute: typeof AuthenticatedMaquinasRoute
   AuthenticatedMarcacaoCanetaRoute: typeof AuthenticatedMarcacaoCanetaRoute
   AuthenticatedNestingRoute: typeof AuthenticatedNestingRoute
   AuthenticatedOperacoesRoute: typeof AuthenticatedOperacoesRoute
@@ -423,6 +443,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDxfRoute: AuthenticatedDxfRoute,
   AuthenticatedEstoqueRoute: AuthenticatedEstoqueRoute,
   AuthenticatedEtiquetasRoute: AuthenticatedEtiquetasRoute,
+  AuthenticatedMaquinasRoute: AuthenticatedMaquinasRoute,
   AuthenticatedMarcacaoCanetaRoute: AuthenticatedMarcacaoCanetaRoute,
   AuthenticatedNestingRoute: AuthenticatedNestingRoute,
   AuthenticatedOperacoesRoute: AuthenticatedOperacoesRoute,

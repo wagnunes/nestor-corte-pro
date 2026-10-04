@@ -20,6 +20,8 @@ export interface MachineProfile {
   settings: Omit<CncSettings, "author">;
   /** Marca do perfil fixo; ausente em perfis comuns criados pelo usuário. */
   brand?: ProfileBrand;
+  /** Marca cadastrada pelo usuário (tabela machine_brands) que torna o perfil permanente. */
+  brandId?: string;
   /** true = perfil permanente de marca: nunca é excluído, só limpo. */
   builtin?: boolean;
   /** true = perfil sem configuração salva ainda. */

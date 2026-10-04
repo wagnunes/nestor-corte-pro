@@ -1,6 +1,8 @@
 import { autoToolForLayer, layerHoleDiameter, hole35Candidates, resolveHole35Tool } from "@/lib/cnc/cnc/tool-manager";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, Download, Plus, Save, Trash2, Upload } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
@@ -36,7 +38,9 @@ export const Route = createFileRoute("/_authenticated/cnc")({
 });
 
 const num = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(",", ".")));
-const profileLogo = (profile: MachineProfile) => {
+const profileLogo = (profile: MachineProfile, brands: MachineBrand[] = []) => {
+  const custom = customBrandLogo(profile, brands);
+  if (custom) return custom;
   const brand = profileBrand(profile.name, profile.settings.machineName);
   return brand === "raizen" ? raizenLogo.url : brand === "mach" ? machLogo.url : brand === "etools" ? etoolsLogo.url : null;
 };
@@ -47,6 +51,19 @@ function CncPage() {
   const [idx, setIdx] = useState(0);
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
   const [profileName, setProfileName] = useState("");
+  const [brands, setBrands] = useState<MachineBrand[]>([]);
+  useEffect(() => {
+    fetchMachineBrands()
+      .then((list) => {
+        setBrands(list);
+        setProfiles((prev) => {
+          const next = ensureBrandProfiles(prev, list);
+          saveProfiles(next);
+          return next;
+        });
+      })
+      .catch(() => {});
+  }, []);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [loadingVtdb, setLoadingVtdb] = useState(false);
   const [toolsVersion, setToolsVersion] = useState(0);
@@ -201,7 +218,7 @@ function CncPage() {
 
         <div className="grid content-start gap-4">
         <div className="rounded border border-border bg-secondary/30 p-3 space-y-2">
-          <p className="tech-label">Perfis de máquina (reutilizáveis em qualquer projeto)</p>
+          <div className="flex items-center justify-between gap-2"><p className="tech-label">Perfis de máquina (reutilizáveis em qualquer projeto)</p><Link to="/maquinas" className="text-xs text-primary underline">Cadastrar marcas e perfis</Link></div>
           <div className="flex flex-wrap items-center gap-2">
             <input
               className="rounded border border-input bg-card px-2 py-1 text-sm"
@@ -216,7 +233,7 @@ function CncPage() {
           <ul className="space-y-2">
               {profiles.map((p) => {
                 const isActive = p.id === activeProfileId;
-                const logo = profileLogo(p);
+                const logo = profileLogo(p, brands);
                 const isEmpty = p.empty || p.settings.tools.length === 0;
                 return (
                 <li key={p.id} className={cn(
