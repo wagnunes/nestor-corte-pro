@@ -51,7 +51,9 @@ function emptyProfile(brand: ProfileBrand, id: string, name: string): MachinePro
 export function ensureBuiltinProfiles(list: MachineProfile[]): MachineProfile[] {
   const next = [...list];
   for (const b of BUILTIN_PROFILES) {
-    const existing = next.find((p) => p.id === b.id || (p.builtin && p.brand === b.brand));
+    // Só o id fixo conta: outro perfil da mesma marca (ex.: "Mach Duo - MDF 18mm")
+    // não impede a recriação do perfil permanente excluído por engano.
+    const existing = next.find((p) => p.id === b.id);
     if (!existing) next.unshift(emptyProfile(b.brand, b.id, b.name));
   }
   return next;
