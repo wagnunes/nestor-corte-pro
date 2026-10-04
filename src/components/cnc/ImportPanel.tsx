@@ -25,6 +25,8 @@ import { validateOcrImport, type OcrValidationReport } from "@/lib/cnc/ocr-valid
 import { NOT_INFORMED } from "@/lib/cnc/types";
 import { applyImportedSheet } from "@/lib/cnc/import-sheet";
 import { Button } from "@/components/ui/button";
+import csvLogo from "@/assets/csv-logo.png.asset.json";
+import pdfLogo from "@/assets/pdf-logo.png.asset.json";
 
 export function ImportPanel() {
   const { project, setProject, setPieces, registerFile, setOcrReport, ocrReport, reset } = useCnc();
@@ -233,6 +235,7 @@ export function ImportPanel() {
         <DropZone
           title="Arquivo CSV (peças)"
           accept=".csv,.txt"
+          backgroundLogo={csvLogo.url}
           onText={handleCsvText}
         />
         <DropZone
@@ -255,6 +258,7 @@ export function ImportPanel() {
           title="Arquivo PDF (lista de corte)"
           accept=".pdf"
           hint="Tabela # / Compr. / Largura / Quant. / Rotação / Nome"
+          backgroundLogo={pdfLogo.url}
           onFile={handlePdfFile}
         />
       </div>
@@ -374,6 +378,7 @@ function DropZone({
   accept,
   hint,
   multiple,
+  backgroundLogo,
   onText,
   onFile,
   onFiles,
@@ -382,6 +387,7 @@ function DropZone({
   accept: string;
   hint?: string;
   multiple?: boolean;
+  backgroundLogo?: string;
   onText?: (text: string, name: string) => void;
   onFile?: (file: File) => void;
   onFiles?: (files: File[]) => void;
@@ -411,16 +417,17 @@ function DropZone({
         setOver(false);
         read(Array.from(e.dataTransfer.files));
       }}
-      className={`panel import-dropzone flex min-h-32 flex-col items-center justify-center gap-1.5 p-3 text-center transition-colors ${
+      className={`panel import-dropzone relative isolate flex min-h-32 flex-col items-center justify-center gap-1.5 overflow-hidden p-3 text-center transition-colors ${
         over ? "border-primary bg-primary/5" : ""
       }`}
     >
-       <Upload className="size-5 text-primary" />
-      <p className="text-sm font-medium">{title}</p>
-      <p className="text-xs text-muted-foreground">
+      {backgroundLogo && <img src={backgroundLogo} alt="" aria-hidden="true" className="import-dropzone__logo pointer-events-none absolute" />}
+      <Upload className="relative z-10 size-5 text-primary" />
+      <p className="relative z-10 text-sm font-medium">{title}</p>
+      <p className="relative z-10 text-xs text-muted-foreground">
         {hint ?? (multiple ? "Arraste os arquivos aqui ou selecione" : "Arraste o arquivo aqui ou selecione")}
       </p>
-      <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+      <div className="relative z-10 mt-1 flex flex-wrap items-center justify-center gap-2">
         <label className="cursor-pointer rounded border border-border bg-card px-3 py-1.5 text-xs hover:bg-secondary">
           {multiple ? "Selecionar arquivos" : "Selecionar arquivo"}
           <input
