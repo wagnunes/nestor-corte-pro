@@ -56,16 +56,16 @@ function MaquinasPage() {
 
   const addProfile = () => {
     const r = nameSchema.safeParse(newProfile);
-    if (!r.success) return toast.error(r.error.issues[0].message);
-    if (profilesText.includes(r.data)) return toast.error("Perfil já listado.");
+    if (!r.success) { toast.error(r.error.issues[0]?.message ?? "Nome inválido"); return; }
+    if (profilesText.includes(r.data)) { toast.error("Perfil já listado."); return; }
     setProfilesText([...profilesText, r.data]);
     setNewProfile("");
   };
 
   const submit = async () => {
     const r = nameSchema.safeParse(name);
-    if (!r.success) return toast.error(r.error.issues[0].message);
-    if (file && (!file.type.startsWith("image/") || file.size > 2 * 1024 * 1024)) return toast.error("Logo deve ser uma imagem de até 2 MB.");
+    if (!r.success) { toast.error(r.error.issues[0]?.message ?? "Nome inválido"); return; }
+    if (file && (!file.type.startsWith("image/") || file.size > 2 * 1024 * 1024)) { toast.error("Logo deve ser uma imagem de até 2 MB."); return; }
     setSaving(true);
     try {
       const { data: u } = await supabase.auth.getUser();
@@ -96,9 +96,9 @@ function MaquinasPage() {
   const remove = async (b: MachineBrand) => {
     if (!window.confirm(`Excluir a marca "${b.name}"? Os perfis dela deixam de ser permanentes, mas as configurações salvas continuam.`)) return;
     const { error } = await supabase.from("machine_brands").delete().eq("id", b.id);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     if (b.logo_path) await supabase.storage.from(LOGO_BUCKET).remove([b.logo_path]);
-    saveProfiles(loadProfiles().map((p) => (p.brandId === b.id ? { ...p, builtin: false, brandId: undefined } : p)));
+    saveProfiles(loadProfiles().map((p) => (p.brandId === b.id ? (({ brandId: _b, ...rest }) => ({ ...rest, builtin: false }))(p) : p)));
     if (editing?.id === b.id) reset();
     toast.success("Marca excluída.");
     await reload();
@@ -106,7 +106,7 @@ function MaquinasPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Marcas e perfis de máquina" subtitle="Perfis permanentes ficam disponíveis mesmo sem configuração salva." />
+      <PageHeader title="Marcas e perfis de máquina" description="Perfis permanentes ficam disponíveis mesmo sem configuração salva." />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_1fr]">
         <div className="space-y-3 rounded border border-border bg-card p-4">
           <p className="tech-label">{editing ? "Editar marca" : "Nova marca"}</p>
