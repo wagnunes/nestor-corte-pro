@@ -729,9 +729,11 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function NumField({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
   return (
     <Field label={label}>
-      <input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" type="number" step="0.001" value={Number.isFinite(value) ? value : ""} onChange={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) onChange(v); }} />
+      <input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" type="number" step="0.001" value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => { const v = num(draft); if (Number.isFinite(v)) onChange(v); else setDraft(String(value)); }} />
     </Field>
   );
 }
