@@ -34,4 +34,4 @@
 - Conjuntos de ferramentas por máquina ficam na tabela `tool_presets` (jsonb, RLS por user_id) via server fns autenticadas, separados dos perfis de máquina locais.
 - Sinal das coordenadas é por pós (`CustomPost.negativeCoords`, padrão negativo para nomes TURBO_DUO; Raizen positivo): no modo negativo o .TAP só desloca X/Y para o canto escolhido (`toMachineXY`), sem espelhar nem trocar G2/G3; limites do pós e simulação usam a mesma conversão.
 - Logos dos perfis CNC são associados pela marca no nome da máquina ou no início do nome do perfil, sem exigir igualdade exata — perfis com descrição adicional preservam a identidade visual sem alterar dados salvos.
-- Perfis de máquina Raizen e Mach Duo são permanentes (builtin em `profiles.ts`): sempre presentes mesmo vazios, nunca excluídos — só a configuração é limpa; cada marca aceita vários perfis nomeados.
+- Perfis Raizen e Mach Duo são permanentes (builtin em `profiles.ts`): sempre presentes mesmo vazios, nunca excluídos — só a configuração é limpa; cada marca aceita vários perfis nomeados.
