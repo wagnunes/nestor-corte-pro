@@ -19,6 +19,7 @@ import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
 import { ToolPresetsPanel } from "@/components/cnc/ToolPresetsPanel";
 import raizenLogo from "@/assets/logo-raizen.png.asset.json";
 import machLogo from "@/assets/logo-mach.png.asset.json";
+import etoolsLogo from "@/assets/logo-etools.png.asset.json";
 
 export const Route = createFileRoute("/_authenticated/cnc")({
   head: () => ({
@@ -37,7 +38,7 @@ export const Route = createFileRoute("/_authenticated/cnc")({
 const num = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(",", ".")));
 const profileLogo = (profile: MachineProfile) => {
   const brand = profileBrand(profile.name, profile.settings.machineName);
-  return brand === "raizen" ? raizenLogo.url : brand === "mach" ? machLogo.url : null;
+  return brand === "raizen" ? raizenLogo.url : brand === "mach" ? machLogo.url : brand === "etools" ? etoolsLogo.url : null;
 };
 
 function CncPage() {
