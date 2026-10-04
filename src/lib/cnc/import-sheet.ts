@@ -39,7 +39,7 @@ export function applyImportedSheet(
       ...current,
       width: hasDims ? Math.min(sheet.width ?? current.width, sheet.height ?? current.height) : current.width,
       height: hasDims ? Math.max(sheet.width ?? current.width, sheet.height ?? current.height) : current.height,
-      gap: hasDims ? gapForThickness(sheet.thickness) : current.gap,
+      gap: hasDims && sheet.thickness !== null ? gapForThickness(sheet.thickness) : current.gap,
       thickness: sheet.thickness ?? current.thickness,
       material: mat ?? current.material,
     },
