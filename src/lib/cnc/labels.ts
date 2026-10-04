@@ -458,7 +458,7 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
  ${rows.join("\n")}
   ${showSketch && visible("sketch") ? positioned("sketch", sketchSvg(d, sketchBox)) : ""}
   ${safeLogo && visible("logo") ? positioned("logo", `<image href="${safeLogo}" x="710" y="${sketchTop.toFixed(1)}" width="220" height="${Math.min(220, Math.max(0, innerH - sketchTop - 30)).toFixed(1)}" preserveAspectRatio="xMidYMid meet" />`) : ""}
-  ${visible("material") ? positioned("material", `<text transform="translate(${W - 26} ${innerH - 30}) rotate(-90)" font-size="26" fill="${PALETTE.ink}">Chapa: ${esc(d.material)}${
+  ${visible("material") ? positioned("material", `<text transform="translate(${W - 26} ${innerH - 30}) rotate(-90)" font-size="26" fill="${PALETTE.ink}">${esc(d.material)}${
     d.thickness ? ` ${d.thickness}mm` : ""
   }</text>`) : ""}
   ${legend && visible("tapes") ? positioned("tapes", `<text x="24" y="${innerH - 18}" font-size="22" fill="${PALETTE.muted}">${esc(legend)}</text>`) : ""}
