@@ -19,3 +19,29 @@ describe("orientação da chapa importada", () => {
     });
   });
 });
+
+describe("GAP automático por espessura", () => {
+  it("chapa de 25 mm usa GAP 9 mm", () => {
+    const settings = defaultProject().settings;
+    expect(applyImportedSheet(settings, { width: 1840, height: 2740, thickness: 25 }).sheet.gap).toBe(9);
+  });
+
+  it("tolera pequenas variações em torno de 25 mm", () => {
+    const settings = defaultProject().settings;
+    expect(applyImportedSheet(settings, { width: 1840, height: 2740, thickness: 24.98 }).sheet.gap).toBe(9);
+    expect(applyImportedSheet(settings, { width: 1840, height: 2740, thickness: 25.04 }).sheet.gap).toBe(9);
+  });
+
+  it("demais espessuras usam GAP 7 mm", () => {
+    const settings = defaultProject().settings;
+    for (const thickness of [15, 18, 22]) {
+      expect(applyImportedSheet(settings, { width: 1840, height: 2740, thickness }).sheet.gap).toBe(7);
+    }
+  });
+
+  it("importação sem espessura preserva o GAP atual", () => {
+    const settings = defaultProject().settings;
+    const custom = { ...settings, sheet: { ...settings.sheet, gap: 10 } };
+    expect(applyImportedSheet(custom, { width: 1840, height: 2740, thickness: null }).sheet.gap).toBe(10);
+  });
+});
