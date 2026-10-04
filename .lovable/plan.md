@@ -1,25 +1,25 @@
 # Análise: .TAP com ponto zero superior direito
 
 ## Resultado da verificação
-I tested the generation with a real sheet (1840 × 2740) and a hole near the top-right corner, using both the built-in Raizen post and your TURBO_DUO_DNA_ASPIRE.pp.
+Gerei arquivos de teste com uma chapa real (1840 × 2740) e um furo perto do canto superior direito, com o pós Raizen embutido e com o seu TURBO_DUO_DNA_ASPIRE.pp.
 
-- **Coordinates follow the setting.** The hole at physical position X1818 Y2708 becomes **X22 Y32** in the file with the top-right zero, which is exactly its distance from that corner. With the bottom-left zero it stays X1818 Y2708.
-- **Both posts** (Raizen and TURBO_DUO) emit the converted coordinates and the header line `( PONTO ZERO: SUPERIOR DIREITO )`.
-- **Arcs:** mirroring both axes keeps the direction (G2 stays G2), and I/J are recalculated. This is correct and already covered by tests.
-- **Nesting:** when reprocessed, pieces start from the top-right corner and turn 180° when rotation is allowed. Combined with the file conversion, each piece keeps the same distance from the machine's zero.
-- **Simulation:** it converts the path back only for drawing. The readings keep the file's values.
+- **As coordenadas seguem a configuração.** O furo na posição física X1818 Y2708 sai como **X22 Y32** no arquivo com zero superior direito — exatamente a distância até esse canto. Com zero inferior esquerdo, continua X1818 Y2708.
+- **Os dois pós** (Raizen e TURBO_DUO) saem com as coordenadas convertidas e com a linha `( PONTO ZERO: SUPERIOR DIREITO )` no cabeçalho.
+- **Arcos:** espelhar os dois eixos mantém o sentido (G2 continua G2) e I/J são recalculados. Isso está correto e já tem teste.
+- **Nesting:** ao reprocessar, as peças partem do canto superior direito e giram 180° quando a rotação é permitida. Somada à conversão do arquivo, cada peça mantém a mesma distância até o zero da máquina.
+- **Simulação:** converte o percurso de volta apenas para desenhar; as leituras mostram os valores do arquivo.
 
-## Problem found
-- **Sheet limits sent to the post (XMIN, XMAX, YMIN, YMAX)** are calculated in the bottom-left reference, even when the zero is top-right. In the test the cut is at X22 Y32, but the post would receive X ≈ 1818 and Y ≈ 2708. TURBO_DUO and Raizen don't print these values, so today's files are correct. A .pp that uses these values in its header (which Aspire posts sometimes do) would get wrong numbers.
+## Problema encontrado
+- **Os limites da chapa enviados ao pós (XMIN, XMAX, YMIN, YMAX)** são calculados no referencial inferior esquerdo, mesmo com zero superior direito. No teste, o corte está em X22 Y32, mas o pós receberia X ≈ 1818 e Y ≈ 2708. O TURBO_DUO e o Raizen não imprimem esses valores, então os arquivos de hoje estão corretos. Um .pp que use esses valores no cabeçalho (comum em pós do Aspire) receberia números errados.
 
-## Point to confirm on the machine (no code change)
-- The conversion assumes that, at the top-right zero, the machine's X+ points left and Y+ points down (toward the inside of the sheet), so all values are positive. If your machine instead uses negative coordinates from that corner, tell me and I'll adjust.
+## Ponto a confirmar na máquina (sem mudar código)
+- A conversão considera que, no zero superior direito, o X+ da máquina aponta para a esquerda e o Y+ para baixo (para dentro da chapa), deixando todos os valores positivos. Se a sua máquina usa coordenadas negativas a partir desse canto, me avise e eu ajusto.
 
-## Fix
-1. Calculate the post's limits from the already converted coordinates (swapping min/max when an axis is mirrored).
-2. Add a full test with the top-right zero: rotated piece near the corner, hole, outer cut and arc, checking the final file values, the header line and the limits for Raizen and a Vectric post.
-3. Keep Raizen byte-identical for the bottom-left zero (existing tests).
+## Correção
+1. Calcular os limites do pós a partir das coordenadas já convertidas (trocando mínimo/máximo quando um eixo é espelhado).
+2. Criar um teste completo com zero superior direito: peça girada perto do canto, furo, corte externo e arco, conferindo os valores finais do arquivo, a linha do cabeçalho e os limites, no Raizen e num pós Vectric.
+3. Manter o Raizen idêntico byte a byte com zero inferior esquerdo (testes existentes).
 
-## Technical details
-- `cnc-exporter.ts`: `boundsOf(ordered, cnc, sheet, origin)` applies `transformForOrigin` to each point before min/max.
-- New test in `tap-origin.test.ts` using `exportSheetTap` with `sheetOrigin: "tr"`.
+## Detalhes técnicos
+- `cnc-exporter.ts`: `boundsOf(ordered, cnc, sheet, origin)` aplica `transformForOrigin` em cada ponto antes do mínimo/máximo.
+- Novo teste em `tap-origin.test.ts` usando `exportSheetTap` com `sheetOrigin: "tr"`.
