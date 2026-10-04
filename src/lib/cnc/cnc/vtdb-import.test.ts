@@ -23,22 +23,18 @@ describe("toolsFromRows", () => {
   });
 
   it("aplica avanços de broca conforme o diâmetro", () => {
-    const [caneco, media, pequena] = [
-      toolsFromRows([row("BROCA 35MM 210", 35)])[0],
-      toolsFromRows([row("BROCA 15MM 211", 15)])[0],
-      toolsFromRows([row("BROCA 5MM 212", 5)])[0],
-    ];
+    const caneco = toolsFromRows([row("BROCA 35MM 210", 35)])[0]!;
+    const media = toolsFromRows([row("BROCA 15MM 211", 15)])[0]!;
+    const pequena = toolsFromRows([row("BROCA 5MM 212", 5)])[0]!;
     expect(caneco.spindle).toBe(6000);
     expect(media.spindle).toBe(12000);
     expect(pequena.spindle).toBe(16000);
   });
 
   it("aplica avanços de fresa conforme o diâmetro", () => {
-    const [grande, media, pequena] = [
-      toolsFromRows([row("FRESA 35MM 101", 35, 0)])[0],
-      toolsFromRows([row("FRESA 8MM 102", 8, 0)])[0],
-      toolsFromRows([row("FRESA 6MM 103", 6, 0)])[0],
-    ];
+    const grande = toolsFromRows([row("FRESA 35MM 101", 35, 0)])[0]!;
+    const media = toolsFromRows([row("FRESA 8MM 102", 8, 0)])[0]!;
+    const pequena = toolsFromRows([row("FRESA 6MM 103", 6, 0)])[0]!;
     expect(grande.spindle).toBe(12000);
     expect(media.spindle).toBe(16000);
     expect(pequena.spindle).toBe(18000);

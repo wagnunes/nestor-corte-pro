@@ -12,9 +12,9 @@ export interface VtdbToolRow {
   toolType: number;
 }
 
-/** Extrai código numérico embutido no nome (ex.: "BROCA 5MM 202" → 202). */
+/** Extrai código numérico embutido no nome (ex.: "BROCA 5MM 202" → 202, "BROCA 5MM T23" → 23). */
 function toolNumberOf(name: string, used: Set<number>): number {
-  const m = name.match(/\b(\d{1,4})\s*$/);
+  const m = name.match(/(?:^|[^\d])(\d{1,4})\s*$/);
   let n = m ? Number(m[1]) : 0;
   if (n <= 0 || used.has(n)) {
     n = Math.max(0, ...used) + 1;
