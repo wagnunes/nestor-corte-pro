@@ -8,7 +8,7 @@ describe("toolsFromRows", () => {
     const tools = toolsFromRows([row("BROCA 8MM 203", 8), row("FRESA 6MM 101", 6, 0), row("BROCA 5MM T23", 5)]);
     expect(tools.map((t) => t.number)).toEqual([23, 101, 203]);
     expect(tools[0]!.description).toBe("BROCA 5MM T23");
-    expect(tools[0].diameter).toBe(5);
+    expect(tools[0]!.diameter).toBe(5);
   });
 
   it("atribui o próximo número livre para nomes sem número e evita colisões", () => {
