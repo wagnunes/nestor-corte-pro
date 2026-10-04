@@ -148,14 +148,14 @@ function CncPage() {
   const duplicateProfile = (id: string) => {
     const p = profiles.find((x) => x.id === id);
     if (!p || p.empty) return;
+    const { brandId: _brandId, ...rest } = p;
     const copy: MachineProfile = {
-      ...p,
+      ...rest,
       id: `profile-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       name: `${p.name} (cópia)`,
       createdAt: new Date().toISOString(),
       settings: structuredClone(p.settings),
       builtin: false,
-      brandId: undefined,
     };
     const next = [...profiles, copy];
     setProfiles(next);
