@@ -76,6 +76,13 @@ function esc(s: string): string {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+/** Descrição em peso normal e número sequencial da chapa em negrito. */
+function sheetLabelParts(sheetLabel: string): string {
+  const match = /^(.*?)(\d{1,2})\s*$/.exec(sheetLabel);
+  if (!match) return esc(sheetLabel);
+  return `${esc(match[1])}<tspan font-weight="700">${esc(match[2])}</tspan>`;
+}
+
 function letterFor(index: number): string {
   let n = index;
   let out = "";
