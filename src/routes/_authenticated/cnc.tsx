@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Download, Pencil, Plus, Save, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, Download, Pencil, Plus, Save, Trash2, Upload, X } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
@@ -353,8 +353,8 @@ function CncPage() {
                         <button
                           type="button"
                           onClick={() => startEditProfile(p.id)}
-                          disabled={isEmpty}
-                          title={isEmpty ? "Perfil sem configuração salva" : "Editar a configuração salva deste perfil"}
+                          disabled={isEmpty && !p.builtin && !p.brandId}
+                          title={isEmpty ? "Gravar a configuração atual neste perfil" : "Editar a configuração salva deste perfil"}
                           aria-label={`Editar perfil ${p.name}`}
                           className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
                         >
