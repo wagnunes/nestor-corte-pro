@@ -16,6 +16,8 @@ import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
 import { cn } from "@/lib/utils";
 import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
 import { ToolPresetsPanel } from "@/components/cnc/ToolPresetsPanel";
+import raizenLogo from "@/assets/logo-raizen.png.asset.json";
+import machLogo from "@/assets/logo-mach.png.asset.json";
 
 export const Route = createFileRoute("/_authenticated/cnc")({
   head: () => ({
@@ -32,6 +34,12 @@ export const Route = createFileRoute("/_authenticated/cnc")({
 });
 
 const num = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(",", ".")));
+const profileLogo = (name: string) => {
+  const normalized = name.trim().replace(/\s+/g, " ").toUpperCase();
+  if (normalized === "RAIZEN MACHINE") return raizenLogo.url;
+  if (normalized === "MACH DUO") return machLogo.url;
+  return null;
+};
 
 function CncPage() {
   const { nesting, nestingStale, pieces, project, setProject } = useCnc();
@@ -197,30 +205,37 @@ function CncPage() {
           {profiles.length === 0 ? (
             <p className="text-xs text-muted-foreground">Nenhum perfil salvo. Ajuste ferramentas, avanços e parâmetros e salve para reutilizar em novos projetos.</p>
           ) : (
-            <ul className="space-y-1">
+            <ul className="space-y-2">
               {profiles.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-center gap-2 rounded border border-border bg-card px-2 py-1 text-sm">
-                  <span className="font-medium">{p.name}</span>
-                  <span className="text-xs text-muted-foreground">
+                <li key={p.id} className="flex min-w-0 flex-col gap-2 rounded border border-border bg-card p-3 text-sm">
+                  {profileLogo(p.name) && (
+                    <div className="flex h-24 w-full items-center justify-center border-b border-border pb-3">
+                      <img src={profileLogo(p.name) ?? undefined} alt={`Logo ${p.name}`} className="max-h-full w-auto max-w-[min(100%,16rem)] object-contain" />
+                    </div>
+                  )}
+                  <span className="break-words font-semibold">{p.name}</span>
+                  <span className="text-xs leading-relaxed text-muted-foreground">
                     {p.settings.tools.length} ferramentas · Z seguro {p.settings.safeZ} · sobrecorte {p.settings.throughOvercut}
                   </span>
-                  <label className="flex w-full items-center gap-2 text-xs text-muted-foreground">
-                    Ponto zero padrão
-                    <select
-                      aria-label={`Ponto zero padrão do perfil ${p.name}`}
-                      className="rounded border border-input bg-card px-1.5 py-0.5 text-xs text-foreground"
-                      value={p.settings.sheetOrigin ?? "bl"}
-                      onChange={(e) => updateProfileOrigin(p.id, e.target.value as SheetOrigin)}
-                    >
-                      {(Object.keys(SHEET_ORIGIN_LABELS) as SheetOrigin[]).map((o) => (
-                        <option key={o} value={o}>{SHEET_ORIGIN_LABELS[o]}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <span className="ml-auto flex items-center gap-1">
+                  <div className="flex flex-wrap items-end justify-between gap-2 border-t border-border pt-2">
+                    <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+                      Ponto zero padrão
+                      <select
+                        aria-label={`Ponto zero padrão do perfil ${p.name}`}
+                        className="max-w-full rounded border border-input bg-card px-1.5 py-1 text-xs text-foreground"
+                        value={p.settings.sheetOrigin ?? "bl"}
+                        onChange={(e) => updateProfileOrigin(p.id, e.target.value as SheetOrigin)}
+                      >
+                        {(Object.keys(SHEET_ORIGIN_LABELS) as SheetOrigin[]).map((o) => (
+                          <option key={o} value={o}>{SHEET_ORIGIN_LABELS[o]}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <span className="flex items-center gap-1">
                     <button type="button" onClick={() => applyProfileById(p.id)} className="rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary">Aplicar</button>
                     <button type="button" aria-label={`Excluir perfil ${p.name}`} onClick={() => deleteProfile(p.id)} className="rounded p-1 hover:bg-secondary"><Trash2 className="size-3.5" /></button>
-                  </span>
+                    </span>
+                  </div>
                 </li>
               ))}
             </ul>
