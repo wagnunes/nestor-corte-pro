@@ -1,0 +1,77 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  BUILTIN_PROFILES,
+  clearProfileSettings,
+  ensureBuiltinProfiles,
+  fillProfile,
+  loadProfiles,
+  profileFromSettings,
+  saveProfiles,
+  type MachineProfile,
+} from "./profiles";
+import type { CncSettings } from "./types";
+
+const baseSettings = { tools: [{ id: "t1" }], safeZ: 30, throughOvercut: 2 } as unknown as CncSettings;
+
+// Stub mínimo de localStorage para ambiente de teste.
+const store = new Map<string, string>();
+beforeEach(() => {
+  store.clear();
+  (globalThis as Record<string, unknown>).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  };
+});
+
+describe("perfis permanentes de máquina", () => {
+  it("sempre inclui os perfis fixos Raizen e Mach Duo, mesmo sem nada salvo", () => {
+    const list = loadProfiles();
+    for (const b of BUILTIN_PROFILES) {
+      const p = list.find((x) => x.id === b.id);
+      expect(p, b.id).toBeDefined();
+      expect(p!.builtin).toBe(true);
+      expect(p!.empty).toBe(true);
+    }
+  });
+
+  it("não sobrescreve configuração já salva ao garantir os perfis fixos", () => {
+    const filled = fillProfile(
+      ensureBuiltinProfiles([]).find((p) => p.id === "builtin-raizen")!,
+      baseSettings,
+    );
+    const list = ensureBuiltinProfiles([filled]);
+    const raizen = list.find((p) => p.id === "builtin-raizen")!;
+    expect(raizen.empty).toBe(false);
+    expect(raizen.settings.tools).toHaveLength(1);
+  });
+
+  it("limpar configuração mantém o perfil permanente, apenas vazio", () => {
+    const filled = fillProfile(
+      ensureBuiltinProfiles([]).find((p) => p.id === "builtin-mach")!,
+      baseSettings,
+    );
+    const cleared = clearProfileSettings(filled);
+    expect(cleared.id).toBe("builtin-mach");
+    expect(cleared.builtin).toBe(true);
+    expect(cleared.empty).toBe(true);
+    expect(cleared.settings.tools).toHaveLength(0);
+  });
+
+  it("permite vários perfis da mesma marca convivendo", () => {
+    const extra1: MachineProfile = { ...profileFromSettings("Raizen MDF 15mm", baseSettings) };
+    const extra2: MachineProfile = { ...profileFromSettings("Raizen MDF 18mm", baseSettings) };
+    saveProfiles([extra1, extra2]);
+    const list = loadProfiles();
+    expect(list.filter((p) => p.name.startsWith("Raizen") || p.brand === "raizen").length).toBeGreaterThanOrEqual(3);
+    expect(list.find((p) => p.id === "builtin-raizen")).toBeDefined();
+  });
+
+  it("saveProfiles recria os fixos se faltarem", () => {
+    saveProfiles([profileFromSettings("Perfil comum", baseSettings)]);
+    const list = loadProfiles();
+    expect(list.find((p) => p.id === "builtin-raizen")).toBeDefined();
+    expect(list.find((p) => p.id === "builtin-mach")).toBeDefined();
+    expect(list.find((p) => p.name === "Perfil comum")).toBeDefined();
+  });
+});
