@@ -258,27 +258,55 @@ export function CncProvider({ children }: { children: ReactNode }) {
   const hydratedRef = useRef(false);
   hydratedRef.current = hydrated;
   const tabId = useRef(Math.random().toString(36).slice(2));
+  const gotRemoteState = useRef(false);
   useEffect(() => {
-    if (typeof BroadcastChannel === "undefined") return;
-    const ch = new BroadcastChannel("cnc-nest-pro");
-    channelRef.current = ch;
-    ch.onmessage = (e: MessageEvent) => {
-      const msg = e.data as { type: "hello" | "state"; from: string; state?: State } | null;
+    type Msg = { type: "hello" | "state"; from: string; state?: State; app?: string } | null;
+    const handle = (msg: Msg, reply: (m: unknown) => void) => {
       if (!msg || msg.from === tabId.current) return;
       if (msg.type === "hello") {
         if (hydratedRef.current && broadcastReady.current) {
-          ch.postMessage({ type: "state", from: tabId.current, state: stateRef.current });
+          reply({ type: "state", from: tabId.current, state: stateRef.current, app: SYNC_APP });
         }
         return;
       }
       if (msg.type === "state" && msg.state) {
+        gotRemoteState.current = true;
         fromRemote.current = true;
         setState(msg.state);
       }
     };
-    ch.postMessage({ type: "hello", from: tabId.current });
+    let ch: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      ch = new BroadcastChannel("cnc-nest-pro");
+      channelRef.current = ch;
+      ch.onmessage = (e: MessageEvent) => handle(e.data as Msg, (m) => ch?.postMessage(m));
+    }
+    // Ligação direta janela principal ↔ editor (funciona mesmo quando o
+    // navegador isola BroadcastChannel/localStorage, ex.: prévia em iframe).
+    const onWindowMessage = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin) return;
+      const msg = e.data as Msg;
+      if (!msg || msg.app !== SYNC_APP) return;
+      const src = e.source as Window | null;
+      if (src && src !== window.opener) childWindows.add(src);
+      handle(msg, (m) => src?.postMessage(m, window.location.origin));
+    };
+    window.addEventListener("message", onWindowMessage);
+    const hello = { type: "hello", from: tabId.current, app: SYNC_APP };
+    ch?.postMessage(hello);
+    const opener = window.opener as Window | null;
+    let tries = 0;
+    const timer = opener
+      ? setInterval(() => {
+          if (gotRemoteState.current || ++tries > 10 || opener.closed) return clearInterval(timer!);
+          try { opener.postMessage(hello, window.location.origin); } catch { /* ignora */ }
+        }, 500)
+      : null;
+    if (opener) { try { opener.postMessage(hello, window.location.origin); } catch { /* ignora */ } }
     return () => {
-      ch.close();
+      if (timer) clearInterval(timer);
+      window.removeEventListener("message", onWindowMessage);
+      ch?.close();
       channelRef.current = null;
     };
   }, []);
@@ -294,10 +322,21 @@ export function CncProvider({ children }: { children: ReactNode }) {
       fromRemote.current = false;
       return;
     }
+    const msg = { type: "state", from: tabId.current, state, app: SYNC_APP };
     try {
-      channelRef.current?.postMessage({ type: "state", from: tabId.current, state });
+      channelRef.current?.postMessage(msg);
     } catch {
       /* ignora */
+    }
+    const targets: Window[] = [];
+    const opener = window.opener as Window | null;
+    if (opener && !opener.closed) targets.push(opener);
+    for (const w of childWindows) {
+      if (w.closed) childWindows.delete(w);
+      else targets.push(w);
+    }
+    for (const w of targets) {
+      try { w.postMessage(msg, window.location.origin); } catch { /* ignora */ }
     }
   }, [state, hydrated]);
 
