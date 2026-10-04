@@ -17,6 +17,14 @@ export interface ImportedSheet {
   thickness: number | null;
 }
 
+/**
+ * GAP padrão por espessura da chapa: chapas de 25 mm usam GAP 9 mm;
+ * as demais espessuras usam 7 mm. Tolerância de 0,05 mm na comparação.
+ */
+export function gapForThickness(thickness: number | null): number {
+  return thickness !== null && Math.abs(thickness - 25) <= 0.05 ? 9 : 7;
+}
+
 export function applyImportedSheet(
   settings: ProjectSettings,
   sheet: ImportedSheet,
@@ -31,7 +39,7 @@ export function applyImportedSheet(
       ...current,
       width: hasDims ? Math.min(sheet.width ?? current.width, sheet.height ?? current.height) : current.width,
       height: hasDims ? Math.max(sheet.width ?? current.width, sheet.height ?? current.height) : current.height,
-      gap: hasDims ? 7 : current.gap,
+      gap: hasDims ? gapForThickness(sheet.thickness) : current.gap,
       thickness: sheet.thickness ?? current.thickness,
       material: mat ?? current.material,
     },

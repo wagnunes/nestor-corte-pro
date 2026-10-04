@@ -3,6 +3,7 @@
  * Também expostos como CSV/JSON reais para testar o parser.
  */
 import type { CNCOperation, Piece, Project, Tool } from "./types";
+import { gapForThickness } from "./import-sheet";
 
 export const DEFAULT_TOOLS: Tool[] = [
   { id: "t1", name: "FRESA_6", diameter: 6, type: "FRESA", length: 60, radius: 3, application: "Corte / rasgo" },
@@ -23,7 +24,7 @@ export function defaultProject(): Project {
     notes: "Projeto de demonstração para validar geometria, nesting, DXF e auditoria.",
     version: 1,
     settings: {
-      sheet: { width: 1840, height: 2740, margin: 15, gap: 7, material: "MDF", thickness: 18 },
+      sheet: { width: 1840, height: 2740, margin: 15, gap: gapForThickness(18), material: "MDF", thickness: 18 },
       unit: "mm",
       origin: "bottom-left",
       scale: "1:1",
