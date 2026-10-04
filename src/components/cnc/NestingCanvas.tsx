@@ -191,6 +191,18 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
   const conflicts = validateNestingClearances({ sheets, unplaced: [], totalPieces: 0, averageUtilization: 0, createdAt: "" }, settings.sheet, pieces, settings).conflictingInstanceIds;
   const onPointerDown = (e: React.PointerEvent, slot?: Slot, item?: PlacedPiece) => {
     if (e.button !== 0) return;
+    if (item) {
+      const now = performance.now();
+      const last = lastTapRef.current;
+      lastTapRef.current = { id: item.instanceId, t: now };
+      if (e.detail >= 2 || (last && last.id === item.instanceId && now - last.t < 350)) {
+        lastTapRef.current = null;
+        setDrag(null);
+        onSelect(item.instanceId);
+        onEditPiece?.(item.pieceId);
+        return;
+      }
+    }
     wrapRef.current?.setPointerCapture(e.pointerId);
     if (slot && slot.index !== activeIndex) onActiveIndexChange(slot.index);
     if (item && slot) {
