@@ -15,6 +15,7 @@ import { mergeTools, parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
 import { cn } from "@/lib/utils";
 import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
+import { ToolPresetsPanel } from "@/components/cnc/ToolPresetsPanel";
 
 export const Route = createFileRoute("/_authenticated/cnc")({
   head: () => ({
@@ -39,6 +40,7 @@ function CncPage() {
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
   const [profileName, setProfileName] = useState("");
   const [loadingVtdb, setLoadingVtdb] = useState(false);
+  const [toolsVersion, setToolsVersion] = useState(0);
   const [loadingPp, setLoadingPp] = useState(false);
   const vtdbInputRef = useRef<HTMLInputElement>(null);
   const ppInputRef = useRef<HTMLInputElement>(null);
@@ -227,12 +229,13 @@ function CncPage() {
 
         <div className="rounded border border-border bg-secondary/30 p-3">
           <p className="tech-label mb-2">Ferramentas</p>
+          <ToolPresetsPanel tools={cnc.tools} onApply={(tools) => { save({ tools, hole35Tool: null }); setToolsVersion((v) => v + 1); }} />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[620px] text-xs">
               <thead className="text-left text-muted-foreground">
                 <tr><th className="p-1">Ferramenta</th><th className="p-1">Descrição</th><th className="p-1">Diâmetro</th><th className="p-1">Spindle</th><th className="p-1">Avanço corte</th><th className="p-1">Avanço mergulho</th><th className="p-1">Prof. por passada (0 = única)</th><th /></tr>
               </thead>
-              <tbody>
+              <tbody key={toolsVersion}>
                 {cnc.tools.map((t, i) => (
                   <tr key={i} className="border-t border-border">
                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-16" value={t.number} onChange={(e) => updateTool(i, { number: num(e.target.value) })} /></td>
