@@ -11,7 +11,7 @@ import type { CncSettings } from "./types";
 
 const PROFILES_KEY = "cnc-nest-pro:machine-profiles:v1";
 
-export type ProfileBrand = "raizen" | "mach";
+export type ProfileBrand = "raizen" | "mach" | "etools";
 
 export interface MachineProfile {
   id: string;
@@ -30,6 +30,7 @@ export interface MachineProfile {
 export const BUILTIN_PROFILES: ReadonlyArray<{ brand: ProfileBrand; id: string; name: string }> = [
   { brand: "raizen", id: "builtin-raizen", name: "RAIZEN MACHINE" },
   { brand: "mach", id: "builtin-mach", name: "MACH DUO" },
+  { brand: "etools", id: "builtin-etools", name: "ETOOLS" },
 ];
 
 function emptyProfile(brand: ProfileBrand, id: string, name: string): MachineProfile {
