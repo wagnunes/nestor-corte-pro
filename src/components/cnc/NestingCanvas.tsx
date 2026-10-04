@@ -187,6 +187,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
     return layout.slots.find((slot) => x >= slot.x && x <= slot.x + slot.sheet.width && y >= slot.y && y <= slot.y + slot.sheet.height);
   };
 
+  const lastTapRef = useRef<{ id: string; t: number } | null>(null);
   const byId = new Map(pieces.map((p) => [p.id, p]));
   const conflicts = validateNestingClearances({ sheets, unplaced: [], totalPieces: 0, averageUtilization: 0, createdAt: "" }, settings.sheet, pieces, settings).conflictingInstanceIds;
   const onPointerDown = (e: React.PointerEvent, slot?: Slot, item?: PlacedPiece) => {
