@@ -360,6 +360,16 @@ function CncPage() {
                         >
                           <Pencil className="size-3.5" />
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => duplicateProfile(p.id)}
+                          disabled={isEmpty}
+                          title={isEmpty ? "Perfil sem configuração salva" : "Duplicar este perfil com a mesma configuração"}
+                          aria-label={`Duplicar perfil ${p.name}`}
+                          className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Copy className="size-3.5" />
+                        </button>
                       </>
                     )}
                     <button
