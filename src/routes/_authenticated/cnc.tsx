@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Download, Plus, Save, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Pencil, Plus, Save, Trash2, Upload, X } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
@@ -65,6 +65,7 @@ function CncPage() {
       .catch(() => {});
   }, []);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+  const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
   const [loadingVtdb, setLoadingVtdb] = useState(false);
   const [toolsVersion, setToolsVersion] = useState(0);
   const [loadingPp, setLoadingPp] = useState(false);
