@@ -246,7 +246,8 @@ function CncPage() {
                     </span>
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </div>
