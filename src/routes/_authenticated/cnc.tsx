@@ -10,7 +10,7 @@ import { buildAllTapsZip, cncSettingsOf, exportSheetTap, postUsesNegativeCoords,
 import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/lib/cnc/cnc/types";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
-import { applyProfile, loadProfiles, profileFromSettings, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
+import { applyProfile, clearProfileSettings, fillProfile, loadProfiles, profileFromSettings, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
 import { profileBrand } from "@/lib/cnc/cnc/profile-brand";
 import { mergeTools, parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
@@ -98,7 +98,10 @@ function CncPage() {
 
   const saveCurrentAsProfile = () => {
     const name = profileName.trim() || cnc.machineName || "Perfil sem nome";
-    const next = [...profiles.filter((p) => p.name !== name), profileFromSettings(name, cnc)];
+    const existing = profiles.find((p) => p.name === name);
+    const next = existing
+      ? profiles.map((p) => (p.id === existing.id ? fillProfile(p, cnc) : p))
+      : [...profiles, profileFromSettings(name, cnc)];
     setProfiles(next);
     saveProfiles(next);
     setProfileName("");
@@ -114,9 +117,15 @@ function CncPage() {
   };
 
   const deleteProfile = (id: string) => {
-    const next = profiles.filter((p) => p.id !== id);
+    const target = profiles.find((p) => p.id === id);
+    if (!target) return;
+    // Perfis permanentes de marca nunca são excluídos: apenas a configuração é limpa.
+    const next = target.builtin
+      ? profiles.map((p) => (p.id === id ? clearProfileSettings(p) : p))
+      : profiles.filter((p) => p.id !== id);
     setProfiles(next);
     saveProfiles(next);
+    if (target.builtin) toast.success(`Configuração de "${target.name}" limpa. O perfil permanece disponível.`);
   };
 
   const updateProfileOrigin = (id: string, origin: SheetOrigin) => {
