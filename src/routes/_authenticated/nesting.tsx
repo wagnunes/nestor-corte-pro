@@ -109,6 +109,7 @@ function NestingPage() {
               onSelect={setSelected}
               onMove={(id, x, y) => movePlaced(id, x, y, !collisionOn, false)}
               onDragStart={beginDrag}
+              onEditPiece={(pieceId) => window.open(`/pecas/editar/${encodeURIComponent(pieceId)}`, "nestor-editor-peca", "width=1100,height=900")}
               collisionEnabled={collisionOn}
             />
           ) : <div className="technical-viewer flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">Nenhum nesting executado. Carregue peças e clique em “Gerar plano de corte”.</div>}
