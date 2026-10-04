@@ -208,8 +208,15 @@ function CncPage() {
             <p className="text-xs text-muted-foreground">Nenhum perfil salvo. Ajuste ferramentas, avanços e parâmetros e salve para reutilizar em novos projetos.</p>
           ) : (
             <ul className="space-y-2">
-              {profiles.map((p) => (
-                <li key={p.id} className="flex min-w-0 flex-col gap-2 rounded border border-border bg-card p-3 text-sm">
+              {profiles.map((p) => {
+                const isActive = p.id === activeProfileId;
+                return (
+                <li key={p.id} className={cn(
+                  "flex min-w-0 flex-col gap-2 rounded border p-3 text-sm transition-colors",
+                  isActive
+                    ? "border-primary bg-primary/10 ring-1 ring-primary"
+                    : "border-border bg-card",
+                )}>
                   {profileLogo(p.name) && (
                     <div className="flex h-24 w-full items-center justify-center border-b border-border pb-3">
                       <img src={profileLogo(p.name) ?? undefined} alt={`Logo ${p.name}`} className="max-h-full w-auto max-w-[min(100%,16rem)] object-contain" />
