@@ -301,21 +301,52 @@ function CncPage() {
                         ))}
                       </select>
                     </label>
-                    <span className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => applyProfileById(p.id)}
-                      disabled={isEmpty}
-                      title={isEmpty ? "Perfil sem configuração salva" : undefined}
-                      className="rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Aplicar
-                    </button>
+                    <span className="flex flex-wrap items-center gap-1">
+                    {isEditing ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => saveProfileEdits(p.id)}
+                          className="flex items-center gap-1 rounded bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground"
+                        >
+                          <Save className="size-3" /> Salvar alterações
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingProfileId(null)}
+                          className="flex items-center gap-1 rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary"
+                        >
+                          <X className="size-3" /> Cancelar
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => applyProfileById(p.id)}
+                          disabled={isEmpty}
+                          title={isEmpty ? "Perfil sem configuração salva" : undefined}
+                          className="rounded border border-border px-2 py-0.5 text-xs hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          Aplicar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startEditProfile(p.id)}
+                          disabled={isEmpty}
+                          title={isEmpty ? "Perfil sem configuração salva" : "Editar a configuração salva deste perfil"}
+                          aria-label={`Editar perfil ${p.name}`}
+                          className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Pencil className="size-3.5" />
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       aria-label={p.builtin ? `Limpar configuração do perfil ${p.name}` : `Excluir perfil ${p.name}`}
                       title={p.builtin ? "Limpar configuração (o perfil permanece)" : "Excluir perfil"}
-                      disabled={p.builtin && isEmpty}
+                      disabled={(p.builtin && isEmpty) || isEditing}
                       onClick={() => deleteProfile(p.id)}
                       className="rounded p-1 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
                     >
