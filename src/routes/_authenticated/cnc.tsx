@@ -138,9 +138,29 @@ function CncPage() {
   const startEditProfile = (id: string) => {
     const p = profiles.find((x) => x.id === id);
     if (!p) return;
-    save(applyProfile(p, cnc));
+    // Perfil vazio (fixo ou de marca): não aplica configuração vazia na tela;
+    // apenas entra em modo de edição para gravar a configuração atual nele.
+    if (!p.empty) save(applyProfile(p, cnc));
     setEditingProfileId(id);
     toast.success(`Editando "${p.name}" — ajuste e clique em Salvar alterações.`);
+  };
+
+  const duplicateProfile = (id: string) => {
+    const p = profiles.find((x) => x.id === id);
+    if (!p || p.empty) return;
+    const copy: MachineProfile = {
+      ...p,
+      id: `profile-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name: `${p.name} (cópia)`,
+      createdAt: new Date().toISOString(),
+      settings: structuredClone(p.settings),
+      builtin: false,
+      brandId: undefined,
+    };
+    const next = [...profiles, copy];
+    setProfiles(next);
+    saveProfiles(next);
+    toast.success(`Perfil duplicado como "${copy.name}".`);
   };
 
   const saveProfileEdits = (id: string) => {
