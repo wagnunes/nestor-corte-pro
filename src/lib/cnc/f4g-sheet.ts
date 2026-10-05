@@ -36,14 +36,32 @@ export function isBinaryExcel(bytes: Uint8Array): boolean {
 
 export function parseF4gSheet(text: string): Map<string, F4gSheetRow> {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
+  return parseF4gSheetRows(lines.map((l) => l.split("\t")));
+}
+
+/** Excel binário (.xls BIFF / .xlsx): lê todas as abas com o mesmo parser. */
+export async function parseF4gSheetWorkbook(bytes: Uint8Array): Promise<Map<string, F4gSheetRow>> {
+  const XLSX = await import("xlsx");
+  const wb = XLSX.read(bytes, { type: "array" });
+  const out = new Map<string, F4gSheetRow>();
+  for (const name of wb.SheetNames) {
+    const grid = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name]!, { header: 1, raw: false, defval: "" });
+    const cells = grid.map((r) => r.map((v) => String(v ?? "")));
+    if (cells.length < 2 || !cells[0]!.some((h) => h.trim().toLowerCase() === "programname")) continue;
+    for (const [k, v] of parseF4gSheetRows(cells)) out.set(k, v);
+  }
+  if (!out.size) throw new Error("Planilha do lote sem a coluna ProgramName.");
+  return out;
+}
+
+export function parseF4gSheetRows(lines: string[][]): Map<string, F4gSheetRow> {
   if (lines.length < 2) throw new Error("Planilha do lote vazia.");
-  const head = lines[0]!.split("\t").map((h) => unquote(h).toLowerCase());
+  const head = lines[0]!.map((h) => unquote(h).toLowerCase());
   const col = (n: string) => head.indexOf(n);
   const iProg = col("programname");
   if (iProg < 0) throw new Error("Planilha do lote sem a coluna ProgramName.");
   const rows = new Map<string, F4gSheetRow>();
-  for (const line of lines.slice(1)) {
-    const c = line.split("\t");
+  for (const c of lines.slice(1)) {
     const prog = unquote(c[iProg] ?? "");
     if (!prog) continue;
     const labels: Record<string, string | null> = {};

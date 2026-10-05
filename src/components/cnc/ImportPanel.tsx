@@ -25,7 +25,7 @@ import { validateOcrImport, type OcrValidationReport } from "@/lib/cnc/ocr-valid
 import { NOT_INFORMED } from "@/lib/cnc/types";
 import { applyImportedSheet } from "@/lib/cnc/import-sheet";
 import { parseF4g } from "@/lib/cnc/f4g-import";
-import { isBinaryExcel, mergeF4gWithSheet, normProgram, parseF4gSheet, type F4gSheetRow } from "@/lib/cnc/f4g-sheet";
+import { isBinaryExcel, mergeF4gWithSheet, normProgram, parseF4gSheet, parseF4gSheetWorkbook, type F4gSheetRow } from "@/lib/cnc/f4g-sheet";
 import { Button } from "@/components/ui/button";
 import csvLogo from "@/assets/csv-logo.png.asset.json";
 import pdfLogo from "@/assets/pdf-logo.png.asset.json";
@@ -134,12 +134,10 @@ export function ImportPanel() {
     let rows: Map<string, F4gSheetRow> | null = null;
     for (const f of sheetFiles) {
       const bytes = new Uint8Array(await f.arrayBuffer());
-      if (isBinaryExcel(bytes)) {
-        toast.error(`${f.name}: planilha Excel binária não suportada — exporte em texto (TSV) como o lote Felder.`);
-        continue;
-      }
       try {
-        const r = parseF4gSheet(new TextDecoder("utf-8").decode(bytes));
+        const r = isBinaryExcel(bytes)
+          ? await parseF4gSheetWorkbook(bytes)
+          : parseF4gSheet(new TextDecoder("utf-8").decode(bytes));
         rows = new Map([...(rows ?? []), ...r]);
         size += bytes.length;
       } catch (e) {
@@ -313,7 +311,7 @@ export function ImportPanel() {
         />
         <DropZone
           title="Programas Felder (.f4g)"
-          accept=".f4g,.xls,.tsv,.txt"
+          accept=".f4g,.xls,.xlsx,.tsv,.txt"
           hint="Um programa por peça · vários arquivos de uma vez"
           multiple
           onFiles={handleF4gFiles}
