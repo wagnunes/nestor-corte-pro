@@ -11,12 +11,12 @@ const base: Piece = {
   width: 600,
   height: 400,
   quantity: 1,
-  grainDirection: "NONE",
+  grainDirection: "none",
   rotationLocked: false,
   edgeBanding: { top: false, bottom: false, left: false, right: false },
   face: "TOP",
   operations: [],
-  origin: "manual",
+  origin: { file: "manual", line: null, jsonPath: null },
 };
 
 describe("localOuterContour", () => {
