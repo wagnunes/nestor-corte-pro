@@ -54,8 +54,8 @@ function MaquinasPage() {
   };
   useEffect(() => { void reload(); }, []);
 
-  const reset = () => { setEditing(null); setName(""); setProfilesText([]); setNewProfile(""); setFile(null); };
-  const startEdit = (b: MachineBrand) => { setEditing(b); setName(b.name); setProfilesText(b.profile_names); setNewProfile(""); setFile(null); };
+  const reset = () => { setEditing(null); setName(""); setProfilesText([]); setNewProfile(""); setFile(null); setPostFile(null); setRemovePost(false); };
+  const startEdit = (b: MachineBrand) => { setEditing(b); setName(b.name); setProfilesText(b.profile_names); setNewProfile(""); setFile(null); setPostFile(null); setRemovePost(false); };
 
   const addProfile = () => {
     const r = nameSchema.safeParse(newProfile);
@@ -69,8 +69,20 @@ function MaquinasPage() {
     const r = nameSchema.safeParse(name);
     if (!r.success) { toast.error(r.error.issues[0]?.message ?? "Nome inválido"); return; }
     if (file && (!file.type.startsWith("image/") || file.size > 2 * 1024 * 1024)) { toast.error("Logo deve ser uma imagem de até 2 MB."); return; }
+    if (postFile && postFile.size > 512 * 1024) { toast.error("Pós-processador deve ter até 512 KB."); return; }
     setSaving(true);
     try {
+      let post_name = editing?.post_name ?? null;
+      let post_source = editing?.post_source ?? null;
+      if (postFile) {
+        const text = await postFile.text();
+        const parsed = parseVectricPp(text); // lança erro se o .pp for inválido
+        post_name = parsed.name;
+        post_source = text;
+      } else if (removePost) {
+        post_name = null;
+        post_source = null;
+      }
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Sessão expirada.");
       let logo_path = editing?.logo_path ?? null;
@@ -80,7 +92,7 @@ function MaquinasPage() {
         const up = await supabase.storage.from(LOGO_BUCKET).upload(logo_path, file, { contentType: file.type });
         if (up.error) throw up.error;
       }
-      const row = { name: r.data, logo_path, profile_names: profilesText };
+      const row = { name: r.data, logo_path, profile_names: profilesText, post_name, post_source };
       const { error } = editing
         ? await supabase.from("machine_brands").update(row).eq("id", editing.id)
         : await supabase.from("machine_brands").insert({ ...row, user_id: u.user.id });
