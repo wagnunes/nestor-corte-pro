@@ -45,7 +45,7 @@ function localThroughCutouts(piece: Piece): Point[][] {
 }
 
 /** Contorno externo real da peça (coordenadas locais); null = usar retângulo. */
-function localOuterContour(piece: Piece): Point[] | null {
+export function localOuterContour(piece: Piece): Point[] | null {
   const points = piece.contour;
   const w = piece.width, h = piece.height;
   if (!points || points.length < 3 || points.length > 2000 || !w || !h) return null;
