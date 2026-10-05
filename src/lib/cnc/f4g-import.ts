@@ -17,6 +17,9 @@ const num = (v: string | undefined): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+/** Comandos de modo/estado do F4Integrate que não viram usinagens internas. */
+const IGNORED_CODES = new Set(["17", "40", "41", "42", "43", "49", "107", "241"]);
+
 export function parseF4g(text: string, fileName: string): F4gResult {
   const lines = text.split(/\r?\n/);
   const header: Record<string, string> = {};
@@ -52,9 +55,11 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     const line = raw.trim();
     const g = line.match(/G(\d{2,3})(?!\d)/g)?.map((s) => s.slice(1)).filter((c) => c !== "90" && c !== "91");
     if (!g?.length) return;
-    // G107 = modelo/etiqueta do F4Integrate; G241 = contorno externo da peça
-    // (o Nestor gera o corte externo no nesting). Ambos não são usinagens internas.
-    if (g.includes("107") || g.includes("241")) return;
+    // Comandos de modo/estado do F4Integrate, sem usinagem interna:
+    // G17 plano XY; G40/G41/G42 cancelamento e compensação de ferramenta
+    // (o Nestor aplica a compensação própria no corte externo);
+    // G43/G49 compensação de comprimento de ferramenta.
+    if (g.some((c) => IGNORED_CODES.has(c))) return;
     if (g.includes("81")) {
       const x = num(line.match(/X(-?[\d.]+)/)?.[1]);
       const y = num(line.match(/Y(-?[\d.]+)/)?.[1]);
