@@ -1,30 +1,30 @@
-# Importação em lote de CSV e PDF
+# Importar a planilha do lote Felder (.xls) junto com os .f4g
 
-## Objetivo
-Permitir selecionar ou arrastar vários arquivos de uma vez em todos os cartões da área "Importar arquivos". Hoje JSON, RHEX e .f4g já aceitam lote; CSV e PDF aceitam apenas um arquivo.
+## O que a planilha traz
+O arquivo `Nesting - 576932-Carlos_Mesa_Noite2.xls` é um texto separado por tabulação, com uma linha por programa:
+- **Material**: BRANCO15, BRANCO18, BRANCO6, FRAPE ARAUCO18.
+- **ProgramName**: o nome do .f4g (ex.: `219567.f4g`), que liga cada linha ao seu arquivo.
+- **Quantity**, **Length** e **Width**.
+- **LabelInfo1–10**: projeto, cliente, Id, peça (nome), dimensão, chapa, obs, mod (módulo), programaa e programab.
 
-## O que muda
-
-### 1. Cartão CSV aceita vários arquivos
-- Arquivos no formato Promob/Corte Certo são detectados e importados direto, consolidados em uma única lista de peças.
-- Arquivos CSV genéricos são lidos com o mapeamento automático de colunas; se algum arquivo não tiver colunas reconhecíveis, ele abre no painel de mapeamento manual (como hoje) para conferência antes de importar.
-- A chapa/material do primeiro arquivo Promob válido é aplicada ao projeto, como já ocorre na importação única.
-
-### 2. Cartão PDF aceita vários arquivos
-- Cada PDF é lido em sequência, com o status "Lendo PDF…" mostrando o arquivo atual (ex.: "Lendo PDF 2 de 4: armario.pdf").
-- As peças de todos os PDFs são consolidadas em uma única importação.
-- A validação pós-OCR roda sobre o conjunto consolidado; se algum arquivo não tiver tabela de peças reconhecível, ele é informado como erro sem interromper os demais.
-
-### 3. Mensagens
-- Toasts de sucesso informam o total: "Lote de N arquivos consolidado: X peças."
-- Arquivos inválidos aparecem como erro individual e não abortam o lote.
+## O que será feito
+1. O cartão **"Programas Felder (.f4g)"** passa a aceitar também a planilha `.xls` (ou `.txt`/`.tsv` no mesmo formato), selecionada junto com os .f4g.
+2. Cada linha da planilha é ligada ao .f4g de mesmo nome. A peça recebe:
+   - material da coluna **Material** (ex.: BRANCO15), em vez de "NÃO INFORMADO";
+   - nome da peça (ex.: "1198750-Lateral Dir F0.45T0.45");
+   - quantidade da planilha;
+   - módulo, cliente, projeto e observação para as etiquetas.
+3. A geometria (medidas, furos e canal) continua vindo do .f4g. A espessura vem do cabeçalho do .f4g.
+4. Divergências são avisadas, e nada é inventado:
+   - a linha da planilha não tem .f4g correspondente;
+   - o .f4g não aparece na planilha (a peça entra só com os dados do .f4g);
+   - Length/Width da planilha diferem do .f4g (vale a medida do .f4g).
+5. Se a planilha tiver projeto e cliente, eles preenchem os campos do projeto apenas quando esses campos estiverem vazios.
+6. Os códigos de fita no nome da peça (F0.45, T0.45, E0.45, D0.45) ficam como texto e **não** marcam as bordas automaticamente. Falta a regra confirmada de qual aresta corresponde a cada letra.
 
 ## Detalhes técnicos
-- Alterações concentradas em `src/components/cnc/ImportPanel.tsx`: novos `handleCsvFiles` e `handlePdfFiles` (loop assíncrono sobre `File[]`), cartões CSV e PDF passam a usar `multiple` + `onFiles`.
-- Reuso dos parsers existentes (`parseCsv`/`isPromobCsv`/`parsePromobCsv`, `extractPdfLines`/`parsePdfPieceList`, `validateOcrImport`) — nenhuma regra de interpretação muda.
-- `setPieces` chamado uma única vez por lote, com todas as peças consolidadas.
-- Testes: cobrir consolidação de lote CSV (Promob + genérico) e PDF com arquivo inválido no meio.
-
-## Fora de escopo
-- Nenhuma mudança nos cartões JSON/RHEX/.f4g (já aceitam lote).
-- Nenhuma mudança de layout da tela.
+- Novo `src/lib/cnc/f4g-sheet.ts` com a função pura `parseF4gSheet(text)`. Ela lê o cabeçalho, as linhas em TSV e os pares `chave="valor"` de LabelInfo, e devolve as linhas indexadas pelo ProgramName normalizado (sem extensão, sem diferenciar maiúsculas).
+- Nova função `mergeF4gWithSheet(piece, row)`, que preenche material, name, quantity, `module.number` e `module.description`, e guarda obs/cliente/projeto em `metadata` da origem. Medidas e operações do .f4g não são alteradas.
+- `ImportPanel.tsx`: aceita `.f4g,.xls,.tsv,.txt` no mesmo seletor e processa a planilha antes dos .f4g. Os avisos aparecem no resumo da importação.
+- Uma planilha .xls binária de verdade (formato Excel) é recusada com mensagem clara. O arquivo enviado é texto, não Excel.
+- Testes com a planilha enviada como referência: 16 linhas, material e nome ligados ao `219567.f4g` e aviso para os programas sem arquivo.
