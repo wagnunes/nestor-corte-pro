@@ -700,41 +700,48 @@ function CncPage() {
             </div>
           </div>
 
-          <div className="grid divide-y divide-border border-b border-border bg-muted/40 sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-[1.5fr_1fr_1fr_1.25fr]">
-            <div className="px-4 py-2">
-              <p className="tech-label mb-1">Operações programadas</p>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 num text-xs">
-                <span>Furos <strong>{r.counts.DRILL + r.counts.BORE}</strong></span>
-                <span>Rasgos <strong>{r.counts.SLOT}</strong></span>
-                <span>Canais <strong>{r.counts.CHANNEL}</strong></span>
-                <span>Recortes <strong>{r.counts.INNER_CUT}</strong></span>
-                <span>Pockets <strong>{r.counts.POCKET}</strong></span>
-                <span>Externos <strong>{r.counts.OUTER_CUT}</strong></span>
-                <span>Peças pequenas (2 passagens) <strong>{r.smallPieces}</strong></span>
-                <span>Deslocamento em vazio <strong>{(r.travel.rapid / 1000).toFixed(1)} m</strong></span>
-                <span>Percurso de corte <strong>{(r.travel.cut / 1000).toFixed(1)} m</strong></span>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <ToolpathSimulation result={r} pieces={pieces} tools={cnc.tools} summary={
+              <div className="divide-y divide-border">
+                <div className="p-3">
+                  <p className="tech-label mb-2">Operações programadas</p>
+                  <dl className="num space-y-1.5 text-xs">
+                    {([
+                      ["Furos", r.counts.DRILL + r.counts.BORE],
+                      ["Rasgos", r.counts.SLOT],
+                      ["Canais", r.counts.CHANNEL],
+                      ["Recortes", r.counts.INNER_CUT],
+                      ["Pockets", r.counts.POCKET],
+                      ["Externos", r.counts.OUTER_CUT],
+                      ["Peças pequenas (2 passagens)", r.smallPieces],
+                    ] as const).map(([label, count]) => <div key={label} className="flex items-baseline justify-between gap-2"><dt>{label}</dt><dd className="shrink-0 font-semibold">{count}</dd></div>)}
+                  </dl>
+                </div>
+                <div className="p-3">
+                  <p className="tech-label mb-2">Percurso</p>
+                  <dl className="num space-y-1.5 text-xs">
+                    <div className="flex justify-between gap-2"><dt>Deslocamento em vazio</dt><dd className="shrink-0 font-semibold">{(r.travel.rapid / 1000).toFixed(1)} m</dd></div>
+                    <div className="flex justify-between gap-2"><dt>Percurso de corte</dt><dd className="shrink-0 font-semibold">{(r.travel.cut / 1000).toFixed(1)} m</dd></div>
+                  </dl>
+                </div>
+                <div className="p-3">
+                  <p className="tech-label mb-1">Ferramentas</p>
+                  <p className="num break-words text-sm font-semibold">{r.toolsUsed.map((t) => `T${t}`).join(" · ") || "—"}</p>
+                </div>
+                <div className="p-3">
+                  <p className="tech-label mb-1">Movimentos</p>
+                  <p className="num text-xs">G00 {r.moveCounts.G00} · G1 {r.moveCounts.G1} · G2 {r.moveCounts.G2} · G3 {r.moveCounts.G3}</p>
+                </div>
+                <div className={cn("p-3", r.text ? "text-success" : "text-critical")}>
+                  <p className="tech-label mb-2">Validação do arquivo</p>
+                  <p className="flex items-start gap-1.5 text-sm font-semibold">
+                    {r.text ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0" />}
+                    {r.text ? "Aprovado para exportação" : "Exportação bloqueada"}
+                  </p>
+                  {r.issues.length > 0 && <ul className="mt-2 space-y-1 break-words text-xs">{r.issues.map((i, k) => <li key={k}>{i.level === "ERROR" ? "ERRO" : "AVISO"}: {i.message}</li>)}</ul>}
+                </div>
               </div>
-            </div>
-            <div className="px-4 py-2">
-              <p className="tech-label mb-1">Ferramentas</p>
-              <p className="num text-sm font-semibold">{r.toolsUsed.map((t) => `T${t}`).join(" · ") || "—"}</p>
-            </div>
-            <div className="px-4 py-2">
-              <p className="tech-label mb-1">Movimentos</p>
-              <p className="num text-xs">G00 {r.moveCounts.G00} · G1 {r.moveCounts.G1} · G2 {r.moveCounts.G2} · G3 {r.moveCounts.G3}</p>
-            </div>
-            <div className={cn("px-4 py-2", r.text ? "text-success" : "text-critical")}>
-              <p className="tech-label mb-1">Validação do arquivo</p>
-              <p className="flex items-center gap-1.5 text-sm font-semibold">
-                {r.text ? <CheckCircle2 className="size-4" /> : <AlertTriangle className="size-4" />}
-                {r.text ? "Aprovado para exportação" : "Exportação bloqueada"}
-              </p>
-              {r.issues.length > 0 && <ul className="mt-1 max-h-20 overflow-y-auto text-xs">{r.issues.map((i, k) => <li key={k}>{i.level === "ERROR" ? "ERRO" : "AVISO"}: {i.message}</li>)}</ul>}
-            </div>
-          </div>
-
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col p-2">
-            <ToolpathSimulation result={r} pieces={pieces} tools={cnc.tools} />
+            } />
           </div>
         </section>
       ))}

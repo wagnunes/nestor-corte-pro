@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Crosshair, Gauge, Maximize, Pause, Play, RotateCcw, Ruler, SkipForward, Wrench, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CoordinateAxes } from "@/components/cnc/CoordinateAxes";
@@ -246,7 +246,7 @@ export function zoomViewAt(view: ViewBox, baseView: ViewBox, factor: number, anc
   };
 }
 
-export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTapResult; pieces: Piece[]; tools: CncTool[] }) {
+export function ToolpathSimulation({ result, pieces, tools, summary }: { result: SheetTapResult; pieces: Piece[]; tools: CncTool[]; summary?: ReactNode }) {
   const { sheet } = result;
   const motions = useMemo(() => simulationMotions(result.moves, tools, { width: sheet.width, height: sheet.height, origin: result.sheetOrigin ?? "bl", negative: result.negativeCoords }), [result.moves, tools, sheet.width, sheet.height, result.sheetOrigin, result.negativeCoords]);
   const sequence = useMemo(() => simulationSequence(motions, result.ops), [motions, result.ops]);
@@ -530,7 +530,7 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
         </div>
       </div>
 
-      <div className="grid min-h-0 min-w-0 flex-1 lg:grid-cols-[minmax(190px,220px)_minmax(0,1fr)]">
+      <div className="grid min-h-0 min-w-0 flex-1 lg:grid-cols-[minmax(190px,215px)_minmax(0,1fr)_minmax(200px,225px)]">
         <aside className="sheet-workspace-side min-w-0 space-y-4 overflow-y-auto border-b border-border bg-muted/45 p-3 lg:border-b-0 lg:border-r" aria-label="Informações da simulação">
           <div>
             <label htmlFor="simulation-focus" className="tech-label mb-1.5 block">Enquadramento</label>
@@ -747,6 +747,7 @@ export function ToolpathSimulation({ result, pieces, tools }: { result: SheetTap
             </div>
           </div>
         </div>
+        {summary && <aside className="sheet-workspace-side min-w-0 overflow-y-auto border-t border-border bg-muted/45 lg:border-l lg:border-t-0" aria-label="Resumo e validação do arquivo">{summary}</aside>}
       </div>
     </div>
   );
