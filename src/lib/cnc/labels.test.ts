@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { labelSvg, labelsHtml, type LabelData } from "./labels";
+import { buildLabels, labelSvg, labelsHtml, type LabelData } from "./labels";
+import type { Piece, Project } from "./types";
 
 const label: LabelData = {
   key: "1", client: "Cliente teste", project: "Projeto teste", module: "8295", piece: "4374 - Fundo",
