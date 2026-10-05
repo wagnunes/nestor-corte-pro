@@ -13,10 +13,13 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedAssinaturaRouteImport } from './routes/_authenticated/assinatura'
 import { Route as AuthenticatedChapasRouteImport } from './routes/_authenticated/chapas'
 import { Route as AuthenticatedCncRouteImport } from './routes/_authenticated/cnc'
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
+import { Route as AuthenticatedContaRouteImport } from './routes/_authenticated/conta'
 import { Route as AuthenticatedDxfRouteImport } from './routes/_authenticated/dxf'
+import { Route as AuthenticatedEmpresaRouteImport } from './routes/_authenticated/empresa'
 import { Route as AuthenticatedEstoqueRouteImport } from './routes/_authenticated/estoque'
 import { Route as AuthenticatedEtiquetasRouteImport } from './routes/_authenticated/etiquetas'
 import { Route as AuthenticatedMaquinasRouteImport } from './routes/_authenticated/maquinas'
@@ -26,6 +29,7 @@ import { Route as AuthenticatedOperacoesRouteImport } from './routes/_authentica
 import { Route as AuthenticatedOrcamentoRouteImport } from './routes/_authenticated/orcamento'
 import { Route as AuthenticatedPecasRouteImport } from './routes/_authenticated/pecas'
 import { Route as AuthenticatedPlanoCorteRouteImport } from './routes/_authenticated/plano-corte'
+import { Route as AuthenticatedPlataformaRouteImport } from './routes/_authenticated/plataforma'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as AuthenticatedTexturasRouteImport } from './routes/_authenticated/texturas'
 import { Route as AuthenticatedPecasEditarPieceIdRouteImport } from './routes/_authenticated/pecas_.editar.$pieceId'
@@ -50,6 +54,11 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedAssinaturaRoute = AuthenticatedAssinaturaRouteImport.update({
+  id: '/assinatura',
+  path: '/assinatura',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedChapasRoute = AuthenticatedChapasRouteImport.update({
   id: '/chapas',
   path: '/chapas',
@@ -66,9 +75,19 @@ const AuthenticatedConfiguracoesRoute =
     path: '/configuracoes',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedContaRoute = AuthenticatedContaRouteImport.update({
+  id: '/conta',
+  path: '/conta',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedDxfRoute = AuthenticatedDxfRouteImport.update({
   id: '/dxf',
   path: '/dxf',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedEmpresaRoute = AuthenticatedEmpresaRouteImport.update({
+  id: '/empresa',
+  path: '/empresa',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedEstoqueRoute = AuthenticatedEstoqueRouteImport.update({
@@ -117,6 +136,11 @@ const AuthenticatedPlanoCorteRoute = AuthenticatedPlanoCorteRouteImport.update({
   path: '/plano-corte',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPlataformaRoute = AuthenticatedPlataformaRouteImport.update({
+  id: '/plataforma',
+  path: '/plataforma',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedRelatoriosRoute = AuthenticatedRelatoriosRouteImport.update({
   id: '/relatorios',
   path: '/relatorios',
@@ -144,10 +168,13 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/assinatura': typeof AuthenticatedAssinaturaRoute
   '/chapas': typeof AuthenticatedChapasRoute
   '/cnc': typeof AuthenticatedCncRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/conta': typeof AuthenticatedContaRoute
   '/dxf': typeof AuthenticatedDxfRoute
+  '/empresa': typeof AuthenticatedEmpresaRoute
   '/estoque': typeof AuthenticatedEstoqueRoute
   '/etiquetas': typeof AuthenticatedEtiquetasRoute
   '/maquinas': typeof AuthenticatedMaquinasRoute
@@ -157,6 +184,7 @@ export interface FileRoutesByFullPath {
   '/orcamento': typeof AuthenticatedOrcamentoRoute
   '/pecas': typeof AuthenticatedPecasRoute
   '/plano-corte': typeof AuthenticatedPlanoCorteRoute
+  '/plataforma': typeof AuthenticatedPlataformaRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/texturas': typeof AuthenticatedTexturasRoute
   '/pecas/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
@@ -165,10 +193,13 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/assinatura': typeof AuthenticatedAssinaturaRoute
   '/chapas': typeof AuthenticatedChapasRoute
   '/cnc': typeof AuthenticatedCncRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/conta': typeof AuthenticatedContaRoute
   '/dxf': typeof AuthenticatedDxfRoute
+  '/empresa': typeof AuthenticatedEmpresaRoute
   '/estoque': typeof AuthenticatedEstoqueRoute
   '/etiquetas': typeof AuthenticatedEtiquetasRoute
   '/maquinas': typeof AuthenticatedMaquinasRoute
@@ -178,6 +209,7 @@ export interface FileRoutesByTo {
   '/orcamento': typeof AuthenticatedOrcamentoRoute
   '/pecas': typeof AuthenticatedPecasRoute
   '/plano-corte': typeof AuthenticatedPlanoCorteRoute
+  '/plataforma': typeof AuthenticatedPlataformaRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/texturas': typeof AuthenticatedTexturasRoute
   '/': typeof AuthenticatedIndexRoute
@@ -189,10 +221,13 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/_authenticated/assinatura': typeof AuthenticatedAssinaturaRoute
   '/_authenticated/chapas': typeof AuthenticatedChapasRoute
   '/_authenticated/cnc': typeof AuthenticatedCncRoute
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/_authenticated/conta': typeof AuthenticatedContaRoute
   '/_authenticated/dxf': typeof AuthenticatedDxfRoute
+  '/_authenticated/empresa': typeof AuthenticatedEmpresaRoute
   '/_authenticated/estoque': typeof AuthenticatedEstoqueRoute
   '/_authenticated/etiquetas': typeof AuthenticatedEtiquetasRoute
   '/_authenticated/maquinas': typeof AuthenticatedMaquinasRoute
@@ -202,6 +237,7 @@ export interface FileRoutesById {
   '/_authenticated/orcamento': typeof AuthenticatedOrcamentoRoute
   '/_authenticated/pecas': typeof AuthenticatedPecasRoute
   '/_authenticated/plano-corte': typeof AuthenticatedPlanoCorteRoute
+  '/_authenticated/plataforma': typeof AuthenticatedPlataformaRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/_authenticated/texturas': typeof AuthenticatedTexturasRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
@@ -214,10 +250,13 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/reset-password'
+    | '/assinatura'
     | '/chapas'
     | '/cnc'
     | '/configuracoes'
+    | '/conta'
     | '/dxf'
+    | '/empresa'
     | '/estoque'
     | '/etiquetas'
     | '/maquinas'
@@ -227,6 +266,7 @@ export interface FileRouteTypes {
     | '/orcamento'
     | '/pecas'
     | '/plano-corte'
+    | '/plataforma'
     | '/relatorios'
     | '/texturas'
     | '/pecas/editar/$pieceId'
@@ -235,10 +275,13 @@ export interface FileRouteTypes {
   to:
     | '/auth'
     | '/reset-password'
+    | '/assinatura'
     | '/chapas'
     | '/cnc'
     | '/configuracoes'
+    | '/conta'
     | '/dxf'
+    | '/empresa'
     | '/estoque'
     | '/etiquetas'
     | '/maquinas'
@@ -248,6 +291,7 @@ export interface FileRouteTypes {
     | '/orcamento'
     | '/pecas'
     | '/plano-corte'
+    | '/plataforma'
     | '/relatorios'
     | '/texturas'
     | '/'
@@ -258,10 +302,13 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/reset-password'
+    | '/_authenticated/assinatura'
     | '/_authenticated/chapas'
     | '/_authenticated/cnc'
     | '/_authenticated/configuracoes'
+    | '/_authenticated/conta'
     | '/_authenticated/dxf'
+    | '/_authenticated/empresa'
     | '/_authenticated/estoque'
     | '/_authenticated/etiquetas'
     | '/_authenticated/maquinas'
@@ -271,6 +318,7 @@ export interface FileRouteTypes {
     | '/_authenticated/orcamento'
     | '/_authenticated/pecas'
     | '/_authenticated/plano-corte'
+    | '/_authenticated/plataforma'
     | '/_authenticated/relatorios'
     | '/_authenticated/texturas'
     | '/_authenticated/'
@@ -315,6 +363,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/assinatura': {
+      id: '/_authenticated/assinatura'
+      path: '/assinatura'
+      fullPath: '/assinatura'
+      preLoaderRoute: typeof AuthenticatedAssinaturaRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/chapas': {
       id: '/_authenticated/chapas'
       path: '/chapas'
@@ -336,11 +391,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedConfiguracoesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/conta': {
+      id: '/_authenticated/conta'
+      path: '/conta'
+      fullPath: '/conta'
+      preLoaderRoute: typeof AuthenticatedContaRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/dxf': {
       id: '/_authenticated/dxf'
       path: '/dxf'
       fullPath: '/dxf'
       preLoaderRoute: typeof AuthenticatedDxfRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/empresa': {
+      id: '/_authenticated/empresa'
+      path: '/empresa'
+      fullPath: '/empresa'
+      preLoaderRoute: typeof AuthenticatedEmpresaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/estoque': {
@@ -406,6 +475,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPlanoCorteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/plataforma': {
+      id: '/_authenticated/plataforma'
+      path: '/plataforma'
+      fullPath: '/plataforma'
+      preLoaderRoute: typeof AuthenticatedPlataformaRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/relatorios': {
       id: '/_authenticated/relatorios'
       path: '/relatorios'
@@ -438,10 +514,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedAssinaturaRoute: typeof AuthenticatedAssinaturaRoute
   AuthenticatedChapasRoute: typeof AuthenticatedChapasRoute
   AuthenticatedCncRoute: typeof AuthenticatedCncRoute
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
+  AuthenticatedContaRoute: typeof AuthenticatedContaRoute
   AuthenticatedDxfRoute: typeof AuthenticatedDxfRoute
+  AuthenticatedEmpresaRoute: typeof AuthenticatedEmpresaRoute
   AuthenticatedEstoqueRoute: typeof AuthenticatedEstoqueRoute
   AuthenticatedEtiquetasRoute: typeof AuthenticatedEtiquetasRoute
   AuthenticatedMaquinasRoute: typeof AuthenticatedMaquinasRoute
@@ -451,6 +530,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedOrcamentoRoute: typeof AuthenticatedOrcamentoRoute
   AuthenticatedPecasRoute: typeof AuthenticatedPecasRoute
   AuthenticatedPlanoCorteRoute: typeof AuthenticatedPlanoCorteRoute
+  AuthenticatedPlataformaRoute: typeof AuthenticatedPlataformaRoute
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
   AuthenticatedTexturasRoute: typeof AuthenticatedTexturasRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
@@ -458,10 +538,13 @@ interface AuthenticatedRouteRouteChildren {
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedAssinaturaRoute: AuthenticatedAssinaturaRoute,
   AuthenticatedChapasRoute: AuthenticatedChapasRoute,
   AuthenticatedCncRoute: AuthenticatedCncRoute,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
+  AuthenticatedContaRoute: AuthenticatedContaRoute,
   AuthenticatedDxfRoute: AuthenticatedDxfRoute,
+  AuthenticatedEmpresaRoute: AuthenticatedEmpresaRoute,
   AuthenticatedEstoqueRoute: AuthenticatedEstoqueRoute,
   AuthenticatedEtiquetasRoute: AuthenticatedEtiquetasRoute,
   AuthenticatedMaquinasRoute: AuthenticatedMaquinasRoute,
@@ -471,6 +554,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedOrcamentoRoute: AuthenticatedOrcamentoRoute,
   AuthenticatedPecasRoute: AuthenticatedPecasRoute,
   AuthenticatedPlanoCorteRoute: AuthenticatedPlanoCorteRoute,
+  AuthenticatedPlataformaRoute: AuthenticatedPlataformaRoute,
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
   AuthenticatedTexturasRoute: AuthenticatedTexturasRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
