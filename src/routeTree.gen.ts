@@ -29,6 +29,7 @@ import { Route as AuthenticatedPlanoCorteRouteImport } from './routes/_authentic
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as AuthenticatedTexturasRouteImport } from './routes/_authenticated/texturas'
 import { Route as AuthenticatedPecasEditarPieceIdRouteImport } from './routes/_authenticated/pecas_.editar.$pieceId'
+import { Route as ApiPublicBillingWebhookGatewayRouteImport } from './routes/api/public/billing/webhook.$gateway'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
@@ -132,6 +133,12 @@ const AuthenticatedPecasEditarPieceIdRoute =
     path: '/pecas/editar/$pieceId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiPublicBillingWebhookGatewayRoute =
+  ApiPublicBillingWebhookGatewayRouteImport.update({
+    id: '/api/public/billing/webhook/$gateway',
+    path: '/api/public/billing/webhook/$gateway',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -153,6 +160,7 @@ export interface FileRoutesByFullPath {
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/texturas': typeof AuthenticatedTexturasRoute
   '/pecas/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
+  '/api/public/billing/webhook/$gateway': typeof ApiPublicBillingWebhookGatewayRoute
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
@@ -174,6 +182,7 @@ export interface FileRoutesByTo {
   '/texturas': typeof AuthenticatedTexturasRoute
   '/': typeof AuthenticatedIndexRoute
   '/pecas/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
+  '/api/public/billing/webhook/$gateway': typeof ApiPublicBillingWebhookGatewayRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -197,6 +206,7 @@ export interface FileRoutesById {
   '/_authenticated/texturas': typeof AuthenticatedTexturasRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/pecas_/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
+  '/api/public/billing/webhook/$gateway': typeof ApiPublicBillingWebhookGatewayRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -220,6 +230,7 @@ export interface FileRouteTypes {
     | '/relatorios'
     | '/texturas'
     | '/pecas/editar/$pieceId'
+    | '/api/public/billing/webhook/$gateway'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
@@ -241,6 +252,7 @@ export interface FileRouteTypes {
     | '/texturas'
     | '/'
     | '/pecas/editar/$pieceId'
+    | '/api/public/billing/webhook/$gateway'
   id:
     | '__root__'
     | '/_authenticated'
@@ -263,12 +275,14 @@ export interface FileRouteTypes {
     | '/_authenticated/texturas'
     | '/_authenticated/'
     | '/_authenticated/pecas_/editar/$pieceId'
+    | '/api/public/billing/webhook/$gateway'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiPublicBillingWebhookGatewayRoute: typeof ApiPublicBillingWebhookGatewayRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -413,6 +427,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPecasEditarPieceIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/billing/webhook/$gateway': {
+      id: '/api/public/billing/webhook/$gateway'
+      path: '/api/public/billing/webhook/$gateway'
+      fullPath: '/api/public/billing/webhook/$gateway'
+      preLoaderRoute: typeof ApiPublicBillingWebhookGatewayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -463,6 +484,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiPublicBillingWebhookGatewayRoute: ApiPublicBillingWebhookGatewayRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
