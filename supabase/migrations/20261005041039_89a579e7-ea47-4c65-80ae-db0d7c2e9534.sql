@@ -1,0 +1,2 @@
+ALTER TABLE public.offcuts DROP CONSTRAINT IF EXISTS offcuts_width_check, DROP CONSTRAINT IF EXISTS offcuts_height_check;
+ALTER TABLE public.offcuts ADD CONSTRAINT offcuts_width_check CHECK (width >= 500), ADD CONSTRAINT offcuts_height_check CHECK (height >= 500);
