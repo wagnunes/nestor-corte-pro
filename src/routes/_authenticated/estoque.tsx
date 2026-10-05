@@ -138,6 +138,59 @@ function EstoquePage() {
     }
   }
 
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({ material: "", thickness: "", width: "", height: "", notes: "" });
+
+  function resetForm() {
+    setForm({ material: "", thickness: "", width: "", height: "", notes: "" });
+  }
+
+  async function save() {
+    const material = form.material.trim();
+    const th = num(form.thickness);
+    const w = num(form.width);
+    const h = num(form.height);
+    if (!material) {
+      toast.error("Informe o material da sobra.");
+      return;
+    }
+    if (th === null) {
+      toast.error("Informe uma espessura válida (mm).");
+      return;
+    }
+    if (w === null || h === null || w < OFFCUT_MIN || h < OFFCUT_MIN) {
+      toast.error(`As medidas devem ser de pelo menos ${OFFCUT_MIN} × ${OFFCUT_MIN} mm.`);
+      return;
+    }
+    setSaving(true);
+    try {
+      await create({
+        data: {
+          items: [
+            {
+              material,
+              thickness: th,
+              width: w,
+              height: h,
+              source: "manual" as const,
+              notes: form.notes.trim() || null,
+              originProjectId: null,
+            },
+          ],
+        },
+      });
+      await qc.invalidateQueries({ queryKey: ["offcuts"] });
+      toast.success("Sobra cadastrada no estoque.");
+      setDialogOpen(false);
+      resetForm();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Falha ao cadastrar a sobra");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function Th({ label, k, className }: { label: string; k: SortKey; className?: string }) {
     const active = sort.key === k;
     return (
