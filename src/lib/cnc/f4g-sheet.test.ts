@@ -20,3 +20,16 @@ describe("planilha de lote Felder", () => {
     expect(warnings).toEqual([]);
   });
 });
+
+import { readFileSync as readXls } from "node:fs";
+import { parseF4gSheetWorkbook as parseWb } from "./f4g-sheet";
+import { it as itXls, expect as expectXls } from "vitest";
+itXls("lê planilha Excel binária (.xls) do lote", async () => {
+  const rows = await parseWb(new Uint8Array(readXls(new URL("./__fixtures__/Talita_Parte_I.xls", import.meta.url))));
+  expectXls(rows.size).toBe(428);
+  const r = rows.get("225021")!;
+  expectXls(r.material).toBe("BETON MATT ARAUCO18");
+  expectXls(r.length).toBe(2385);
+  expectXls(r.width).toBe(80);
+  expectXls(r.labels.peca).toBe("194-Lateral");
+});
