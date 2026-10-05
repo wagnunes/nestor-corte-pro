@@ -672,11 +672,11 @@ function CncPage() {
       ) : (
         <section className="cnc-console flex min-h-0 min-w-0 flex-col overflow-hidden border border-border bg-card" aria-label="Visualização CNC">
           {nestingStale && (
-            <p className="flex items-center gap-2 border-b border-warning/40 bg-warning/10 px-4 py-2 text-xs font-medium text-warning">
+            <p className="flex items-center gap-2 border-b border-warning/40 bg-warning/10 px-4 py-1 text-xs font-medium text-warning">
               <AlertTriangle className="size-4" /> NESTING DESATUALIZADO — reprocesse o nesting antes de exportar os arquivos .TAP.
             </p>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
               <span className={cn("size-2.5 shrink-0 rounded-full", r.text ? "bg-success" : "bg-critical")} />
               <div>
