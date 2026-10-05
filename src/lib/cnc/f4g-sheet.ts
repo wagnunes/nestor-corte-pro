@@ -90,7 +90,7 @@ const LETTER: Record<string, Edge> = { F: "bottom", T: "top", E: "left", D: "rig
 export function edgesFromName(name: string | null): Map<Edge, string> {
   const out = new Map<Edge, string>();
   if (!name) return out;
-  for (const m of name.matchAll(/(?:^|[\s\d])([FTED])(\d+(?:[.,]\d+)?)(?=[FTED]|\s|$)/g)) {
+  for (const m of name.matchAll(/(?<=^|[\s\d])([FTED])(\d+(?:[.,]\d+)?)(?=[FTED]|\s|$)/g)) {
     out.set(LETTER[m[1]!]!, m[2]!.replace(".", ","));
   }
   return out;
