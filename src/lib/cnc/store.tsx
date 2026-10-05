@@ -25,6 +25,7 @@ import type {
   Rotation,
   Tool,
 } from "./types";
+import type { ProjectSettings as NestSettings } from "./types";
 import { validateProject, type ValidationResult } from "./validation";
 import { PRINT_TECHNICAL_PALETTE as PALETTE } from "./visual-palette";
 
