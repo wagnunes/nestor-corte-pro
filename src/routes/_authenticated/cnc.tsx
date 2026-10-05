@@ -284,7 +284,7 @@ function CncPage() {
             aria-selected={tab === key}
             onClick={() => setTab(key)}
             className={cn(
-              "rounded-t border-b-2 px-4 py-2 text-sm font-medium transition-colors",
+              "rounded-t border-b-2 px-3 py-1.5 text-xs font-medium transition-colors",
               tab === key
                 ? "border-primary text-foreground"
                 : "border-transparent text-muted-foreground hover:text-foreground",
