@@ -349,6 +349,7 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
               return null;
             })}
           </svg>
+          </div>
         </div>
         <div className="technical-viewer__legend -mx-4 -mb-4 mt-3">
           <span className="technical-viewer__legend-item text-op-hole">
