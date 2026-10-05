@@ -11,7 +11,7 @@ describe("importação .f4g", () => {
     expect(piece.operations).toHaveLength(7);
     expect(piece.operations[0]).toMatchObject({ type: "CHANNEL", x: 0, y: 292.5, width: 451, height: 7, depth: 8 });
     expect(piece.operations[1]).toMatchObject({ x: 103.5, y: 37, diameter: 4, face: "TOP" });
-    expect(warnings.some((w) => w.includes("G231"))).toBe(false);
+    expect(warnings).toEqual([]);
   });
   it("recusa polegadas", () => {
     expect(() => parseF4g(text.replace("isinch=0", "isinch=1"), "a.f4g")).toThrow(/polegadas/);
