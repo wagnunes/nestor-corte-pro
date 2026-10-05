@@ -215,11 +215,89 @@ function EstoquePage() {
         title="Estoque de sobras"
         description="Sobras de chapa com pelo menos 900 × 900 mm, disponíveis para uso no nesting."
         actions={
-          <span className="tech-label flex items-center gap-2">
-            <Package className="size-4" /> {sorted.length} sobra(s)
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="tech-label flex items-center gap-2">
+              <Package className="size-4" /> {sorted.length} sobra(s)
+            </span>
+            <Button size="sm" onClick={() => setDialogOpen(true)}>
+              <Plus className="size-4" /> Cadastrar sobra
+            </Button>
+          </div>
         }
       />
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cadastrar sobra</DialogTitle>
+            <DialogDescription>
+              Medidas mínimas de {OFFCUT_MIN} × {OFFCUT_MIN} mm. A sobra ficará disponível para o nesting.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div>
+              <Label htmlFor="oc-material">Material</Label>
+              <Input
+                id="oc-material"
+                maxLength={200}
+                placeholder="Ex.: MDF Branco TX"
+                value={form.material}
+                onChange={(e) => setForm((f) => ({ ...f, material: e.target.value }))}
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <Label htmlFor="oc-thickness">Espessura (mm)</Label>
+                <Input
+                  id="oc-thickness"
+                  inputMode="decimal"
+                  placeholder="18"
+                  value={form.thickness}
+                  onChange={(e) => setForm((f) => ({ ...f, thickness: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label htmlFor="oc-width">Largura X (mm)</Label>
+                <Input
+                  id="oc-width"
+                  inputMode="decimal"
+                  placeholder={`≥ ${OFFCUT_MIN}`}
+                  value={form.width}
+                  onChange={(e) => setForm((f) => ({ ...f, width: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label htmlFor="oc-height">Altura Y (mm)</Label>
+                <Input
+                  id="oc-height"
+                  inputMode="decimal"
+                  placeholder={`≥ ${OFFCUT_MIN}`}
+                  value={form.height}
+                  onChange={(e) => setForm((f) => ({ ...f, height: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="oc-notes">Observação (opcional)</Label>
+              <Input
+                id="oc-notes"
+                maxLength={500}
+                placeholder="Ex.: sobra do projeto cozinha"
+                value={form.notes}
+                onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
+              Cancelar
+            </Button>
+            <Button onClick={save} disabled={saving}>
+              {saving ? "Salvando…" : "Salvar sobra"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <section className="panel mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
         <div>
