@@ -16,4 +16,11 @@ describe("importação .f4g", () => {
   it("recusa polegadas", () => {
     expect(() => parseF4g(text.replace("isinch=0", "isinch=1"), "a.f4g")).toThrow(/polegadas/);
   });
+  it("não avisa sobre comandos de modo (G17, G40, G42)", () => {
+    const { warnings } = parseF4g(
+      text.replace("G90G81D4;1X103.5Y37Z+5F2000U0S6000", "G90G42G17G81D4;1X103.5Y37Z+5F2000U0S6000\nG40\nG17"),
+      "x.f4g",
+    );
+    expect(warnings).toEqual([]);
+  });
 });
