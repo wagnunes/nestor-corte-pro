@@ -24,7 +24,7 @@ export function parseF4g(text: string, fileName: string): F4gResult {
   // "//" = comentário na Felder: a operação está desativada e não é usinada.
   let commented = 0;
   // Exceção: contorno nomeado (G100 L"nome") + macro G210 P"nome" são reativados —
-  // o rebaixo vira canal (CHANNEL) na profundidade da G210, mesmo comentado.
+  // o rebaixo vira bolso (POCKET) na profundidade da G210, mesmo comentado.
   const labels = new Set([...text.matchAll(/G210P"([^"]+)"/g)].map((m) => m[1]!));
   let inLabeled = false;
   const lines = text.split(/\r?\n/).map((l) => {
@@ -151,7 +151,7 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     operations.push({
       id: `${id}_op${operations.length + 1}`,
       pieceId: id,
-      type: p.channelDepth !== null ? "CHANNEL" : p.through ? "INNER_CUT" : "RECESS",
+      type: p.channelDepth !== null ? "POCKET" : p.through ? "INNER_CUT" : "RECESS",
       x: x0, y: y0, width: Math.max(...xs) - x0, height: Math.max(...ys) - y0,
       diameter: null,
       depth: p.channelDepth ?? (p.through ? thickness : p.depth),
