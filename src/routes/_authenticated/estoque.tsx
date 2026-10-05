@@ -2,13 +2,21 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowDown, ArrowUp, Package, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Package, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { deleteOffcut, listAllOffcuts } from "@/lib/offcuts.functions";
+import { createOffcuts, deleteOffcut, listAllOffcuts } from "@/lib/offcuts.functions";
 import { OFFCUT_MIN } from "@/lib/cnc/offcuts";
 import { fmt } from "@/lib/cnc/geometry";
 import { cn } from "@/lib/utils";
@@ -56,6 +64,7 @@ export const Route = createFileRoute("/_authenticated/estoque")({
 function EstoquePage() {
   const listAll = useServerFn(listAllOffcuts);
   const del = useServerFn(deleteOffcut);
+  const create = useServerFn(createOffcuts);
   const qc = useQueryClient();
   const { data, isLoading, error } = useQuery({
     queryKey: ["offcuts", "all"],
@@ -129,6 +138,59 @@ function EstoquePage() {
     }
   }
 
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({ material: "", thickness: "", width: "", height: "", notes: "" });
+
+  function resetForm() {
+    setForm({ material: "", thickness: "", width: "", height: "", notes: "" });
+  }
+
+  async function save() {
+    const material = form.material.trim();
+    const th = num(form.thickness);
+    const w = num(form.width);
+    const h = num(form.height);
+    if (!material) {
+      toast.error("Informe o material da sobra.");
+      return;
+    }
+    if (th === null) {
+      toast.error("Informe uma espessura válida (mm).");
+      return;
+    }
+    if (w === null || h === null || w < OFFCUT_MIN || h < OFFCUT_MIN) {
+      toast.error(`As medidas devem ser de pelo menos ${OFFCUT_MIN} × ${OFFCUT_MIN} mm.`);
+      return;
+    }
+    setSaving(true);
+    try {
+      await create({
+        data: {
+          items: [
+            {
+              material,
+              thickness: th,
+              width: w,
+              height: h,
+              source: "manual" as const,
+              notes: form.notes.trim() || null,
+              originProjectId: null,
+            },
+          ],
+        },
+      });
+      await qc.invalidateQueries({ queryKey: ["offcuts"] });
+      toast.success("Sobra cadastrada no estoque.");
+      setDialogOpen(false);
+      resetForm();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Falha ao cadastrar a sobra");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function Th({ label, k, className }: { label: string; k: SortKey; className?: string }) {
     const active = sort.key === k;
     return (
@@ -153,11 +215,89 @@ function EstoquePage() {
         title="Estoque de sobras"
         description="Sobras de chapa com pelo menos 900 × 900 mm, disponíveis para uso no nesting."
         actions={
-          <span className="tech-label flex items-center gap-2">
-            <Package className="size-4" /> {sorted.length} sobra(s)
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="tech-label flex items-center gap-2">
+              <Package className="size-4" /> {sorted.length} sobra(s)
+            </span>
+            <Button size="sm" onClick={() => setDialogOpen(true)}>
+              <Plus className="size-4" /> Cadastrar sobra
+            </Button>
+          </div>
         }
       />
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cadastrar sobra</DialogTitle>
+            <DialogDescription>
+              Medidas mínimas de {OFFCUT_MIN} × {OFFCUT_MIN} mm. A sobra ficará disponível para o nesting.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div>
+              <Label htmlFor="oc-material">Material</Label>
+              <Input
+                id="oc-material"
+                maxLength={200}
+                placeholder="Ex.: MDF Branco TX"
+                value={form.material}
+                onChange={(e) => setForm((f) => ({ ...f, material: e.target.value }))}
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <Label htmlFor="oc-thickness">Espessura (mm)</Label>
+                <Input
+                  id="oc-thickness"
+                  inputMode="decimal"
+                  placeholder="18"
+                  value={form.thickness}
+                  onChange={(e) => setForm((f) => ({ ...f, thickness: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label htmlFor="oc-width">Largura X (mm)</Label>
+                <Input
+                  id="oc-width"
+                  inputMode="decimal"
+                  placeholder={`≥ ${OFFCUT_MIN}`}
+                  value={form.width}
+                  onChange={(e) => setForm((f) => ({ ...f, width: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label htmlFor="oc-height">Altura Y (mm)</Label>
+                <Input
+                  id="oc-height"
+                  inputMode="decimal"
+                  placeholder={`≥ ${OFFCUT_MIN}`}
+                  value={form.height}
+                  onChange={(e) => setForm((f) => ({ ...f, height: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="oc-notes">Observação (opcional)</Label>
+              <Input
+                id="oc-notes"
+                maxLength={500}
+                placeholder="Ex.: sobra do projeto cozinha"
+                value={form.notes}
+                onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
+              Cancelar
+            </Button>
+            <Button onClick={save} disabled={saving}>
+              {saving ? "Salvando…" : "Salvar sobra"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <section className="panel mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
         <div>
