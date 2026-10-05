@@ -21,13 +21,89 @@ export function Toggle({ on, onClick, children }: { on: boolean; onClick: () => 
   );
 }
 
+/** Recortes internos passantes da peça, em coordenadas locais (mm, origem inferior-esquerda). */
+function localThroughCutouts(piece: Piece): Point[][] {
+  const depth = piece.thickness;
+  if (!depth || depth <= 0) return [];
+  const w = piece.width, h = piece.height;
+  if (!w || !h) return [];
+  return piece.operations.flatMap((op) => {
+    if (op.type !== "INNER_CUT" && op.type !== "RECESS") return [];
+    if (op.depth === null || op.depth < depth - 0.01) return [];
+    let points = decodePoints(op.metadata?.["points"]);
+    if (!points.length && op.x !== null && op.y !== null && op.width !== null && op.height !== null && op.width > 0 && op.height > 0)
+      points = [
+        { x: op.x, y: op.y },
+        { x: op.x + op.width, y: op.y },
+        { x: op.x + op.width, y: op.y + op.height },
+        { x: op.x, y: op.y + op.height },
+      ];
+    if (points.length < 3 || !points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))) return [];
+    if (points.some((p) => p.x <= 0 || p.y <= 0 || p.x >= w || p.y >= h)) return [];
+    return [points];
+  });
+}
+
+/** Contorno externo real da peça (coordenadas locais); null = usar retângulo. */
+function localOuterContour(piece: Piece): Point[] | null {
+  const points = piece.contour;
+  const w = piece.width, h = piece.height;
+  if (!points || points.length < 3 || points.length > 2000 || !w || !h) return null;
+  if (!points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))) return null;
+  if (points.some((p) => p.x < -0.01 || p.y < -0.01 || p.x > w + 0.01 || p.y > h + 0.01)) return null;
+  return points;
+}
+
+type ViewState = { k: number; x: number; y: number };
+const FIT: ViewState = { k: 1, x: 0, y: 0 };
+
 export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: Piece; highlightId?: string | null; emphasis?: boolean }) {
   const [showBanding, setShowBanding] = useState(true);
   const [showHoles, setShowHoles] = useState(true);
   const [showGrooves, setShowGrooves] = useState(true);
   const [showGrid, setShowGrid] = useState(true);
+  const [view, setView] = useState<ViewState>(FIT);
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const dragRef = useRef<{ px: number; py: number } | null>(null);
+
   const w = piece.width;
   const h = piece.height;
+
+  // zoom pela roda ancorado no cursor (listener nativo não-passivo)
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
+      setView((v) => {
+        const k = Math.min(8, Math.max(0.5, v.k * Math.exp(-dy * 0.0015)));
+        const r = k / v.k;
+        return { k, x: px - (px - v.x) * r, y: py - (py - v.y) * r };
+      });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  const zoomBy = (factor: number) => {
+    const el = frameRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const px = rect.width / 2;
+    const py = rect.height / 2;
+    setView((v) => {
+      const k = Math.min(8, Math.max(0.5, v.k * factor));
+      const r = k / v.k;
+      return { k, x: px - (px - v.x) * r, y: py - (py - v.y) * r };
+    });
+  };
+
   if (!w || !h || w <= 0 || h <= 0) {
     return (
       <section className="panel p-4">
@@ -57,6 +133,12 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
   const holes = piece.operations.filter((o) => isHole(o.type));
   const grooves = piece.operations.filter((o) => isGroove(o.type));
 
+  const outer = localOuterContour(piece);
+  const cutouts = localThroughCutouts(piece);
+  const toPath = (points: Point[]) =>
+    points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x * u} ${sy(p.y)}`).join(" ") + " Z";
+  const bodyFill = emphasis ? "color-mix(in oklab, var(--color-foreground) 9%, var(--color-card))" : "var(--color-secondary)";
+
   return (
     <section className="technical-viewer">
       <div className="technical-viewer__bar px-4">
@@ -67,14 +149,65 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
             {piece.thickness ? ` × ${fmt(piece.thickness)}` : ""}
           </p>
         </div>
-        <div className="num flex flex-col items-end gap-0.5 text-[10px] text-muted-foreground">
-          <span>{holes.length} furos</span>
-          <span>{grooves.length} rasgos</span>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="Reduzir zoom"
+              onClick={() => zoomBy(1 / 1.25)}
+              className="rounded border border-border bg-card px-2 py-0.5 text-xs hover:bg-secondary"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              onClick={() => setView(FIT)}
+              className="rounded border border-border bg-card px-2 py-0.5 text-[10px] hover:bg-secondary"
+            >
+              Ajustar
+            </button>
+            <button
+              type="button"
+              aria-label="Aumentar zoom"
+              onClick={() => zoomBy(1.25)}
+              className="rounded border border-border bg-card px-2 py-0.5 text-xs hover:bg-secondary"
+            >
+              +
+            </button>
+          </div>
+          <div className="num flex flex-col items-end gap-0.5 text-[10px] text-muted-foreground">
+            <span>{holes.length} furos</span>
+            <span>{grooves.length} rasgos</span>
+          </div>
         </div>
       </div>
 
       <div className="technical-viewer__canvas p-4">
-        <div className="piece-viewer__frame rounded border border-border bg-card p-3 shadow-inner">
+        <div
+          ref={frameRef}
+          className="piece-viewer__frame touch-none overflow-hidden rounded border border-border bg-card p-3 shadow-inner"
+          style={{ cursor: dragRef.current ? "grabbing" : "grab" }}
+          onPointerDown={(e) => {
+            dragRef.current = { px: e.clientX, py: e.clientY };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            const d = dragRef.current;
+            if (!d) return;
+            const dx = e.clientX - d.px;
+            const dy = e.clientY - d.py;
+            dragRef.current = { px: e.clientX, py: e.clientY };
+            setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+          }}
+          onPointerUp={() => (dragRef.current = null)}
+          onPointerCancel={() => (dragRef.current = null)}
+        >
+          <div
+            style={{
+              transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`,
+              transformOrigin: "0 0",
+            }}
+          >
           <svg
             viewBox={`${-pad} ${-pad} ${cw + pad * 2} ${ch + pad * 2}`}
             preserveAspectRatio="xMidYMid meet"
@@ -82,15 +215,23 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
             role="img"
             aria-label={`Croqui da peça ${piece.code}`}
           >
-            {/* corpo da peça */}
-            <rect
-              x={0}
-              y={0}
-              width={cw}
-              height={ch}
-              fill={emphasis ? "color-mix(in oklab, var(--color-foreground) 9%, var(--color-card))" : "var(--color-secondary)"}
-              opacity={emphasis ? 1 : 0.65}
-            />
+            {/* corpo da peça: contorno real do DXF ou retângulo (fallback) */}
+            {outer ? (
+              <path d={toPath(outer)} fill={bodyFill} opacity={emphasis ? 1 : 0.65} />
+            ) : (
+              <rect
+                x={0}
+                y={0}
+                width={cw}
+                height={ch}
+                fill={bodyFill}
+                opacity={emphasis ? 1 : 0.65}
+              />
+            )}
+            {/* vazios de recortes internos passantes */}
+            {cutouts.map((points, i) => (
+              <path key={`cut${i}`} d={toPath(points)} fill="var(--color-card)" stroke="currentColor" strokeWidth={1.5} strokeDasharray="8 5" opacity={0.95} />
+            ))}
             {showGrid && (
               <g stroke="currentColor" strokeWidth={0.8} opacity={emphasis ? 0.32 : 0.18}>
                 {gridLinesX.map((v) => (
