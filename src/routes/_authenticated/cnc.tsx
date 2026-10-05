@@ -37,6 +37,7 @@ export const Route = createFileRoute("/_authenticated/cnc")({
   component: CncPage,
 });
 
+const ACTIVE_PROFILE_KEY = "cnc-active-profile";
 const num = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(",", ".")));
 const profileLogo = (profile: MachineProfile, brands: MachineBrand[] = []) => {
   const custom = customBrandLogo(profile, brands);
