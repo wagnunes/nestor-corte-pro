@@ -43,3 +43,14 @@ describe("parseF4g 210834 (G100 percursos)", () => {
     expect(warnings).toEqual([]);
   });
 });
+
+describe("parseF4g 210758 (linhas comentadas)", () => {
+  it("ignora operações comentadas com //", () => {
+    const txt = readFileSync(new URL("./__fixtures__/210758.f4g", import.meta.url), "utf8");
+    const { piece, warnings } = parseF4g(txt, "210758.f4g");
+    expect(piece.operations).toHaveLength(15);
+    expect(piece.operations.every((o) => o.type === "BLIND_HOLE")).toBe(true);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/7 linha\(s\) comentada/);
+  });
+});

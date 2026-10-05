@@ -21,7 +21,14 @@ const num = (v: string | undefined): number | null => {
 const IGNORED_CODES = new Set(["17", "40", "41", "42", "43", "49", "107", "241"]);
 
 export function parseF4g(text: string, fileName: string): F4gResult {
-  const lines = text.split(/\r?\n/);
+  // "//" = comentário na Felder: a operação está desativada e não é usinada.
+  let commented = 0;
+  const lines = text.split(/\r?\n/).map((l) => {
+    const t = l.trim();
+    if (t.startsWith("//")) { commented++; return ""; }
+    if (/^[GM]/i.test(t) && t.includes("//")) { commented++; return l.slice(0, l.indexOf("//")); }
+    return l;
+  });
   const header: Record<string, string> = {};
   const fields: Record<string, string | null> = {};
   let inHeader = false;
@@ -50,6 +57,7 @@ export function parseF4g(text: string, fileName: string): F4gResult {
   const id = `f4g_${code}_${Date.now().toString(36)}`;
   const operations: CNCOperation[] = [];
   const warnings: string[] = [];
+  if (commented > 0) warnings.push(`${fileName}: ${commented} linha(s) comentada(s) com "//" ignorada(s) (operações desativadas no programa).`);
 
   const paths = parseG100Paths(lines, thickness, fileName, warnings);
   const skip = paths.skip;

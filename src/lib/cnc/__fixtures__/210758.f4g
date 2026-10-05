@@ -1,0 +1,66 @@
+﻿[version]
+versioninfo='1.8.6.253'
+[/version]
+[header]
+l=2694
+h=501
+t=18
+isinch=0
+area='AD1'
+offsetx=0
+offsety=0
+offsetz=0
+rawxm=0
+rawym=0
+rawzm=0
+rawxp=0
+rawyp=0
+rawzp=0
+outfit='Default'
+microlinearfilter=0
+comment=''
+sequenceorder='ProgramSequences'
+[/header]
+
+G107P"TemplateDivinize"X(2694/2)Y(501/2)V1W0S0Q0:
+{material}=' ';
+{programname}=' ';
+{mirror}=' ';
+{quantity}=' ';
+{optquantity}=' ';
+{angle}=' ';
+{length}=' ';
+{width}=' ';
+{projeto}=' ';
+{cliente}=' ';
+{id}=' ';
+{peca}=' ';
+{dimensao}=' ';
+{chapa}=' ';
+{obs}=' ';
+{mod}=' ';
+{programaa}=' ';
+{programab}=' '
+M21G241T1004Z(-t-0,2);(-t-0,2)D0I10J0K1V1S0B1
+G90G81D35;0X2594Y22Z-13F2000U0S6000
+G90G81D35;0X100Y22Z-13F2000U0S6000
+G90G81D4;1X2618Y28Z+5F2000U0S6000
+G90G81D4;1X2570Y28Z+5F2000U0S6000
+G90G81D4;1X124Y28Z+5F2000U0S6000
+G90G81D4;1X76Y28Z+5F2000U0S6000
+G90G81D35;0X1970.5Y22Z-13F2000U0S6000
+G90G81D35;0X723.5Y22Z-13F2000U0S6000
+G90G81D35;0X1347Y22Z-13F2000U0S6000
+G90G81D4;1X1994.5Y28Z+5F2000U0S6000
+G90G81D4;1X1946.5Y28Z+5F2000U0S6000
+G90G81D4;1X747.5Y28Z+5F2000U0S6000
+G90G81D4;1X699.5Y28Z+5F2000U0S6000
+G90G81D4;1X1371Y28Z+5F2000U0S6000
+G90G81D4;1X1323Y28Z+5F2000U0S6000
+//G90G42G100J1L"rebaixo"T1004X250Y250,5Z(-T-0,2)U0 #Rebaixo Vidro
+  //G1X250Y403Z(-T-0,2)
+  //G1X2248,006Y403Z(-T-0,2)
+  //G17G2X2248,006Y98Z(-T-0,2)R(305/2)
+  //G1X250Y98Z(-T-0,2)
+  //G1X250Y250,5Z(-T-0,2)
+//G90G210P"rebaixo"T4480C1I4;0;200;0;2;3;1O0Z-5;0,4X1W1004S0;20
