@@ -26,12 +26,12 @@ function Assinatura() {
       <PageHeader title="Minha assinatura" actions={isAdmin && <><Button onClick={soon}>Fazer upgrade</Button><Button variant="outline" onClick={soon}>Alterar plano</Button><Button variant="outline" onClick={soon}>Cancelar assinatura</Button></>} />
       <section className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-card p-4 text-sm sm:grid-cols-3">
         <Info k="Plano atual" v={plan?.name ?? "NÃO INFORMADO"} />
-        <Info k="Situação" v={STATUS_LABEL[data.effectiveStatus]} />
+        <Info k="Situação" v={STATUS_LABEL[data.effectiveStatus] ?? data.effectiveStatus} />
         <Info k="Valor mensal" v={fmtMoney(plan?.monthly_price)} />
         <Info k="Início" v={fmtDate(sub?.started_at)} />
         <Info k="Renovação" v={fmtDate(sub?.current_period_end)} />
         <Info k="Expiração" v={sub?.expires_at ? fmtDate(sub.expires_at) : "Sem expiração"} />
-        <Info k="Usuários" v={`${data.memberCount}${limits.max_users ? ` de ${limits.max_users}` : ""}`} />
+        <Info k="Usuários" v={`${data.memberCount}${limits["max_users"] ? ` de ${limits["max_users"]}` : ""}`} />
       </section>
       <section className="rounded-lg border border-border bg-card p-4 text-sm">
         <h2 className="mb-2 font-semibold">Limites do plano</h2>

@@ -121,7 +121,7 @@ export const addMember = createServerFn({ method: "POST" })
       await a.from("organization_members").delete().eq("user_id", user.id);
     }
     await a.from("organization_members").insert({ organization_id: orgId, user_id: user.id, role: data.role });
-    await a.from("profiles").upsert({ user_id: user.id, organization_id: orgId, email: user.email });
+    await a.from("profiles").upsert({ user_id: user.id, organization_id: orgId, email: user.email ?? null });
     await audit(context.userId, orgId, "member.added", { email: data.email, role: data.role });
     return { ok: true };
   });
@@ -229,9 +229,9 @@ export const platformUpdateOrg = createServerFn({ method: "POST" })
     const a = await admin();
     if (data.orgStatus) await a.from("organizations").update({ status: data.orgStatus }).eq("id", data.organizationId);
     const subPatch: Record<string, unknown> = {};
-    if (data.planId !== undefined) subPatch.plan_id = data.planId;
-    if (data.subStatus) subPatch.status = data.subStatus;
-    if (data.expiresAt !== undefined) subPatch.expires_at = data.expiresAt;
+    if (data.planId !== undefined) subPatch["plan_id"] = data.planId;
+    if (data.subStatus) subPatch["status"] = data.subStatus;
+    if (data.expiresAt !== undefined) subPatch["expires_at"] = data.expiresAt;
     if (Object.keys(subPatch).length) {
       await a.from("subscriptions").upsert({ organization_id: data.organizationId, ...subPatch } as never, { onConflict: "organization_id" });
       if (data.planId !== undefined) await a.from("organizations").update({ plan_id: data.planId }).eq("id", data.organizationId);
