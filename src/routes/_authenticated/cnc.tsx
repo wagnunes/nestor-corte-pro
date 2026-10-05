@@ -134,7 +134,7 @@ function CncPage() {
       : [...profiles, profileFromSettings(name, cnc)];
     setProfiles(next);
     saveProfiles(next);
-    setActiveProfileId(existing?.id ?? next[next.length - 1]?.id ?? null);
+    setActiveProfile(existing?.id ?? next[next.length - 1]?.id ?? null);
     setProfileName("");
     toast.success(`Perfil "${name}" salvo`);
   };
@@ -227,7 +227,7 @@ function CncPage() {
       const next = profiles.map((p) => (p.id === id ? clearProfileSettings(p) : p));
       setProfiles(next);
       saveProfiles(next);
-      if (activeProfileId === id) setActiveProfileId(null);
+      if (activeProfileId === id) setActiveProfile(null);
       toast.success(`Configuração de "${target.name}" limpa. O perfil permanece disponível.`);
       return;
     }
@@ -237,7 +237,7 @@ function CncPage() {
     const next = profiles.filter((p) => p.id !== id);
     setProfiles(next);
     saveProfiles(next);
-    if (activeProfileId === id) setActiveProfileId(null);
+    if (activeProfileId === id) setActiveProfile(null);
     toast.success(`Perfil "${target.name}" excluído.`);
   };
 
