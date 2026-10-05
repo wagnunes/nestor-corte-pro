@@ -1,0 +1,101 @@
+/**
+ * Importação de programas Felder F4Integrate (.f4g) — um arquivo = uma peça.
+ * Lê [header] (l/h/t), campos de etiqueta {Campo}=|'valor'| e furos G81.
+ * Comandos não interpretados com segurança (G231, G241, G107...) são ignorados
+ * com aviso — nunca inventados.
+ */
+import { NOT_INFORMED, type CNCOperation, type Piece } from "./types";
+
+export interface F4gResult {
+  piece: Piece;
+  warnings: string[];
+}
+
+const num = (v: string | undefined): number | null => {
+  if (v === undefined) return null;
+  const n = Number(v.replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+};
+
+export function parseF4g(text: string, fileName: string): F4gResult {
+  const lines = text.split(/\r?\n/);
+  const header: Record<string, string> = {};
+  const fields: Record<string, string | null> = {};
+  let inHeader = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (/^\[header\]$/i.test(line)) { inHeader = true; continue; }
+    if (/^\[\/header\]$/i.test(line)) { inHeader = false; continue; }
+    if (inHeader) {
+      const m = line.match(/^(\w+)\s*=\s*(.*)$/);
+      if (m) header[m[1]!.toLowerCase()] = m[2]!.replace(/^'(.*)'$/, "$1");
+      continue;
+    }
+    const f = line.match(/^\{(\w+)\}\s*=\s*\|'(.*)'\|/);
+    if (f) fields[f[1]!.toLowerCase()] = f[2]!.trim() || null;
+  }
+
+  if (header.isinch === "1") throw new Error(`${fileName}: programa em polegadas não é suportado.`);
+  const width = num(header.l);
+  const height = num(header.h);
+  const thickness = num(header.t);
+  if (!width || width <= 0 || !height || height <= 0) {
+    throw new Error(`${fileName}: cabeçalho sem medidas válidas (l/h).`);
+  }
+
+  const code = fileName.replace(/\.f4g$/i, "");
+  const id = `f4g_${code}_${Date.now().toString(36)}`;
+  const operations: CNCOperation[] = [];
+  const warnings: string[] = [];
+
+  lines.forEach((raw, i) => {
+    const line = raw.trim();
+    const g = line.match(/G(\d{2,3})(?!\d)/g)?.map((s) => s.slice(1)).filter((c) => c !== "90" && c !== "91");
+    if (!g?.length) return;
+    if (g.includes("81")) {
+      const x = num(line.match(/X(-?[\d.]+)/)?.[1]);
+      const y = num(line.match(/Y(-?[\d.]+)/)?.[1]);
+      const d = num(line.match(/G81D([\d.]+)/)?.[1]);
+      const z = num(line.match(/Z([+-]?[\d.]+)/)?.[1]);
+      if (x === null || y === null || d === null || z === null) {
+        warnings.push(`${fileName} linha ${i + 1}: furo G81 incompleto ignorado.`);
+        return;
+      }
+      const depth = Math.abs(z);
+      const through = thickness !== null && depth >= thickness;
+      operations.push({
+        id: `${id}_op${operations.length + 1}`,
+        pieceId: id,
+        type: through ? "THROUGH_HOLE" : "BLIND_HOLE",
+        x, y, width: null, height: null,
+        diameter: d,
+        depth,
+        angle: null,
+        face: "TOP",
+        tool: null,
+        metadata: { source: "f4g", line: i + 1 },
+      });
+      return;
+    }
+    warnings.push(`${fileName} linha ${i + 1}: comando G${g[0]} não interpretado — ignorado.`);
+  });
+
+  const qty = num(fields.quantity ?? undefined);
+  const piece: Piece = {
+    id,
+    code,
+    name: fields.peca ?? fields.programname ?? code,
+    material: fields.material ?? NOT_INFORMED,
+    thickness,
+    width,
+    height,
+    quantity: qty && qty >= 1 ? Math.round(qty) : 1,
+    grainDirection: "unknown",
+    rotationLocked: false,
+    edgeBanding: { top: false, bottom: false, left: false, right: false },
+    face: "TOP",
+    operations,
+    origin: { file: fileName, line: null, jsonPath: null },
+  };
+  return { piece, warnings };
+}
