@@ -25,6 +25,7 @@ import type {
   Rotation,
   Tool,
 } from "./types";
+import type { ProjectSettings as NestSettings } from "./types";
 import { validateProject, type ValidationResult } from "./validation";
 import { PRINT_TECHNICAL_PALETTE as PALETTE } from "./visual-palette";
 
@@ -462,8 +463,10 @@ export function CncProvider({ children }: { children: ReactNode }) {
     audit,
     setProject: (project) =>
       setState((s) => {
+        if (JSON.stringify(s.project) === JSON.stringify(project)) return s;
         const originChanged = (s.project.settings.cnc?.sheetOrigin ?? "bl") !== (project.settings.cnc?.sheetOrigin ?? "bl");
-        const geometrySame = JSON.stringify({ ...s.project.settings, cnc: undefined }) === JSON.stringify({ ...project.settings, cnc: undefined });
+        const geometrySame = nestingGeometryKey(s.project.settings) === nestingGeometryKey(project.settings);
+        if (!originChanged && geometrySame) return { ...s, project };
         const offcuts = s.nesting?.sheets.filter((sh) => sh.offcutId).map((sh) => ({ id: sh.offcutId as string, width: sh.width, height: sh.height, material: sh.material ?? "", thickness: sh.thickness ?? 0 })) ?? [];
         const nesting = originChanged && geometrySame && s.nesting && !s.nestingStale
           ? runNesting(s.pieces, project.settings, undefined, offcuts, { advanced: project.settings.nestingQuality !== "fast", timeLimitMs: 6000 })
@@ -817,4 +820,9 @@ export function useCnc(): Ctx {
   const ctx = useContext(CncContext);
   if (!ctx) throw new Error("useCnc deve ser usado dentro de CncProvider");
   return ctx;
+}
+
+/** Parâmetros que alteram o encaixe (exceto ponto zero, tratado à parte). */
+export function nestingGeometryKey(settings: NestSettings): string {
+  return JSON.stringify({ sheet: settings.sheet, allowRotation: settings.allowRotation, grainMandatory: settings.grainMandatory });
 }
