@@ -119,7 +119,7 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     id,
     code,
     name: fields["peca"] ?? fields["programname"] ?? code,
-    material: fields["material"] ?? NOT_INFORMED,
+    material: fields["material"] ?? fields["chapa"] ?? NOT_INFORMED,
     thickness,
     width,
     height,
