@@ -1,12 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Plus, Save, Trash2, Upload, X } from "lucide-react";
+import { FileCode, Plus, Save, Trash2, Upload, X } from "lucide-react";
 import { z } from "zod";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { supabase } from "@/integrations/supabase/client";
 import { ensureBrandProfiles, fetchMachineBrands, LOGO_BUCKET, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { loadProfiles, saveProfiles } from "@/lib/cnc/cnc/profiles";
+import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
 
 export const Route = createFileRoute("/_authenticated/maquinas")({
   head: () => ({
@@ -36,6 +37,8 @@ function MaquinasPage() {
   const [profilesText, setProfilesText] = useState<string[]>([]);
   const [newProfile, setNewProfile] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [postFile, setPostFile] = useState<File | null>(null);
+  const [removePost, setRemovePost] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const reload = async () => {
@@ -51,8 +54,8 @@ function MaquinasPage() {
   };
   useEffect(() => { void reload(); }, []);
 
-  const reset = () => { setEditing(null); setName(""); setProfilesText([]); setNewProfile(""); setFile(null); };
-  const startEdit = (b: MachineBrand) => { setEditing(b); setName(b.name); setProfilesText(b.profile_names); setNewProfile(""); setFile(null); };
+  const reset = () => { setEditing(null); setName(""); setProfilesText([]); setNewProfile(""); setFile(null); setPostFile(null); setRemovePost(false); };
+  const startEdit = (b: MachineBrand) => { setEditing(b); setName(b.name); setProfilesText(b.profile_names); setNewProfile(""); setFile(null); setPostFile(null); setRemovePost(false); };
 
   const addProfile = () => {
     const r = nameSchema.safeParse(newProfile);
@@ -66,8 +69,20 @@ function MaquinasPage() {
     const r = nameSchema.safeParse(name);
     if (!r.success) { toast.error(r.error.issues[0]?.message ?? "Nome inválido"); return; }
     if (file && (!file.type.startsWith("image/") || file.size > 2 * 1024 * 1024)) { toast.error("Logo deve ser uma imagem de até 2 MB."); return; }
+    if (postFile && postFile.size > 512 * 1024) { toast.error("Pós-processador deve ter até 512 KB."); return; }
     setSaving(true);
     try {
+      let post_name = editing?.post_name ?? null;
+      let post_source = editing?.post_source ?? null;
+      if (postFile) {
+        const text = await postFile.text();
+        const parsed = parseVectricPp(text); // lança erro se o .pp for inválido
+        post_name = parsed.name;
+        post_source = text;
+      } else if (removePost) {
+        post_name = null;
+        post_source = null;
+      }
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Sessão expirada.");
       let logo_path = editing?.logo_path ?? null;
@@ -77,7 +92,7 @@ function MaquinasPage() {
         const up = await supabase.storage.from(LOGO_BUCKET).upload(logo_path, file, { contentType: file.type });
         if (up.error) throw up.error;
       }
-      const row = { name: r.data, logo_path, profile_names: profilesText };
+      const row = { name: r.data, logo_path, profile_names: profilesText, post_name, post_source };
       const { error } = editing
         ? await supabase.from("machine_brands").update(row).eq("id", editing.id)
         : await supabase.from("machine_brands").insert({ ...row, user_id: u.user.id });
@@ -119,6 +134,24 @@ function MaquinasPage() {
               <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-xs" />
             </span>
           </label>
+          <label className="block text-sm">Pós-processador (.pp, opcional)
+            <span className="mt-1 flex items-center gap-2 rounded border border-dashed border-input px-2 py-2 text-xs text-muted-foreground">
+              <FileCode className="size-4" />
+              <input type="file" accept=".pp" onChange={(e) => { setPostFile(e.target.files?.[0] ?? null); setRemovePost(false); }} className="text-xs" />
+            </span>
+          </label>
+          {editing?.post_name && !postFile && !removePost && (
+            <p className="flex items-center justify-between rounded bg-secondary/40 px-2 py-1 text-xs">
+              <span>Pós atual: <strong>{editing.post_name}</strong></span>
+              <button type="button" onClick={() => setRemovePost(true)} className="text-destructive" aria-label="Remover pós-processador"><X className="size-3.5" /></button>
+            </p>
+          )}
+          {removePost && !postFile && (
+            <p className="flex items-center justify-between rounded bg-destructive/10 px-2 py-1 text-xs text-destructive">
+              <span>O pós-processador será removido ao salvar.</span>
+              <button type="button" onClick={() => setRemovePost(false)} className="underline">Desfazer</button>
+            </p>
+          )}
           <div className="space-y-2 text-sm">
             <p>Perfis permanentes</p>
             <div className="flex gap-2">
@@ -152,6 +185,9 @@ function MaquinasPage() {
                 {b.logoUrl ? <img src={b.logoUrl} alt={`Logo ${b.name}`} className="max-h-full max-w-full object-contain" /> : <span className="text-xs text-muted-foreground">Sem logo</span>}
               </div>
               <p className="font-semibold">{b.name}</p>
+              <p className="text-xs text-muted-foreground">
+                {b.post_name ? <>Pós: <strong className="text-foreground">{b.post_name}</strong></> : "Sem pós-processador"}
+              </p>
               <ul className="text-xs text-muted-foreground">
                 {(b.profile_names.length ? b.profile_names : [b.name]).map((p) => <li key={p}>• {p}</li>)}
               </ul>
