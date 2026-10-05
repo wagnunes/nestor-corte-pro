@@ -13,7 +13,7 @@
 - .TAP vem do nesting (mapper → gerador → pós → validador), nunca do DXF; retângulos têm quatro retas compensadas e arcos são circulares.
 - RECESS/05_RECORTES no .TAP: compensação interna, corte passante antes do externo; comparar via `CncOperation.nominalPaths`.
 - Ø35: `hole35Mode` BORE padrão ou DRILL; outros furos usam broca do diâmetro correspondente.
-- Medição usa mm reais; CNC só encaixa e metadados de passada só servem à simulação, sem alterar .TAP. CNC: console claro, simulação em largura total, configurações abaixo.
+- Medição usa mm reais; CNC só encaixa; passadas só na simulação, sem alterar .TAP. CNC: console claro, dados laterais, trajetória central, configurações em guia.
 - Telas: ribbon superior, Space Grotesk/DM Sans, tokens técnicos, tema escuro. Etiquetas usam mesmo SVG e offsets X/Y. Chapas, Etiquetas, Orçamento e Configurações ficam no ribbon.
 - Chapas: origem inferior-esquerda, X+ direita, Y+ cima, Z+ acima da mesa; inverter Y só na tela. Padrão X=1840, Y=2740; importações alinham lado menor a X, planos antigos recalculam.
 - Veio sempre em Y: importadas horizontais giram 90° com operações/contorno/fitas; planos salvos recalculam; edição manual veda 90°/270°.
