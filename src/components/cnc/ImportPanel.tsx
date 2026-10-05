@@ -166,16 +166,17 @@ export function ImportPanel() {
       return;
     }
     const first = rows ? [...rows.values()][0] : undefined;
+    let projectInfo = "";
     if (first && (!project.client || !project.name)) {
-      setProject({
-        ...project,
-        client: project.client || first.labels["cliente"] || project.client,
-        name: project.name || first.labels["projeto"] || project.name,
-      });
+      const client = project.client || first.labels["cliente"] || project.client;
+      const name = project.name || first.labels["projeto"] || project.name;
+      setProject({ ...project, client, name });
+      const got = [name, client].filter(Boolean);
+      if (got.length) projectInfo = ` Projeto: ${got.join(" — ")}.`;
     }
     setPieces(pieces, "json");
     registerFile({ name: pieces.length === 1 ? progFiles[0]!.name : `${pieces.length} programas .f4g (lote)`, kind: "JSON", size });
-    toast.success(`${pieces.length} peça(s) importada(s) de programas Felder (.f4g)${rows ? " com dados da planilha do lote" : ""}.`);
+    toast.success(`${pieces.length} peça(s) importada(s) de programas Felder (.f4g)${rows ? " com dados da planilha do lote" : ""}.${projectInfo}`);
     if (warnings.length) toast.warning(`${warnings.length} aviso(s): ${warnings.slice(0, 3).join(" · ")}${warnings.length > 3 ? " …" : ""}`, { duration: 10000 });
   };
 

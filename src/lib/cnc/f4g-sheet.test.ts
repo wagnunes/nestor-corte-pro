@@ -17,7 +17,32 @@ describe("planilha de lote Felder", () => {
     expect(p).toMatchObject({ material: "BRANCO15", name: "1198750-Lateral Dir F0.45T0.45", width: 451, height: 314, quantity: 1 });
     expect(p.module?.number).toBe("2");
     expect(p.operations).toHaveLength(7);
-    expect(warnings).toEqual([]);
+    // chapa="BRANCO15.5mm" (15,5) difere do .f4g (t=15): avisa e mantém a do .f4g.
+    expect(p.thickness).toBe(15);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("espessura da chapa");
+  });
+});
+
+import { thicknessFromChapa, dimsFromLabel } from "./f4g-sheet";
+describe("campos chapa e dimensao da planilha", () => {
+  it("lê espessura do campo chapa", () => {
+    expect(thicknessFromChapa("BRANCO15.5mm")).toBe(15.5);
+    expect(thicknessFromChapa("BETON MATT ARAUCO18.5mm")).toBe(18.5);
+    expect(thicknessFromChapa("MDF 18mm")).toBe(18);
+    expect(thicknessFromChapa("BRANCO")).toBeNull();
+    expect(thicknessFromChapa(null)).toBeNull();
+  });
+  it("lê dimensão da etiqueta", () => {
+    expect(dimsFromLabel("451x314x15")).toEqual([451, 314, 15]);
+    expect(dimsFromLabel("2385x80x18")).toEqual([2385, 80, 18]);
+    expect(dimsFromLabel("sem medida")).toBeNull();
+  });
+  it("preenche espessura quando o .f4g não traz", () => {
+    const row = parseF4gSheet(sheet).get("219567")!;
+    const base = { ...parseF4g(f4g, "219567.f4g").piece, thickness: null };
+    const p = mergeF4gWithSheet(base, row, []);
+    expect(p.thickness).toBe(15.5);
   });
 });
 
