@@ -15,6 +15,8 @@ export interface PostProcessor {
   arc(cw: boolean, x: number, y: number, i: number, j: number, f?: number): string;
   footer(): string[];
   endMark: string;
+  /** Pós importados que não definem comentários não recebem linha extra de ponto zero. */
+  emitOriginComment?: boolean;
   /** Contexto extra (nome do arquivo, ferramentas, limites) para pós importados. */
   setContext?(ctx: unknown): void;
 }

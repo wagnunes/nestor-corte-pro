@@ -179,7 +179,7 @@ export function generateTap(
     const t = tm.get(op.tool)!;
     if (tool === null) {
       raw.push(...post.header(t.number, t.spindle, cnc.author));
-      raw.push(`( PONTO ZERO: ${SHEET_ORIGIN_LABELS[origin].toUpperCase()} )`);
+      if (post.emitOriginComment !== false) raw.push(`( PONTO ZERO: ${SHEET_ORIGIN_LABELS[origin].toUpperCase()} )`);
       tool = t.number;
       toolsUsed.push(tool);
       firstMoveAfterChange = true;

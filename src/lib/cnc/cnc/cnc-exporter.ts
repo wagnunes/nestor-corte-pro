@@ -109,12 +109,16 @@ export function exportSheetTap(
   } else if (ordered.length) {
     const post = resolved.post;
     filename = sheetTapName(sheet, post.extension);
-    post.setContext?.({ filename, tools: cnc.tools, safeZ: cnc.safeZ, bounds: boundsOf(ordered, cnc, sheet) });
-    const g = generateTap(ordered, cnc, post, { width: sheet.width, height: sheet.height });
-    moves = g.moves;
-    toolsUsed = g.toolsUsed;
-    issues.push(...validateTap(g.lines, cnc, resolved.isRaizen));
-    text = g.text;
+    try {
+      post.setContext?.({ filename, tools: cnc.tools, safeZ: cnc.safeZ, sheet: { width: sheet.width, height: sheet.height, thickness: sheet.thickness }, bounds: boundsOf(ordered, cnc, sheet) });
+      const g = generateTap(ordered, cnc, post, { width: sheet.width, height: sheet.height });
+      moves = g.moves;
+      toolsUsed = g.toolsUsed;
+      issues.push(...validateTap(g.lines, cnc, resolved.isRaizen));
+      text = g.text;
+    } catch (error) {
+      issues.push({ level: "ERROR", message: error instanceof Error ? error.message : "Falha ao gerar o arquivo do pós-processador." });
+    }
   } else issues.push({ level: "ERROR", message: "Nenhuma geometria válida para usinar nesta chapa." });
   const moveCounts = { G00: 0, G1: 0, G2: 0, G3: 0 };
   for (const m of moves) moveCounts[m.g]++;
