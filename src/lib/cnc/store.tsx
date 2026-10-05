@@ -462,8 +462,10 @@ export function CncProvider({ children }: { children: ReactNode }) {
     audit,
     setProject: (project) =>
       setState((s) => {
+        if (JSON.stringify(s.project) === JSON.stringify(project)) return s;
         const originChanged = (s.project.settings.cnc?.sheetOrigin ?? "bl") !== (project.settings.cnc?.sheetOrigin ?? "bl");
-        const geometrySame = JSON.stringify({ ...s.project.settings, cnc: undefined }) === JSON.stringify({ ...project.settings, cnc: undefined });
+        const geometrySame = nestingGeometryKey(s.project.settings) === nestingGeometryKey(project.settings);
+        if (!originChanged && geometrySame) return { ...s, project };
         const offcuts = s.nesting?.sheets.filter((sh) => sh.offcutId).map((sh) => ({ id: sh.offcutId as string, width: sh.width, height: sh.height, material: sh.material ?? "", thickness: sh.thickness ?? 0 })) ?? [];
         const nesting = originChanged && geometrySame && s.nesting && !s.nestingStale
           ? runNesting(s.pieces, project.settings, undefined, offcuts, { advanced: project.settings.nestingQuality !== "fast", timeLimitMs: 6000 })
