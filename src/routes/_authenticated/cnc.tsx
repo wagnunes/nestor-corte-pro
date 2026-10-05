@@ -167,9 +167,38 @@ function CncPage() {
       }
     }
     setProject({ ...project, settings: { ...project.settings, cnc: next } });
-    setActiveProfileId(id);
-    toast.success(`Perfil "${p.name}" selecionado — alterações salvas automaticamente.${brand?.post_name ? ` Pós "${brand.post_name}" ativado.` : ""}`);
+    setActiveProfile(id);
+    if (!opts?.silent) {
+      toast.success(`Perfil "${p.name}" selecionado — alterações salvas automaticamente.${brand?.post_name ? ` Pós "${brand.post_name}" ativado.` : ""}`);
+    }
   };
+
+  // Restaura a máquina selecionada anteriormente (persistida no navegador),
+  // aguardando a mesclagem dos perfis de marcas para validar o ID.
+  const restoredProfileRef = useRef(false);
+  useEffect(() => {
+    if (restoredProfileRef.current) return;
+    let saved: string | null = null;
+    try {
+      saved = window.localStorage.getItem(ACTIVE_PROFILE_KEY);
+    } catch {}
+    if (!saved) {
+      restoredProfileRef.current = true;
+      return;
+    }
+    if (profiles.some((p) => p.id === saved)) {
+      restoredProfileRef.current = true;
+      applyProfileById(saved, { silent: true });
+      return;
+    }
+    if (brandsReady) {
+      restoredProfileRef.current = true;
+      try {
+        window.localStorage.removeItem(ACTIVE_PROFILE_KEY);
+      } catch {}
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profiles, brandsReady]);
 
   const duplicateProfile = (id: string) => {
     const p = profiles.find((x) => x.id === id);
