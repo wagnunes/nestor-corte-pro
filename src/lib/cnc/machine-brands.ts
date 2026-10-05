@@ -7,6 +7,10 @@ export interface MachineBrand {
   name: string;
   logo_path: string | null;
   profile_names: string[];
+  /** Nome do pós-processador (.pp) associado à marca; null = sem pós. */
+  post_name: string | null;
+  /** Conteúdo do arquivo .pp associado à marca; null = sem pós. */
+  post_source: string | null;
   logoUrl: string | null;
 }
 
@@ -15,7 +19,7 @@ export const LOGO_BUCKET = "machine-logos";
 export async function fetchMachineBrands(): Promise<MachineBrand[]> {
   const { data, error } = await supabase
     .from("machine_brands")
-    .select("id,name,logo_path,profile_names")
+    .select("id,name,logo_path,profile_names,post_name,post_source")
     .order("name");
   if (error) throw error;
   const paths = data.map((b) => b.logo_path).filter((p): p is string => !!p);
