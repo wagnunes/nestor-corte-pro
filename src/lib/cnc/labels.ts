@@ -124,7 +124,7 @@ function moduleOf(piece: Piece): string {
 /** Remove códigos de fita (F0.45, E0.45, D0.45, T0.45...) da descrição exibida na etiqueta. */
 function stripEdgeCodes(name: string): string {
   const stripped = name.replace(
-    /(?:(?<=^|[\s._\-/])[FTED]\d+(?:[.,]\d+)?(?=[\s._\-/FTED]|$)[\s,]*)+/g,
+    /(?:(?<=^|[\s\d._\-/])[FTED]\d+(?:[.,]\d+)?(?=[\s._\-/FTED]|$)[\s,]*)+/g,
     (run) => {
       const tokens = run.match(/[FTED]\d+(?:[.,]\d+)?/g) ?? [];
       return tokens.length >= 2 || (tokens.length === 1 && /[.,]/.test(tokens[0]!)) ? "" : run;
