@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectOffcuts } from "./offcuts";
+import { detectOffcuts, OFFCUT_MIN } from "./offcuts";
 import { runNesting } from "./nesting";
 import type { Piece, ProjectSettings } from "./types";
 
@@ -33,10 +33,10 @@ describe("sobras", () => {
     expect(r.sheets[0]!.offcutId).toBeUndefined();
   });
 
-  it("detecta áreas livres ≥ 900 × 900 mm", () => {
+  it("detecta áreas livres ≥ OFFCUT_MIN × OFFCUT_MIN mm", () => {
     const r = runNesting([piece("A", 800, 800)], settings);
     const d = detectOffcuts(r.sheets, settings.sheet);
     expect(d.length).toBeGreaterThan(0);
-    for (const o of d) expect(Math.min(o.width, o.height)).toBeGreaterThanOrEqual(900);
+    for (const o of d) expect(Math.min(o.width, o.height)).toBeGreaterThanOrEqual(OFFCUT_MIN);
   });
 });

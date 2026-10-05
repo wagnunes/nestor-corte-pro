@@ -213,7 +213,7 @@ function EstoquePage() {
     <div>
       <PageHeader
         title="Estoque de sobras"
-        description="Sobras de chapa com pelo menos 900 × 900 mm, disponíveis para uso no nesting."
+        description="Sobras de chapa com pelo menos 500 × 500 mm, disponíveis para uso no nesting."
         actions={
           <div className="flex items-center gap-3">
             <span className="tech-label flex items-center gap-2">

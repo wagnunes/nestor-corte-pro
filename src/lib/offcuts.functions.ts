@@ -41,8 +41,8 @@ export const listAllOffcuts = createServerFn({ method: "GET" })
 const offcutInput = z.object({
   material: z.string().trim().min(1).max(200),
   thickness: z.number().positive().max(200),
-  width: z.number().min(900).max(10000),
-  height: z.number().min(900).max(10000),
+  width: z.number().min(500).max(10000),
+  height: z.number().min(500).max(10000),
   source: z.enum(["manual", "auto"]),
   notes: z.string().trim().max(500).nullable(),
   originProjectId: z.string().uuid().nullable(),

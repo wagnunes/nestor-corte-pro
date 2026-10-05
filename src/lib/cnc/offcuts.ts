@@ -5,7 +5,7 @@
 import type { NestedSheet, SheetSpec } from "./types";
 
 /** Menor sobra que vale guardar (X × Y, mm). */
-export const OFFCUT_MIN = 900;
+export const OFFCUT_MIN = 500;
 
 export interface Offcut {
   id: string;
@@ -71,7 +71,7 @@ function freeRects(sheet: NestedSheet, spec: SheetSpec): R[] {
 }
 
 /**
- * Sobras aproveitáveis (≥ 900 × 900 mm) de cada chapa, sem sobreposição entre si.
+ * Sobras aproveitáveis (≥ OFFCUT_MIN × OFFCUT_MIN mm) de cada chapa, sem sobreposição entre si.
  * Maiores primeiro; dimensões arredondadas para baixo em mm inteiros.
  */
 export function detectOffcuts(sheets: NestedSheet[], spec: SheetSpec): DetectedOffcut[] {
