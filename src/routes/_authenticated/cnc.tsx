@@ -701,8 +701,8 @@ function CncPage() {
           </div>
 
           <div className="grid divide-y divide-border border-b border-border bg-muted/40 sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-[1.5fr_1fr_1fr_1.25fr]">
-            <div className="px-4 py-3">
-              <p className="tech-label mb-2">Operações programadas</p>
+            <div className="px-4 py-2">
+              <p className="tech-label mb-1">Operações programadas</p>
               <div className="flex flex-wrap gap-x-4 gap-y-1 num text-xs">
                 <span>Furos <strong>{r.counts.DRILL + r.counts.BORE}</strong></span>
                 <span>Rasgos <strong>{r.counts.SLOT}</strong></span>
@@ -715,16 +715,16 @@ function CncPage() {
                 <span>Percurso de corte <strong>{(r.travel.cut / 1000).toFixed(1)} m</strong></span>
               </div>
             </div>
-            <div className="px-4 py-3">
-              <p className="tech-label mb-2">Ferramentas</p>
+            <div className="px-4 py-2">
+              <p className="tech-label mb-1">Ferramentas</p>
               <p className="num text-sm font-semibold">{r.toolsUsed.map((t) => `T${t}`).join(" · ") || "—"}</p>
             </div>
-            <div className="px-4 py-3">
-              <p className="tech-label mb-2">Movimentos</p>
+            <div className="px-4 py-2">
+              <p className="tech-label mb-1">Movimentos</p>
               <p className="num text-xs">G00 {r.moveCounts.G00} · G1 {r.moveCounts.G1} · G2 {r.moveCounts.G2} · G3 {r.moveCounts.G3}</p>
             </div>
-            <div className={cn("px-4 py-3", r.text ? "text-success" : "text-critical")}>
-              <p className="tech-label mb-2">Validação do arquivo</p>
+            <div className={cn("px-4 py-2", r.text ? "text-success" : "text-critical")}>
+              <p className="tech-label mb-1">Validação do arquivo</p>
               <p className="flex items-center gap-1.5 text-sm font-semibold">
                 {r.text ? <CheckCircle2 className="size-4" /> : <AlertTriangle className="size-4" />}
                 {r.text ? "Aprovado para exportação" : "Exportação bloqueada"}
