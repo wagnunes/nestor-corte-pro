@@ -4,6 +4,7 @@ import { generateTap } from "./tap-generator";
 import { RaizenPostProcessor } from "./raizen-post";
 import { TEST_CNC_SETTINGS } from "./test-tools";
 import type { CncOperation } from "./types";
+import { readFileSync } from "node:fs";
 
 const SHEET = { width: 1840, height: 2740 };
 
@@ -95,9 +96,39 @@ describe("parseVectricPp", () => {
     expect(() => parseVectricPp(bad)).toThrow(/FOO/);
   });
 
-  it("bloqueia pós sem bloco obrigatório", () => {
+  it("aceita pós sem FOOTER e não inventa linhas de encerramento", () => {
     const bad = SAMPLE_PP.replace(/begin FOOTER[\s\S]*$/, "");
-    expect(() => parseVectricPp(bad)).toThrow(/FOOTER/);
+    const pp = parseVectricPp(bad);
+    expect(pp.blocks["FOOTER"]).toBeUndefined();
+    expect(vectricPostProcessor(pp).footer()).toEqual([]);
+  });
+
+  it("bloqueia pós sem movimento obrigatório", () => {
+    const bad = SAMPLE_PP.replace(/begin RAPID_MOVE[\s\S]*?begin FEED_MOVE/, "begin FEED_MOVE");
+    expect(() => parseVectricPp(bad)).toThrow(/RAPID_MOVE/);
+  });
+
+  it("lê o pós Felder real: header literal e campos dimensionais", () => {
+    const source = readFileSync(new URL("../__fixtures__/Felder_F4Integrate_mm.f4g.pp", import.meta.url), "utf8");
+    const pp = parseVectricPp(source);
+    expect(pp.extension).toBe("f4g");
+    expect(pp.blocks["FOOTER"]).toBeUndefined();
+    expect(pp.blocks["HEADER"]).toContain("l=[XLENGTH]");
+    const post = vectricPostProcessor(pp);
+    post.setContext?.({ filename: "CHAPA.f4g", tools: TEST_CNC_SETTINGS.tools, safeZ: 20, sheet: { width: 444, height: 60, thickness: 15 } });
+    const g = generateTap([rectOp], { ...TEST_CNC_SETTINGS, rampEnabled: false }, post, SHEET);
+    expect(g.text).toContain("[Header]\r\nl=444\r\nh=60\r\nt=15\r\noutfit='Default'");
+    expect(g.text).toContain("[/header]");
+    expect(g.text).toContain('G90G40D1G100T"3"');
+    expect(g.text).toContain('G100T"3"');
+    expect(g.text).toContain("G0X100.000Y200.000");
+    expect(g.text).not.toMatch(/\[XLENGTH\]|\[91\]|\( PONTO ZERO:/);
+    expect(g.text).not.toContain("M30");
+    expect(g.lines.at(-1)).toBe("G0Z20.080");
+
+    const noThickness = vectricPostProcessor(pp);
+    noThickness.setContext?.({ sheet: { width: 444, height: 60, thickness: null } });
+    expect(() => noThickness.header(3, 21000, "")).toThrow(/ZLENGTH/);
   });
 
   it("bloqueia arquivo sem POST_NAME", () => {

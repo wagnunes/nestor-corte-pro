@@ -195,3 +195,25 @@ describe("exportação com TURBO_DUO_DNA_ASPIRE.pp real", () => {
     lines.forEach((l, i) => { if (l.startsWith("G0 ") && lines[i + 1] && /^[XYZ]/.test(lines[i + 1]!)) throw new Error(`modal G0 seguido de corte sem G1: ${lines[i + 1]}`); });
   });
 });
+
+describe("exportação com Felder F4Integrate.pp real", () => {
+  const source = readFileSync(join(__dirname, "../__fixtures__/Felder_F4Integrate_mm.f4g.pp"), "utf8");
+  const settings = {
+    ...defaultProject().settings,
+    cnc: { ...TEST_CNC_SETTINGS, customPosts: [{ id: "felder", name: "Felder F4Integrate", extension: "f4g", source }], activePostId: "felder" },
+  };
+  it("emite dimensões reais e nenhum rodapé inventado", () => {
+    const r = exportSheetTap(sheet, [piece()], settings);
+    expect(r.issues.filter((i) => i.level === "ERROR")).toEqual([]);
+    expect(r.filename).toMatch(/\.f4g$/);
+    expect(r.text).toContain("[Header]\r\nl=2740\r\nh=1840\r\nt=15");
+    expect(r.text).toContain("[/header]");
+    expect(r.text).not.toMatch(/\[XLENGTH\]|\( PONTO ZERO:|M30/);
+    expect(r.text?.trimEnd()).toMatch(/G0(?:X-?\d+\.\d+)?(?:Y-?\d+\.\d+)?Z20\.080$/);
+  });
+  it("impede exportar sem espessura para o cabeçalho", () => {
+    const r = exportSheetTap({ ...sheet, thickness: null }, [piece()], settings);
+    expect(r.text).toBeNull();
+    expect(r.issues.some((i) => i.level === "ERROR" && i.message.includes("ZLENGTH"))).toBe(true);
+  });
+});

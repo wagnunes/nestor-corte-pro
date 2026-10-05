@@ -30,10 +30,10 @@ const KNOWN_VARS = new Set([
   "N", "X", "Y", "Z", "I", "J", "F", "FC", "FP", "S", "T",
   "TOOLNAME", "TOOL_DIA", "SAFEZ", "XH", "YH", "ZH",
   "XMIN", "XMAX", "YMIN", "YMAX", "ZMIN", "ZMAX",
-  "FILENAME", "DATE", "TIME",
+  "FILENAME", "DATE", "TIME", "XLENGTH", "YLENGTH", "ZLENGTH",
 ]);
 
-const REQUIRED_BLOCKS = ["HEADER", "FOOTER", "RAPID_MOVE", "FEED_MOVE", "CW_ARC_MOVE", "CCW_ARC_MOVE", "TOOLCHANGE"];
+const REQUIRED_BLOCKS = ["HEADER", "RAPID_MOVE", "FEED_MOVE", "CW_ARC_MOVE", "CCW_ARC_MOVE", "TOOLCHANGE"];
 
 const unquote = (v: string) => v.trim().replace(/^"|"$/g, "");
 
@@ -62,9 +62,9 @@ export function parseVectricPp(source: string): ParsedVectricPp {
       continue;
     }
     if (current) {
-      // Linhas de template: strings entre aspas, concatenadas com &.
-      const parts = [...line.matchAll(/"([^"]*)"/g)].map((m) => m[1]!);
-      if (parts.length) blocks[current]!.push(parts.join(""));
+      // Uma linha inteiramente entre aspas é um registro Vectric; linhas mistas
+      // (como G100T"[T]"[X]) e sem aspas são registros literais do pós.
+      blocks[current]!.push(/^"[^"]*"$/.test(line) ? line.slice(1, -1) : line);
       continue;
     }
     const varMatch = /^VAR\s+(\w+)\s*=\s*\[(\w+)\|([AC])\|([A-Z]?)[^|\]]*\|(\d+)(?:\.(\d+))?\]/i.exec(line);
@@ -96,7 +96,7 @@ export function parseVectricPp(source: string): ParsedVectricPp {
   for (const tpl of Object.values(blocks).flat())
     for (const m of tpl.matchAll(/\[(\w+)\]/g)) {
       const token = m[1]!.toUpperCase();
-      if (!KNOWN_VARS.has(token)) unknown.add(token);
+      if (!/^\d+$/.test(token) && !KNOWN_VARS.has(token)) unknown.add(token);
     }
   if (unknown.size) throw new Error(`Variáveis não suportadas pelo sistema: ${[...unknown].map((t) => `[${t}]`).join(", ")}.`);
 
@@ -114,6 +114,7 @@ export interface PostContext {
   filename?: string;
   tools?: CncTool[];
   safeZ?: number;
+  sheet?: { width: number; height: number; thickness: number | null };
   bounds?: { xmin: number; xmax: number; ymin: number; ymax: number; zmin: number; zmax: number };
 }
 
@@ -122,6 +123,7 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
   let n = pp.lineNumbering?.start ?? 1;
   const lastOut: Record<string, number | string> = {};
   let ctx: PostContext = {};
+  let position = { x: 0, y: 0, z: 0 };
 
   const fmt = (token: string, value: number | string): string => {
     if (typeof value === "string") return value;
@@ -138,14 +140,19 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
     const out: string[] = [];
     for (const tpl of pp.blocks[block] ?? []) {
       let line = tpl;
+      // [91]/[93] são caracteres literais '['/']' no formato Vectric.
       for (const m of tpl.matchAll(/\[(\w+)\]/g)) {
         const token = m[1]!.toUpperCase();
+        if (/^\d+$/.test(token)) continue;
         if (token === "N") continue;
         const v = values[token];
+        if (v === undefined && !["X", "Y", "Z", "F", "FC", "FP", "I", "J"].includes(token))
+          throw new Error(`Valor [${token}] indisponível para o pós ${pp.name}.`);
         const omit = v === undefined || (pp.vars[token]?.mode === "C" && lastOut[token] === v);
         line = line.replace(m[0], omit ? "" : fmt(token, v!));
         if (v !== undefined) lastOut[token] = v;
       }
+      line = line.replace(/\[(\d+)\]/g, (_, code) => String.fromCharCode(Number(code)));
       line = line.replace(/\s{2,}/g, " ").trim();
       if (tpl.includes("[N]")) {
         line = line.replace("[N]", `N${n}`);
@@ -176,6 +183,9 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
       YMAX: ctx.bounds?.ymax,
       ZMIN: ctx.bounds?.zmin,
       ZMAX: ctx.bounds?.zmax,
+      XLENGTH: ctx.sheet?.width,
+      YLENGTH: ctx.sheet?.height,
+      ZLENGTH: ctx.sheet?.thickness ?? undefined,
       FILENAME: ctx.filename,
       DATE: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
       TIME: `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`,
@@ -200,18 +210,21 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
     name: pp.name,
     extension: pp.extension,
     lineEnding: pp.lineEnding,
-    header: (t, s) => { lastMotion = ""; return render("HEADER", base(t, s)); },
-    toolChange: (t, s) => { lastMotion = ""; return render("TOOLCHANGE", base(t, s)); },
+    header: (t, s) => { lastMotion = ""; position = { x: 0, y: 0, z: ctx.safeZ ?? 0 }; return render("HEADER", { ...base(t, s), X: position.x, Y: position.y, Z: position.z }); },
+    toolChange: (t, s) => { lastMotion = ""; return render("TOOLCHANGE", { ...base(t, s), X: position.x, Y: position.y, Z: position.z }); },
     segment: (name) =>
-      pp.blocks["NEW_SEGMENT"]?.length ? render("NEW_SEGMENT", {}) : [`(${name.replace(/[()]/g, "")})`],
-    rapid: (x, y, z) => motion("G0", "RAPID_MOVE", "RAPID_MOVE", { X: x, Y: y, Z: z ?? undefined }),
-    feed: (x, y, z, f) => motion("G1", "FIRST_FEED_MOVE", "FEED_MOVE", { X: x, Y: y, Z: z, F: f, FC: f, FP: f }, f),
-    arc: (cw, x, y, i, j, f) =>
-      cw
+      pp.blocks["NEW_SEGMENT"]?.length ? render("NEW_SEGMENT", {}) : [],
+    rapid: (x, y, z) => { position = { x, y, z: z ?? position.z }; return motion("G0", "RAPID_MOVE", "RAPID_MOVE", { X: x, Y: y, Z: z ?? undefined }); },
+    feed: (x, y, z, f) => { position = { x, y, z }; return motion("G1", "FIRST_FEED_MOVE", "FEED_MOVE", { X: x, Y: y, Z: z, F: f, FC: f, FP: f }, f); },
+    arc: (cw, x, y, i, j, f) => {
+      position = { ...position, x, y };
+      return cw
         ? motion("G2", "FIRST_CW_ARC_MOVE", "CW_ARC_MOVE", { X: x, Y: y, I: i, J: j, F: f, FC: f }, f)
-        : motion("G3", "FIRST_CCW_ARC_MOVE", "CCW_ARC_MOVE", { X: x, Y: y, I: i, J: j, F: f, FC: f }, f),
+        : motion("G3", "FIRST_CCW_ARC_MOVE", "CCW_ARC_MOVE", { X: x, Y: y, I: i, J: j, F: f, FC: f }, f);
+    },
     footer: () => render("FOOTER", base(0, 0)),
     endMark: "",
+    emitOriginComment: false,
   };
   post.setContext = (c: PostContext) => {
     ctx = { ...ctx, ...c };

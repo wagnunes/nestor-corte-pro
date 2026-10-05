@@ -179,7 +179,7 @@ export function generateTap(
     const t = tm.get(op.tool)!;
     if (tool === null) {
       raw.push(...post.header(t.number, t.spindle, cnc.author));
-      raw.push(`( PONTO ZERO: ${SHEET_ORIGIN_LABELS[origin].toUpperCase()} )`);
+      if (post.emitOriginComment !== false) raw.push(`( PONTO ZERO: ${SHEET_ORIGIN_LABELS[origin].toUpperCase()} )`);
       tool = t.number;
       toolsUsed.push(tool);
       firstMoveAfterChange = true;
@@ -329,9 +329,10 @@ export function generateTap(
       rapid(pos.x, pos.y, cnc.safeZ);
     }
   }
-  raw.push(...post.footer());
+  const footer = post.footer();
+  raw.push(...footer);
 
   const lines = raw.map((l, idx) => l.replace("[N]", `N${idx + 1}`));
-  lines.push(post.endMark);
+  if (footer.length || post.endMark) lines.push(post.endMark);
   return { text: lines.join(post.lineEnding) + post.lineEnding, lines, moves, toolsUsed };
 }
