@@ -1,22 +1,26 @@
-# Máquina sincronizada com a conta + zoom e formato real no editor de peças
+# Zoom e formato real da peça no editor de peças
 
-## 1. Máquina selecionada salva na conta
-Hoje a escolha fica só neste navegador. Passará a ficar na conta do usuário:
-- Ao escolher uma máquina, a escolha é gravada na conta (substitui a anterior); limpar a seleção apaga o registro.
-- Ao abrir a tela CNC em qualquer dispositivo, a máquina da conta é restaurada (cartão destacado, configurações, selo da simulação).
-- O navegador continua guardando uma cópia para abrir rápido e funcionar sem conexão; a conta prevalece quando disponível.
-- Se o perfil não existir no outro dispositivo, procura pelo mesmo nome; se ainda não achar, mostra aviso discreto e não seleciona nada.
+## Objetivo
 
-Observação: perfis Raizen/Mach Duo/Etools e os cadastrados em Máquinas existem em todos os dispositivos. Perfis criados só localmente (duplicados/salvos no navegador) só serão restaurados onde existirem.
+Na janela do editor de peças, a visualização deixa de ser um retângulo simples: passa a desenhar o contorno real da peça (o mesmo formato do DXF, com recortes internos passantes) e ganha zoom e arraste para inspeção de detalhes.
 
-## 2. Editor de peças: zoom e formato real
-- Desenhar o contorno real da peça (o mesmo usado no DXF/Nesting), incluindo recortes internos passantes; retângulo apenas quando não houver contorno válido.
-- Zoom com roda do mouse (centrado no cursor), arrastar para mover, botões +/−/Ajustar e duplo clique para reenquadrar.
-- Furos, canais, cotas e destaque continuam como hoje.
+## Mudanças
+
+1. **Formato real da peça**
+   - `PieceViewer` passa a usar a geometria física compartilhada já usada pelo Nesting/Plano/DXF (contorno externo + vazios de recortes internos passantes).
+   - Quando a peça não tiver contorno válido, mantém o retângulo como fallback, sem inventar geometria.
+   - Mantém o destaque visual atual do editor (preenchimento, contorno, grade, cotas e rótulos).
+
+2. **Zoom e arraste na visualização**
+   - Zoom pela roda do mouse ancorado no cursor, com limites mínimo/máximo, e arraste para mover a vista.
+   - Botões de +/− e "ajustar à tela" para controle rápido.
+   - O zoom afeta apenas a visualização do editor — não altera a peça, o DXF nem exportações.
+
+3. **Compatibilidade**
+   - A janela popup do editor (`pecas_.editar.$pieceId.tsx`) e o botão Editar em Peças continuam funcionando como hoje, incluindo a sincronização entre janelas.
 
 ## Detalhes técnicos
-- Migração: tabela `user_preferences` (user_id PK, active_machine_profile_id text, active_machine_profile_name text, timestamps) com GRANT a authenticated/service_role, RLS `auth.uid() = user_id`, trigger updated_at.
-- `src/lib/user-preferences.functions.ts`: server fns `getUserPreferences` / `setActiveMachineProfile` com `requireSupabaseAuth` (upsert).
-- `cnc.tsx`: `setActiveProfile` grava localStorage + server fn; efeito de restauração busca a preferência da conta e aplica após perfis/marcas carregados, com fallback por nome.
-- `PieceEditor.tsx` `PieceViewer`: usar `outerContour`/`throughCutouts` de `nesting-shapes.ts` em posição local (rotação 0) como paths SVG; estado de viewBox para zoom/pan.
-- Registrar regra no AGENTS.md (preferência da máquina por usuário no Supabase, localStorage como cache).
+
+- Reuso da geometria física compartilhada (mesma fonte do Nesting/Plano) — nada de reinterpretar DXF no editor.
+- Zoom com fator proporcional ao delta da roda (listener nativo não-passivo), pan com offset ancorado no cursor.
+- Testes existentes de etiquetas/nesting não são afetados; adicionar teste do fallback retangular quando não há contorno.
