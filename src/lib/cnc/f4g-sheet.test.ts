@@ -33,3 +33,26 @@ itXls("lê planilha Excel binária (.xls) do lote", async () => {
   expectXls(r.width).toBe(80);
   expectXls(r.labels["peca"]).toBe("194-Lateral");
 });
+
+import { edgesFromName, edgesFromObs } from "./f4g-sheet";
+describe("fitas de borda da planilha", () => {
+  it("lê letras do nome", () => {
+    const e = edgesFromName("1192676-Base F0.45E0.45D0.45T0.45");
+    expect([...e.keys()].sort()).toEqual(["bottom", "left", "right", "top"]);
+    expect(e.get("bottom")).toBe("0,45");
+    expect(edgesFromName("1198750-Lateral Dir F0.45T0.45").size).toBe(2);
+    expect(edgesFromName("247-Porta Esq 1").size).toBe(0);
+  });
+  it("lê observação Lam", () => {
+    expect([...edgesFromObs("Lam 1C e 1L")!].sort()).toEqual(["bottom", "left"]);
+    expect(edgesFromObs("Lam. 4L Porta Esq")!.size).toBe(4);
+    expect([...edgesFromObs(" Lam 2C 1L c/ furos")!].sort()).toEqual(["bottom", "left", "top"]);
+    expect(edgesFromObs("Enc. p/ Engrossar")).toBeNull();
+  });
+  it("aplica na peça mesclada", () => {
+    const row = parseF4gSheet(sheet).get("219571")!;
+    const p = mergeF4gWithSheet(parseF4g(f4g, "219571.f4g").piece, row, []);
+    expect(p.edgeBanding).toEqual({ top: true, bottom: true, left: true, right: true });
+    expect(p.edgeTapes?.top).toBe("FITA BRANCO15 0,45");
+  });
+});
