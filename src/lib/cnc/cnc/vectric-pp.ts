@@ -216,10 +216,12 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
       pp.blocks["NEW_SEGMENT"]?.length ? render("NEW_SEGMENT", {}) : [],
     rapid: (x, y, z) => { position = { x, y, z: z ?? position.z }; return motion("G0", "RAPID_MOVE", "RAPID_MOVE", { X: x, Y: y, Z: z ?? undefined }); },
     feed: (x, y, z, f) => { position = { x, y, z }; return motion("G1", "FIRST_FEED_MOVE", "FEED_MOVE", { X: x, Y: y, Z: z, F: f, FC: f, FP: f }, f); },
-    arc: (cw, x, y, i, j, f) =>
-      cw
+    arc: (cw, x, y, i, j, f) => {
+      position = { ...position, x, y };
+      return cw
         ? motion("G2", "FIRST_CW_ARC_MOVE", "CW_ARC_MOVE", { X: x, Y: y, I: i, J: j, F: f, FC: f }, f)
-        : motion("G3", "FIRST_CCW_ARC_MOVE", "CCW_ARC_MOVE", { X: x, Y: y, I: i, J: j, F: f, FC: f }, f),
+        : motion("G3", "FIRST_CCW_ARC_MOVE", "CCW_ARC_MOVE", { X: x, Y: y, I: i, J: j, F: f, FC: f }, f);
+    },
     footer: () => render("FOOTER", base(0, 0)),
     endMark: "",
     emitOriginComment: false,
