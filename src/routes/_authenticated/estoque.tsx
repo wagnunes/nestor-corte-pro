@@ -64,6 +64,7 @@ export const Route = createFileRoute("/_authenticated/estoque")({
 function EstoquePage() {
   const listAll = useServerFn(listAllOffcuts);
   const del = useServerFn(deleteOffcut);
+  const create = useServerFn(createOffcuts);
   const qc = useQueryClient();
   const { data, isLoading, error } = useQuery({
     queryKey: ["offcuts", "all"],
