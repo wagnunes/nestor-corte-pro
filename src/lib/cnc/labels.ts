@@ -121,11 +121,23 @@ function moduleOf(piece: Piece): string {
   return "—";
 }
 
+/** Remove códigos de fita (F0.45, E0.45, D0.45, T0.45...) da descrição exibida na etiqueta. */
+function stripEdgeCodes(name: string): string {
+  const stripped = name.replace(
+    /(?:(?<=^|[\s._\-/])[FTED]\d+(?:[.,]\d+)?(?=[\s._\-/FTED]|$)[\s,]*)+/g,
+    (run) => {
+      const tokens = run.match(/[FTED]\d+(?:[.,]\d+)?/g) ?? [];
+      return tokens.length >= 2 || (tokens.length === 1 && /[.,]/.test(tokens[0]!)) ? "" : run;
+    },
+  );
+  return stripped.replace(/\s{2,}/g, " ").trim();
+}
+
 /** Evita duplicar a descrição quando ela já aparece no código (ex.: "1401 / AILAT_GAV_DIR - AILAT_GAV_DIR"). */
 function dedupePieceLabel(code: string, name: string | null | undefined): string {
   const c = (code || "").trim();
-  const n = (name || "").trim();
-  if (!c) return n;
+  const n = stripEdgeCodes((name || "").trim());
+  if (!c) return n || "—";
   if (!n || n === c) return c;
   const norm = (s: string) => s.replace(/[\s_\-\/]+/g, "").toUpperCase();
   if (norm(c).includes(norm(n))) return c;
