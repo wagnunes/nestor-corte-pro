@@ -20,6 +20,8 @@ export type Database = {
           id: string
           logo_path: string | null
           name: string
+          post_name: string | null
+          post_source: string | null
           profile_names: string[]
           updated_at: string
           user_id: string
@@ -29,6 +31,8 @@ export type Database = {
           id?: string
           logo_path?: string | null
           name: string
+          post_name?: string | null
+          post_source?: string | null
           profile_names?: string[]
           updated_at?: string
           user_id: string
@@ -38,6 +42,8 @@ export type Database = {
           id?: string
           logo_path?: string | null
           name?: string
+          post_name?: string | null
+          post_source?: string | null
           profile_names?: string[]
           updated_at?: string
           user_id?: string
