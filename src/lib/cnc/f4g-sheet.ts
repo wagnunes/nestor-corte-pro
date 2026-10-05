@@ -83,18 +83,62 @@ export function parseF4gSheetRows(lines: string[][]): Map<string, F4gSheetRow> {
   return rows;
 }
 
+type Edge = "top" | "bottom" | "left" | "right";
+const LETTER: Record<string, Edge> = { F: "bottom", T: "top", E: "left", D: "right" };
+
+/** Códigos no nome da peça: F=baixo, T=cima, E=esquerda, D=direita + espessura. */
+export function edgesFromName(name: string | null): Map<Edge, string> {
+  const out = new Map<Edge, string>();
+  if (!name) return out;
+  for (const m of name.matchAll(/(?:^|[\s\d])([FTED])(\d+(?:[.,]\d+)?)(?=[FTED]|\s|$)/g)) {
+    out.set(LETTER[m[1]!]!, m[2]!.replace(".", ","));
+  }
+  return out;
+}
+
+/** Observação "Lam 4L", "Lam 1C e 2L", "Lam 2C 1L": C=comprimento (baixo/cima), L=largura (esq/dir). */
+export function edgesFromObs(obs: string | null): Set<Edge> | null {
+  const m = obs?.match(/\bLam\.?\s*((?:\d\s*[CL]\b[\s,e]*)+)/i);
+  if (!m) return null;
+  const out = new Set<Edge>();
+  for (const p of m[1]!.matchAll(/(\d)\s*([CL])/gi)) {
+    const n = Number(p[1]);
+    if (n >= 4) { (["top", "bottom", "left", "right"] as Edge[]).forEach((e) => out.add(e)); continue; }
+    const seq: Edge[] = p[2]!.toUpperCase() === "C" ? ["bottom", "top"] : ["left", "right"];
+    seq.slice(0, n).forEach((e) => out.add(e));
+  }
+  return out;
+}
+
 export function mergeF4gWithSheet(piece: Piece, row: F4gSheetRow, warnings: string[]): Piece {
   const near = (a: number | null, b: number | null) => a === null || b === null || Math.abs(a - b) < 0.05;
   if (!near(row.length, piece.width) || !near(row.width, piece.height)) {
     warnings.push(`${row.program}: medidas da planilha (${row.length}×${row.width}) diferem do .f4g (${piece.width}×${piece.height}); mantida a do .f4g.`);
   }
   const L = row.labels;
+  const material = row.material ?? piece.material;
+  const byName = edgesFromName(L["peca"] ?? null);
+  const byObs = edgesFromObs(L["obs"] ?? null);
+  const tapes: Record<Edge, string | null> = { top: null, bottom: null, left: null, right: null };
+  if (byName.size) {
+    for (const [e, t] of byName) tapes[e] = `FITA ${material} ${t}`;
+    if (byObs && byObs.size !== byName.size) {
+      warnings.push(`${row.program}: fitas do nome (${byName.size} lado(s)) diferem da observação (${byObs.size}); mantido o nome.`);
+    }
+  } else if (byObs) {
+    for (const e of byObs) tapes[e] = `FITA ${material}`;
+  }
+  const has = Object.values(tapes).some(Boolean);
   return {
     ...piece,
-    material: row.material ?? piece.material,
+    material,
     name: L["peca"] ?? piece.name,
     quantity: row.quantity && row.quantity >= 1 ? Math.round(row.quantity) : piece.quantity,
     module: L["mod"] ? { number: L["mod"], description: null } : piece.module ?? null,
+    edgeBanding: has
+      ? { top: !!tapes.top, bottom: !!tapes.bottom, left: !!tapes.left, right: !!tapes.right }
+      : piece.edgeBanding,
+    edgeTapes: has ? tapes : piece.edgeTapes ?? null,
     operations: piece.operations,
   };
 }
