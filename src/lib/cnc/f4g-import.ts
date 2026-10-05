@@ -35,10 +35,10 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     if (f) fields[f[1]!.toLowerCase()] = f[2]!.trim() || null;
   }
 
-  if (header.isinch === "1") throw new Error(`${fileName}: programa em polegadas não é suportado.`);
-  const width = num(header.l);
-  const height = num(header.h);
-  const thickness = num(header.t);
+  if (header["isinch"] === "1") throw new Error(`${fileName}: programa em polegadas não é suportado.`);
+  const width = num(header["l"]);
+  const height = num(header["h"]);
+  const thickness = num(header["t"]);
   if (!width || width <= 0 || !height || height <= 0) {
     throw new Error(`${fileName}: cabeçalho sem medidas válidas (l/h).`);
   }
@@ -80,12 +80,12 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     warnings.push(`${fileName} linha ${i + 1}: comando G${g[0]} não interpretado — ignorado.`);
   });
 
-  const qty = num(fields.quantity ?? undefined);
+  const qty = num(fields["quantity"] ?? undefined);
   const piece: Piece = {
     id,
     code,
-    name: fields.peca ?? fields.programname ?? code,
-    material: fields.material ?? NOT_INFORMED,
+    name: fields["peca"] ?? fields["programname"] ?? code,
+    material: fields["material"] ?? NOT_INFORMED,
     thickness,
     width,
     height,
