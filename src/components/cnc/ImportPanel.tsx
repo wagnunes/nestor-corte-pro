@@ -311,7 +311,7 @@ export function ImportPanel() {
         />
         <DropZone
           title="Programas Felder (.f4g)"
-          accept=".f4g,.xls,.tsv,.txt"
+          accept=".f4g,.xls,.xlsx,.tsv,.txt"
           hint="Um programa por peça · vários arquivos de uma vez"
           multiple
           onFiles={handleF4gFiles}
