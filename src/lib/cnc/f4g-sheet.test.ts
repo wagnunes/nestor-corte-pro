@@ -31,5 +31,5 @@ itXls("lê planilha Excel binária (.xls) do lote", async () => {
   expectXls(r.material).toBe("BETON MATT ARAUCO18");
   expectXls(r.length).toBe(2385);
   expectXls(r.width).toBe(80);
-  expectXls(r.labels.peca).toBe("194-Lateral");
+  expectXls(r.labels["peca"]).toBe("194-Lateral");
 });
