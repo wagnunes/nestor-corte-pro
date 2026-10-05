@@ -268,6 +268,7 @@ function CncPage() {
     save({ tools: cnc.tools.map((t, k) => (k === i ? { ...t, ...patch } : t)) });
 
   const [tab, setTab] = useState<"simulacao" | "configuracoes">("simulacao");
+  const activeProfile = activeProfileId ? profiles.find((p) => p.id === activeProfileId) : undefined;
 
   return (
     <div className="cnc-page sheet-workspace-page flex min-h-0 flex-col">
@@ -701,7 +702,7 @@ function CncPage() {
           </div>
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <ToolpathSimulation result={r} pieces={pieces} tools={cnc.tools} summary={
+            <ToolpathSimulation result={r} pieces={pieces} tools={cnc.tools} machine={activeProfile ? { name: activeProfile.name, logo: profileLogo(activeProfile, brands) } : { name: "Nenhuma máquina selecionada", logo: null }} summary={
               <div className="divide-y divide-border">
                 <div className="p-3">
                   <p className="tech-label mb-2">Operações programadas</p>
