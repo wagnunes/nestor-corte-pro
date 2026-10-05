@@ -2,13 +2,21 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowDown, ArrowUp, Package, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Package, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { deleteOffcut, listAllOffcuts } from "@/lib/offcuts.functions";
+import { createOffcuts, deleteOffcut, listAllOffcuts } from "@/lib/offcuts.functions";
 import { OFFCUT_MIN } from "@/lib/cnc/offcuts";
 import { fmt } from "@/lib/cnc/geometry";
 import { cn } from "@/lib/utils";
