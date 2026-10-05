@@ -33,7 +33,7 @@
 - Vectric .pp vira PostProcessor comum: sem FOOTER, emite só registros declarados e resolve dimensões da chapa real, bloqueando valores ausentes para não inventar comandos. Raizen permanece byte-idêntico com validação exclusiva; posts ficam no projeto e a extensão vem de FILE_EXTENSION.
 - Conjuntos de ferramentas por máquina ficam na tabela `tool_presets` (jsonb, RLS por user_id) via server fns autenticadas, separados dos perfis de máquina locais.
 - Sinal das coordenadas é por pós (`CustomPost.negativeCoords`, padrão negativo para nomes TURBO_DUO; Raizen positivo): no modo negativo o .TAP só desloca X/Y para o canto escolhido (`toMachineXY`), sem espelhar nem trocar G2/G3; limites do pós e simulação usam a mesma conversão.
-- Logos dos perfis CNC são associados pela marca no nome da máquina ou no início do nome do perfil, sem exigir igualdade exata — perfis com descrição adicional preservam a identidade visual sem alterar dados salvos.
+- Logos de perfis CNC casam pela marca no nome da máquina ou início do perfil, sem igualdade exata — preserva a identidade sem alterar dados.
 - Built-in machine profiles may be renamed or deleted with tombstones; brand-managed profiles remain until changed in Machines — this respects operator control without recreating deleted entries.
 - Perfis permanentes de marcas cadastradas vêm da tabela `machine_brands` (logo no bucket privado `machine-logos`, RLS por user_id) e são mesclados aos perfis locais por `brandId` — marcas fixas no código continuam como fallback.
 - CNC settings edits update the selected profile by ID and the current project together; unselected settings affect only the project — this prevents cross-machine configuration leakage.
