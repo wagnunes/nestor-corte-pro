@@ -91,3 +91,46 @@ describe("configuração e prévia de etiquetas", () => {
     expect(labelSvg(label, { visibleFields: { project: false }, offsets: { project: { x: 2, y: 0 } } })).not.toContain('data-label-element="project"');
   });
 });
+
+describe("códigos de fita na descrição da peça", () => {
+  const piece = (over: Partial<Piece>): Piece => ({
+    id: "p1", code: "222936", name: "222936 - Base", material: "MDF BRANCO", thickness: 18,
+    width: 451, height: 314, quantity: 1, grainDirection: "vertical", rotationLocked: false,
+    edgeBanding: { top: true, bottom: true, left: true, right: true },
+    edgeTapes: { top: "FITA MDF 0,45", bottom: "FITA MDF 0,45", left: "FITA MDF 0,45", right: "FITA MDF 0,45" },
+    face: "TOP", operations: [], origin: { file: "222936.f4g", line: null, jsonPath: null },
+    ...over,
+  });
+  const project = {
+    id: "proj", name: "Projeto teste", client: "Cliente teste", projectRef: "", responsible: "",
+    date: "", notes: "",
+    settings: {
+      sheet: { width: 2740, height: 1840, margin: 10, gap: 12, material: "MDF BRANCO" },
+      unit: "mm", origin: "bottom-left", scale: "1:1", precision: 2,
+      allowRotation: true, grainMandatory: false, dogbone: "OFF", defaultToolDiameter: 8,
+    },
+  } as unknown as Project;
+
+  it("remove os códigos de fita do nome exibido na etiqueta, mantendo o restante", () => {
+    const labels = buildLabels(project, [
+      piece({ name: "Base F0.45E0.45D0.45T0.45" }),
+      piece({ id: "p2", code: "222937", name: "222937 - Lateral F0.45 T0.45" }),
+      piece({ id: "p3", code: "222938", name: "222938 - Prateleira T19" }),
+    ], null);
+    const shown = labels.map((l) => l.piece);
+    expect(shown[0]).toBe("222936 - Base");
+    expect(shown[1]).toBe("222937 - Lateral");
+    expect(shown[2]).toBe("222938 - Prateleira T19");
+    const svg = labelSvg(labels[0]!);
+    expect(svg).toContain("Peça: 222936 - Base");
+    expect(svg).not.toContain("F0.45");
+  });
+
+  it("usa apenas o código quando o nome é só códigos de fita", () => {
+    const labels = buildLabels(project, [piece({ name: "F0.45E0.45D0.45T0.45" })], null);
+    expect(labels[0]!.piece).toBe("222936");
+    const svg = labelSvg(labels[0]!);
+    expect(svg).toContain("Peça: 222936");
+    expect(svg).not.toContain("0.45");
+  });
+});
