@@ -99,7 +99,7 @@ describe("parseVectricPp", () => {
   it("aceita pós sem FOOTER e não inventa linhas de encerramento", () => {
     const bad = SAMPLE_PP.replace(/begin FOOTER[\s\S]*$/, "");
     const pp = parseVectricPp(bad);
-    expect(pp.blocks.FOOTER).toBeUndefined();
+    expect(pp.blocks["FOOTER"]).toBeUndefined();
     expect(vectricPostProcessor(pp).footer()).toEqual([]);
   });
 
@@ -112,8 +112,8 @@ describe("parseVectricPp", () => {
     const source = readFileSync(new URL("../__fixtures__/Felder_F4Integrate_mm.f4g.pp", import.meta.url), "utf8");
     const pp = parseVectricPp(source);
     expect(pp.extension).toBe("f4g");
-    expect(pp.blocks.FOOTER).toBeUndefined();
-    expect(pp.blocks.HEADER).toContain("l=[XLENGTH]");
+    expect(pp.blocks["FOOTER"]).toBeUndefined();
+    expect(pp.blocks["HEADER"]).toContain("l=[XLENGTH]");
     const post = vectricPostProcessor(pp);
     post.setContext?.({ filename: "CHAPA.f4g", tools: TEST_CNC_SETTINGS.tools, safeZ: 20, sheet: { width: 444, height: 60, thickness: 15 } });
     const g = generateTap([rectOp], { ...TEST_CNC_SETTINGS, rampEnabled: false }, post, SHEET);

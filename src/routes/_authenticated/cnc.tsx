@@ -87,7 +87,7 @@ function CncPage() {
       const customPosts = [...(cnc.customPosts ?? []), { id, name: parsed.name, extension: parsed.extension, source: text }];
       save({ customPosts, activePostId: id, postProcessor: parsed.name });
       toast.success(
-        `Pós "${parsed.name}" importado: saída .${parsed.extension}, ${Object.keys(parsed.blocks).length} blocos reconhecidos.${parsed.blocks.FOOTER?.length ? "" : " Sem bloco de encerramento (FOOTER) no arquivo original."} Ele já está ativo.`,
+        `Pós "${parsed.name}" importado: saída .${parsed.extension}, ${Object.keys(parsed.blocks).length} blocos reconhecidos.${parsed.blocks["FOOTER"]?.length ? "" : " Sem bloco de encerramento (FOOTER) no arquivo original."} Ele já está ativo.`,
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Falha ao ler o arquivo de pós-processador.");
