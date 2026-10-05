@@ -50,6 +50,7 @@ function AuthPage() {
       if (mode === "login") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        void supabase.rpc("ensure_my_org").then(() => supabase.rpc("log_event", { _action: "login" }));
         await navigate({ to: "/", replace: true });
       } else if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({

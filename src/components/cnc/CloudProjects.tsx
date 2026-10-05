@@ -1,13 +1,16 @@
 import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CloudUpload, FolderOpen, LogOut, FilePlus2, Trash2 } from "lucide-react";
+import { CloudUpload, FolderOpen, LogOut, FilePlus2, Trash2, UserCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useCnc } from "@/lib/cnc/store";
 import { deleteProject, listProjects } from "@/lib/projects.functions";
+import { logEvent } from "@/lib/saas.functions";
+import { useAccount } from "@/lib/use-account";
 import { supabase } from "@/integrations/supabase/client";
 
 export function CloudProjects() {
@@ -18,6 +21,8 @@ export function CloudProjects() {
   const navigate = useNavigate();
   const list = useServerFn(listProjects);
   const del = useServerFn(deleteProject);
+  const audit = useServerFn(logEvent);
+  const account = useAccount();
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => list(), enabled: open });
 
   async function save() {
@@ -57,6 +62,7 @@ export function CloudProjects() {
   }
 
   async function signOut() {
+    try { await audit({ data: { action: "logout" } }); } catch { /* sem bloqueio */ }
     await queryClient.cancelQueries();
     queryClient.clear();
     newProject();
@@ -71,7 +77,17 @@ export function CloudProjects() {
       </span>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}><FolderOpen /> Projetos</Button>
       <Button size="sm" onClick={save} disabled={saving}><CloudUpload /> {saving ? "Salvando…" : "Salvar"}</Button>
-      <Button variant="outline" size="sm" onClick={signOut} title="Sair" aria-label="Sair" className="size-8 px-0"><LogOut /></Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild><Button variant="outline" size="sm" aria-label="Conta" className="size-8 px-0"><UserCircle /></Button></DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem asChild><Link to="/conta">Minha conta</Link></DropdownMenuItem>
+          <DropdownMenuItem asChild><Link to="/empresa">Minha empresa</Link></DropdownMenuItem>
+          <DropdownMenuItem asChild><Link to="/assinatura">Minha assinatura</Link></DropdownMenuItem>
+          {account.data?.isPlatformAdmin && <DropdownMenuItem asChild><Link to="/plataforma">Painel da Plataforma</Link></DropdownMenuItem>}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={signOut}><LogOut /> Sair</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>Projetos salvos</DialogTitle></DialogHeader>
