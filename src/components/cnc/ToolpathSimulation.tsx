@@ -530,7 +530,7 @@ export function ToolpathSimulation({ result, pieces, tools, summary }: { result:
         </div>
       </div>
 
-      <div className="grid min-h-0 min-w-0 flex-1 lg:grid-cols-[minmax(190px,215px)_minmax(0,1fr)] xl:grid-cols-[minmax(190px,215px)_minmax(0,1fr)_minmax(200px,225px)]">
+      <div className="grid min-h-0 min-w-0 flex-1 lg:grid-cols-[minmax(190px,215px)_minmax(0,1fr)_minmax(200px,225px)]">
         <aside className="sheet-workspace-side min-w-0 space-y-4 overflow-y-auto border-b border-border bg-muted/45 p-3 lg:border-b-0 lg:border-r" aria-label="Informações da simulação">
           <div>
             <label htmlFor="simulation-focus" className="tech-label mb-1.5 block">Enquadramento</label>
@@ -747,7 +747,7 @@ export function ToolpathSimulation({ result, pieces, tools, summary }: { result:
             </div>
           </div>
         </div>
-        {summary && <aside className="sheet-workspace-side min-w-0 overflow-y-auto border-t border-border bg-muted/45 xl:border-l xl:border-t-0" aria-label="Resumo e validação do arquivo">{summary}</aside>}
+        {summary && <aside className="sheet-workspace-side min-w-0 overflow-y-auto border-t border-border bg-muted/45 lg:border-l lg:border-t-0" aria-label="Resumo e validação do arquivo">{summary}</aside>}
       </div>
     </div>
   );
