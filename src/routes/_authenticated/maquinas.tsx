@@ -1,12 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Plus, Save, Trash2, Upload, X } from "lucide-react";
+import { FileCode, Plus, Save, Trash2, Upload, X } from "lucide-react";
 import { z } from "zod";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { supabase } from "@/integrations/supabase/client";
 import { ensureBrandProfiles, fetchMachineBrands, LOGO_BUCKET, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { loadProfiles, saveProfiles } from "@/lib/cnc/cnc/profiles";
+import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
 
 export const Route = createFileRoute("/_authenticated/maquinas")({
   head: () => ({
@@ -36,6 +37,8 @@ function MaquinasPage() {
   const [profilesText, setProfilesText] = useState<string[]>([]);
   const [newProfile, setNewProfile] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [postFile, setPostFile] = useState<File | null>(null);
+  const [removePost, setRemovePost] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const reload = async () => {
