@@ -167,18 +167,19 @@ export function orientPieceToGrainY(piece: Piece): Piece {
     width: h,
     height: w,
     grainDirection: "vertical",
+    // (x,y) → (h−y, x): y=0 (baixo) vai para x=h (direita); y=h (cima) para x=0 (esquerda).
     edgeBanding: {
       top: piece.edgeBanding.right,
       bottom: piece.edgeBanding.left,
-      left: piece.edgeBanding.bottom,
-      right: piece.edgeBanding.top,
+      left: piece.edgeBanding.top,
+      right: piece.edgeBanding.bottom,
     },
     edgeTapes: piece.edgeTapes
       ? {
           top: piece.edgeTapes.right,
           bottom: piece.edgeTapes.left,
-          left: piece.edgeTapes.bottom,
-          right: piece.edgeTapes.top,
+          left: piece.edgeTapes.top,
+          right: piece.edgeTapes.bottom,
         }
       : (piece.edgeTapes ?? null),
     contour: piece.contour ? piece.contour.map((pt) => rot(pt.x, pt.y)) : (piece.contour ?? null),
