@@ -132,9 +132,33 @@ function CncPage() {
   const applyProfileById = (id: string) => {
     const p = profiles.find((x) => x.id === id);
     if (!p) return;
-    setProject({ ...project, settings: { ...project.settings, cnc: applyProfile(p, cnc) } });
+    let next = applyProfile(p, cnc);
+    // Marca cadastrada com pós-processador associado: registra no projeto e ativa.
+    const brand = p.brandId ? brands.find((b) => b.id === p.brandId) : undefined;
+    if (brand?.post_source && brand.post_name) {
+      const posts = [...(next.customPosts ?? [])];
+      const existing = posts.find((x) => x.name === brand.post_name && x.source === brand.post_source);
+      if (existing) {
+        next = { ...next, activePostId: existing.id, postProcessor: existing.name };
+      } else {
+        try {
+          const parsed = parseVectricPp(brand.post_source);
+          const postId = `pp-brand-${brand.id}`;
+          const withoutOld = posts.filter((x) => x.id !== postId);
+          next = {
+            ...next,
+            customPosts: [...withoutOld, { id: postId, name: parsed.name, extension: parsed.extension, source: brand.post_source }],
+            activePostId: postId,
+            postProcessor: parsed.name,
+          };
+        } catch {
+          toast.error(`O pós-processador salvo na marca "${brand.name}" é inválido. Corrija na tela Máquinas.`);
+        }
+      }
+    }
+    setProject({ ...project, settings: { ...project.settings, cnc: next } });
     setActiveProfileId(id);
-    toast.success(`Perfil "${p.name}" selecionado — alterações salvas automaticamente.`);
+    toast.success(`Perfil "${p.name}" selecionado — alterações salvas automaticamente.${brand?.post_name ? ` Pós "${brand.post_name}" ativado.` : ""}`);
   };
 
   const duplicateProfile = (id: string) => {
