@@ -124,7 +124,7 @@ describe("parseVectricPp", () => {
     expect(g.text).toContain("G0X100.000Y200.000");
     expect(g.text).not.toMatch(/\[XLENGTH\]|\[91\]|\( PONTO ZERO:/);
     expect(g.text).not.toContain("M30");
-    expect(g.lines.at(-1)).toBe("");
+    expect(g.lines.at(-1)).toBe("G0Z20.080");
 
     const noThickness = vectricPostProcessor(pp);
     noThickness.setContext?.({ sheet: { width: 444, height: 60, thickness: null } });

@@ -329,9 +329,10 @@ export function generateTap(
       rapid(pos.x, pos.y, cnc.safeZ);
     }
   }
-  raw.push(...post.footer());
+  const footer = post.footer();
+  raw.push(...footer);
 
   const lines = raw.map((l, idx) => l.replace("[N]", `N${idx + 1}`));
-  if (post.endMark) lines.push(post.endMark);
+  if (footer.length || post.endMark) lines.push(post.endMark);
   return { text: lines.join(post.lineEnding) + post.lineEnding, lines, moves, toolsUsed };
 }
