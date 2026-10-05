@@ -1,0 +1,53 @@
+[version]
+versioninfo='1.7.5.185'
+[/version]
+[header]
+l=451
+h=314
+t=15
+isinch=0
+area='AD1'
+offsetx=0
+offsety=0
+offsetz=0
+rawxm=0
+rawym=0
+rawzm=0
+rawxp=0
+rawyp=0
+rawzp=0
+outfit='Default'
+microlinearfilter=0
+comment=''
+sequenceorder='ProgramSequences'
+[/header]
+
+G107P"TemplateDivinize"X(451/2)Y(314/2)V1W0S0Q0:
+{Material}=|' '|;
+{ProgramName}=|' '|;
+{Mirror}=|' '|;
+{Quantity}=|' '|;
+{OptQuantity}=|' '|;
+{Angle}=|' '|;
+{Length}=|' '|;
+{Width}=|' '|;
+{projeto}=|' '|;
+{cliente}=|' '|;
+{id}=|' '|;
+{peca}=|' '|;
+{dimensao}=|' '|;
+{chapa}=|' '|;
+{obs}=|' '|;
+{mod}=|' '|;
+{programaa}=|' '|;
+{programab}=|' '|
+
+M21G241T1004Z(-t-0,2);(-t-0,2)D0I10J0K1V1S0B1
+G90G231T1004X-3Y296Z-8U1K457P7R3O0W1S0;20
+G90G81D4;1X103.5Y37Z+5F2000U0S6000
+G90G81D4;1X71.5Y37Z+5F2000U0S6000
+G90G81D4;1X379.5Y37Z+5F2000U0S6000
+G90G81D4;1X347.5Y37Z+5F2000U0S6000
+G90G81D4;1X233.9Y55Z+5F2000U0S6000
+G90G81D4;1X233.9Y240Z+5F2000U0S6000
+

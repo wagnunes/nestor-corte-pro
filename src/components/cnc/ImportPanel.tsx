@@ -24,6 +24,7 @@ import { detectRhexScale, isRhexData, parseRhex, parseRhexBatch } from "@/lib/cn
 import { validateOcrImport, type OcrValidationReport } from "@/lib/cnc/ocr-validation";
 import { NOT_INFORMED } from "@/lib/cnc/types";
 import { applyImportedSheet } from "@/lib/cnc/import-sheet";
+import { parseF4g } from "@/lib/cnc/f4g-import";
 import { Button } from "@/components/ui/button";
 import csvLogo from "@/assets/csv-logo.png.asset.json";
 import pdfLogo from "@/assets/pdf-logo.png.asset.json";
@@ -122,6 +123,28 @@ export function ImportPanel() {
 
   /** Importação de JSON em lote: cada arquivo é detectado (RHEX / Promob / genérico)
    *  e as peças de todos os arquivos são consolidadas em uma única importação. */
+  const handleF4gFiles = async (files: File[]) => {
+    const pieces: PromobResult["pieces"] = [];
+    const warnings: string[] = [];
+    let size = 0;
+    for (const f of files) {
+      const text = await f.text();
+      size += text.length;
+      try {
+        const r = parseF4g(text, f.name);
+        pieces.push(r.piece);
+        warnings.push(...r.warnings);
+      } catch (e) {
+        toast.error((e as Error).message);
+      }
+    }
+    if (!pieces.length) return;
+    setPieces(pieces, "json");
+    registerFile({ name: pieces.length === 1 ? files[0]!.name : `${pieces.length} programas .f4g (lote)`, kind: "JSON", size });
+    toast.success(`${pieces.length} peça(s) importada(s) de programas Felder (.f4g).`);
+    if (warnings.length) toast.warning(`${warnings.length} comando(s) não interpretado(s) foram ignorados: ${warnings.slice(0, 3).join(" · ")}${warnings.length > 3 ? " …" : ""}`, { duration: 10000 });
+  };
+
   const handleJsonFiles = async (files: File[]) => {
     const allPieces: PromobResult["pieces"] = [];
     const structure: string[] = [];
@@ -231,7 +254,7 @@ export function ImportPanel() {
     <div>
       <h2 className="tech-label mb-2 mt-3">Importar arquivos</h2>
 
-      <div className="grid gap-2 xl:grid-cols-4">
+      <div className="grid gap-2 xl:grid-cols-5">
         <DropZone
           title="Arquivo CSV (peças)"
           accept=".csv,.txt"
@@ -251,6 +274,13 @@ export function ImportPanel() {
           hint="Vários arquivos de uma vez — materiais e peças consolidados · unidade detectada e corrigida"
           multiple
           onFiles={handleRhexFiles}
+        />
+        <DropZone
+          title="Programas Felder (.f4g)"
+          accept=".f4g"
+          hint="Um programa por peça · vários arquivos de uma vez"
+          multiple
+          onFiles={handleF4gFiles}
         />
 
 
