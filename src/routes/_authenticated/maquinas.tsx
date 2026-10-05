@@ -134,6 +134,24 @@ function MaquinasPage() {
               <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-xs" />
             </span>
           </label>
+          <label className="block text-sm">Pós-processador (.pp, opcional)
+            <span className="mt-1 flex items-center gap-2 rounded border border-dashed border-input px-2 py-2 text-xs text-muted-foreground">
+              <FileCode className="size-4" />
+              <input type="file" accept=".pp" onChange={(e) => { setPostFile(e.target.files?.[0] ?? null); setRemovePost(false); }} className="text-xs" />
+            </span>
+          </label>
+          {editing?.post_name && !postFile && !removePost && (
+            <p className="flex items-center justify-between rounded bg-secondary/40 px-2 py-1 text-xs">
+              <span>Pós atual: <strong>{editing.post_name}</strong></span>
+              <button type="button" onClick={() => setRemovePost(true)} className="text-destructive" aria-label="Remover pós-processador"><X className="size-3.5" /></button>
+            </p>
+          )}
+          {removePost && !postFile && (
+            <p className="flex items-center justify-between rounded bg-destructive/10 px-2 py-1 text-xs text-destructive">
+              <span>O pós-processador será removido ao salvar.</span>
+              <button type="button" onClick={() => setRemovePost(false)} className="underline">Desfazer</button>
+            </p>
+          )}
           <div className="space-y-2 text-sm">
             <p>Perfis permanentes</p>
             <div className="flex gap-2">
@@ -167,6 +185,9 @@ function MaquinasPage() {
                 {b.logoUrl ? <img src={b.logoUrl} alt={`Logo ${b.name}`} className="max-h-full max-w-full object-contain" /> : <span className="text-xs text-muted-foreground">Sem logo</span>}
               </div>
               <p className="font-semibold">{b.name}</p>
+              <p className="text-xs text-muted-foreground">
+                {b.post_name ? <>Pós: <strong className="text-foreground">{b.post_name}</strong></> : "Sem pós-processador"}
+              </p>
               <ul className="text-xs text-muted-foreground">
                 {(b.profile_names.length ? b.profile_names : [b.name]).map((p) => <li key={p}>• {p}</li>)}
               </ul>
