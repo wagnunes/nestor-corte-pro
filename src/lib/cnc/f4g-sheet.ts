@@ -159,6 +159,7 @@ export function mergeF4gWithSheet(piece: Piece, row: F4gSheetRow, warnings: stri
   return {
     ...piece,
     material,
+    thickness,
     name: L["peca"] ?? piece.name,
     quantity: row.quantity && row.quantity >= 1 ? Math.round(row.quantity) : piece.quantity,
     module: L["mod"] ? { number: L["mod"], description: null } : piece.module ?? null,
