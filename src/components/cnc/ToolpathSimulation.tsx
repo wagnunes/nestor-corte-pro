@@ -246,7 +246,9 @@ export function zoomViewAt(view: ViewBox, baseView: ViewBox, factor: number, anc
   };
 }
 
-export function ToolpathSimulation({ result, pieces, tools, summary }: { result: SheetTapResult; pieces: Piece[]; tools: CncTool[]; summary?: ReactNode }) {
+export type SimulationMachine = { name: string; logo: string | null };
+
+export function ToolpathSimulation({ result, pieces, tools, summary, machine }: { result: SheetTapResult; pieces: Piece[]; tools: CncTool[]; summary?: ReactNode; machine?: SimulationMachine }) {
   const { sheet } = result;
   const motions = useMemo(() => simulationMotions(result.moves, tools, { width: sheet.width, height: sheet.height, origin: result.sheetOrigin ?? "bl", negative: result.negativeCoords }), [result.moves, tools, sheet.width, sheet.height, result.sheetOrigin, result.negativeCoords]);
   const sequence = useMemo(() => simulationSequence(motions, result.ops), [motions, result.ops]);
@@ -642,6 +644,15 @@ export function ToolpathSimulation({ result, pieces, tools, summary }: { result:
             onPointerLeave={endDrag}
           >
             <CoordinateAxes className="bottom-3 left-3" />
+            {machine && (
+              <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex max-w-[60%] items-center gap-2.5 rounded border border-border bg-card/90 px-3 py-1.5 shadow-sm" aria-label={`Máquina usada para exportar: ${machine.name}`}>
+                {machine.logo && <img src={machine.logo} alt="" className="max-h-7 w-auto max-w-24 shrink-0 object-contain" />}
+                <div className="min-w-0 text-right">
+                  <p className="tech-label">Máquina da exportação</p>
+                  <p className="num truncate text-xs font-semibold">{machine.name}</p>
+                </div>
+              </div>
+            )}
             <div className="pointer-events-none absolute left-3 top-3 z-10 rounded border border-border bg-card/90 px-2 py-1 num text-[10px] text-muted-foreground shadow-sm">
               VISTA SUPERIOR · {zoomPercent}%
             </div>
