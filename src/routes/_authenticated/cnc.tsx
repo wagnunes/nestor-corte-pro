@@ -37,6 +37,7 @@ export const Route = createFileRoute("/_authenticated/cnc")({
   component: CncPage,
 });
 
+const ACTIVE_PROFILE_KEY = "cnc-active-profile";
 const num = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(",", ".")));
 const profileLogo = (profile: MachineProfile, brands: MachineBrand[] = []) => {
   const custom = customBrandLogo(profile, brands);
@@ -52,6 +53,7 @@ function CncPage() {
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
   const [profileName, setProfileName] = useState("");
   const [brands, setBrands] = useState<MachineBrand[]>([]);
+  const [brandsReady, setBrandsReady] = useState(false);
   useEffect(() => {
     fetchMachineBrands()
       .then((list) => {
@@ -62,9 +64,17 @@ function CncPage() {
           return next;
         });
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setBrandsReady(true));
   }, []);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+  const setActiveProfile = (id: string | null) => {
+    setActiveProfileId(id);
+    try {
+      if (id) window.localStorage.setItem(ACTIVE_PROFILE_KEY, id);
+      else window.localStorage.removeItem(ACTIVE_PROFILE_KEY);
+    } catch {}
+  };
   const [renamingProfileId, setRenamingProfileId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [loadingVtdb, setLoadingVtdb] = useState(false);
@@ -124,12 +134,12 @@ function CncPage() {
       : [...profiles, profileFromSettings(name, cnc)];
     setProfiles(next);
     saveProfiles(next);
-    setActiveProfileId(existing?.id ?? next[next.length - 1]?.id ?? null);
+    setActiveProfile(existing?.id ?? next[next.length - 1]?.id ?? null);
     setProfileName("");
     toast.success(`Perfil "${name}" salvo`);
   };
 
-  const applyProfileById = (id: string) => {
+  const applyProfileById = (id: string, opts?: { silent?: boolean }) => {
     const p = profiles.find((x) => x.id === id);
     if (!p) return;
     let next = applyProfile(p, cnc);
@@ -157,9 +167,38 @@ function CncPage() {
       }
     }
     setProject({ ...project, settings: { ...project.settings, cnc: next } });
-    setActiveProfileId(id);
-    toast.success(`Perfil "${p.name}" selecionado — alterações salvas automaticamente.${brand?.post_name ? ` Pós "${brand.post_name}" ativado.` : ""}`);
+    setActiveProfile(id);
+    if (!opts?.silent) {
+      toast.success(`Perfil "${p.name}" selecionado — alterações salvas automaticamente.${brand?.post_name ? ` Pós "${brand.post_name}" ativado.` : ""}`);
+    }
   };
+
+  // Restaura a máquina selecionada anteriormente (persistida no navegador),
+  // aguardando a mesclagem dos perfis de marcas para validar o ID.
+  const restoredProfileRef = useRef(false);
+  useEffect(() => {
+    if (restoredProfileRef.current) return;
+    let saved: string | null = null;
+    try {
+      saved = window.localStorage.getItem(ACTIVE_PROFILE_KEY);
+    } catch {}
+    if (!saved) {
+      restoredProfileRef.current = true;
+      return;
+    }
+    if (profiles.some((p) => p.id === saved)) {
+      restoredProfileRef.current = true;
+      applyProfileById(saved, { silent: true });
+      return;
+    }
+    if (brandsReady) {
+      restoredProfileRef.current = true;
+      try {
+        window.localStorage.removeItem(ACTIVE_PROFILE_KEY);
+      } catch {}
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profiles, brandsReady]);
 
   const duplicateProfile = (id: string) => {
     const p = profiles.find((x) => x.id === id);
@@ -188,7 +227,7 @@ function CncPage() {
       const next = profiles.map((p) => (p.id === id ? clearProfileSettings(p) : p));
       setProfiles(next);
       saveProfiles(next);
-      if (activeProfileId === id) setActiveProfileId(null);
+      if (activeProfileId === id) setActiveProfile(null);
       toast.success(`Configuração de "${target.name}" limpa. O perfil permanece disponível.`);
       return;
     }
@@ -198,7 +237,7 @@ function CncPage() {
     const next = profiles.filter((p) => p.id !== id);
     setProfiles(next);
     saveProfiles(next);
-    if (activeProfileId === id) setActiveProfileId(null);
+    if (activeProfileId === id) setActiveProfile(null);
     toast.success(`Perfil "${target.name}" excluído.`);
   };
 
