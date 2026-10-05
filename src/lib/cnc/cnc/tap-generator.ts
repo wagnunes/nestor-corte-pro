@@ -332,6 +332,6 @@ export function generateTap(
   raw.push(...post.footer());
 
   const lines = raw.map((l, idx) => l.replace("[N]", `N${idx + 1}`));
-  lines.push(post.endMark);
+  if (post.endMark) lines.push(post.endMark);
   return { text: lines.join(post.lineEnding) + post.lineEnding, lines, moves, toolsUsed };
 }

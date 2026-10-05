@@ -96,7 +96,7 @@ export function parseVectricPp(source: string): ParsedVectricPp {
   for (const tpl of Object.values(blocks).flat())
     for (const m of tpl.matchAll(/\[(\w+)\]/g)) {
       const token = m[1]!.toUpperCase();
-       if (!/^\d+$/.test(token) && !KNOWN_VARS.has(token)) unknown.add(token);
+      if (!/^\d+$/.test(token) && !KNOWN_VARS.has(token)) unknown.add(token);
     }
   if (unknown.size) throw new Error(`Variáveis não suportadas pelo sistema: ${[...unknown].map((t) => `[${t}]`).join(", ")}.`);
 

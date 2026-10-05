@@ -117,7 +117,7 @@ describe("parseVectricPp", () => {
     const post = vectricPostProcessor(pp);
     post.setContext?.({ filename: "CHAPA.f4g", tools: TEST_CNC_SETTINGS.tools, safeZ: 20, sheet: { width: 444, height: 60, thickness: 15 } });
     const g = generateTap([rectOp], { ...TEST_CNC_SETTINGS, rampEnabled: false }, post, SHEET);
-    expect(g.text).toContain("[header]\r\nl=444\r\nh=60\r\nt=15\r\noutfit='Default'");
+    expect(g.text).toContain("[Header]\r\nl=444\r\nh=60\r\nt=15\r\noutfit='Default'");
     expect(g.text).toContain("[/header]");
     expect(g.text).toContain('G90G40D1G100T"3"');
     expect(g.text).toContain('G100T"3"');
