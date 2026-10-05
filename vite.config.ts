@@ -27,6 +27,13 @@ export default defineConfig({
           navigateFallback: null,
           maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
           cleanupOutdatedCaches: true,
+          // Nitro grava os estáticos em public/client, mas os serve na raiz.
+          manifestTransforms: [
+            async (entries) => ({
+              manifest: entries.map((e) => ({ ...e, url: e.url.replace(/^client\//, "") })),
+              warnings: [],
+            }),
+          ],
           runtimeCaching: [
             {
               urlPattern: ({ request, url }) =>
