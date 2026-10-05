@@ -53,6 +53,7 @@ function CncPage() {
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
   const [profileName, setProfileName] = useState("");
   const [brands, setBrands] = useState<MachineBrand[]>([]);
+  const [brandsReady, setBrandsReady] = useState(false);
   useEffect(() => {
     fetchMachineBrands()
       .then((list) => {
@@ -63,9 +64,17 @@ function CncPage() {
           return next;
         });
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setBrandsReady(true));
   }, []);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+  const setActiveProfile = (id: string | null) => {
+    setActiveProfileId(id);
+    try {
+      if (id) window.localStorage.setItem(ACTIVE_PROFILE_KEY, id);
+      else window.localStorage.removeItem(ACTIVE_PROFILE_KEY);
+    } catch {}
+  };
   const [renamingProfileId, setRenamingProfileId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [loadingVtdb, setLoadingVtdb] = useState(false);
