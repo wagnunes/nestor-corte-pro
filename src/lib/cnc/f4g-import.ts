@@ -13,7 +13,7 @@ export interface F4gResult {
 
 const num = (v: string | undefined): number | null => {
   if (v === undefined) return null;
-  const n = Number(v.replace(",", "."));
+  const n = Number(v.replace(",", ".").replace(/;\d$/, ""));
   return Number.isFinite(n) ? n : null;
 };
 
@@ -51,8 +51,12 @@ export function parseF4g(text: string, fileName: string): F4gResult {
   const operations: CNCOperation[] = [];
   const warnings: string[] = [];
 
+  const paths = parseG100Paths(lines, thickness, fileName, warnings);
+  const skip = paths.skip;
   lines.forEach((raw, i) => {
-    const line = raw.trim();
+    if (skip.has(i)) return;
+    const line = decComma(raw.trim());
+    if (/^(END)?TRANSLATE\b/i.test(line)) return;
     const g = line.match(/G(\d{2,3})(?!\d)/g)?.map((s) => s.slice(1)).filter((c) => c !== "90" && c !== "91");
     if (!g?.length) return;
     // Comandos de modo/estado do F4Integrate, sem usinagem interna:
@@ -119,6 +123,26 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     warnings.push(`${fileName} linha ${i + 1}: comando G${g[0]} não interpretado — ignorado.`);
   });
 
+  for (const p of paths.items) {
+    const xs = p.points.map((q) => q.x), ys = p.points.map((q) => q.y);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys);
+    operations.push({
+      id: `${id}_op${operations.length + 1}`,
+      pieceId: id,
+      type: p.through ? "INNER_CUT" : "RECESS",
+      x: x0, y: y0, width: Math.max(...xs) - x0, height: Math.max(...ys) - y0,
+      diameter: null,
+      depth: p.through ? thickness : p.depth,
+      angle: 0,
+      face: "TOP",
+      tool: null,
+      metadata: {
+        source: "f4g", line: p.line, name: p.name,
+        points: p.points.map((q) => `${+q.x.toFixed(3)},${+q.y.toFixed(3)}`).join(" "),
+      },
+    });
+  }
+
   const qty = num(fields["quantity"] ?? undefined);
   const piece: Piece = {
     id,
@@ -137,4 +161,104 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     origin: { file: fileName, line: null, jsonPath: null },
   };
   return { piece, warnings };
+}
+
+/** Converte vírgula decimal (723,5 → 723.5) sem tocar nos separadores ";". */
+export const decComma = (s: string) => s.replace(/(\d),(\d)/g, "$1.$2");
+
+interface F4gPath { line: number; name: string; depth: number; through: boolean; points: { x: number; y: number }[] }
+
+/** Profundidade a partir do Z (aceita expressão com T = espessura, ex.: (-T-0.2)). */
+function zDepth(expr: string, t: number | null): number | null {
+  const e = expr.replace(/[()]/g, "");
+  if (/t/i.test(e)) {
+    if (t === null) return null;
+    const v = Number(e.replace(/t/gi, String(t)).replace(/--/g, "+").match(/^[-+\d.]+$/) ? evalSimple(e.replace(/t/gi, String(t))) : NaN);
+    return Number.isFinite(v) ? Math.abs(v) : null;
+  }
+  const v = Number(e);
+  return Number.isFinite(v) ? Math.abs(v) : null;
+}
+function evalSimple(e: string): number {
+  const terms = e.match(/[+-]?[\d.]+/g);
+  return terms ? terms.reduce((a, b) => a + Number(b), 0) : NaN;
+}
+
+const ZRE = /Z(\([^)]*\)|[+-]?[\d.]+)/i;
+
+/** Lê blocos G100 (percursos fresados) com G1/G2/G3; arcos são discretizados. */
+function parseG100Paths(lines: string[], t: number | null, fileName: string, warnings: string[]) {
+  const items: F4gPath[] = [];
+  const skip = new Set<number>();
+  let cur: (F4gPath & { z: number | null }) | null = null;
+  const close = () => {
+    if (cur && cur.points.length >= 3 && cur.z !== null) {
+      const through = t !== null && cur.z >= t;
+      items.push({ line: cur.line, name: cur.name, depth: cur.z, through, points: cur.points });
+    } else if (cur) warnings.push(`${fileName} linha ${cur.line}: percurso G100 incompleto ignorado.`);
+    cur = null;
+  };
+  lines.forEach((raw, i) => {
+    const line = decComma(raw.trim());
+    if (/^TRANSLATE\b/i.test(line)) {
+      const m = line.match(/E\s*([-\d.]+)\s*C\s*([-\d.]+)\s*R\s*([-\d.]+)/i);
+      if (m && (m[1] !== "1" || m[2] !== "0" || m[3] !== "0")) warnings.push(`${fileName} linha ${i + 1}: TRANSLATE com deslocamento/repetição não suportado — percursos lidos sem transformação.`);
+      return;
+    }
+    if (/^ENDTRANSLATE/i.test(line)) { close(); return; }
+    if (/G100(?!\d)/.test(line)) {
+      close();
+      const x = num(line.match(/X(-?[\d.]+)/)?.[1]), y = num(line.match(/Y(-?[\d.]+)/)?.[1]);
+      const zm = line.match(ZRE);
+      skip.add(i);
+      if (x === null || y === null) { warnings.push(`${fileName} linha ${i + 1}: G100 sem X/Y ignorado.`); return; }
+      cur = { line: i + 1, name: line.match(/#\s*(.*)$/)?.[1]?.trim() || "percurso", depth: 0, through: false, z: zm ? zDepth(zm[1]!, t) : null, points: [{ x, y }] };
+      return;
+    }
+    if (!cur) return;
+    const gm = line.match(/G([123])(?!\d)/g);
+    const mv = gm?.map((g) => g.slice(1)).find((c) => c === "1" || c === "2" || c === "3");
+    if (!mv) { close(); return; }
+    skip.add(i);
+    const prev = cur.points[cur.points.length - 1]!;
+    const x = num(line.match(/X(-?[\d.]+)/)?.[1]) ?? prev.x;
+    const y = num(line.match(/Y(-?[\d.]+)/)?.[1]) ?? prev.y;
+    const zm = line.match(ZRE);
+    if (zm) { const z = zDepth(zm[1]!, t); if (z !== null) cur.z = cur.z === null ? z : Math.max(cur.z, z); }
+    if (mv === "1") { cur.points.push({ x, y }); return; }
+    const cw = mv === "2";
+    let cx: number | null = null, cy: number | null = null;
+    const im = line.match(/I(-?[\d.]+)(;1)?/), jm = line.match(/J(-?[\d.]+)(;1)?/);
+    if (im && jm) {
+      cx = Number(im[1]) + (im[2] ? 0 : prev.x);
+      cy = Number(jm[1]) + (jm[2] ? 0 : prev.y);
+    } else {
+      const r = num(line.match(/R\(([^)]*)\)/)?.[1] ? String(evalDiv(line.match(/R\(([^)]*)\)/)![1]!)) : line.match(/R(-?[\d.]+)/)?.[1]);
+      if (r !== null) {
+        const mx = (prev.x + x) / 2, my = (prev.y + y) / 2, dx = x - prev.x, dy = y - prev.y;
+        const d = Math.hypot(dx, dy), h = Math.sqrt(Math.max(0, r * r - (d / 2) ** 2));
+        const s = (cw ? 1 : -1) * (r > 0 ? 1 : -1);
+        cx = mx + (s * h * dy) / d; cy = my - (s * h * dx) / d;
+      }
+    }
+    if (cx === null || cy === null) { warnings.push(`${fileName} linha ${i + 1}: arco sem centro — tratado como reta.`); cur.points.push({ x, y }); return; }
+    const rad = Math.hypot(prev.x - cx, prev.y - cy);
+    let a0 = Math.atan2(prev.y - cy, prev.x - cx), a1 = Math.atan2(y - cy, x - cx);
+    if (cw) { while (a1 >= a0) a1 -= 2 * Math.PI; } else { while (a1 <= a0) a1 += 2 * Math.PI; }
+    const n = Math.max(8, Math.ceil(Math.abs(a1 - a0) * rad / 2));
+    for (let k = 1; k <= n; k++) {
+      const a = a0 + ((a1 - a0) * k) / n;
+      cur.points.push(k === n ? { x, y } : { x: cx + rad * Math.cos(a), y: cy + rad * Math.sin(a) });
+    }
+  });
+  close();
+  for (const p of items) {
+    const f = p.points[0]!, l = p.points[p.points.length - 1]!;
+    if (Math.hypot(f.x - l.x, f.y - l.y) < 0.01) p.points.pop();
+  }
+  return { items, skip };
+}
+function evalDiv(e: string): number {
+  const m = e.match(/^\s*([\d.]+)\s*\/\s*([\d.]+)\s*$/);
+  return m ? Number(m[1]) / Number(m[2]) : Number(e);
 }

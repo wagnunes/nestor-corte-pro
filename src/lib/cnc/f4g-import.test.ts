@@ -24,3 +24,22 @@ describe("importação .f4g", () => {
     expect(warnings).toEqual([]);
   });
 });
+
+describe("parseF4g 210834 (G100 percursos)", () => {
+  it("lê furos com vírgula decimal, corte interno e rebaixos", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { parseF4g } = await import("./f4g-import");
+    const txt = readFileSync(new URL("./__fixtures__/210834.f4g", import.meta.url), "utf8");
+    const { piece, warnings } = parseF4g(txt, "210834.f4g");
+    const ops = piece.operations;
+    const holes = ops.filter((o) => o.type === "BLIND_HOLE");
+    expect(holes.length).toBe(15);
+    expect(holes.some((h) => h.x === 1970.5)).toBe(true);
+    const inner = ops.filter((o) => o.type === "INNER_CUT");
+    expect(inner.length).toBe(1);
+    expect(inner[0]!.width).toBeCloseTo(2194, 0);
+    const rec = ops.filter((o) => o.type === "RECESS");
+    expect(new Set(rec.map((r) => r.depth))).toEqual(new Set([13, 11, 6]));
+    expect(warnings).toEqual([]);
+  });
+});
