@@ -139,7 +139,7 @@ function CncPage() {
     toast.success(`Perfil "${name}" salvo`);
   };
 
-  const applyProfileById = (id: string) => {
+  const applyProfileById = (id: string, opts?: { silent?: boolean }) => {
     const p = profiles.find((x) => x.id === id);
     if (!p) return;
     let next = applyProfile(p, cnc);
