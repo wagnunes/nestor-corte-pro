@@ -23,9 +23,22 @@ const IGNORED_CODES = new Set(["17", "40", "41", "42", "43", "49", "107", "241"]
 export function parseF4g(text: string, fileName: string): F4gResult {
   // "//" = comentário na Felder: a operação está desativada e não é usinada.
   let commented = 0;
+  // Exceção: contorno nomeado (G100 L"nome") + macro G210 P"nome" são reativados —
+  // o rebaixo vira canal (CHANNEL) na profundidade da G210, mesmo comentado.
+  const labels = new Set([...text.matchAll(/G210P"([^"]+)"/g)].map((m) => m[1]!));
+  let inLabeled = false;
   const lines = text.split(/\r?\n/).map((l) => {
     const t = l.trim();
-    if (t.startsWith("//")) { commented++; return ""; }
+    if (t.startsWith("//")) {
+      const body = t.replace(/^\/\/\s*/, "");
+      const lm = body.match(/G100.*?L"([^"]+)"/);
+      if (lm) inLabeled = labels.has(lm[1]!);
+      else if (/G100(?!\d)/.test(body) || !/^G[123](?!\d)|^G17/.test(body)) inLabeled = false;
+      const g210 = body.match(/G210P"([^"]+)"/);
+      if (inLabeled || (g210 && labels.has(g210[1]!))) return body;
+      commented++; return "";
+    }
+    inLabeled = false;
     if (/^[GM]/i.test(t) && t.includes("//")) { commented++; return l.slice(0, l.indexOf("//")); }
     return l;
   });
@@ -72,6 +85,7 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     // (o Nestor aplica a compensação própria no corte externo);
     // G43/G49 compensação de comprimento de ferramenta.
     if (g.some((c) => IGNORED_CODES.has(c))) return;
+    if (g.includes("210") && paths.channels.size) return; // aplicada ao contorno nomeado
     if (g.includes("81")) {
       const x = num(line.match(/X(-?[\d.]+)/)?.[1]);
       const y = num(line.match(/Y(-?[\d.]+)/)?.[1]);
@@ -137,10 +151,10 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     operations.push({
       id: `${id}_op${operations.length + 1}`,
       pieceId: id,
-      type: p.through ? "INNER_CUT" : "RECESS",
+      type: p.channelDepth !== null ? "CHANNEL" : p.through ? "INNER_CUT" : "RECESS",
       x: x0, y: y0, width: Math.max(...xs) - x0, height: Math.max(...ys) - y0,
       diameter: null,
-      depth: p.through ? thickness : p.depth,
+      depth: p.channelDepth ?? (p.through ? thickness : p.depth),
       angle: 0,
       face: "TOP",
       tool: null,
@@ -174,7 +188,7 @@ export function parseF4g(text: string, fileName: string): F4gResult {
 /** Converte vírgula decimal (723,5 → 723.5) sem tocar nos separadores ";". */
 export const decComma = (s: string) => s.replace(/(\d),(\d)/g, "$1.$2");
 
-interface F4gPath { line: number; name: string; depth: number; through: boolean; points: { x: number; y: number }[] }
+interface F4gPath { line: number; name: string; label: string | null; channelDepth: number | null; depth: number; through: boolean; points: { x: number; y: number }[] }
 
 /** Profundidade a partir do Z (aceita expressão com T = espessura, ex.: (-T-0.2)). */
 function zDepth(expr: string, t: number | null): number | null {
@@ -199,10 +213,18 @@ function parseG100Paths(lines: string[], t: number | null, fileName: string, war
   const items: F4gPath[] = [];
   const skip = new Set<number>();
   let cur: (F4gPath & { z: number | null }) | null = null;
+  const channels = new Map<string, number>();
+  for (const raw of lines) {
+    const l = decComma(raw);
+    const m = l.match(/G210P"([^"]+)"/);
+    const z = l.match(/Z([+-]?[\d.]+)/);
+    if (m && z) channels.set(m[1]!, Math.abs(Number(z[1])));
+  }
   const close = () => {
     if (cur && cur.points.length >= 3 && cur.z !== null) {
       const through = t !== null && cur.z >= t;
-      items.push({ line: cur.line, name: cur.name, depth: cur.z, through, points: cur.points });
+      const cd = cur.label ? channels.get(cur.label) ?? null : null;
+      items.push({ line: cur.line, name: cur.name, label: cur.label, channelDepth: cd, depth: cur.z, through, points: cur.points });
     } else if (cur) warnings.push(`${fileName} linha ${cur.line}: percurso G100 incompleto ignorado.`);
     cur = null;
   };
@@ -220,7 +242,7 @@ function parseG100Paths(lines: string[], t: number | null, fileName: string, war
       const zm = line.match(ZRE);
       skip.add(i);
       if (x === null || y === null) { warnings.push(`${fileName} linha ${i + 1}: G100 sem X/Y ignorado.`); return; }
-      cur = { line: i + 1, name: line.match(/#\s*(.*)$/)?.[1]?.trim() || "percurso", depth: 0, through: false, z: zm ? zDepth(zm[1]!, t) : null, points: [{ x, y }] };
+      cur = { line: i + 1, name: line.match(/#\s*(.*)$/)?.[1]?.trim() || "percurso", label: line.match(/L"([^"]+)"/)?.[1] ?? null, channelDepth: null, depth: 0, through: false, z: zm ? zDepth(zm[1]!, t) : null, points: [{ x, y }] };
       return;
     }
     if (!cur) return;
@@ -264,7 +286,7 @@ function parseG100Paths(lines: string[], t: number | null, fileName: string, war
     const f = p.points[0]!, l = p.points[p.points.length - 1]!;
     if (Math.hypot(f.x - l.x, f.y - l.y) < 0.01) p.points.pop();
   }
-  return { items, skip };
+  return { items, skip, channels };
 }
 function evalDiv(e: string): number {
   const m = e.match(/^\s*([\d.]+)\s*\/\s*([\d.]+)\s*$/);

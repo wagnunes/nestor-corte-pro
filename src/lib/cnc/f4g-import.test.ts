@@ -45,12 +45,14 @@ describe("parseF4g 210834 (G100 percursos)", () => {
 });
 
 describe("parseF4g 210758 (linhas comentadas)", () => {
-  it("ignora operações comentadas com //", () => {
+  it("Rebaixo Vidro (G100 L + G210) vira CHANNEL de 5 mm mesmo comentado", () => {
     const txt = readFileSync(new URL("./__fixtures__/210758.f4g", import.meta.url), "utf8");
     const { piece, warnings } = parseF4g(txt, "210758.f4g");
-    expect(piece.operations).toHaveLength(15);
-    expect(piece.operations.every((o) => o.type === "BLIND_HOLE")).toBe(true);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toMatch(/7 linha\(s\) comentada/);
+    expect(piece.operations).toHaveLength(16);
+    expect(piece.operations.filter((o) => o.type === "BLIND_HOLE")).toHaveLength(15);
+    const ch = piece.operations.find((o) => o.type === "CHANNEL")!;
+    expect(ch).toMatchObject({ depth: 5, x: 250, y: 98 });
+    expect(ch.metadata?.["name"]).toBe("Rebaixo Vidro");
+    expect(warnings).toEqual([]);
   });
 });
