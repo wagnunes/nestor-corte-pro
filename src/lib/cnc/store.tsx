@@ -821,3 +821,8 @@ export function useCnc(): Ctx {
   if (!ctx) throw new Error("useCnc deve ser usado dentro de CncProvider");
   return ctx;
 }
+
+/** Parâmetros que alteram o encaixe (exceto ponto zero, tratado à parte). */
+export function nestingGeometryKey(settings: NestSettings): string {
+  return JSON.stringify({ sheet: settings.sheet, allowRotation: settings.allowRotation, grainMandatory: settings.grainMandatory });
+}
