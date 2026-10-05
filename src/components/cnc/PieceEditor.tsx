@@ -243,7 +243,11 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
               </g>
             )}
             {/* contorno */}
-            <rect x={0} y={0} width={cw} height={ch} fill="none" stroke="currentColor" strokeWidth={emphasis ? 4.5 : 3} />
+            {outer ? (
+              <path d={toPath(outer)} fill="none" stroke="currentColor" strokeWidth={emphasis ? 4.5 : 3} />
+            ) : (
+              <rect x={0} y={0} width={cw} height={ch} fill="none" stroke="currentColor" strokeWidth={emphasis ? 4.5 : 3} />
+            )}
 
             {/* cotas */}
             <g stroke="currentColor" strokeWidth={1.2} opacity={emphasis ? 0.9 : 0.65}>
