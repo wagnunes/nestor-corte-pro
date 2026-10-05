@@ -25,6 +25,7 @@ import { validateOcrImport, type OcrValidationReport } from "@/lib/cnc/ocr-valid
 import { NOT_INFORMED } from "@/lib/cnc/types";
 import { applyImportedSheet } from "@/lib/cnc/import-sheet";
 import { parseF4g } from "@/lib/cnc/f4g-import";
+import { isBinaryExcel, mergeF4gWithSheet, normProgram, parseF4gSheet, type F4gSheetRow } from "@/lib/cnc/f4g-sheet";
 import { Button } from "@/components/ui/button";
 import csvLogo from "@/assets/csv-logo.png.asset.json";
 import pdfLogo from "@/assets/pdf-logo.png.asset.json";
@@ -127,22 +128,57 @@ export function ImportPanel() {
     const pieces: PromobResult["pieces"] = [];
     const warnings: string[] = [];
     let size = 0;
-    for (const f of files) {
+    // Planilha do lote primeiro (qualquer arquivo que não seja .f4g).
+    const sheetFiles = files.filter((f) => !/\.f4g$/i.test(f.name));
+    const progFiles = files.filter((f) => /\.f4g$/i.test(f.name));
+    let rows: Map<string, F4gSheetRow> | null = null;
+    for (const f of sheetFiles) {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      if (isBinaryExcel(bytes)) {
+        toast.error(`${f.name}: planilha Excel binária não suportada — exporte em texto (TSV) como o lote Felder.`);
+        continue;
+      }
+      try {
+        const r = parseF4gSheet(new TextDecoder("utf-8").decode(bytes));
+        rows = new Map([...(rows ?? []), ...r]);
+        size += bytes.length;
+      } catch (e) {
+        toast.error(`${f.name}: ${(e as Error).message}`);
+      }
+    }
+    const used = new Set<string>();
+    for (const f of progFiles) {
       const text = await f.text();
       size += text.length;
       try {
         const r = parseF4g(text, f.name);
-        pieces.push(r.piece);
+        const key = normProgram(f.name);
+        const row = rows?.get(key);
+        if (row) used.add(key);
+        else if (rows) warnings.push(`${f.name}: não consta na planilha do lote — importado só com os dados do .f4g.`);
+        pieces.push(row ? mergeF4gWithSheet(r.piece, row, warnings) : r.piece);
         warnings.push(...r.warnings);
       } catch (e) {
         toast.error((e as Error).message);
       }
     }
-    if (!pieces.length) return;
+    if (rows) for (const [k, row] of rows) if (!used.has(k)) warnings.push(`${row.program}: está na planilha, mas o arquivo .f4g não foi selecionado.`);
+    if (!pieces.length) {
+      if (rows) toast.error("Selecione os arquivos .f4g junto com a planilha do lote.");
+      return;
+    }
+    const first = rows ? [...rows.values()][0] : undefined;
+    if (first && (!project.client || !project.name)) {
+      setProject({
+        ...project,
+        client: project.client || first.labels["cliente"] || project.client,
+        name: project.name || first.labels["projeto"] || project.name,
+      });
+    }
     setPieces(pieces, "json");
-    registerFile({ name: pieces.length === 1 ? files[0]!.name : `${pieces.length} programas .f4g (lote)`, kind: "JSON", size });
-    toast.success(`${pieces.length} peça(s) importada(s) de programas Felder (.f4g).`);
-    if (warnings.length) toast.warning(`${warnings.length} comando(s) não interpretado(s) foram ignorados: ${warnings.slice(0, 3).join(" · ")}${warnings.length > 3 ? " …" : ""}`, { duration: 10000 });
+    registerFile({ name: pieces.length === 1 ? progFiles[0]!.name : `${pieces.length} programas .f4g (lote)`, kind: "JSON", size });
+    toast.success(`${pieces.length} peça(s) importada(s) de programas Felder (.f4g)${rows ? " com dados da planilha do lote" : ""}.`);
+    if (warnings.length) toast.warning(`${warnings.length} aviso(s): ${warnings.slice(0, 3).join(" · ")}${warnings.length > 3 ? " …" : ""}`, { duration: 10000 });
   };
 
   const handleJsonFiles = async (files: File[]) => {
