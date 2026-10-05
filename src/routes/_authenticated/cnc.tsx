@@ -284,7 +284,7 @@ function CncPage() {
             aria-selected={tab === key}
             onClick={() => setTab(key)}
             className={cn(
-              "rounded-t border-b-2 px-4 py-2 text-sm font-medium transition-colors",
+              "rounded-t border-b-2 px-3 py-1.5 text-xs font-medium transition-colors",
               tab === key
                 ? "border-primary text-foreground"
                 : "border-transparent text-muted-foreground hover:text-foreground",
@@ -672,11 +672,11 @@ function CncPage() {
       ) : (
         <section className="cnc-console flex min-h-0 min-w-0 flex-col overflow-hidden border border-border bg-card" aria-label="Visualização CNC">
           {nestingStale && (
-            <p className="flex items-center gap-2 border-b border-warning/40 bg-warning/10 px-4 py-2 text-xs font-medium text-warning">
+            <p className="flex items-center gap-2 border-b border-warning/40 bg-warning/10 px-4 py-1 text-xs font-medium text-warning">
               <AlertTriangle className="size-4" /> NESTING DESATUALIZADO — reprocesse o nesting antes de exportar os arquivos .TAP.
             </p>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
               <span className={cn("size-2.5 shrink-0 rounded-full", r.text ? "bg-success" : "bg-critical")} />
               <div>
@@ -685,24 +685,24 @@ function CncPage() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <select aria-label="Selecionar chapa" className="h-9 rounded border border-input bg-card px-2 text-sm" value={idx} onChange={(e) => setIdx(Number(e.target.value))}>
+              <select aria-label="Selecionar chapa" className="h-8 rounded border border-input bg-card px-2 text-sm" value={idx} onChange={(e) => setIdx(Number(e.target.value))}>
               {results.map((x, i) => (
                 <option key={i} value={i}>{x.filename.replace(".tap", "")} {x.text ? "✓" : "✗"}</option>
               ))}
               </select>
-              <button type="button" disabled={!r.text || nestingStale} onClick={() => { if (!r.text || nestingStale) return; downloadBlob(r.text, r.filename); toast.success(`${r.filename} exportado`); }} className="flex h-9 items-center gap-1.5 rounded bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40">
+              <button type="button" disabled={!r.text || nestingStale} onClick={() => { if (!r.text || nestingStale) return; downloadBlob(r.text, r.filename); toast.success(`${r.filename} exportado`); }} className="flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40">
               <Download className="size-4" /> EXPORTAR TAP
               </button>
               {results.length > 1 && (
-              <button type="button" disabled={nestingStale || results.some((x) => !x.text)} onClick={async () => { if (nestingStale) return; const z = await buildAllTapsZip(results); if (z) downloadBlob(z, "CHAPAS_TAP.zip"); }} className="flex h-9 items-center gap-1.5 rounded border border-border bg-card px-3 text-sm font-medium hover:bg-secondary disabled:opacity-40">
+              <button type="button" disabled={nestingStale || results.some((x) => !x.text)} onClick={async () => { if (nestingStale) return; const z = await buildAllTapsZip(results); if (z) downloadBlob(z, "CHAPAS_TAP.zip"); }} className="flex h-8 items-center gap-1.5 rounded border border-border bg-card px-3 text-sm font-medium hover:bg-secondary disabled:opacity-40">
                 <Download className="size-4" /> Exportar todas (ZIP)
               </button>)}
             </div>
           </div>
 
           <div className="grid divide-y divide-border border-b border-border bg-muted/40 sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-[1.5fr_1fr_1fr_1.25fr]">
-            <div className="px-4 py-3">
-              <p className="tech-label mb-2">Operações programadas</p>
+            <div className="px-4 py-2">
+              <p className="tech-label mb-1">Operações programadas</p>
               <div className="flex flex-wrap gap-x-4 gap-y-1 num text-xs">
                 <span>Furos <strong>{r.counts.DRILL + r.counts.BORE}</strong></span>
                 <span>Rasgos <strong>{r.counts.SLOT}</strong></span>
@@ -715,16 +715,16 @@ function CncPage() {
                 <span>Percurso de corte <strong>{(r.travel.cut / 1000).toFixed(1)} m</strong></span>
               </div>
             </div>
-            <div className="px-4 py-3">
-              <p className="tech-label mb-2">Ferramentas</p>
+            <div className="px-4 py-2">
+              <p className="tech-label mb-1">Ferramentas</p>
               <p className="num text-sm font-semibold">{r.toolsUsed.map((t) => `T${t}`).join(" · ") || "—"}</p>
             </div>
-            <div className="px-4 py-3">
-              <p className="tech-label mb-2">Movimentos</p>
+            <div className="px-4 py-2">
+              <p className="tech-label mb-1">Movimentos</p>
               <p className="num text-xs">G00 {r.moveCounts.G00} · G1 {r.moveCounts.G1} · G2 {r.moveCounts.G2} · G3 {r.moveCounts.G3}</p>
             </div>
-            <div className={cn("px-4 py-3", r.text ? "text-success" : "text-critical")}>
-              <p className="tech-label mb-2">Validação do arquivo</p>
+            <div className={cn("px-4 py-2", r.text ? "text-success" : "text-critical")}>
+              <p className="tech-label mb-1">Validação do arquivo</p>
               <p className="flex items-center gap-1.5 text-sm font-semibold">
                 {r.text ? <CheckCircle2 className="size-4" /> : <AlertTriangle className="size-4" />}
                 {r.text ? "Aprovado para exportação" : "Exportação bloqueada"}
