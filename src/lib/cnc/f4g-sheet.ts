@@ -110,12 +110,39 @@ export function edgesFromObs(obs: string | null): Set<Edge> | null {
   return out;
 }
 
+/** Espessura no campo chapa: "BRANCO15.5mm" → 15,5; "MDF 18mm" → 18. */
+export function thicknessFromChapa(chapa: string | null): number | null {
+  const m = chapa?.match(/(\d+(?:[.,]\d+)?)\s*mm/i);
+  return m ? Number(m[1]!.replace(",", ".")) : null;
+}
+
+/** Dimensão "451x314x15" → [comp, larg, esp]. */
+export function dimsFromLabel(dim: string | null): [number, number, number] | null {
+  const m = dim?.match(/(\d+(?:[.,]\d+)?)\s*x\s*(\d+(?:[.,]\d+)?)\s*x\s*(\d+(?:[.,]\d+)?)/i);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
 export function mergeF4gWithSheet(piece: Piece, row: F4gSheetRow, warnings: string[]): Piece {
   const near = (a: number | null, b: number | null) => a === null || b === null || Math.abs(a - b) < 0.05;
   if (!near(row.length, piece.width) || !near(row.width, piece.height)) {
     warnings.push(`${row.program}: medidas da planilha (${row.length}×${row.width}) diferem do .f4g (${piece.width}×${piece.height}); mantida a do .f4g.`);
   }
   const L = row.labels;
+  const dims = dimsFromLabel(L["dimensao"] ?? null);
+  if (dims && (!near(dims[0], piece.width) || !near(dims[1], piece.height))) {
+    warnings.push(`${row.program}: dimensão da etiqueta (${dims[0]}×${dims[1]}) difere do .f4g (${piece.width}×${piece.height}); mantida a do .f4g.`);
+  }
+  const chapaT = thicknessFromChapa(L["chapa"] ?? null);
+  let thickness = piece.thickness;
+  if (chapaT !== null) {
+    if (thickness === null) thickness = chapaT;
+    else if (!near(chapaT, thickness)) {
+      warnings.push(`${row.program}: espessura da chapa (${chapaT} mm) difere do .f4g (${thickness} mm); mantida a do .f4g.`);
+    }
+  }
+  if (dims && thickness !== null && !near(dims[2], thickness)) {
+    warnings.push(`${row.program}: espessura da etiqueta (${dims[2]} mm) difere da peça (${thickness} mm).`);
+  }
   const material = row.material ?? piece.material;
   const byName = edgesFromName(L["peca"] ?? null);
   const byObs = edgesFromObs(L["obs"] ?? null);
