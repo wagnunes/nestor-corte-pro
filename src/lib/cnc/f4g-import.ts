@@ -52,6 +52,9 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     const line = raw.trim();
     const g = line.match(/G(\d{2,3})(?!\d)/g)?.map((s) => s.slice(1)).filter((c) => c !== "90" && c !== "91");
     if (!g?.length) return;
+    // G107 = modelo/etiqueta do F4Integrate; G241 = contorno externo da peça
+    // (o Nestor gera o corte externo no nesting). Ambos não são usinagens internas.
+    if (g.includes("107") || g.includes("241")) return;
     if (g.includes("81")) {
       const x = num(line.match(/X(-?[\d.]+)/)?.[1]);
       const y = num(line.match(/Y(-?[\d.]+)/)?.[1]);
