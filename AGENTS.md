@@ -37,3 +37,4 @@
 - Built-in machine profiles may be renamed or deleted with tombstones; brand-managed profiles remain until changed in Machines — this respects operator control without recreating deleted entries.
 - Perfis permanentes de marcas cadastradas vêm da tabela `machine_brands` (logo no bucket privado `machine-logos`, RLS por user_id) e são mesclados aos perfis locais por `brandId` — marcas fixas no código continuam como fallback.
 - CNC settings edits update the selected profile by ID and the current project together; unselected settings affect only the project — this prevents cross-machine configuration leakage.
+- PWA: vite-plugin-pwa generateSW (NetworkFirst para páginas, sem navigateFallback) registrado só por src/lib/pwa.ts, recusado em dev/preview/iframe — evita cache obsoleto no editor.
