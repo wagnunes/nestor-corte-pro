@@ -138,6 +138,51 @@ class MaxRectsSheet {
   get usableArea() {
     return this.usable.width * this.usable.height;
   }
+
+  /** Comprimento de aresta compartilhada com as bordas da área útil e com peças vizinhas. */
+  contact(x: number, y: number, w: number, h: number): number {
+    const u = this.usable, g = this.gap, e = 1e-4;
+    let s = 0;
+    if (Math.abs(x - u.x) < e) s += h;
+    if (Math.abs(x + w - (u.x + u.width)) < e || Math.abs(x + w + g - (u.x + u.width)) < e) s += h;
+    if (Math.abs(y - u.y) < e) s += w;
+    if (Math.abs(y + h - (u.y + u.height)) < e || Math.abs(y + h + g - (u.y + u.height)) < e) s += w;
+    for (const p of this.placed) {
+      if (Math.abs(x - (p.x + p.width + g)) < e || Math.abs(x + w + g - p.x) < e) {
+        const o = Math.min(y + h, p.y + p.height) - Math.max(y, p.y);
+        if (o > 0) s += o;
+      }
+      if (Math.abs(y - (p.y + p.height + g)) < e || Math.abs(y + h + g - p.y) < e) {
+        const o = Math.min(x + w, p.x + p.width) - Math.max(x, p.x);
+        if (o > 0) s += o;
+      }
+    }
+    return s;
+  }
+
+  /** Coloca a instância num ponto exato (já orientada), com checagem explícita de colisão. */
+  placeAt(inst: Instance, x: number, y: number, rotated: boolean): PlacedPiece | null {
+    const w = rotated ? inst.height : inst.width;
+    const h = rotated ? inst.width : inst.height;
+    const rect: Rect = { x, y, width: w, height: h };
+    if (x + w > this.usable.x + this.usable.width + 1e-6 || y + h > this.usable.y + this.usable.height + 1e-6) return null;
+    for (const p of this.placed) {
+      if (checkCollision(rect, { x: p.x, y: p.y, width: p.width, height: p.height }, this.gap * 0.999)) return null;
+    }
+    const placed: PlacedPiece = {
+      instanceId: `${inst.pieceId}#${inst.copyIndex}`,
+      pieceId: inst.pieceId,
+      code: inst.code,
+      x, y,
+      rotation: rotated ? 90 : 0,
+      width: w,
+      height: h,
+      copyIndex: inst.copyIndex,
+    };
+    this.placed.push(placed);
+    this.split({ x, y, width: w + this.gap, height: h + this.gap });
+    return placed;
+  }
 }
 
 function intersects(a: Rect, b: Rect): boolean {
@@ -164,6 +209,41 @@ function prune(rects: Rect[]): Rect[] {
 }
 
 type Heuristic = "BSSF" | "BLSF" | "BAF" | "BL";
+type OrderedHeuristic = Heuristic | "CP";
+
+/**
+ * Empacotamento que respeita a ordem da fila: cada peça, na ordem dada, vai
+ * para a melhor posição livre. Assim ordens diferentes geram layouts
+ * diferentes e a busca local realmente explora alternativas. "CP" maximiza a
+ * aresta de contato com bordas/peças vizinhas (blocos contínuos, sem ilhas).
+ * Peças que não cabem ficam em `remaining` para a próxima chapa.
+ */
+function packSheetOrdered(remaining: Instance[], usable: Rect, gap: number, h: OrderedHeuristic): MaxRectsSheet {
+  const s = new MaxRectsSheet(usable, gap);
+  const rest: Instance[] = [];
+  for (const inst of remaining) {
+    let best: { x: number; y: number; rotated: boolean; key: number[] } | null = null;
+    for (const rotated of inst.allowRotation ? [false, true] : [false]) {
+      const pw = rotated ? inst.height : inst.width;
+      const ph = rotated ? inst.width : inst.height;
+      const w = pw + gap;
+      const hh = ph + gap;
+      for (const f of s.free) {
+        const fitsW = w <= f.width + 1e-9 || (pw <= f.width + 1e-9 && Math.abs(f.x + f.width - (usable.x + usable.width)) < 1e-6);
+        const fitsH = hh <= f.height + 1e-9 || (ph <= f.height + 1e-9 && Math.abs(f.y + f.height - (usable.y + usable.height)) < 1e-6);
+        if (!fitsW || !fitsH) continue;
+        const key = h === "CP"
+          ? [-s.contact(f.x, f.y, pw, ph), Math.min(f.width - w, f.height - hh), f.y, f.x]
+          : scoreFor(h, f, w, hh);
+        if (!best || lex(key, best.key) < 0) best = { x: f.x, y: f.y, rotated, key };
+      }
+    }
+    if (!best || !s.placeAt(inst, best.x, best.y, best.rotated)) rest.push(inst);
+  }
+  remaining.length = 0;
+  remaining.push(...rest);
+  return s;
+}
 
 function scoreFor(h: Heuristic, f: Rect, w: number, h2: number) {
   const leftoverH = f.width - w;
