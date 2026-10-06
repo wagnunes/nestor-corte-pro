@@ -1,5 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { listMyPayments } from "@/lib/saas.functions";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
 import { fmtDate, fmtMoney, STATUS_LABEL, useAccount } from "@/lib/use-account";
@@ -15,6 +18,7 @@ const soon = () => toast.info("Esta função será disponibilizada em breve.");
 
 function Assinatura() {
   const { data, isLoading } = useAccount();
+  const pays = useQuery({ queryKey: ["my-payments"], queryFn: useServerFn(listMyPayments) });
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Carregando…</p>;
   const sub = data.subscription;
   const plan = sub?.plan;
@@ -40,6 +44,12 @@ function Assinatura() {
       <section className="rounded-lg border border-border bg-card p-4 text-sm">
         <h2 className="mb-2 font-semibold">Recursos disponíveis</h2>
         {Object.keys(FEATURE_LABEL).map((k) => <p key={k} className="flex justify-between border-b border-border/50 py-1"><span>{FEATURE_LABEL[k]}</span><span className={features[k] ? "text-success" : "text-muted-foreground"}>{features[k] ? "Incluído" : "Não incluído"}</span></p>)}
+      </section>
+      <section className="rounded-lg border border-border bg-card p-4 text-sm">
+        <h2 className="mb-2 font-semibold">Histórico de pagamentos</h2>
+        {!pays.data?.length ? <p className="text-muted-foreground">Nenhum pagamento registrado.</p> : pays.data.map((p) => (
+          <p key={p.id} className="flex justify-between gap-2 border-b border-border/50 py-1"><span>{fmtDate(p.paid_at ?? p.created_at)} · {p.method === "pix" ? "Pix" : (p.method ?? "—")}</span><span>{fmtMoney(p.amount)}</span><span className={p.status === "paid" ? "text-success" : "text-muted-foreground"}>{p.status === "paid" ? "Pago" : p.status}</span></p>
+        ))}
       </section>
     </div>
   );
