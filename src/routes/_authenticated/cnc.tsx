@@ -475,7 +475,7 @@ function CncPage() {
             </ul>
         </div>
 
-        <div className="rounded border border-border bg-secondary/30 p-3">
+        <div className="min-w-0 rounded border border-border bg-secondary/30 p-3">
           <p className="tech-label mb-2">Ferramentas</p>
            <ToolPresetsPanel tools={cnc.tools} onApply={(tools) => { save({ tools, hole35Tool: null }); setToolsVersion((v) => v + 1); }} />
           <div className="overflow-x-auto">
