@@ -623,15 +623,19 @@ function CncPage() {
           <Field label="Rampa suave na entrada">
             {(() => {
               const selected = cnc.rampTools ?? [cnc.rampTool ?? 3];
+              const isDrill = (d: string) => /broca/i.test(d);
+              const rampable = cnc.tools.filter((t) => !isDrill(t.description));
               const label = selected.length ? selected.map((n) => `T${n}`).join(", ") : "nenhuma";
               return (
                 <>
                   <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={cnc.rampEnabled ?? true} onChange={(e) => save({ rampEnabled: e.target.checked })} /> Adicionar rampas ({label})</label>
                   {cnc.tools.length === 0 ? (
                     <p className="mt-1 text-xs text-muted-foreground">Importe um .vtdb ou cadastre ferramentas para escolher quais usam rampa.</p>
+                  ) : rampable.length === 0 ? (
+                    <p className="mt-1 text-xs text-muted-foreground">Só há brocas cadastradas — brocas não usam rampa.</p>
                   ) : (
                     <div className="mt-1 grid gap-1">
-                      {cnc.tools.map((t) => (
+                      {rampable.map((t) => (
                         <label key={t.number} className="flex items-center gap-2 text-xs">
                           <input
                             type="checkbox"
