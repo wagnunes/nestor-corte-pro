@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { platformDashboard, platformUpdateOrg, platformUpdatePlan, platformUpdateSettings, type SubStatus } from "@/lib/saas.functions";
+import { platformDashboard, platformRecordPix, platformUpdateOrg, platformUpdatePlan, platformUpdateSettings, type SubStatus } from "@/lib/saas.functions";
 import { MODULES } from "@/lib/modules";
 import { fmtDate, fmtMoney, STATUS_LABEL, useAccount } from "@/lib/use-account";
 
@@ -24,6 +24,7 @@ function Plataforma() {
   const dash = useQuery({ queryKey: ["platform"], queryFn: useServerFn(platformDashboard), enabled: !!acc?.isPlatformAdmin });
   const updOrg = useServerFn(platformUpdateOrg);
   const [custom, setCustom] = useState<Dash["organizations"][number] | null>(null);
+  const [pix, setPix] = useState<Dash["organizations"][number] | null>(null);
   if (acc && !acc.isPlatformAdmin) return <p className="text-sm text-destructive">Acesso negado.</p>;
   if (!dash.data) return <p className="text-sm text-muted-foreground">Carregando…</p>;
   const { stats, organizations, plans } = dash.data;
@@ -53,11 +54,12 @@ function Plataforma() {
               <td className="p-2"><select className="rounded border border-input bg-background px-1" value={o.subscription?.status ?? "EXPIRED"} onChange={(e) => run(() => updOrg({ data: { organizationId: o.id, subStatus: e.target.value as SubStatus } }))}>
                 {Object.keys(STATUS_LABEL).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select>
                 {o.effectiveStatus !== o.subscription?.status && <span className="ml-1 text-xs text-warning">({STATUS_LABEL[o.effectiveStatus]})</span>}</td>
-              <td className="flex gap-1 p-2"><Button size="sm" variant="outline" onClick={() => setCustom(o)}>Personalizar</Button>{o.id !== acc?.organization.id && <Button size="sm" variant="outline" onClick={() => run(() => updOrg({ data: { organizationId: o.id, orgStatus: o.status === "active" ? "blocked" : "active" } }))}>{o.status === "active" ? "Bloquear" : "Ativar"}</Button>}</td>
+              <td className="flex gap-1 p-2"><Button size="sm" variant="outline" onClick={() => setCustom(o)}>Personalizar</Button><Button size="sm" variant="outline" onClick={() => setPix(o)}>Lançar Pix</Button>{o.id !== acc?.organization.id && <Button size="sm" variant="outline" onClick={() => run(() => updOrg({ data: { organizationId: o.id, orgStatus: o.status === "active" ? "blocked" : "active" } }))}>{o.status === "active" ? "Bloquear" : "Ativar"}</Button>}</td>
             </tr>
           ))}</tbody>
         </table>
       </section>
+      {pix && <PixDialog org={pix} plans={plans} onClose={() => setPix(null)} onDone={() => qc.invalidateQueries({ queryKey: ["platform"] })} />}
       {custom && <OrgCustomize org={custom} plans={plans} onClose={() => setCustom(null)} onDone={() => qc.invalidateQueries({ queryKey: ["platform"] })} />}
       <SettingsCard dash={dash.data} onDone={() => qc.invalidateQueries({ queryKey: ["platform"] })} />
       <div className="grid gap-3 lg:grid-cols-2">{plans.map((p) => <PlanCard key={p.id} plan={p} onDone={() => qc.invalidateQueries({ queryKey: ["platform"] })} />)}</div>
@@ -158,3 +160,37 @@ function OrgCustomize({ org, plans, onClose, onDone }: { org: Dash["organization
 }
 
 const LIMIT_LABEL: Record<string, string> = { max_users: "Usuários", max_projects: "Projetos", max_offcuts: "Sobras", max_machines: "Máquinas cadastradas", storage_mb: "Armazenamento (MB)" };
+
+function PixDialog({ org, plans, onClose, onDone }: { org: Dash["organizations"][number]; plans: Dash["plans"]; onClose: () => void; onDone: () => void }) {
+  const record = useServerFn(platformRecordPix);
+  const plan = plans.find((p) => p.id === (org.subscription?.plan_id ?? org.plan_id));
+  const [amount, setAmount] = useState(plan?.monthly_price?.toString() ?? "");
+  const [days, setDays] = useState("30");
+  const [ref, setRef] = useState("");
+  const [busy, setBusy] = useState(false);
+  const cur = org.subscription?.expires_at ? new Date(org.subscription.expires_at).getTime() : 0;
+  const d = Math.round(Number(days));
+  const preview = d > 0 ? new Date(Math.max(cur, Date.now()) + d * 86_400_000).toISOString() : null;
+  const submit = async () => {
+    const v = Number(amount.replace(",", "."));
+    if (!(v > 0)) return toast.error("Informe o valor recebido.");
+    if (!(d > 0)) return toast.error("Informe os dias.");
+    setBusy(true);
+    try { await record({ data: { organizationId: org.id, amount: v, days: d, reference: ref.trim() || null } }); onDone(); toast.success("Pix registrado e assinatura ativada."); onClose(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Falha"); } finally { setBusy(false); }
+  };
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-background/80 p-4" onClick={onClose}>
+      <section className="w-full max-w-md space-y-3 rounded-lg border border-border bg-card p-5 text-sm" onClick={(e) => e.stopPropagation()}>
+        <div><h2 className="font-display text-lg font-semibold">Lançar Pix — {org.name}</h2><p className="text-xs text-muted-foreground">Plano: {plan?.name ?? "NÃO INFORMADO"} · Vencimento atual: {org.subscription?.expires_at ? fmtDate(org.subscription.expires_at) : "sem data"}</p></div>
+        <div><Label>Valor recebido (R$)</Label><Input value={amount} placeholder="0,00" onChange={(e) => setAmount(e.target.value)} /></div>
+        <div><Label>Estender por (dias)</Label>
+          <div className="mb-1 flex flex-wrap gap-1">{[["30", "+30 dias"], ["60", "+60 dias"], ["90", "+90 dias"], ["365", "+1 ano"]].map(([v, l]) => <Button key={v} size="sm" type="button" variant={days === v ? "default" : "outline"} onClick={() => setDays(v!)}>{l}</Button>)}</div>
+          <Input type="number" min={1} value={days} onChange={(e) => setDays(e.target.value)} /></div>
+        <div><Label>Código / comprovante do Pix (opcional)</Label><Input value={ref} onChange={(e) => setRef(e.target.value)} /></div>
+        <p className="rounded border border-border/60 p-2">Novo vencimento: <b>{preview ? fmtDate(preview) : "—"}</b></p>
+        <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancelar</Button><Button disabled={busy} onClick={submit}>Confirmar pagamento</Button></div>
+      </section>
+    </div>
+  );
+}
