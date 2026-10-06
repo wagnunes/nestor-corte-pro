@@ -117,7 +117,7 @@ function ReceiptSection({ orgId, canSend, amount }: { orgId: string; canSend: bo
     setBusy(true);
     try {
       const path = `${orgId}/${crypto.randomUUID()}.${ext}`;
-      const { error } = await supabase.storage.from("payment-receipts").upload(path, file, { contentType: file.type || undefined });
+      const { error } = await supabase.storage.from("payment-receipts").upload(path, file, file.type ? { contentType: file.type } : {});
       if (error) throw new Error(error.message);
       await submit({ data: { filePath: path, amount: v, note: note.trim() || null } });
       toast.success("Comprovante enviado. Aguarde a confirmação.");
