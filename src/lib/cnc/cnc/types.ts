@@ -68,8 +68,10 @@ export interface CncSettings {
   innerCutOffset: number;
   /** Rampa suave (Vectric "Suave") na entrada dos contornos fechados */
   rampEnabled?: boolean;
-  /** ferramenta que usa rampa (padrão T3) */
+  /** ferramenta que usa rampa (padrão T3) — legado; usar rampTools */
   rampTool?: number;
+  /** ferramentas que usam rampa (várias); ausente = [rampTool ?? 3] */
+  rampTools?: number[];
   /** distância da rampa ao longo do percurso (mm) */
   rampDistance?: number;
 

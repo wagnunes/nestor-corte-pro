@@ -228,7 +228,8 @@ export function generateTap(
       const rampL = cnc.rampDistance ?? 40;
       // Rampa da T3 também aplicada a CANAL e RECORTE INTERNO, qualquer que seja a ferramenta.
       const rampKind = op.kind === "CHANNEL" || op.kind === "INNER_CUT";
-      const useRamp = (cnc.rampEnabled ?? true) && (t.number === (cnc.rampTool ?? 3) || rampKind) && rampL > 0
+      const rampTools = cnc.rampTools ?? [cnc.rampTool ?? 3];
+      const useRamp = (cnc.rampEnabled ?? true) && (rampTools.includes(t.number) || rampKind) && rampL > 0
         && path.segs[0]?.kind === "line";
       for (let li = 0; li < levels.length; li++) {
         currentPass = op.kind === "OUTER_CUT" && op.levels?.length === 2 ? li + 1 : undefined;
