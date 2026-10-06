@@ -124,10 +124,15 @@ function OrgCustomize({ org, plans, onClose, onDone }: { org: Dash["organization
   // "plan" = segue o plano; "on"/"off" = exceção da empresa.
   const [feat, setFeat] = useState<Record<string, "plan" | "on" | "off">>(Object.fromEntries(MODULES.map((m) => [m.key, orgFeat[m.key] === undefined ? "plan" : orgFeat[m.key] ? "on" : "off"])));
   const [lim, setLim] = useState<Record<string, string>>(Object.fromEntries(LIMITS.map((k) => [k, orgLim[k]?.toString() ?? ""])));
+  const orgPix = ((org as { pix?: Record<string, unknown> }).pix ?? {}) as Record<string, string>;
+  const [pixKey, setPixKey] = useState(orgPix["key"] ?? "");
+  const [pixName, setPixName] = useState(orgPix["name"] ?? "");
+  const [pixCity, setPixCity] = useState(orgPix["city"] ?? "");
   const submit = async () => {
     const features = Object.fromEntries(Object.entries(feat).filter(([, v]) => v !== "plan").map(([k, v]) => [k, v === "on"]));
     const limits = Object.fromEntries(Object.entries(lim).filter(([, v]) => v.trim() !== "").map(([k, v]) => [k, Math.max(0, Math.round(Number(v)))]));
-    try { await save({ data: { organizationId: org.id, features, limits } }); onDone(); toast.success("Empresa personalizada."); onClose(); }
+    const pix = { key: pixKey.trim(), name: pixName.trim(), city: pixCity.trim() };
+    try { await save({ data: { organizationId: org.id, features, limits, pix } }); onDone(); toast.success("Empresa personalizada."); onClose(); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Falha"); }
   };
   return (
@@ -152,6 +157,15 @@ function OrgCustomize({ org, plans, onClose, onDone }: { org: Dash["organization
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{LIMITS.map((k) => (
             <div key={k}><Label className="tech-label">{LIMIT_LABEL[k] ?? k}</Label><Input type="number" min={0} value={lim[k]} placeholder={planLim[k] !== undefined ? `Plano: ${planLim[k]}` : "Plano: ilimitado"} onChange={(e) => setLim({ ...lim, [k]: e.target.value })} /></div>
           ))}</div>
+        </div>
+        <div>
+          <p className="tech-label mb-2">Pagamento Pix (QR Code na tela Minha assinatura)</p>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <div><Label className="tech-label">Chave Pix</Label><Input value={pixKey} placeholder="CPF, e-mail, telefone…" onChange={(e) => setPixKey(e.target.value)} /></div>
+            <div><Label className="tech-label">Nome do recebedor</Label><Input value={pixName} placeholder="NESTOR CORTE PRO" onChange={(e) => setPixName(e.target.value)} /></div>
+            <div><Label className="tech-label">Cidade</Label><Input value={pixCity} placeholder="SAO PAULO" onChange={(e) => setPixCity(e.target.value)} /></div>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">Sem chave, o QR Code não aparece para a empresa.</p>
         </div>
         <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancelar</Button><Button onClick={submit}>Salvar</Button></div>
       </section>

@@ -343,6 +343,7 @@ export type Database = {
           limits: Json
           name: string
           phone: string | null
+          pix: Json
           plan_id: string | null
           status: string
           updated_at: string
@@ -357,6 +358,7 @@ export type Database = {
           limits?: Json
           name: string
           phone?: string | null
+          pix?: Json
           plan_id?: string | null
           status?: string
           updated_at?: string
@@ -371,6 +373,7 @@ export type Database = {
           limits?: Json
           name?: string
           phone?: string | null
+          pix?: Json
           plan_id?: string | null
           status?: string
           updated_at?: string
