@@ -233,16 +233,18 @@ export const platformUpdateOrg = createServerFn({ method: "POST" })
       expiresAt: z.string().nullable().optional(),
       features: z.record(z.string(), z.boolean()).optional(),
       limits: z.record(z.string(), z.number().int().nonnegative()).optional(),
+      pix: z.object({ key: z.string().trim().max(120), name: z.string().trim().max(60), city: z.string().trim().max(40) }).optional(),
     }).parse(d),
   )
   .handler(async ({ data, context }) => {
     await requirePlatformAdmin(context);
     const a = await admin();
     if (data.orgStatus) await a.from("organizations").update({ status: data.orgStatus }).eq("id", data.organizationId);
-    if (data.features || data.limits) {
+    if (data.features || data.limits || data.pix) {
       const patch: Record<string, unknown> = {};
       if (data.features) patch["features"] = data.features;
       if (data.limits) patch["limits"] = data.limits;
+      if (data.pix) patch["pix"] = data.pix;
       const { error } = await a.from("organizations").update(patch as never).eq("id", data.organizationId);
       if (error) throw new Error(error.message);
     }
