@@ -16,6 +16,7 @@ import { applyProfile, clearProfileSettings, fillProfile, loadProfiles, markBuil
 import { profileBrand } from "@/lib/cnc/cnc/profile-brand";
 import { mergeTools, parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
+import { BUILTIN_POSTS, TURBO_DUO_POST_ID, builtinPost } from "@/lib/cnc/cnc/builtin-posts";
 import { cn } from "@/lib/utils";
 import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
 import { ToolPresetsPanel } from "@/components/cnc/ToolPresetsPanel";
@@ -111,7 +112,7 @@ function CncPage() {
       save({ activePostId: null, postProcessor: "RAIZEN SOLID TAF" });
       return;
     }
-    const p = cnc.customPosts?.find((x) => x.id === id);
+    const p = builtinPost(id) ?? cnc.customPosts?.find((x) => x.id === id);
     if (p) save({ activePostId: id, postProcessor: p.name });
   };
 
@@ -145,6 +146,8 @@ function CncPage() {
     let next = applyProfile(p, cnc);
     // Marca cadastrada com pós-processador associado: registra no projeto e ativa.
     const brand = p.brandId ? brands.find((b) => b.id === p.brandId) : undefined;
+    const machPost = !brand?.post_source && profileBrand(p.name, p.settings.machineName) === "mach";
+    if (machPost) next = { ...next, activePostId: TURBO_DUO_POST_ID, postProcessor: "TURBO_DUO_DNA_ASPIRE" };
     if (brand?.post_source && brand.post_name) {
       const posts = [...(next.customPosts ?? [])];
       const existing = posts.find((x) => x.name === brand.post_name && x.source === brand.post_source);
@@ -169,7 +172,7 @@ function CncPage() {
     setProject({ ...project, settings: { ...project.settings, cnc: next } });
     setActiveProfile(id);
     if (!opts?.silent) {
-      toast.success(`Perfil "${p.name}" selecionado — alterações salvas automaticamente.${brand?.post_name ? ` Pós "${brand.post_name}" ativado.` : ""}`);
+      toast.success(`Perfil "${p.name}" selecionado — alterações salvas automaticamente.${brand?.post_name ? ` Pós "${brand.post_name}" ativado.` : machPost ? " Pós TURBO_DUO_DNA_ASPIRE ativado." : ""}`);
     }
   };
 
@@ -553,6 +556,9 @@ function CncPage() {
                 onChange={(e) => selectPost(e.target.value)}
               >
                 <option value="">RAIZEN SOLID TAF (embutido)</option>
+                {BUILTIN_POSTS.map((p) => (
+                  <option key={p.id} value={p.id}>{p.label} (embutido)</option>
+                ))}
                 {(cnc.customPosts ?? []).map((p) => (
                   <option key={p.id} value={p.id}>{p.name} (.{p.extension})</option>
                 ))}
@@ -560,7 +566,7 @@ function CncPage() {
               <button type="button" disabled={loadingPp} onClick={() => ppInputRef.current?.click()} className="flex shrink-0 items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-secondary disabled:opacity-40">
                 <Upload className="size-3.5" /> {loadingPp ? "Lendo…" : "Importar .pp"}
               </button>
-              {cnc.activePostId && (
+              {cnc.activePostId && !builtinPost(cnc.activePostId) && (
                 <button type="button" aria-label="Excluir pós-processador ativo" title="Excluir pós importado" onClick={deleteActivePost} className="shrink-0 rounded p-1.5 hover:bg-secondary">
                   <Trash2 className="size-3.5" />
                 </button>
@@ -579,7 +585,7 @@ function CncPage() {
             </div>
           </Field>
           {(() => {
-            const ap = cnc.customPosts?.find((x) => x.id === cnc.activePostId);
+            const ap = cnc.customPosts?.find((x) => x.id === cnc.activePostId);  // embutidos têm sinal fixo
             if (!ap) return null;
             const neg = postUsesNegativeCoords(ap);
             return (

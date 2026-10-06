@@ -9,6 +9,7 @@ import { generateTap, orderOperations } from "./tap-generator";
 import { validateTap } from "./tap-validator";
 import { DEFAULT_CNC_SETTINGS, type CncIssue, type CncMove, type CncOperation, type CncOpKind, type CncSettings } from "./types";
 import { parseVectricPp, vectricPostProcessor } from "./vectric-pp";
+import { builtinPost } from "./builtin-posts";
 
 export interface SheetTapResult {
   filename: string;
@@ -46,7 +47,7 @@ export function postUsesNegativeCoords(p: { name: string; negativeCoords?: boole
 
 export function resolvePost(cnc: CncSettings): { post: PostProcessor; isRaizen: boolean; negative?: boolean } | { error: string } {
   if (!cnc.activePostId) return { post: RaizenPostProcessor, isRaizen: true, negative: false };
-  const entry = cnc.customPosts?.find((p) => p.id === cnc.activePostId);
+  const entry = builtinPost(cnc.activePostId) ?? cnc.customPosts?.find((p) => p.id === cnc.activePostId);
   if (!entry) return { error: "Pós-processador selecionado não encontrado no projeto." };
   try {
     return { post: vectricPostProcessor(parseVectricPp(entry.source)), isRaizen: false, negative: postUsesNegativeCoords(entry) };
