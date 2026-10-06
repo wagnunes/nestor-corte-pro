@@ -16,6 +16,7 @@ import { applyProfile, clearProfileSettings, fillProfile, loadProfiles, markBuil
 import { profileBrand } from "@/lib/cnc/cnc/profile-brand";
 import { mergeTools, parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
+import { BUILTIN_POSTS, TURBO_DUO_POST_ID, builtinPost } from "@/lib/cnc/cnc/builtin-posts";
 import { cn } from "@/lib/utils";
 import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
 import { ToolPresetsPanel } from "@/components/cnc/ToolPresetsPanel";
@@ -171,7 +172,7 @@ function CncPage() {
     setProject({ ...project, settings: { ...project.settings, cnc: next } });
     setActiveProfile(id);
     if (!opts?.silent) {
-      toast.success(`Perfil "${p.name}" selecionado — alterações salvas automaticamente.${brand?.post_name ? ` Pós "${brand.post_name}" ativado.` : ""}`);
+      toast.success(`Perfil "${p.name}" selecionado — alterações salvas automaticamente.${brand?.post_name ? ` Pós "${brand.post_name}" ativado.` : machPost ? " Pós TURBO_DUO_DNA_ASPIRE ativado." : ""}`);
     }
   };
 
@@ -584,7 +585,7 @@ function CncPage() {
             </div>
           </Field>
           {(() => {
-            const ap = cnc.customPosts?.find((x) => x.id === cnc.activePostId);
+            const ap = cnc.customPosts?.find((x) => x.id === cnc.activePostId);  // embutidos têm sinal fixo
             if (!ap) return null;
             const neg = postUsesNegativeCoords(ap);
             return (

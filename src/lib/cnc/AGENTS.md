@@ -19,3 +19,4 @@
 - CNC settings edits update the selected profile by ID and the current project together; unselected settings affect only the project — this prevents cross-machine configuration leakage.
 - Sobras: runNesting usa antes de chapas inteiras, com baixa ao salvar.
 - Conjuntos de ferramentas por máquina ficam em `tool_presets`, separados dos perfis locais.
+- Pós embutidos: Raizen e TURBO_DUO_DNA_ASPIRE (`builtin-posts.ts`, id fixo, não excluível); perfis da marca Mach Duo ativam o TURBO_DUO, salvo pós próprio cadastrado em Máquinas.
