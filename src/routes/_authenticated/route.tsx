@@ -3,6 +3,7 @@ import { Lock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
+import { moduleForPath } from "@/lib/modules";
 import { STATUS_LABEL, useAccount } from "@/lib/use-account";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -21,6 +22,8 @@ function AuthenticatedLayout() {
   const { pathname } = useLocation();
   const account = useAccount();
   const blocked = account.data && !account.data.hasAccess && !account.data.isPlatformAdmin && !ALWAYS_OPEN.some((p) => pathname.startsWith(p));
+  const mod = moduleForPath(pathname);
+  if (!blocked && mod && account.data && !account.data.isPlatformAdmin && account.data.modules[mod.key] === false) return <AppShell><ModuleOff label={mod.label} /></AppShell>;
   // Editor de peças abre em janela separada, sem o menu superior.
   if (pathname.startsWith("/pecas/editar")) return blocked ? <Blocked /> : <Outlet />;
   return <AppShell>{blocked ? <Blocked /> : <Outlet />}</AppShell>;
@@ -46,6 +49,17 @@ function Blocked() {
       </dl>
       <p className="mt-4 text-xs text-muted-foreground">Seus dados continuam guardados e voltam assim que a assinatura for regularizada.</p>
       <Button asChild className="mt-5"><Link to="/assinatura">Regularizar assinatura</Link></Button>
+    </div>
+  );
+}
+
+function ModuleOff({ label }: { label: string }) {
+  return (
+    <div className="mx-auto mt-12 max-w-lg rounded-lg border border-border bg-card p-8 text-center">
+      <Lock className="mx-auto mb-3 size-10 text-warning" />
+      <h1 className="font-display text-2xl font-semibold">Módulo não disponível</h1>
+      <p className="mt-2 text-sm text-muted-foreground">"{label}" não está incluído na contratação da sua empresa. Entre em contato para liberar.</p>
+      <Button asChild className="mt-5"><Link to="/assinatura">Ver minha assinatura</Link></Button>
     </div>
   );
 }
