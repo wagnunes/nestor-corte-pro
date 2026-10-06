@@ -533,13 +533,16 @@ function runNestingGroup(
   let bestSheets: MaxRectsSheet[] | null = null;
   let bestKey: number[] = [];
   let bestOrder: Instance[] = [];
-  let bestH: Heuristic = "BSSF";
-  const packAll = (order: Instance[], h: Heuristic) => {
+  let bestH: OrderedHeuristic = "CP";
+  const ORDERED_H: OrderedHeuristic[] = ["CP", ...HEURISTICS];
+  const packAll = (order: Instance[], h: OrderedHeuristic, ordered = true) => {
     const remaining = [...order];
     const sheets: MaxRectsSheet[] = [];
     let guard = 0;
     while (remaining.length && guard++ < 5000) {
-      const s = packSheet(remaining, usable, sheet.gap, h);
+      const s = ordered || h === "CP"
+        ? packSheetOrdered(remaining, usable, sheet.gap, h)
+        : packSheet(remaining, usable, sheet.gap, h);
       if (!s.placed.length) break;
       sheets.push(s);
     }
@@ -550,19 +553,23 @@ function runNestingGroup(
     // menos peças perdidas → menos chapas → última chapa mais vazia (sobra maior) → mais área
     return { sheets, key: [feasible.length - placedCount, sheets.length, last ? area(last) : 0, -totalUsed] };
   };
-  const combos = SORTERS.length * HEURISTICS.length;
+  const combos = SORTERS.length * (HEURISTICS.length + ORDERED_H.length);
   let done = 0;
 
   const advanced = !!options.advanced && feasible.length > 2;
   for (const sorter of SORTERS) {
-    for (const h of HEURISTICS) {
-      const order = [...feasible].sort(sorter);
-      const { sheets, key } = packAll(order, h);
+    const order = [...feasible].sort(sorter);
+    const trials: [OrderedHeuristic, boolean][] = [
+      ...HEURISTICS.map((h): [OrderedHeuristic, boolean] => [h, false]),
+      ...ORDERED_H.map((h): [OrderedHeuristic, boolean] => [h, true]),
+    ];
+    for (const [h, ordered] of trials) {
+      const { sheets, key } = packAll(order, h, ordered);
       if (!bestSheets || lex(key, bestKey) < 0) {
         bestSheets = sheets;
         bestKey = key;
         bestOrder = order;
-        bestH = h;
+        bestH = ordered ? h : "CP";
       }
       done++;
       onProgress?.(Math.round((done / combos) * (advanced ? 40 : 100)));
