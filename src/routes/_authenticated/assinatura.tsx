@@ -1,11 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import QRCode from "qrcode";
 import { listMyPayments } from "@/lib/saas.functions";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
 import { fmtDate, fmtMoney, STATUS_LABEL, useAccount } from "@/lib/use-account";
+import { buildPixPayload, pixFromOrg } from "@/lib/pix";
 
 export const Route = createFileRoute("/_authenticated/assinatura")({
   head: () => ({ meta: [{ title: "Minha assinatura — Nestor Corte Pro" }, { name: "description", content: "Plano, situação e limites da assinatura da empresa." }] }),
@@ -45,6 +48,7 @@ function Assinatura() {
         <h2 className="mb-2 font-semibold">Recursos disponíveis</h2>
         {Object.keys(FEATURE_LABEL).map((k) => <p key={k} className="flex justify-between border-b border-border/50 py-1"><span>{FEATURE_LABEL[k]}</span><span className={features[k] ? "text-success" : "text-muted-foreground"}>{features[k] ? "Incluído" : "Não incluído"}</span></p>)}
       </section>
+      <PixSection org={data.organization} amount={plan?.monthly_price ? Number(plan.monthly_price) : null} />
       <section className="rounded-lg border border-border bg-card p-4 text-sm">
         <h2 className="mb-2 font-semibold">Histórico de pagamentos</h2>
         {!pays.data?.length ? <p className="text-muted-foreground">Nenhum pagamento registrado.</p> : pays.data.map((p) => (
@@ -57,4 +61,34 @@ function Assinatura() {
 
 function Info({ k, v }: { k: string; v: string }) {
   return <div><p className="tech-label">{k}</p><p className="font-medium">{v}</p></div>;
+}
+
+function PixSection({ org, amount }: { org: unknown; amount: number | null }) {
+  const pix = pixFromOrg(org);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [payload, setPayload] = useState("");
+  useEffect(() => {
+    if (!pix) return;
+    const p = buildPixPayload(pix, amount);
+    setPayload(p);
+    if (canvasRef.current) QRCode.toCanvas(canvasRef.current, p, { width: 200, margin: 1 }).catch(() => {});
+  }, [pix?.key, pix?.name, pix?.city, amount]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!pix) return null;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(payload); toast.success("Código Pix copiado."); }
+    catch { toast.error("Não foi possível copiar."); }
+  };
+  return (
+    <section className="rounded-lg border border-border bg-card p-4 text-sm">
+      <h2 className="mb-2 font-semibold">Pagamento via Pix</h2>
+      <div className="flex flex-col items-start gap-4 sm:flex-row">
+        <canvas ref={canvasRef} className="rounded border border-border bg-white p-1" width={200} height={200} />
+        <div className="min-w-0 flex-1 space-y-2">
+          <p>Aponte a câmera do celular para o QR Code{amount ? ` e pague ${fmtMoney(amount)}` : ""}. Após o pagamento, envie o comprovante para liberarmos sua assinatura.</p>
+          <p className="break-all rounded border border-border/60 bg-background p-2 font-mono text-xs text-muted-foreground">{payload}</p>
+          <Button size="sm" variant="outline" onClick={copy}>Copiar código Pix</Button>
+        </div>
+      </div>
+    </section>
+  );
 }
