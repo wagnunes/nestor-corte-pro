@@ -9,11 +9,11 @@ export interface PixData {
 /** Lê o campo pix da empresa; devolve null quando não configurado. */
 export function pixFromOrg(org: unknown): PixData | null {
   const p = (org as { pix?: Record<string, unknown> } | null)?.pix;
-  const key = typeof p?.key === "string" ? p.key.trim() : "";
+  const key = typeof p?.["key"] === "string" ? p["key"].trim() : "";
   if (!key) return null;
   return {
     key,
-    name: (typeof p?.name === "string" && p.name.trim()) || "NESTOR CORTE PRO",
+    name: (typeof p?.["name"] === "string" && p["name"].trim()) || "NESTOR CORTE PRO",
     city: (typeof p?.["city"] === "string" && p["city"].trim()) || "SAO PAULO",
   };
 }
