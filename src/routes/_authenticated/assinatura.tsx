@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import QRCode from "qrcode";
-import { listMyPayments } from "@/lib/saas.functions";
+import { listMyPayments, listMyReceipts, submitReceipt } from "@/lib/saas.functions";
+import { supabase } from "@/integrations/supabase/client";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
 import { fmtDate, fmtMoney, STATUS_LABEL, useAccount } from "@/lib/use-account";
@@ -49,6 +52,7 @@ function Assinatura() {
         {Object.keys(FEATURE_LABEL).map((k) => <p key={k} className="flex justify-between border-b border-border/50 py-1"><span>{FEATURE_LABEL[k]}</span><span className={features[k] ? "text-success" : "text-muted-foreground"}>{features[k] ? "Incluído" : "Não incluído"}</span></p>)}
       </section>
       <PixSection org={data.organization} amount={plan?.monthly_price ? Number(plan.monthly_price) : null} />
+      <ReceiptSection orgId={data.organization.id} canSend={data.role !== "viewer"} amount={plan?.monthly_price ? Number(plan.monthly_price) : null} />
       <section className="rounded-lg border border-border bg-card p-4 text-sm">
         <h2 className="mb-2 font-semibold">Histórico de pagamentos</h2>
         {!pays.data?.length ? <p className="text-muted-foreground">Nenhum pagamento registrado.</p> : pays.data.map((p) => (
@@ -89,6 +93,51 @@ function PixSection({ org, amount }: { org: unknown; amount: number | null }) {
           <Button size="sm" variant="outline" onClick={copy}>Copiar código Pix</Button>
         </div>
       </div>
+    </section>
+  );
+}
+
+const RECEIPT_STATUS: Record<string, [string, string]> = { pending: ["Em análise", "text-warning"], approved: ["Aprovado", "text-success"], rejected: ["Recusado", "text-destructive"] };
+
+function ReceiptSection({ orgId, canSend, amount }: { orgId: string; canSend: boolean; amount: number | null }) {
+  const list = useQuery({ queryKey: ["my-receipts"], queryFn: useServerFn(listMyReceipts) });
+  const submit = useServerFn(submitReceipt);
+  const [file, setFile] = useState<File | null>(null);
+  const [val, setVal] = useState(amount?.toFixed(2).replace(".", ",") ?? "");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const send = async () => {
+    if (!file) { toast.error("Escolha o arquivo do comprovante."); return; }
+    const ext = (file.name.split(".").pop() ?? "").toLowerCase();
+    if (!["jpg", "jpeg", "png", "pdf"].includes(ext)) { toast.error("Use JPG, PNG ou PDF."); return; }
+    if (file.size > 5 * 1024 * 1024) { toast.error("Arquivo maior que 5 MB."); return; }
+    const v = val.trim() ? Number(val.replace(/\./g, "").replace(",", ".")) : null;
+    if (v !== null && !(v > 0)) { toast.error("Valor inválido."); return; }
+    setBusy(true);
+    try {
+      const path = `${orgId}/${crypto.randomUUID()}.${ext}`;
+      const { error } = await supabase.storage.from("payment-receipts").upload(path, file, file.type ? { contentType: file.type } : {});
+      if (error) throw new Error(error.message);
+      await submit({ data: { filePath: path, amount: v, note: note.trim() || null } });
+      toast.success("Comprovante enviado. Aguarde a confirmação.");
+      setFile(null); setNote(""); if (fileRef.current) fileRef.current.value = "";
+      await list.refetch();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Falha no envio"); } finally { setBusy(false); }
+  };
+  return (
+    <section className="space-y-3 rounded-lg border border-border bg-card p-4 text-sm">
+      <h2 className="font-semibold">Comprovantes de pagamento</h2>
+      {canSend && <div className="grid gap-2 sm:grid-cols-[1fr_140px]">
+        <div><Label>Arquivo (JPG, PNG ou PDF, até 5 MB)</Label><Input ref={fileRef} type="file" accept=".jpg,.jpeg,.png,.pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
+        <div><Label>Valor pago (R$)</Label><Input value={val} onChange={(e) => setVal(e.target.value)} /></div>
+        <div className="sm:col-span-2"><Label>Observação (opcional)</Label><Input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></div>
+        <div><Button disabled={busy} onClick={send}>{busy ? "Enviando…" : "Enviar comprovante"}</Button></div>
+      </div>}
+      {!list.data?.length ? <p className="text-muted-foreground">Nenhum comprovante enviado.</p> : list.data.map((r) => {
+        const [l, c] = RECEIPT_STATUS[r.status] ?? [r.status, ""];
+        return <p key={r.id} className="flex flex-wrap justify-between gap-2 border-b border-border/50 py-1"><span>{fmtDate(r.created_at)}</span><span>{fmtMoney(r.amount)}</span><span className={c}>{l}{r.reject_reason ? ` — ${r.reject_reason}` : ""}</span></p>;
+      })}
     </section>
   );
 }

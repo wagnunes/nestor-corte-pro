@@ -319,6 +319,7 @@ export const platformRecordPix = createServerFn({ method: "POST" })
       amount: z.number().positive().max(1_000_000),
       days: z.number().int().min(1).max(3650),
       reference: z.string().trim().max(200).nullable(),
+      receiptId: z.string().uuid().optional(),
     }).parse(d),
   )
   .handler(async ({ data, context }) => {
@@ -333,12 +334,13 @@ export const platformRecordPix = createServerFn({ method: "POST" })
       .upsert({ organization_id: data.organizationId, status: "ACTIVE", expires_at: expiresAt, current_period_end: expiresAt } as never, { onConflict: "organization_id" })
       .select("id").single();
     if (error) throw new Error(error.message);
-    const { error: pe } = await a.from("payments").insert({
+    const { data: pay, error: pe } = await a.from("payments").insert({
       organization_id: data.organizationId, subscription_id: saved?.id ?? sub?.id ?? null,
       amount: data.amount, currency: "BRL", status: "paid", method: "pix", gateway: "manual",
       gateway_payment_id: data.reference, paid_at: new Date().toISOString(),
-    });
+    }).select("id").single();
     if (pe) throw new Error(pe.message);
+    if (data.receiptId) await (a as any).from("payment_receipts").update({ status: "approved", payment_id: pay?.id ?? null }).eq("id", data.receiptId).eq("organization_id", data.organizationId);
     await audit(context.userId, data.organizationId, "platform.pix_recorded", { amount: data.amount, days: data.days, expiresAt, reference: data.reference });
     return { ok: true, expiresAt };
   });
@@ -350,4 +352,55 @@ export const listMyPayments = createServerFn({ method: "GET" })
     const { data: orgId } = await context.supabase.rpc("user_org_id");
     const { data } = await context.supabase.from("payments").select("id, amount, currency, status, method, gateway_payment_id, paid_at, created_at").eq("organization_id", orgId!).order("created_at", { ascending: false }).limit(50);
     return data ?? [];
+  });
+
+const RECEIPT_COLS = "id, organization_id, amount, note, file_path, status, reject_reason, created_at";
+type Receipt = { id: string; organization_id: string; amount: number | null; note: string | null; file_path: string; status: string; reject_reason: string | null; created_at: string };
+
+/** Comprovantes enviados pela empresa do usuário (RLS). */
+export const listMyReceipts = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data } = await (context.supabase as any).from("payment_receipts").select(RECEIPT_COLS).order("created_at", { ascending: false }).limit(50);
+    return (data ?? []) as Receipt[];
+  });
+
+/** Registra um comprovante já enviado ao armazenamento. */
+export const submitReceipt = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    filePath: z.string().regex(/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|jpeg|png|pdf)$/i),
+    amount: z.number().positive().max(1_000_000).nullable(),
+    note: z.string().trim().max(500).nullable(),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { error } = await (context.supabase as any).from("payment_receipts").insert({ file_path: data.filePath, amount: data.amount, note: data.note });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+/** Comprovantes pendentes (superadmin), com link temporário do arquivo. */
+export const platformListReceipts = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await requirePlatformAdmin(context);
+    const a = await admin();
+    const { data } = await (a as any).from("payment_receipts").select(RECEIPT_COLS).eq("status", "pending").order("created_at");
+    const rows = (data ?? []) as Receipt[];
+    return Promise.all(rows.map(async (r) => {
+      const { data: u } = await a.storage.from("payment-receipts").createSignedUrl(r.file_path, 3600);
+      return { ...r, url: u?.signedUrl ?? null };
+    }));
+  });
+
+/** Recusa um comprovante (superadmin). */
+export const platformRejectReceipt = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.string().uuid(), reason: z.string().trim().min(1).max(300) }).parse(d))
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const a = await admin();
+    const { error } = await (a as any).from("payment_receipts").update({ status: "rejected", reject_reason: data.reason }).eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
   });

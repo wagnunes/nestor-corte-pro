@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { platformDashboard, platformRecordPix, platformUpdateOrg, platformUpdatePlan, platformUpdateSettings, type SubStatus } from "@/lib/saas.functions";
+import { platformDashboard, platformListReceipts, platformRecordPix, platformRejectReceipt, platformUpdateOrg, platformUpdatePlan, platformUpdateSettings, type SubStatus } from "@/lib/saas.functions";
 import { MODULES } from "@/lib/modules";
 import { fmtDate, fmtMoney, STATUS_LABEL, useAccount } from "@/lib/use-account";
 
@@ -25,6 +25,9 @@ function Plataforma() {
   const updOrg = useServerFn(platformUpdateOrg);
   const [custom, setCustom] = useState<Dash["organizations"][number] | null>(null);
   const [pix, setPix] = useState<Dash["organizations"][number] | null>(null);
+  const [receipt, setReceipt] = useState<{ id: string; amount: number | null } | null>(null);
+  const receipts = useQuery({ queryKey: ["platform-receipts"], queryFn: useServerFn(platformListReceipts), enabled: !!acc?.isPlatformAdmin });
+  const reject = useServerFn(platformRejectReceipt);
   if (acc && !acc.isPlatformAdmin) return <p className="text-sm text-destructive">Acesso negado.</p>;
   if (!dash.data) return <p className="text-sm text-muted-foreground">Carregando…</p>;
   const { stats, organizations, plans } = dash.data;
@@ -34,8 +37,8 @@ function Plataforma() {
   return (
     <div className="space-y-4">
       <PageHeader title="Painel da Plataforma" />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-        {([["Empresas", stats.organizations], ["Empresas ativas", stats.activeOrgs], ["Em teste", stats.trial], ["Assinaturas ativas", stats.activeSubs], ["Vencidas", stats.expiredSubs], ["Usuários", stats.users], ["Receita mensal", fmtMoney(stats.mrr)]] as const).map(([k, v]) => (
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+        {([["Empresas", stats.organizations], ["Empresas ativas", stats.activeOrgs], ["Em teste", stats.trial], ["Assinaturas ativas", stats.activeSubs], ["Vencidas", stats.expiredSubs], ["Usuários", stats.users], ["Receita mensal", fmtMoney(stats.mrr)], ["Comprovantes pendentes", receipts.data?.length ?? 0]] as const).map(([k, v]) => (
           <div key={k} className="rounded-lg border border-border bg-card p-3"><p className="tech-label">{k}</p><p className="font-display text-xl font-semibold">{v}</p></div>
         ))}
       </div>
@@ -59,7 +62,20 @@ function Plataforma() {
           ))}</tbody>
         </table>
       </section>
-      {pix && <PixDialog org={pix} plans={plans} onClose={() => setPix(null)} onDone={() => qc.invalidateQueries({ queryKey: ["platform"] })} />}
+      {!!receipts.data?.length && <section className="overflow-x-auto rounded-lg border border-border bg-card p-3 text-sm">
+        <h2 className="mb-2 font-semibold">Comprovantes pendentes</h2>
+        <table className="w-full"><thead className="text-left text-muted-foreground"><tr>{["Empresa", "Enviado em", "Valor", "Observação", "Ações"].map((h) => <th key={h} className="p-2">{h}</th>)}</tr></thead>
+          <tbody>{receipts.data.map((r) => { const org = organizations.find((o) => o.id === r.organization_id); return (
+            <tr key={r.id} className="border-t border-border/50">
+              <td className="p-2">{org?.name ?? "—"}</td><td className="p-2">{fmtDate(r.created_at)}</td><td className="p-2">{fmtMoney(r.amount)}</td><td className="p-2">{r.note ?? "—"}</td>
+              <td className="flex gap-1 p-2">
+                {r.url && <Button size="sm" variant="outline" asChild><a href={r.url} target="_blank" rel="noreferrer">Ver arquivo</a></Button>}
+                <Button size="sm" disabled={!org} onClick={() => { if (org) { setReceipt({ id: r.id, amount: r.amount }); setPix(org); } }}>Aprovar</Button>
+                <Button size="sm" variant="outline" onClick={() => { const reason = window.prompt("Motivo da recusa:"); if (reason?.trim()) run(async () => { await reject({ data: { id: r.id, reason: reason.trim() } }); await qc.invalidateQueries({ queryKey: ["platform-receipts"] }); }); }}>Recusar</Button>
+              </td>
+            </tr>); })}</tbody></table>
+      </section>}
+      {pix && <PixDialog org={pix} plans={plans} receipt={receipt} onClose={() => { setPix(null); setReceipt(null); }} onDone={() => { qc.invalidateQueries({ queryKey: ["platform"] }); qc.invalidateQueries({ queryKey: ["platform-receipts"] }); }} />}
       {custom && <OrgCustomize org={custom} plans={plans} onClose={() => setCustom(null)} onDone={() => qc.invalidateQueries({ queryKey: ["platform"] })} />}
       <SettingsCard dash={dash.data} onDone={() => qc.invalidateQueries({ queryKey: ["platform"] })} />
       <div className="grid gap-3 lg:grid-cols-2">{plans.map((p) => <PlanCard key={p.id} plan={p} onDone={() => qc.invalidateQueries({ queryKey: ["platform"] })} />)}</div>
@@ -175,12 +191,12 @@ function OrgCustomize({ org, plans, onClose, onDone }: { org: Dash["organization
 
 const LIMIT_LABEL: Record<string, string> = { max_users: "Usuários", max_projects: "Projetos", max_offcuts: "Sobras", max_machines: "Máquinas cadastradas", storage_mb: "Armazenamento (MB)" };
 
-function PixDialog({ org, plans, onClose, onDone }: { org: Dash["organizations"][number]; plans: Dash["plans"]; onClose: () => void; onDone: () => void }) {
+function PixDialog({ org, plans, receipt, onClose, onDone }: { org: Dash["organizations"][number]; plans: Dash["plans"]; receipt?: { id: string; amount: number | null } | null; onClose: () => void; onDone: () => void }) {
   const record = useServerFn(platformRecordPix);
   const plan = plans.find((p) => p.id === (org.subscription?.plan_id ?? org.plan_id));
-  const [amount, setAmount] = useState(plan?.monthly_price?.toString() ?? "");
+  const [amount, setAmount] = useState(receipt?.amount?.toString() ?? plan?.monthly_price?.toString() ?? "");
   const [days, setDays] = useState("30");
-  const [ref, setRef] = useState("");
+  const [ref, setRef] = useState(receipt ? `Comprovante ${receipt.id.slice(0, 8)}` : "");
   const [busy, setBusy] = useState(false);
   const cur = org.subscription?.expires_at ? new Date(org.subscription.expires_at).getTime() : 0;
   const d = Math.round(Number(days));
@@ -190,7 +206,7 @@ function PixDialog({ org, plans, onClose, onDone }: { org: Dash["organizations"]
     if (!(v > 0)) { toast.error("Informe o valor recebido."); return; }
     if (!(d > 0)) { toast.error("Informe os dias."); return; }
     setBusy(true);
-    try { await record({ data: { organizationId: org.id, amount: v, days: d, reference: ref.trim() || null } }); onDone(); toast.success("Pix registrado e assinatura ativada."); onClose(); }
+    try { await record({ data: { organizationId: org.id, amount: v, days: d, reference: ref.trim() || null, ...(receipt ? { receiptId: receipt.id } : {}) } }); onDone(); toast.success("Pix registrado e assinatura ativada."); onClose(); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Falha"); } finally { setBusy(false); }
   };
   return (

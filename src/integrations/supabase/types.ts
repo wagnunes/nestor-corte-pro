@@ -388,6 +388,63 @@ export type Database = {
           },
         ]
       }
+      payment_receipts: {
+        Row: {
+          amount: number | null
+          created_at: string
+          file_path: string
+          id: string
+          note: string | null
+          organization_id: string
+          payment_id: string | null
+          reject_reason: string | null
+          status: string
+          updated_at: string
+          uploaded_by: string
+        }
+        Insert: {
+          amount?: number | null
+          created_at?: string
+          file_path: string
+          id?: string
+          note?: string | null
+          organization_id?: string
+          payment_id?: string | null
+          reject_reason?: string | null
+          status?: string
+          updated_at?: string
+          uploaded_by?: string
+        }
+        Update: {
+          amount?: number | null
+          created_at?: string
+          file_path?: string
+          id?: string
+          note?: string | null
+          organization_id?: string
+          payment_id?: string | null
+          reject_reason?: string | null
+          status?: string
+          updated_at?: string
+          uploaded_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_receipts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_receipts_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payments: {
         Row: {
           amount: number | null
