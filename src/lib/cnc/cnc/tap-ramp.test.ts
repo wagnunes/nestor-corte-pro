@@ -59,4 +59,12 @@ describe("rampa suave com várias ferramentas", () => {
     expect(cutMoves(g.moves, "op2")).toBeGreaterThan(cutMoves(semRampa.moves, "op2"));
     expect(cutMoves(g.moves, "op1")).toBe(cutMoves(semRampa.moves, "op1"));
   });
+
+  it("nunca aplica rampa em brocas, mesmo marcadas", () => {
+    const brocaOp = rectOp("opB", 1, 100);
+    const settings = { ...TEST_CNC_SETTINGS, rampTools: [1, 3] };
+    const g = generateTap([brocaOp], settings, RaizenPostProcessor, SHEET);
+    const semRampa = generateTap([brocaOp], { ...settings, rampEnabled: false }, RaizenPostProcessor, SHEET);
+    expect(cutMoves(g.moves, "opB")).toBe(cutMoves(semRampa.moves, "opB"));
+  });
 });
