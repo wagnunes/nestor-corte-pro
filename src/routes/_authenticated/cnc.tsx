@@ -340,10 +340,10 @@ function CncPage() {
       <div className="sheet-workspace grid min-h-0 flex-1 gap-3">
 
       {tab === "configuracoes" && (
-      <aside className="sheet-workspace-side grid min-w-0 content-start gap-4 overflow-y-auto pl-1 xl:grid-cols-2" aria-label="Configurações CNC">
+      <aside className="sheet-workspace-side grid min-w-0 content-start gap-4 overflow-y-auto pl-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]" aria-label="Configurações CNC">
         <h2 className="text-sm font-semibold xl:col-span-2">Configurações CNC / Pós-processador{activeProfileId ? ` — ${profiles.find((p) => p.id === activeProfileId)?.name ?? ""}` : ""}</h2>
 
-        <div className="grid content-start gap-4">
+        <div className="grid min-w-0 content-start gap-4">
         <div className="rounded border border-border bg-secondary/30 p-3 space-y-2">
           <div className="flex items-center justify-between gap-2"><p className="tech-label">Perfis de máquina (reutilizáveis em qualquer projeto)</p><Link to="/maquinas" className="text-xs text-primary underline">Cadastrar marcas e perfis</Link></div>
           <div className="flex flex-wrap items-center gap-2">
@@ -545,7 +545,7 @@ function CncPage() {
         </div>
         </div>
 
-        <div className="grid gap-3">
+        <div className="grid min-w-0 gap-3">
           <Field label="Nome da máquina"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.machineName} onChange={(e) => save({ machineName: e.target.value })} /></Field>
           <Field label="Pós-processador">
             <div className="flex items-center gap-2">
