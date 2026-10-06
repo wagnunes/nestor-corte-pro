@@ -592,10 +592,20 @@ function runNestingGroup(
       let j = Math.floor(rand() * n);
       if (i === j) j = (j + 1) % n;
       const move = rand();
-      if (move < 0.45) [cand[i], cand[j]] = [cand[j]!, cand[i]!];
-      else if (move < 0.85) { const [it] = cand.splice(i, 1); cand.splice(j, 0, it!); }
+      const lastSheet = bestSheets![bestSheets!.length - 1];
+      if (move < 0.2 && lastSheet && bestSheets!.length > 1) {
+        // Eliminação de chapa: puxa uma peça da última chapa para o início da fila.
+        const ids = new Set(lastSheet.placed.map((p) => p.instanceId));
+        const idxs = cand.map((c, k) => (ids.has(`${c.pieceId}#${c.copyIndex}`) ? k : -1)).filter((k) => k >= 0);
+        if (idxs.length) {
+          const from = idxs[Math.floor(rand() * idxs.length)]!;
+          const [it] = cand.splice(from, 1);
+          cand.splice(Math.floor(rand() * Math.max(1, Math.floor(n / 2))), 0, it!);
+        }
+      } else if (move < 0.55) [cand[i], cand[j]] = [cand[j]!, cand[i]!];
+      else if (move < 0.88) { const [it] = cand.splice(i, 1); cand.splice(j, 0, it!); }
       else { const a = Math.min(i, j), b = Math.max(i, j); cand.splice(a, b - a + 1, ...cand.slice(a, b + 1).reverse()); }
-      const h = rand() < 0.15 ? HEURISTICS[Math.floor(rand() * HEURISTICS.length)]! : bestH;
+      const h = rand() < 0.15 ? ORDERED_H[Math.floor(rand() * ORDERED_H.length)]! : bestH;
       const r = packAll(cand, h);
       if (lex(r.key, bestKey) <= 0) {
         if (lex(r.key, bestKey) < 0) { bestSheets = r.sheets; bestKey = r.key; bestH = h; }
