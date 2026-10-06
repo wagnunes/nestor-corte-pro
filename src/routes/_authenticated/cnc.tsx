@@ -621,9 +621,35 @@ function CncPage() {
            <NumField label="Sobrecorte no corte total (mm)" value={cnc.throughOvercut} onChange={(v) => save({ throughOvercut: v })} />
            <NumField label="Compensação do recorte interno (mm)" value={cnc.innerCutOffset} onChange={(v) => save({ innerCutOffset: v })} />
           <Field label="Rampa suave na entrada">
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={cnc.rampEnabled ?? true} onChange={(e) => save({ rampEnabled: e.target.checked })} /> Adicionar rampas (T{cnc.rampTool ?? 3})</label>
+            {(() => {
+              const selected = cnc.rampTools ?? [cnc.rampTool ?? 3];
+              const label = selected.length ? selected.map((n) => `T${n}`).join(", ") : "nenhuma";
+              return (
+                <>
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={cnc.rampEnabled ?? true} onChange={(e) => save({ rampEnabled: e.target.checked })} /> Adicionar rampas ({label})</label>
+                  {cnc.tools.length === 0 ? (
+                    <p className="mt-1 text-xs text-muted-foreground">Importe um .vtdb ou cadastre ferramentas para escolher quais usam rampa.</p>
+                  ) : (
+                    <div className="mt-1 grid gap-1">
+                      {cnc.tools.map((t) => (
+                        <label key={t.number} className="flex items-center gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={selected.includes(t.number)}
+                            onChange={(e) => {
+                              const next = e.target.checked ? [...selected, t.number] : selected.filter((n) => n !== t.number);
+                              save({ rampTools: next.sort((a, b) => a - b) });
+                            }}
+                          />
+                          T{t.number} · {t.description} Ø{t.diameter}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </Field>
-           <NumField label="Ferramenta com rampa (T)" value={cnc.rampTool ?? 3} onChange={(v) => save({ rampTool: v })} />
            <NumField label="Distância da rampa (mm)" value={cnc.rampDistance ?? 40} onChange={(v) => save({ rampDistance: v })} />
            <NumField label="Peça pequena: área abaixo de (m²)" value={cnc.smallPieceArea ?? 0.1} onChange={(v) => save({ smallPieceArea: v })} />
            <NumField label="Película na 1ª passagem (mm)" value={cnc.onionSkin ?? 1} onChange={(v) => save({ onionSkin: v })} />
