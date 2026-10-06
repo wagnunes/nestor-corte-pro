@@ -125,9 +125,9 @@ function OrgCustomize({ org, plans, onClose, onDone }: { org: Dash["organization
   const [feat, setFeat] = useState<Record<string, "plan" | "on" | "off">>(Object.fromEntries(MODULES.map((m) => [m.key, orgFeat[m.key] === undefined ? "plan" : orgFeat[m.key] ? "on" : "off"])));
   const [lim, setLim] = useState<Record<string, string>>(Object.fromEntries(LIMITS.map((k) => [k, orgLim[k]?.toString() ?? ""])));
   const orgPix = ((org as { pix?: Record<string, unknown> }).pix ?? {}) as Record<string, string>;
-  const [pixKey, setPixKey] = useState(orgPix.key ?? "");
-  const [pixName, setPixName] = useState(orgPix.name ?? "");
-  const [pixCity, setPixCity] = useState(orgPix.city ?? "");
+  const [pixKey, setPixKey] = useState(orgPix["key"] ?? "");
+  const [pixName, setPixName] = useState(orgPix["name"] ?? "");
+  const [pixCity, setPixCity] = useState(orgPix["city"] ?? "");
   const submit = async () => {
     const features = Object.fromEntries(Object.entries(feat).filter(([, v]) => v !== "plan").map(([k, v]) => [k, v === "on"]));
     const limits = Object.fromEntries(Object.entries(lim).filter(([, v]) => v.trim() !== "").map(([k, v]) => [k, Math.max(0, Math.round(Number(v)))]));

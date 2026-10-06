@@ -14,7 +14,7 @@ export function pixFromOrg(org: unknown): PixData | null {
   return {
     key,
     name: (typeof p?.name === "string" && p.name.trim()) || "NESTOR CORTE PRO",
-    city: (typeof p?.city === "string" && p.city.trim()) || "SAO PAULO",
+    city: (typeof p?.["city"] === "string" && p["city"].trim()) || "SAO PAULO",
   };
 }
 
