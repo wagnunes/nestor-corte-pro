@@ -54,7 +54,7 @@ describe("rampa suave com várias ferramentas", () => {
   });
 
   it("mantém compatibilidade com o campo antigo rampTool", () => {
-    const g = generateTap(ops, { ...TEST_CNC_SETTINGS, rampTool: 2, rampTools: undefined }, RaizenPostProcessor, SHEET);
+    const g = generateTap(ops, { ...TEST_CNC_SETTINGS, rampTool: 2 }, RaizenPostProcessor, SHEET);
     const semRampa = generateTap(ops, { ...TEST_CNC_SETTINGS, rampEnabled: false }, RaizenPostProcessor, SHEET);
     expect(cutMoves(g.moves, "op2")).toBeGreaterThan(cutMoves(semRampa.moves, "op2"));
     expect(cutMoves(g.moves, "op1")).toBe(cutMoves(semRampa.moves, "op1"));
