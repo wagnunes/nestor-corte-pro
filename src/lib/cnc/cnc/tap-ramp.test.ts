@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generateTap } from "./tap-generator";
 import { RaizenPostProcessor } from "./raizen-post";
 import { TEST_CNC_SETTINGS } from "./test-tools";
-import type { CncOperation } from "./types";
+import type { CncMove, CncOperation } from "./types";
 
 const SHEET = { width: 1840, height: 2740 };
 
@@ -35,7 +35,7 @@ function rectOp(id: string, tool: number, x0: number): CncOperation {
 const ops = [rectOp("op1", 3, 100), rectOp("op2", 2, 1000)];
 
 /** Número de movimentos de corte (G1/G2/G3) de uma operação. */
-const cutMoves = (moves: { g: string; operationId?: string }[], id: string) =>
+const cutMoves = (moves: CncMove[], id: string) =>
   moves.filter((m) => m.operationId === id && m.g !== "G00").length;
 
 describe("rampa suave com várias ferramentas", () => {
