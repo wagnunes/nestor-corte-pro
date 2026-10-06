@@ -100,10 +100,29 @@ export function orderOperations(ops: CncOperation[]): CncOperation[] {
   };
   const inner = byGroup(ops.filter((o) => o.kind !== "OUTER_CUT"), null);
   const lastTool = inner.length ? inner[inner.length - 1]!.tool : null;
-  // Corte externo: peças pequenas primeiro (chapa ainda presa), depois as grandes.
+  // Corte externo por fixação/vácuo: peças pequenas (duas passadas) primeiro,
+  // depois peças críticas (área ≤ 0,15 m² ou menor lado ≤ 200 mm) enquanto a
+  // chapa ainda veda a mesa, e por fim as grandes, estáveis pela área de contato.
   const small = byGroup(ops.filter((o) => o.kind === "OUTER_CUT" && o.small), lastTool);
   const smallTool = small.length ? small[small.length - 1]!.tool : lastTool;
-  return [...inner, ...small, ...byGroup(ops.filter((o) => o.kind === "OUTER_CUT" && !o.small), smallTool)];
+  const rest = ops.filter((o) => o.kind === "OUTER_CUT" && !o.small);
+  const critical = byGroup(rest.filter(isVacuumCritical), smallTool);
+  const critTool = critical.length ? critical[critical.length - 1]!.tool : smallTool;
+  return [...inner, ...small, ...critical, ...byGroup(rest.filter((o) => !isVacuumCritical(o)), critTool)];
+}
+
+/** Peça com pouca área de sucção: deve sair antes que a chapa perca vedação. */
+export function isVacuumCritical(o: CncOperation): boolean {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of o.paths) {
+    for (const q of [p.start, ...p.segs]) {
+      minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x);
+      minY = Math.min(minY, q.y); maxY = Math.max(maxY, q.y);
+    }
+  }
+  if (!Number.isFinite(minX)) return false;
+  const w = maxX - minX, h = maxY - minY;
+  return w * h <= 150000 || Math.min(w, h) <= 200;
 }
 
 export interface GenerateResult {

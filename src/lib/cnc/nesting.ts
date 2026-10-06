@@ -519,6 +519,7 @@ function runNestingGroup(
   }
 
   const sheetsOut = bestSheets ?? [];
+  if (!hasContours) consolidateLastSheets(sheetsOut, byId, settings);
   if (hasContours) {
     // The MaxRects result remains a safe baseline; contour candidates may add
     // pieces in free voids without ever removing a previously placed part.
@@ -582,6 +583,40 @@ function runNestingGroup(
   };
 }
 
+
+/**
+ * Densidade global (eliminação de chapa): tenta realocar as peças das últimas
+ * chapas nos espaços livres das anteriores, maiores primeiro. Chapas que
+ * esvaziam são removidas; parcialmente, a última fica menor (sobra maior).
+ * Cada encaixe passa pela verificação explícita de colisão do MaxRects.
+ */
+function consolidateLastSheets(sheets: MaxRectsSheet[], byId: Map<string, Piece>, settings: ProjectSettings) {
+  for (let pass = 0; pass < 3 && sheets.length > 1; pass++) {
+    const last = sheets[sheets.length - 1]!;
+    const items = [...last.placed].sort((a, b) => b.width * b.height - a.width * a.height);
+    let moved = false;
+    for (const item of items) {
+      const piece = byId.get(item.pieceId);
+      if (!piece) continue;
+      const rots = allowedRotations(piece, settings);
+      const base: Instance = {
+        pieceId: item.pieceId, code: item.code, copyIndex: item.copyIndex,
+        width: item.rotation % 180 === 0 ? item.width : item.height,
+        height: item.rotation % 180 === 0 ? item.height : item.width,
+        allowRotation: rots.includes(90) || rots.includes(270),
+      };
+      for (let k = 0; k < sheets.length - 1; k++) {
+        if (sheets[k]!.tryPlace(base)) {
+          last.placed = last.placed.filter((p) => p.instanceId !== item.instanceId);
+          moved = true;
+          break;
+        }
+      }
+    }
+    if (!last.placed.length) sheets.pop();
+    else if (!moved) break;
+  }
+}
 
 /** Reposicionamento manual validado (arrastar peça no visualizador). */
 export function canPlaceAt(
