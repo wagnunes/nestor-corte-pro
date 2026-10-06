@@ -273,6 +273,19 @@ function CncPage() {
     if (p) toast.success(`Ponto zero de "${p.name}": ${SHEET_ORIGIN_LABELS[origin]}. Selecione o perfil para usar no projeto.`);
   };
 
+  /** Botão "Salvar configurações": grava as configurações gerais da janela no perfil selecionado e confirma a gravação no projeto. */
+  const saveGeneralSettings = () => {
+    if (activeProfileId) {
+      const next = profiles.map((p) => (p.id === activeProfileId ? fillProfile(p, cnc) : p));
+      setProfiles(next);
+      saveProfiles(next);
+      const name = next.find((p) => p.id === activeProfileId)?.name;
+      toast.success(`Configurações salvas no projeto e no perfil "${name}".`);
+      return;
+    }
+    toast.success("Configurações salvas no projeto. Selecione um perfil de máquina para gravá-las também no perfil.");
+  };
+
   const save = (patch: Partial<CncSettings>) => {
     const updated = { ...cnc, ...patch };
     setProject({ ...project, settings: { ...project.settings, cnc: updated } });
