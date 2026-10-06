@@ -341,7 +341,12 @@ function CncPage() {
 
       {tab === "configuracoes" && (
       <aside className="sheet-workspace-side grid min-w-0 content-start gap-4 overflow-y-auto pl-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]" aria-label="Configurações CNC">
-        <h2 className="text-sm font-semibold xl:col-span-2">Configurações CNC / Pós-processador{activeProfileId ? ` — ${profiles.find((p) => p.id === activeProfileId)?.name ?? ""}` : ""}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 xl:col-span-2">
+          <h2 className="text-sm font-semibold">Configurações CNC / Pós-processador{activeProfileId ? ` — ${profiles.find((p) => p.id === activeProfileId)?.name ?? ""}` : ""}</h2>
+          <button type="button" onClick={saveGeneralSettings} className="flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground">
+            <Save className="size-4" /> Salvar configurações
+          </button>
+        </div>
 
         <div className="grid min-w-0 content-start gap-4">
         <div className="rounded border border-border bg-secondary/30 p-3 space-y-2">
