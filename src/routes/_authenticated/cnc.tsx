@@ -602,7 +602,6 @@ function CncPage() {
               </Field>
             );
           })()}
-          <Field label="Unidade"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value="mm" readOnly /></Field>
           <Field label="Ponto zero da chapa">
             <select
               aria-label="Ponto zero da chapa"
