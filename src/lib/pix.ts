@@ -34,7 +34,7 @@ function crc16(str: string): string {
 function sanitize(s: string, max: number): string {
   return s
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[̀-ͯ]/g, "") // remove acentos (combining diacritics)
     .replace(/[^A-Za-z0-9 .\-]/g, "")
     .trim()
     .toUpperCase()
