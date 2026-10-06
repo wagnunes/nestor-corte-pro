@@ -1,4 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { useAccount } from "@/lib/use-account";
+import { moduleForPath } from "@/lib/modules";
 import {
   AlertTriangle,
   BarChart3,
@@ -46,6 +48,7 @@ const NAV: { to: string; label: string; icon: typeof Gauge }[] = [
 export function AppShell({ children }: { children: ReactNode }) {
   const { nestingStale, project } = useCnc();
   const { theme, toggleTheme } = useTheme();
+  const { data: acc } = useAccount();
 
   return (
     <div className="app-workbench flex min-h-screen flex-col bg-background">
@@ -78,7 +81,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <nav className="flex gap-1 overflow-x-auto border-b border-border bg-sidebar px-2 py-1.5 lg:hidden">
-          {NAV.map(({ to, label }) => (
+          {NAV.filter(({ to }) => { const m = moduleForPath(to); return !(m && acc && !acc.isPlatformAdmin && acc.modules[m.key] === false); }).map(({ to, label }) => (
             <Link
               key={to}
               to={to}
@@ -101,6 +104,9 @@ function RibbonGroup({ label, children }: { label: string; children: ReactNode }
 
 function RibbonLink({ to, label, icon: Icon, accent = "cyan", emphasis = false }: { to: string; label: string; icon: typeof Gauge; accent?: "green" | "cyan" | "red"; emphasis?: boolean }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { data: acc } = useAccount();
+  const mod = moduleForPath(to);
+  if (mod && acc && !acc.isPlatformAdmin && acc.modules[mod.key] === false) return null;
   const active = to === "/" ? pathname === "/" : pathname.startsWith(to);
   return <Link to={to} aria-current={active ? "page" : undefined} className={cn("ribbon-action group flex min-w-[4.75rem] flex-col items-center justify-start gap-1 rounded-sm border border-transparent px-1.5 py-1 text-xs font-medium text-foreground", active && "ribbon-action-active", emphasis && !active && "font-semibold")}>
     <span className={cn("ribbon-glyph relative grid size-11 place-items-center", `ribbon-accent-${accent}`)} aria-hidden="true">

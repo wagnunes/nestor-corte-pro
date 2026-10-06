@@ -31,6 +31,12 @@ export const getMyAccount = createServerFn({ method: "GET" })
       supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
       supabase.from("organization_members").select("id", { count: "exact", head: true }).eq("organization_id", orgId),
     ]);
+    const [machines, machineLimit] = await Promise.all([
+      supabase.from("machine_brands").select("id", { count: "exact", head: true }).eq("organization_id", orgId),
+      supabase.rpc("org_limit", { _org: orgId, _key: "max_machines" }),
+    ]);
+    const { effectiveModules } = await import("@/lib/modules");
+    const plan = (sub.data as { plan?: { features?: unknown } } | null)?.plan;
     return {
       userId,
       email: (context.claims as { email?: string }).email ?? null,
@@ -42,6 +48,9 @@ export const getMyAccount = createServerFn({ method: "GET" })
       hasAccess: Boolean(access.data),
       isPlatformAdmin: Boolean(superAdmin.data),
       memberCount: members.count ?? 0,
+      machineCount: machines.count ?? 0,
+      machineLimit: (machineLimit.data as number | null) ?? null,
+      modules: effectiveModules(plan?.features, (org.data as { features?: unknown } | null)?.features),
     };
   });
 
@@ -222,12 +231,21 @@ export const platformUpdateOrg = createServerFn({ method: "POST" })
       planId: z.string().uuid().nullable().optional(),
       subStatus: z.enum(["TRIAL", "ACTIVE", "PAST_DUE", "CANCELED", "EXPIRED", "SUSPENDED"]).optional(),
       expiresAt: z.string().nullable().optional(),
+      features: z.record(z.string(), z.boolean()).optional(),
+      limits: z.record(z.string(), z.number().int().nonnegative()).optional(),
     }).parse(d),
   )
   .handler(async ({ data, context }) => {
     await requirePlatformAdmin(context);
     const a = await admin();
     if (data.orgStatus) await a.from("organizations").update({ status: data.orgStatus }).eq("id", data.organizationId);
+    if (data.features || data.limits) {
+      const patch: Record<string, unknown> = {};
+      if (data.features) patch["features"] = data.features;
+      if (data.limits) patch["limits"] = data.limits;
+      const { error } = await a.from("organizations").update(patch as never).eq("id", data.organizationId);
+      if (error) throw new Error(error.message);
+    }
     const subPatch: Record<string, unknown> = {};
     if (data.planId !== undefined) subPatch["plan_id"] = data.planId;
     if (data.subStatus) subPatch["status"] = data.subStatus;

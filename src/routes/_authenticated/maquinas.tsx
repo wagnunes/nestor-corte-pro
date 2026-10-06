@@ -1,3 +1,4 @@
+import { useAccount } from "@/lib/use-account";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -30,6 +31,8 @@ function syncLocalProfiles(list: MachineBrand[]) {
 }
 
 function MaquinasPage() {
+  const { data: acc, refetch: refetchAcc } = useAccount();
+  const atLimit = !!acc && acc.machineLimit !== null && acc.machineCount >= acc.machineLimit;
   const [brands, setBrands] = useState<MachineBrand[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<MachineBrand | null>(null);
@@ -45,6 +48,7 @@ function MaquinasPage() {
     try {
       const list = await fetchMachineBrands();
       setBrands(list);
+      void refetchAcc();
       syncLocalProfiles(list);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Falha ao carregar marcas.");
@@ -125,6 +129,7 @@ function MaquinasPage() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_1fr]">
         <div className="space-y-3 rounded border border-border bg-card p-4">
           <p className="tech-label">{editing ? "Editar marca" : "Nova marca"}</p>
+          {acc && <p className={atLimit ? "rounded bg-warning/10 px-2 py-1 text-xs text-warning" : "text-xs text-muted-foreground"}>Máquinas cadastradas: {acc.machineCount}{acc.machineLimit !== null ? ` de ${acc.machineLimit}` : " (ilimitado)"}{atLimit && !editing ? " — limite atingido. Entre em contato para ampliar." : ""}</p>}
           <label className="block text-sm">Nome da marca
             <input className="mt-1 w-full rounded border border-input bg-background px-2 py-1.5 text-sm" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: BIESSE" />
           </label>
@@ -169,7 +174,7 @@ function MaquinasPage() {
             </ul>
           </div>
           <div className="flex gap-2">
-            <button type="button" disabled={saving} onClick={submit} className="flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50">
+            <button type="button" disabled={saving || (atLimit && !editing)} onClick={submit} className="flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50">
               <Save className="size-4" /> {saving ? "Salvando…" : "Salvar marca"}
             </button>
             {editing && <button type="button" onClick={reset} className="rounded border border-border px-3 py-1.5 text-sm">Cancelar</button>}

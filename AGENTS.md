@@ -20,3 +20,4 @@
 - Assinatura controla acesso pelo status efetivo (`effective_subscription_status`, expira por data); gravações são barradas no banco e o layout autenticado mostra "Assinatura necessária" — dados nunca são apagados.
 - Planos/limites/recursos são dados (`plans.limits/features` jsonb) editados no Painel da Plataforma; gateway de pagamento fica atrás de `PaymentGateway` + `/api/public/billing/webhook/$gateway` (idempotente via `gateway_events`) — troca de provedor sem tocar a lógica do app.
 - Regras de geometria/CNC/nesting/pós: ver src/lib/cnc/AGENTS.md.
+- Módulos/limites por empresa: `organizations.features/limits` (só superadmin via Painel) sobrepõem o plano; `org_limit` aplica o override no banco (inclui `max_machines`), `src/lib/modules.ts` mapeia módulo→rotas para ocultar no ribbon e bloquear a tela — ausência = liberado.

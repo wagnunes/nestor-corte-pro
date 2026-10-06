@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { platformDashboard, platformUpdateOrg, platformUpdatePlan, platformUpdateSettings, type SubStatus } from "@/lib/saas.functions";
+import { MODULES } from "@/lib/modules";
 import { fmtDate, fmtMoney, STATUS_LABEL, useAccount } from "@/lib/use-account";
 
 export const Route = createFileRoute("/_authenticated/plataforma")({
@@ -22,6 +23,7 @@ function Plataforma() {
   const qc = useQueryClient();
   const dash = useQuery({ queryKey: ["platform"], queryFn: useServerFn(platformDashboard), enabled: !!acc?.isPlatformAdmin });
   const updOrg = useServerFn(platformUpdateOrg);
+  const [custom, setCustom] = useState<Dash["organizations"][number] | null>(null);
   if (acc && !acc.isPlatformAdmin) return <p className="text-sm text-destructive">Acesso negado.</p>;
   if (!dash.data) return <p className="text-sm text-muted-foreground">Carregando…</p>;
   const { stats, organizations, plans } = dash.data;
@@ -51,11 +53,12 @@ function Plataforma() {
               <td className="p-2"><select className="rounded border border-input bg-background px-1" value={o.subscription?.status ?? "EXPIRED"} onChange={(e) => run(() => updOrg({ data: { organizationId: o.id, subStatus: e.target.value as SubStatus } }))}>
                 {Object.keys(STATUS_LABEL).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select>
                 {o.effectiveStatus !== o.subscription?.status && <span className="ml-1 text-xs text-warning">({STATUS_LABEL[o.effectiveStatus]})</span>}</td>
-              <td className="p-2">{o.id !== acc?.organization.id && <Button size="sm" variant="outline" onClick={() => run(() => updOrg({ data: { organizationId: o.id, orgStatus: o.status === "active" ? "blocked" : "active" } }))}>{o.status === "active" ? "Bloquear" : "Ativar"}</Button>}</td>
+              <td className="flex gap-1 p-2"><Button size="sm" variant="outline" onClick={() => setCustom(o)}>Personalizar</Button>{o.id !== acc?.organization.id && <Button size="sm" variant="outline" onClick={() => run(() => updOrg({ data: { organizationId: o.id, orgStatus: o.status === "active" ? "blocked" : "active" } }))}>{o.status === "active" ? "Bloquear" : "Ativar"}</Button>}</td>
             </tr>
           ))}</tbody>
         </table>
       </section>
+      {custom && <OrgCustomize org={custom} plans={plans} onClose={() => setCustom(null)} onDone={() => qc.invalidateQueries({ queryKey: ["platform"] })} />}
       <SettingsCard dash={dash.data} onDone={() => qc.invalidateQueries({ queryKey: ["platform"] })} />
       <div className="grid gap-3 lg:grid-cols-2">{plans.map((p) => <PlanCard key={p.id} plan={p} onDone={() => qc.invalidateQueries({ queryKey: ["platform"] })} />)}</div>
     </div>
@@ -77,8 +80,8 @@ function SettingsCard({ dash, onDone }: { dash: Dash; onDone: () => void }) {
   );
 }
 
-const LIMITS = ["max_users", "max_projects", "max_offcuts", "storage_mb"];
-const FEATURES = ["nesting", "cnc_export", "reports", "pen_marking", "admin"];
+const LIMITS = ["max_users", "max_projects", "max_offcuts", "max_machines", "storage_mb"];
+const FEATURES = MODULES.map((m) => m.key as string);
 
 function PlanCard({ plan, onDone }: { plan: Dash["plans"][number]; onDone: () => void }) {
   const save = useServerFn(platformUpdatePlan);
@@ -88,7 +91,7 @@ function PlanCard({ plan, onDone }: { plan: Dash["plans"][number]; onDone: () =>
     name: plan.name, description: plan.description ?? "",
     monthly: plan.monthly_price?.toString() ?? "", yearly: plan.yearly_price?.toString() ?? "",
     limits: Object.fromEntries(LIMITS.map((k) => [k, lim[k]?.toString() ?? ""])),
-    features: Object.fromEntries(FEATURES.map((k) => [k, !!feat[k]])),
+    features: Object.fromEntries(FEATURES.map((k) => [k, feat[k] ?? true])),
     active: plan.status === "active",
   });
   const num = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")));
@@ -98,7 +101,7 @@ function PlanCard({ plan, onDone }: { plan: Dash["plans"][number]; onDone: () =>
       <Input placeholder="Descrição" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
       <div className="grid grid-cols-2 gap-2"><div><Label>Mensal (R$)</Label><Input value={f.monthly} placeholder="A definir" onChange={(e) => setF({ ...f, monthly: e.target.value })} /></div><div><Label>Anual (R$)</Label><Input value={f.yearly} placeholder="A definir" onChange={(e) => setF({ ...f, yearly: e.target.value })} /></div></div>
       <div className="grid grid-cols-2 gap-2">{LIMITS.map((k) => <div key={k}><Label className="tech-label">{k}</Label><Input value={f.limits[k]} placeholder="Ilimitado" onChange={(e) => setF({ ...f, limits: { ...f.limits, [k]: e.target.value } })} /></div>)}</div>
-      <div className="flex flex-wrap gap-3">{FEATURES.map((k) => <label key={k} className="flex items-center gap-1"><input type="checkbox" checked={f.features[k]} onChange={(e) => setF({ ...f, features: { ...f.features, [k]: e.target.checked } })} /> {k}</label>)}</div>
+      <div className="flex flex-wrap gap-3">{FEATURES.map((k) => <label key={k} className="flex items-center gap-1"><input type="checkbox" checked={f.features[k]} onChange={(e) => setF({ ...f, features: { ...f.features, [k]: e.target.checked } })} /> {MODULES.find((m) => m.key === k)?.label ?? k}</label>)}</div>
       <Button size="sm" onClick={async () => {
         try {
           await save({ data: { id: plan.id, name: f.name, description: f.description || null, monthly_price: num(f.monthly), yearly_price: num(f.yearly), limits: Object.fromEntries(LIMITS.map((k) => [k, num(f.limits[k]!)])), features: f.features, status: f.active ? "active" : "inactive" } });
@@ -108,3 +111,50 @@ function PlanCard({ plan, onDone }: { plan: Dash["plans"][number]; onDone: () =>
     </section>
   );
 }
+
+function OrgCustomize({ org, plans, onClose, onDone }: { org: Dash["organizations"][number]; plans: Dash["plans"]; onClose: () => void; onDone: () => void }) {
+  const save = useServerFn(platformUpdateOrg);
+  const plan = plans.find((p) => p.id === (org.subscription?.plan_id ?? org.plan_id));
+  const planFeat = (plan?.features ?? {}) as Record<string, boolean>;
+  const planLim = (plan?.limits ?? {}) as Record<string, number>;
+  const orgFeat = ((org as { features?: unknown }).features ?? {}) as Record<string, boolean>;
+  const orgLim = ((org as { limits?: unknown }).limits ?? {}) as Record<string, number>;
+  // "plan" = segue o plano; "on"/"off" = exceção da empresa.
+  const [feat, setFeat] = useState<Record<string, "plan" | "on" | "off">>(Object.fromEntries(MODULES.map((m) => [m.key, orgFeat[m.key] === undefined ? "plan" : orgFeat[m.key] ? "on" : "off"])));
+  const [lim, setLim] = useState<Record<string, string>>(Object.fromEntries(LIMITS.map((k) => [k, orgLim[k]?.toString() ?? ""])));
+  const submit = async () => {
+    const features = Object.fromEntries(Object.entries(feat).filter(([, v]) => v !== "plan").map(([k, v]) => [k, v === "on"]));
+    const limits = Object.fromEntries(Object.entries(lim).filter(([, v]) => v.trim() !== "").map(([k, v]) => [k, Math.max(0, Math.round(Number(v)))]));
+    try { await save({ data: { organizationId: org.id, features, limits } }); onDone(); toast.success("Empresa personalizada."); onClose(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Falha"); }
+  };
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-background/80 p-4" onClick={onClose}>
+      <section className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-lg border border-border bg-card p-5 text-sm" onClick={(e) => e.stopPropagation()}>
+        <div><h2 className="font-display text-lg font-semibold">Personalizar — {org.name}</h2><p className="text-xs text-muted-foreground">Plano: {plan?.name ?? "NÃO INFORMADO"}. Em branco / "Plano" = segue o plano.</p></div>
+        <div>
+          <p className="tech-label mb-2">Módulos</p>
+          <div className="grid gap-1.5 sm:grid-cols-2">{MODULES.map((m) => (
+            <label key={m.key} className="flex items-center justify-between gap-2 rounded border border-border/60 px-2 py-1">
+              <span>{m.label}</span>
+              <select className="rounded border border-input bg-background px-1 text-xs" value={feat[m.key]} onChange={(e) => setFeat({ ...feat, [m.key]: e.target.value as "plan" })}>
+                <option value="plan">Plano ({(planFeat[m.key] ?? true) ? "liberado" : "bloqueado"})</option>
+                <option value="on">Liberado</option>
+                <option value="off">Bloqueado</option>
+              </select>
+            </label>
+          ))}</div>
+        </div>
+        <div>
+          <p className="tech-label mb-2">Limites da empresa</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{LIMITS.map((k) => (
+            <div key={k}><Label className="tech-label">{LIMIT_LABEL[k] ?? k}</Label><Input type="number" min={0} value={lim[k]} placeholder={planLim[k] !== undefined ? `Plano: ${planLim[k]}` : "Plano: ilimitado"} onChange={(e) => setLim({ ...lim, [k]: e.target.value })} /></div>
+          ))}</div>
+        </div>
+        <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancelar</Button><Button onClick={submit}>Salvar</Button></div>
+      </section>
+    </div>
+  );
+}
+
+const LIMIT_LABEL: Record<string, string> = { max_users: "Usuários", max_projects: "Projetos", max_offcuts: "Sobras", max_machines: "Máquinas cadastradas", storage_mb: "Armazenamento (MB)" };

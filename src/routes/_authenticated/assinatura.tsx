@@ -9,7 +9,7 @@ export const Route = createFileRoute("/_authenticated/assinatura")({
   component: Assinatura,
 });
 
-const LIMIT_LABEL: Record<string, string> = { max_users: "Usuários", max_projects: "Projetos", max_offcuts: "Sobras em estoque", storage_mb: "Armazenamento (MB)" };
+const LIMIT_LABEL: Record<string, string> = { max_users: "Usuários", max_projects: "Projetos", max_offcuts: "Sobras em estoque", max_machines: "Máquinas cadastradas", storage_mb: "Armazenamento (MB)" };
 const FEATURE_LABEL: Record<string, string> = { nesting: "Nesting", cnc_export: "Exportação CNC", reports: "Relatórios", pen_marking: "Marcação com caneta", admin: "Recursos administrativos" };
 const soon = () => toast.info("Esta função será disponibilizada em breve.");
 
@@ -18,7 +18,7 @@ function Assinatura() {
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Carregando…</p>;
   const sub = data.subscription;
   const plan = sub?.plan;
-  const limits = (plan?.limits ?? {}) as Record<string, number>;
+  const limits = { ...((plan?.limits ?? {}) as Record<string, number>), ...((data.organization as { limits?: Record<string, number> }).limits ?? {}) };
   const features = (plan?.features ?? {}) as Record<string, boolean>;
   const isAdmin = data.role === "admin";
   return (
