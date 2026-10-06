@@ -173,8 +173,8 @@ function PixDialog({ org, plans, onClose, onDone }: { org: Dash["organizations"]
   const preview = d > 0 ? new Date(Math.max(cur, Date.now()) + d * 86_400_000).toISOString() : null;
   const submit = async () => {
     const v = Number(amount.replace(",", "."));
-    if (!(v > 0)) return toast.error("Informe o valor recebido.");
-    if (!(d > 0)) return toast.error("Informe os dias.");
+    if (!(v > 0)) { toast.error("Informe o valor recebido."); return; }
+    if (!(d > 0)) { toast.error("Informe os dias."); return; }
     setBusy(true);
     try { await record({ data: { organizationId: org.id, amount: v, days: d, reference: ref.trim() || null } }); onDone(); toast.success("Pix registrado e assinatura ativada."); onClose(); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Falha"); } finally { setBusy(false); }
