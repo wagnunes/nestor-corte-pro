@@ -338,7 +338,9 @@ export type Database = {
           document: string | null
           email: string | null
           expires_at: string | null
+          features: Json
           id: string
+          limits: Json
           name: string
           phone: string | null
           plan_id: string | null
@@ -350,7 +352,9 @@ export type Database = {
           document?: string | null
           email?: string | null
           expires_at?: string | null
+          features?: Json
           id?: string
+          limits?: Json
           name: string
           phone?: string | null
           plan_id?: string | null
@@ -362,7 +366,9 @@ export type Database = {
           document?: string | null
           email?: string | null
           expires_at?: string | null
+          features?: Json
           id?: string
+          limits?: Json
           name?: string
           phone?: string | null
           plan_id?: string | null
