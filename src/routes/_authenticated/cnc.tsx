@@ -273,6 +273,19 @@ function CncPage() {
     if (p) toast.success(`Ponto zero de "${p.name}": ${SHEET_ORIGIN_LABELS[origin]}. Selecione o perfil para usar no projeto.`);
   };
 
+  /** Botão "Salvar configurações": grava as configurações gerais da janela no perfil selecionado e confirma a gravação no projeto. */
+  const saveGeneralSettings = () => {
+    if (activeProfileId) {
+      const next = profiles.map((p) => (p.id === activeProfileId ? fillProfile(p, cnc) : p));
+      setProfiles(next);
+      saveProfiles(next);
+      const name = next.find((p) => p.id === activeProfileId)?.name;
+      toast.success(`Configurações salvas no projeto e no perfil "${name}".`);
+      return;
+    }
+    toast.success("Configurações salvas no projeto. Selecione um perfil de máquina para gravá-las também no perfil.");
+  };
+
   const save = (patch: Partial<CncSettings>) => {
     const updated = { ...cnc, ...patch };
     setProject({ ...project, settings: { ...project.settings, cnc: updated } });
@@ -341,7 +354,12 @@ function CncPage() {
 
       {tab === "configuracoes" && (
       <aside className="sheet-workspace-side grid min-w-0 content-start gap-4 overflow-y-auto pl-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]" aria-label="Configurações CNC">
-        <h2 className="text-sm font-semibold xl:col-span-2">Configurações CNC / Pós-processador{activeProfileId ? ` — ${profiles.find((p) => p.id === activeProfileId)?.name ?? ""}` : ""}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 xl:col-span-2">
+          <h2 className="text-sm font-semibold">Configurações CNC / Pós-processador{activeProfileId ? ` — ${profiles.find((p) => p.id === activeProfileId)?.name ?? ""}` : ""}</h2>
+          <button type="button" onClick={saveGeneralSettings} className="flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground">
+            <Save className="size-4" /> Salvar configurações
+          </button>
+        </div>
 
         <div className="grid min-w-0 content-start gap-4">
         <div className="rounded border border-border bg-secondary/30 p-3 space-y-2">
