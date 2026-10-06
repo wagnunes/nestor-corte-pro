@@ -307,3 +307,45 @@ export const platformAuditLog = createServerFn({ method: "GET" })
     const { data } = await context.supabase.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(100);
     return data ?? [];
   });
+
+/** Superadmin: registra um Pix recebido manualmente e estende a assinatura. */
+export const platformRecordPix = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({
+      organizationId: z.string().uuid(),
+      amount: z.number().positive().max(1_000_000),
+      days: z.number().int().min(1).max(3650),
+      reference: z.string().trim().max(200).nullable(),
+    }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    await requirePlatformAdmin(context);
+    const a = await admin();
+    const { data: sub } = await a.from("subscriptions").select("id, expires_at").eq("organization_id", data.organizationId).maybeSingle();
+    const now = Date.now();
+    const cur = sub?.expires_at ? new Date(sub.expires_at).getTime() : 0;
+    const base = cur > now ? cur : now;
+    const expiresAt = new Date(base + data.days * 86_400_000).toISOString();
+    const { data: saved, error } = await a.from("subscriptions")
+      .upsert({ organization_id: data.organizationId, status: "ACTIVE", expires_at: expiresAt, current_period_end: expiresAt } as never, { onConflict: "organization_id" })
+      .select("id").single();
+    if (error) throw new Error(error.message);
+    const { error: pe } = await a.from("payments").insert({
+      organization_id: data.organizationId, subscription_id: saved?.id ?? sub?.id ?? null,
+      amount: data.amount, currency: "BRL", status: "paid", method: "pix", gateway: "manual",
+      gateway_payment_id: data.reference, paid_at: new Date().toISOString(),
+    });
+    if (pe) throw new Error(pe.message);
+    await audit(context.userId, data.organizationId, "platform.pix_recorded", { amount: data.amount, days: data.days, expiresAt, reference: data.reference });
+    return { ok: true, expiresAt };
+  });
+
+/** Histórico de pagamentos da empresa do usuário (RLS). */
+export const listMyPayments = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: orgId } = await context.supabase.rpc("user_org_id");
+    const { data } = await context.supabase.from("payments").select("id, amount, currency, status, method, gateway_payment_id, paid_at, created_at").eq("organization_id", orgId!).order("created_at", { ascending: false }).limit(50);
+    return data ?? [];
+  });
