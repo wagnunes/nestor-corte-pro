@@ -519,6 +519,7 @@ function runNestingGroup(
   }
 
   const sheetsOut = bestSheets ?? [];
+  if (!hasContours) consolidateLastSheets(sheetsOut, byId, settings);
   if (hasContours) {
     // The MaxRects result remains a safe baseline; contour candidates may add
     // pieces in free voids without ever removing a previously placed part.
