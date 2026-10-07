@@ -84,7 +84,12 @@ export function mapSheetOperations(
   ) => {
     const ref = { pieceCode: piece.code, operationId: src?.id ?? null };
     const layer = src ? layerNameForOperation(src, holeMap) : "01_CORTE";
-    const tool = tm.get(toolOverride ?? tm.toolNumberForLayer(layer, kind));
+    const thick =
+      (kind === "OUTER_CUT" || kind === "INNER_CUT") && cnc.thickCutTool != null && cnc.toolByLayer[layer] == null &&
+      surfaceZ >= (cnc.thickCutMinThickness ?? 25) - 1e-6
+        ? cnc.thickCutTool
+        : undefined;
+    const tool = tm.get(toolOverride ?? thick ?? tm.toolNumberForLayer(layer, kind));
     if (!tm.isValid(tool)) {
       issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem ferramenta configurada válida.`, ...ref });
       return;
