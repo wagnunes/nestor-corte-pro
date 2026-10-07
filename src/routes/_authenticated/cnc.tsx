@@ -746,14 +746,13 @@ function CncPage() {
               </div>
             );
           })()}
-        </div>
+        </SectionCard>
 
         {(() => {
           const mills = cnc.tools.filter((t) => !/BROCA/i.test(t.description));
           const missing = cnc.thickCutTool != null && !cnc.tools.some((t) => t.number === cnc.thickCutTool);
           return (
-            <div className="rounded border border-border bg-secondary/30 p-3 xl:col-span-2">
-              <div className="mb-2 text-xs font-medium">Chapas grossas (≥ {cnc.thickCutMinThickness ?? 25} mm) — fresa de corte</div>
+            <SectionCard icon={<Ruler className="size-4" />} title={`Chapas grossas (≥ ${cnc.thickCutMinThickness ?? 25} mm) — fresa de corte`}>
               <div className="grid gap-2 sm:grid-cols-2">
                 <Field label="Espessura mínima (mm)">
                   <input type="number" min={1} step={0.5} className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
@@ -771,12 +770,13 @@ function CncPage() {
                 </Field>
               </div>
               <p className="mt-2 text-xs text-muted-foreground">Vale para corte externo e recorte interno. Ferramenta definida por camada tem prioridade.</p>
-            </div>
+            </SectionCard>
           );
         })()}
 
-        <details className="rounded border border-border bg-secondary/30 p-3 xl:col-span-2">
-          <summary className="cursor-pointer text-xs font-medium">Padrão por tipo de operação (fallback)</summary>
+        <SectionCard icon={<Layers className="size-4" />} title="Padrão por tipo de operação">
+          <details className="rounded border border-border bg-secondary/40 p-3">
+            <summary className="cursor-pointer text-xs font-medium">Mostrar padrões por operação (fallback)</summary>
           <div className="mt-3 grid gap-2">
             {CNC_OP_KINDS.map((k) => (
               <Field key={k} label={CNC_OP_LABELS[k]}>
@@ -789,6 +789,7 @@ function CncPage() {
           </div>
           <p className="mt-2 text-xs text-muted-foreground">Furos com diâmetro diferente da broca da camada são feitos por interpolação circular (G2/G3) com a ferramenta de "Furo interpolado".</p>
         </details>
+        </SectionCard>
       </aside>
       )}
 
@@ -875,12 +876,28 @@ function CncPage() {
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
-    <label className="block space-y-1">
+    <label className={cn("block space-y-1", className)}>
       <span className="tech-label">{label}</span>
       {children}
     </label>
+  );
+}
+
+function SectionCard({ icon, title, subtitle, action, children }: { icon: React.ReactNode; title: string; subtitle?: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="min-w-0 overflow-hidden rounded border border-border bg-card">
+      <div className="flex min-w-0 items-center gap-2 border-b border-border bg-secondary/40 px-3 py-2">
+        <span className="grid size-7 shrink-0 place-items-center rounded bg-primary/10 text-primary">{icon}</span>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-sm font-semibold">{title}</h3>
+          {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
+        </div>
+        {action}
+      </div>
+      <div className="space-y-2 p-3">{children}</div>
+    </section>
   );
 }
 
