@@ -743,6 +743,33 @@ function CncPage() {
           })()}
         </div>
 
+        {(() => {
+          const mills = cnc.tools.filter((t) => !/BROCA/i.test(t.description));
+          const missing = cnc.thickCutTool != null && !cnc.tools.some((t) => t.number === cnc.thickCutTool);
+          return (
+            <div className="rounded border border-border bg-secondary/30 p-3 xl:col-span-2">
+              <div className="mb-2 text-xs font-medium">Chapas grossas (≥ {cnc.thickCutMinThickness ?? 25} mm) — fresa de corte</div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Field label="Espessura mínima (mm)">
+                  <input type="number" min={1} step={0.5} className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
+                    value={cnc.thickCutMinThickness ?? 25}
+                    onChange={(e) => { const v = Number(e.target.value); if (v > 0) save({ thickCutMinThickness: v }); }} />
+                </Field>
+                <Field label="Fresa de corte">
+                  <select className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
+                    value={cnc.thickCutTool ?? ""}
+                    onChange={(e) => save({ thickCutTool: e.target.value ? Number(e.target.value) : null })}>
+                    <option value="">Usar padrão normal</option>
+                    {mills.map((t) => <option key={t.number} value={t.number}>T{t.number} · {t.description} Ø{t.diameter}</option>)}
+                  </select>
+                  {missing && <span className="mt-1 block text-xs text-destructive">T{cnc.thickCutTool} não existe no banco de ferramentas.</span>}
+                </Field>
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">Vale para corte externo e recorte interno. Ferramenta definida por camada tem prioridade.</p>
+            </div>
+          );
+        })()}
+
         <details className="rounded border border-border bg-secondary/30 p-3 xl:col-span-2">
           <summary className="cursor-pointer text-xs font-medium">Padrão por tipo de operação (fallback)</summary>
           <div className="mt-3 grid gap-2">

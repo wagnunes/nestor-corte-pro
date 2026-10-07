@@ -89,6 +89,10 @@ export interface CncSettings {
   hole35Mode: "BORE" | "DRILL";
   /** Ferramenta escolhida para o furo Ø35 (broca Ø35 ou fresa < Ø35, conforme o modo); null = automática. */
   hole35Tool?: number | null;
+  /** Fresa de corte (externo/recorte interno) para chapas com espessura ≥ thickCutMinThickness; null = padrão normal. */
+  thickCutTool?: number | null;
+  /** Espessura mínima (mm) para usar thickCutTool; ausente = 25. */
+  thickCutMinThickness?: number;
   /** Ponto zero da chapa no .TAP e nas leituras de tela; ausente = inferior esquerdo. */
   sheetOrigin?: SheetOrigin;
   author: string;
