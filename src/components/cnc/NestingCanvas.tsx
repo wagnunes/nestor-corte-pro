@@ -55,14 +55,14 @@ function layoutSheets(sheets: NestedSheet[], width: number, height: number) {
   return best ?? { slots: [], width: 0, height: 0 };
 }
 
-function overlappingIds(items: PlacedPiece[], pieces: Map<string, Piece>, settings: ProjectSettings): Set<string> {
+function overlappingIds(items: PlacedPiece[], pieces: Map<string, Piece>, settings: ProjectSettings, gap: number): Set<string> {
   const out = new Set<string>();
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
       const a = items[i]!;
       const b = items[j]!;
       const pa = pieces.get(a.pieceId), pb = pieces.get(b.pieceId);
-      if (pa && pb && !shapesClear(a, pa, b, pb, settings, settings.sheet.gap)) {
+      if (pa && pb && !shapesClear(a, pa, b, pb, settings, gap)) {
         out.add(a.instanceId);
         out.add(b.instanceId);
       }
@@ -254,7 +254,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
         <div className="absolute left-0 top-0" style={{ width: layout.width, height: layout.height, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`, transformOrigin: "0 0" }}>
           {layout.slots.map((slot) => {
             const sheet = slot.sheet;
-            const overlaps = overlappingIds(sheet.items, byId, settings);
+            const overlaps = overlappingIds(sheet.items, byId, settings, gapForSheet(settings.sheet, sheet.thickness));
             const flipY = (y: number, h: number) => sheetRectToSvg(0, y, 0, h, sheet.height).y;
             const sheetTextures = new Map<string, (typeof textures)[number]>();
             if (showTextures) {

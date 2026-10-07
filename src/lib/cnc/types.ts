@@ -122,6 +122,10 @@ export interface SheetSpec {
   height: number;
   margin: number;
   gap: number;
+  /** GAP para chapas com espessura ≥ thickGapMinThickness; ausente = 8 mm. */
+  thickGap?: number;
+  /** Espessura mínima (mm) para usar thickGap; ausente = 25. */
+  thickGapMinThickness?: number;
   material: string;
   thickness: number | null;
 }

@@ -8,6 +8,7 @@ import { assignSheetMaterialIndexes } from "./sheet-naming";
 import type { NestedSheet, NestingResult, Piece, PlacedPiece, ProjectSettings, Rotation } from "./types";
 import { offcutKey, type Offcut } from "./offcuts";
 import type { SheetOrigin } from "./coordinates";
+import { specForThickness } from "./import-sheet";
 import { actualArea, outerContour, shapesClear, shapeWithinSheet } from "./nesting-shapes";
 
 interface Instance {
@@ -469,9 +470,10 @@ function runNestingGroup(
   offcuts: Offcut[] = [],
   options: NestingOptions = {},
 ): NestingResult {
-  const { sheet } = settings;
   const first = pieces[0];
-  const groupThickness = first ? (first.thickness ?? sheet.thickness) : sheet.thickness;
+  const groupThickness = first ? (first.thickness ?? settings.sheet.thickness) : settings.sheet.thickness;
+  settings = { ...settings, sheet: specForThickness(settings.sheet, groupThickness) };
+  const { sheet } = settings;
   const groupMaterial = first ? first.material || sheet.material || null : sheet.material || null;
   const usable: Rect = {
     x: sheet.margin,
