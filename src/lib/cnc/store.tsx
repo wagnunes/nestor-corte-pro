@@ -10,6 +10,7 @@ import type { Offcut } from "./offcuts";
 import { canPlaceAt, nextAllowedRotation, runNesting } from "./nesting";
 import { orientPieceToGrainY } from "./parser";
 import { actualArea } from "./nesting-shapes";
+import { specForThickness } from "./import-sheet";
 
 import type { OcrValidationReport } from "./ocr-validation";
 import type {

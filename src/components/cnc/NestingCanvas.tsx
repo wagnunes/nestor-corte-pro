@@ -12,6 +12,7 @@ import { fetchNestingTextures, materialKey } from "@/lib/cnc/material-textures";
 import { Button } from "@/components/ui/button";
 import { Images, Maximize2, Minus, Plus } from "lucide-react";
 import { cutoutContours, outerContour, shapesClear } from "@/lib/cnc/nesting-shapes";
+import { gapForSheet } from "@/lib/cnc/import-sheet";
 import { toSheet } from "@/lib/cnc/dxf";
 import { decodePoints } from "@/lib/cnc/geometry";
 
