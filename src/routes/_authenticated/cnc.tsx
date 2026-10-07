@@ -885,7 +885,7 @@ function Field({ label, children, className }: { label: string; children: React.
   );
 }
 
-function SectionCard({ icon, title, subtitle, action, children }: { icon: React.ReactNode; title: string; subtitle?: string; action?: React.ReactNode; children: React.ReactNode }) {
+function SectionCard({ icon, title, subtitle, action, children }: { icon: React.ReactNode; title: string; subtitle?: string | undefined; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="min-w-0 overflow-hidden rounded border border-border bg-card">
       <div className="flex min-w-0 items-center gap-2 border-b border-border bg-secondary/40 px-3 py-2">
