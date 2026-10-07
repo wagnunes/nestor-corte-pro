@@ -46,6 +46,16 @@ function ConfiguracoesPage() {
               onChange={(v) => patch({ sheet: { ...s.sheet, gap: v } })}
             />
             <NumField
+              label={`GAP chapas ≥ ${s.sheet.thickGapMinThickness ?? 25} mm (mm)`}
+              value={s.sheet.thickGap ?? 8}
+              onChange={(v) => patch({ sheet: { ...s.sheet, thickGap: v } })}
+            />
+            <NumField
+              label="Espessura mínima p/ GAP de chapa grossa (mm)"
+              value={s.sheet.thickGapMinThickness ?? 25}
+              onChange={(v) => patch({ sheet: { ...s.sheet, thickGapMinThickness: v } })}
+            />
+            <NumField
               label="Margem (mm)"
               value={s.sheet.margin}
               onChange={(v) => patch({ sheet: { ...s.sheet, margin: v } })}

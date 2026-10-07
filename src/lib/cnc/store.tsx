@@ -10,6 +10,7 @@ import type { Offcut } from "./offcuts";
 import { canPlaceAt, nextAllowedRotation, runNesting } from "./nesting";
 import { orientPieceToGrainY } from "./parser";
 import { actualArea } from "./nesting-shapes";
+import { specForThickness } from "./import-sheet";
 
 import type { OcrValidationReport } from "./ocr-validation";
 import type {
@@ -593,7 +594,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
       const sh = s.nesting.sheets.find((q) => q.items.some((i) => i.instanceId === instanceId));
       if (!sh) return false;
       const target = sh.items.find((i) => i.instanceId === instanceId)!;
-      const spec = { ...s.project.settings.sheet, width: sh.width, height: sh.height };
+      const spec = specForThickness({ ...s.project.settings.sheet, width: sh.width, height: sh.height }, sh.thickness);
       let nx = x;
       let ny = y;
       if (ignoreCollision) {
@@ -629,7 +630,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
       const norm = (v: string) => v.trim().toLowerCase();
       if (target.material && pieceMaterial && norm(target.material) !== norm(pieceMaterial))
         return `Material incompatível: peça ${pieceMaterial} × chapa ${target.material}.`;
-      const spec = { ...s.project.settings.sheet, width: target.width, height: target.height };
+      const spec = specForThickness({ ...s.project.settings.sheet, width: target.width, height: target.height }, target.thickness);
       const spot = findFreeSpot(spec, target.items, item, ignoreCollision, s.pieces, s.project.settings);
       if (!spot) return "Sem espaço livre na chapa de destino.";
       pushUndo(s);
@@ -667,7 +668,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
             const candidate = quarterTurn
               ? { ...i, rotation, width: i.height, height: i.width }
               : { ...i, rotation };
-            return canPlaceAt({ ...s.project.settings.sheet, width: sh.width, height: sh.height }, sh.items, candidate, candidate.x, candidate.y, s.pieces, s.project.settings) ? candidate : i;
+            return canPlaceAt(specForThickness({ ...s.project.settings.sheet, width: sh.width, height: sh.height }, sh.thickness), sh.items, candidate, candidate.x, candidate.y, s.pieces, s.project.settings) ? candidate : i;
           }),
         }));
         return {
