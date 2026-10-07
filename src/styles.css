@@ -510,6 +510,8 @@
   .app-workbench:has(.sheet-workspace-page) main { display: flex; flex-direction: column; overflow: hidden; }
   .sheet-workspace-page { flex: 1; }
   .sheet-workspace { overflow: hidden; }
+  /* CNC settings tab: fluid card columns flow and the whole workspace scrolls as one page. */
+  .sheet-workspace-cnc-settings { overflow-y: auto; }
 }
 @media (max-width: 1023px) {
   .sheet-workspace { display: flex; flex-direction: column; }
