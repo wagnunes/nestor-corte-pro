@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Copy, Download, Plus, Save, TextCursorInput, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, Printer, Ruler, Save, Settings2, TextCursorInput, Trash2, TrendingUp, Upload, Wrench } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
@@ -350,20 +350,18 @@ function CncPage() {
           </button>
         ))}
       </div>
-      <div className="sheet-workspace grid min-h-0 flex-1 gap-3">
+      <div className={cn("sheet-workspace grid min-h-0 flex-1 gap-3", tab === "configuracoes" && "sheet-workspace-cnc-settings")}>
 
       {tab === "configuracoes" && (
-      <aside className="sheet-workspace-side grid min-w-0 content-start gap-4 overflow-y-auto pl-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]" aria-label="Configurações CNC">
-        <div className="flex flex-wrap items-center justify-between gap-2 xl:col-span-2">
+      <aside className="grid min-w-0 content-start gap-4 pl-1 lg:grid-cols-2 2xl:grid-cols-3" aria-label="Configurações CNC">
+        <div className="col-span-full flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">Configurações CNC / Pós-processador{activeProfileId ? ` — ${profiles.find((p) => p.id === activeProfileId)?.name ?? ""}` : ""}</h2>
           <button type="button" onClick={saveGeneralSettings} className="flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground">
             <Save className="size-4" /> Salvar configurações
           </button>
         </div>
 
-        <div className="grid min-w-0 content-start gap-4">
-        <div className="rounded border border-border bg-secondary/30 p-3 space-y-2">
-          <div className="flex items-center justify-between gap-2"><p className="tech-label">Perfis de máquina (reutilizáveis em qualquer projeto)</p><Link to="/maquinas" className="text-xs text-primary underline">Cadastrar marcas e perfis</Link></div>
+        <SectionCard icon={<Printer className="size-4" />} title="Perfis de máquina" subtitle="Reutilizáveis em qualquer projeto" action={<Link to="/maquinas" className="shrink-0 text-xs text-primary underline">Cadastrar marcas e perfis</Link>}>
           <div className="flex flex-wrap items-center gap-2">
             <input
               className="rounded border border-input bg-card px-2 py-1 text-sm"
@@ -491,32 +489,38 @@ function CncPage() {
                 );
               })}
             </ul>
-        </div>
+        </SectionCard>
 
-        <div className="min-w-0 rounded border border-border bg-secondary/30 p-3">
-          <p className="tech-label mb-2">Ferramentas</p>
+        <SectionCard icon={<Wrench className="size-4" />} title="Ferramentas">
            <ToolPresetsPanel tools={cnc.tools} onApply={(tools) => { save({ tools, hole35Tool: null }); setToolsVersion((v) => v + 1); }} />
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px] text-xs">
-              <thead className="text-left text-muted-foreground">
-                <tr><th className="p-1">Ferramenta</th><th className="p-1">Descrição</th><th className="p-1">Diâmetro</th><th className="p-1">Spindle</th><th className="p-1">Avanço corte</th><th className="p-1">Avanço mergulho</th><th className="p-1">Prof. por passada (0 = única)</th><th /></tr>
-              </thead>
-               <tbody key={`${activeProfileId ?? "project"}-${toolsVersion}`}>
-                {cnc.tools.map((t, i) => (
-                  <tr key={i} className="border-t border-border">
-                    <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-16" value={t.number} onChange={(e) => updateTool(i, { number: num(e.target.value) })} /></td>
-                    <td className="p-1"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={t.description} onChange={(e) => updateTool(i, { description: e.target.value })} /></td>
-                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-20" defaultValue={t.diameter} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { diameter: v }); }} /></td>
-                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.spindle} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { spindle: v }); }} /></td>
-                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.feed} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { feed: v }); }} /></td>
-                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-24" defaultValue={t.plungeFeed} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { plungeFeed: v }); }} /></td>
-                     <td className="p-1"><input className="rounded border border-input bg-card px-2 py-1 text-xs w-20" defaultValue={t.passDepth} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { passDepth: v }); }} /></td>
-                    <td className="p-1"><button type="button" aria-label="Remover ferramenta" onClick={() => save({ tools: cnc.tools.filter((_, k) => k !== i) })} className="rounded p-1 hover:bg-secondary"><Trash2 className="size-3.5" /></button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul key={`${activeProfileId ?? "project"}-${toolsVersion}`} className="grid gap-2">
+            {cnc.tools.map((t, i) => (
+              <li key={i} className="flex flex-wrap items-end gap-2 rounded border border-border bg-secondary/40 p-2">
+                <Field label="T#" className="w-14 shrink-0">
+                  <input className="w-full rounded border border-input bg-card px-1 py-1 text-center text-xs" value={t.number} onChange={(e) => updateTool(i, { number: num(e.target.value) })} />
+                </Field>
+                <Field label="Descrição" className="min-w-40 flex-[2_1_0%]">
+                  <input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={t.description} onChange={(e) => updateTool(i, { description: e.target.value })} />
+                </Field>
+                <Field label="Ø (mm)" className="w-20 shrink-0">
+                  <input type="number" step="0.01" className="w-full rounded border border-input bg-card px-1 py-1 text-xs" defaultValue={t.diameter} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { diameter: v }); }} />
+                </Field>
+                <Field label="Spindle (rpm)" className="w-24 shrink-0">
+                  <input type="number" className="w-full rounded border border-input bg-card px-1 py-1 text-xs" defaultValue={t.spindle} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { spindle: v }); }} />
+                </Field>
+                <Field label="Corte (mm/min)" className="w-28 shrink-0">
+                  <input type="number" className="w-full rounded border border-input bg-card px-1 py-1 text-xs" defaultValue={t.feed} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { feed: v }); }} />
+                </Field>
+                <Field label="Mergulho (mm/min)" className="w-28 shrink-0">
+                  <input type="number" className="w-full rounded border border-input bg-card px-1 py-1 text-xs" defaultValue={t.plungeFeed} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { plungeFeed: v }); }} />
+                </Field>
+                <Field label="Prof./passada (0 = única)" className="w-28 shrink-0">
+                  <input type="number" className="w-full rounded border border-input bg-card px-1 py-1 text-xs" defaultValue={t.passDepth} onBlur={(e) => { const v = num(e.target.value); if (Number.isFinite(v)) updateTool(i, { passDepth: v }); }} />
+                </Field>
+                <button type="button" aria-label="Remover ferramenta" onClick={() => save({ tools: cnc.tools.filter((_, k) => k !== i) })} className="rounded p-1.5 hover:bg-secondary"><Trash2 className="size-3.5" /></button>
+              </li>
+            ))}
+          </ul>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => save({ tools: [...cnc.tools, { number: Math.max(0, ...cnc.tools.map((t) => t.number)) + 1, description: "Nova ferramenta", diameter: 6, spindle: 18000, feed: 3000, plungeFeed: 500, passDepth: 0 }] })} className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-secondary">
               <Plus className="size-3.5" /> Adicionar ferramenta
@@ -560,10 +564,9 @@ function CncPage() {
               }}
             />
           </div>
-        </div>
-        </div>
+        </SectionCard>
 
-        <div className="grid min-w-0 gap-3">
+        <SectionCard icon={<Settings2 className="size-4" />} title="Parâmetros gerais">
           <Field label="Nome da máquina"><input className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.machineName} onChange={(e) => save({ machineName: e.target.value })} /></Field>
           <Field label="Pós-processador">
             <div className="flex items-center gap-2">
@@ -637,6 +640,9 @@ function CncPage() {
            <NumField label="Z de troca de ferramenta" value={cnc.toolChangeZ} onChange={(v) => save({ toolChangeZ: v })} />
            <NumField label="Sobrecorte no corte total (mm)" value={cnc.throughOvercut} onChange={(v) => save({ throughOvercut: v })} />
            <NumField label="Compensação do recorte interno (mm)" value={cnc.innerCutOffset} onChange={(v) => save({ innerCutOffset: v })} />
+        </SectionCard>
+
+        <SectionCard icon={<TrendingUp className="size-4" />} title="Rampa suave e peças pequenas">
           <Field label="Rampa suave na entrada">
             {(() => {
               const selected = cnc.rampTools ?? [cnc.rampTool ?? 3];
@@ -673,11 +679,10 @@ function CncPage() {
           </Field>
            <NumField label="Distância da rampa (mm)" value={cnc.rampDistance ?? 40} onChange={(v) => save({ rampDistance: v })} />
            <NumField label="Peça pequena: área abaixo de (m²)" value={cnc.smallPieceArea ?? 0.1} onChange={(v) => save({ smallPieceArea: v })} />
-           <NumField label="Película na 1ª passagem (mm)" value={cnc.onionSkin ?? 1} onChange={(v) => save({ onionSkin: v })} />
-        </div>
+            <NumField label="Película na 1ª passagem (mm)" value={cnc.onionSkin ?? 1} onChange={(v) => save({ onionSkin: v })} />
+        </SectionCard>
 
-        <div className="xl:col-span-2">
-          <p className="tech-label mb-2">Ferramenta por camada da chapa{r ? ` — ${r.filename.replace(".tap", "")}` : ""}</p>
+        <SectionCard icon={<Crosshair className="size-4" />} title="Ferramenta por camada da chapa" subtitle={r ? r.filename.replace(".tap", "") : undefined}>
           {sheetLayers.length === 0 ? (
             <p className="text-xs text-muted-foreground">Execute o nesting para listar as camadas das chapas.</p>
           ) : (
@@ -741,14 +746,13 @@ function CncPage() {
               </div>
             );
           })()}
-        </div>
+        </SectionCard>
 
         {(() => {
           const mills = cnc.tools.filter((t) => !/BROCA/i.test(t.description));
           const missing = cnc.thickCutTool != null && !cnc.tools.some((t) => t.number === cnc.thickCutTool);
           return (
-            <div className="rounded border border-border bg-secondary/30 p-3 xl:col-span-2">
-              <div className="mb-2 text-xs font-medium">Chapas grossas (≥ {cnc.thickCutMinThickness ?? 25} mm) — fresa de corte</div>
+            <SectionCard icon={<Ruler className="size-4" />} title={`Chapas grossas (≥ ${cnc.thickCutMinThickness ?? 25} mm) — fresa de corte`}>
               <div className="grid gap-2 sm:grid-cols-2">
                 <Field label="Espessura mínima (mm)">
                   <input type="number" min={1} step={0.5} className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
@@ -766,12 +770,13 @@ function CncPage() {
                 </Field>
               </div>
               <p className="mt-2 text-xs text-muted-foreground">Vale para corte externo e recorte interno. Ferramenta definida por camada tem prioridade.</p>
-            </div>
+            </SectionCard>
           );
         })()}
 
-        <details className="rounded border border-border bg-secondary/30 p-3 xl:col-span-2">
-          <summary className="cursor-pointer text-xs font-medium">Padrão por tipo de operação (fallback)</summary>
+        <SectionCard icon={<Layers className="size-4" />} title="Padrão por tipo de operação">
+          <details className="rounded border border-border bg-secondary/40 p-3">
+            <summary className="cursor-pointer text-xs font-medium">Mostrar padrões por operação (fallback)</summary>
           <div className="mt-3 grid gap-2">
             {CNC_OP_KINDS.map((k) => (
               <Field key={k} label={CNC_OP_LABELS[k]}>
@@ -784,6 +789,7 @@ function CncPage() {
           </div>
           <p className="mt-2 text-xs text-muted-foreground">Furos com diâmetro diferente da broca da camada são feitos por interpolação circular (G2/G3) com a ferramenta de "Furo interpolado".</p>
         </details>
+        </SectionCard>
       </aside>
       )}
 
@@ -870,12 +876,28 @@ function CncPage() {
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
-    <label className="block space-y-1">
+    <label className={cn("block space-y-1", className)}>
       <span className="tech-label">{label}</span>
       {children}
     </label>
+  );
+}
+
+function SectionCard({ icon, title, subtitle, action, children }: { icon: React.ReactNode; title: string; subtitle?: string | undefined; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="min-w-0 overflow-hidden rounded border border-border bg-card">
+      <div className="flex min-w-0 items-center gap-2 border-b border-border bg-secondary/40 px-3 py-2">
+        <span className="grid size-7 shrink-0 place-items-center rounded bg-primary/10 text-primary">{icon}</span>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-sm font-semibold">{title}</h3>
+          {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
+        </div>
+        {action}
+      </div>
+      <div className="space-y-2 p-3">{children}</div>
+    </section>
   );
 }
 
