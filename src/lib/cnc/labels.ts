@@ -8,6 +8,7 @@ import type { CNCOperation, NestingResult, Piece, Project } from "./types";
 import { buildTapeRegistry, distinctTapes, pieceTapes, tapeKey, type EdgeTapes, type TapeRegistry } from "./tapes";
 import { PRINT_TECHNICAL_PALETTE as PALETTE } from "./visual-palette";
 import { sheetName } from "./sheet-naming";
+import QRCode from "qrcode";
 
 export interface LabelData {
   key: string;
@@ -66,9 +67,9 @@ export interface LabelOptions {
   offsets?: Partial<Record<LabelElement, { x: number; y: number }>>;
 }
 
-export const LABEL_FIELDS = ["client", "project", "module", "piece", "dimensions", "sheet", "material", "tapes", "barcode", "company", "logo", "sketch"] as const;
+export const LABEL_FIELDS = ["client", "project", "module", "piece", "dimensions", "sheet", "material", "tapes", "barcode", "qrcode", "company", "logo", "sketch"] as const;
 export type LabelField = (typeof LABEL_FIELDS)[number];
-export const LABEL_ELEMENTS = ["client", "sheet", "instance", "project", "module", "piece", "dimensions", "material", "tapes", "company", "sketch", "logo", "barcode"] as const;
+export const LABEL_ELEMENTS = ["client", "sheet", "instance", "project", "module", "piece", "dimensions", "material", "tapes", "company", "sketch", "logo", "barcode", "qrcode"] as const;
 export type LabelElement = (typeof LABEL_ELEMENTS)[number];
 
 
@@ -390,6 +391,20 @@ function barcodeSvg(value: string, x: number, y: number, w: number, h: number): 
   return `<g>${rects.join("")}</g>`;
 }
 
+/** QR Code vetorial (nível M) com o ID único da peça. */
+export function qrSvg(value: string, x: number, y: number, size: number): string {
+  const clean = (value || "").trim();
+  if (!clean) return "";
+  const qr = QRCode.create(clean, { errorCorrectionLevel: "M" });
+  const n = qr.modules.size;
+  const m = size / n;
+  const parts: string[] = [];
+  for (let r = 0; r < n; r++)
+    for (let c = 0; c < n; c++)
+      if (qr.modules.get(r, c)) parts.push(`M${(x + c * m).toFixed(2)} ${(y + r * m).toFixed(2)}h${m.toFixed(2)}v${m.toFixed(2)}h-${m.toFixed(2)}z`);
+  return `<path data-qr="${esc(clean)}" d="${parts.join("")}" fill="${PALETTE.ink}" />`;
+}
+
 export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
   const {
     showSketch = true,
@@ -475,6 +490,7 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
   }</text>`) : ""}
   ${legend && visible("tapes") ? positioned("tapes", `<text x="24" y="${innerH - 18}" font-size="22" fill="${PALETTE.muted}">${esc(legend)}</text>`) : ""}
   ${visible("barcode") ? positioned("barcode", barcodeSvg(barcodeValue, W - 380, innerH - 110, 310, 88)) : ""}
+  ${visible("qrcode") ? positioned("qrcode", qrSvg(d.code, W - 500, innerH - 118, 104)) : ""}
   ${company && visible("company") ? positioned("company", `<text x="${W - 90}" y="${innerH - 18}" text-anchor="end" font-size="28" font-weight="700" fill="${PALETTE.ink}">${esc(company)}</text>`) : ""}
  </svg>
 </svg>`;
