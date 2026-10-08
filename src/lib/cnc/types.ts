@@ -150,6 +150,8 @@ export interface ProjectSettings {
   penMarking?: Partial<import("../penMarking").PenMarkingSettings>;
   /** Qualidade do nesting: rápido (20 combinações) ou avançado (com busca local). Ausente = avançado. */
   nestingQuality?: "fast" | "advanced";
+  /** Trechos de nomes de materiais que sempre têm veio na importação. Ausente = ["Savana"]. */
+  grainMaterials?: string[];
 }
 
 export interface Tool {

@@ -530,15 +530,44 @@ function contourOp(
 
 
 
-export function parseRhex(data: unknown, fileName: string): PromobResult {
+export const DEFAULT_GRAIN_MATERIALS = ["Savana"];
+
+const normName = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+export interface RhexOptions {
+  /** Nomes (trechos) de materiais que sempre têm veio. Ausente = DEFAULT_GRAIN_MATERIALS. */
+  grainMaterials?: string[] | undefined;
+}
+
+export function parseRhex(data: unknown, fileName: string, options: RhexOptions = {}): PromobResult {
   const file = (data ?? {}) as RhexFile;
+  const grainList = (options.grainMaterials ?? DEFAULT_GRAIN_MATERIALS).map(normName).filter(Boolean);
+  const inGrainList = (desc: string | undefined) => {
+    const n = normName(desc ?? "");
+    return !!n && grainList.some((g) => n.includes(g));
+  };
+  // Materiais podem vir duplicados com Texture contraditória: a lista de
+  // materiais com veio decide; fora dela, conflito = sem veio.
+  const grouped = new Map<string, RhexMaterial[]>();
+  for (const m of file.Materials ?? []) if (m?.Code) grouped.set(String(m.Code), [...(grouped.get(String(m.Code)) ?? []), m]);
   const materials = new Map<string, RhexMaterial>();
-  for (const m of file.Materials ?? []) if (m?.Code) materials.set(String(m.Code), m);
+  const conflictNotes: string[] = [];
+  for (const [code, list] of grouped) {
+    const base = list[0]!;
+    const listed = inGrainList(base.Description);
+    const conflict = list.some((m) => m.Texture === true) && list.some((m) => m.Texture !== true);
+    const texture = listed ? true : conflict ? false : base.Texture === true;
+    if (conflict)
+      conflictNotes.push(
+        `Material "${(base.Description ?? code).trim()}" (código ${code}) aparece duplicado com e sem veio — importado ${texture ? "COM veio (lista de materiais com veio)" : "SEM veio"}.`,
+      );
+    materials.set(code, { ...base, Texture: texture });
+  }
 
   const scale = detectRhexScale(data);
   const k = scale.factor;
 
-  const warnings: string[] = [];
+  const warnings: string[] = [...conflictNotes];
   if (k !== 1)
     warnings.push(
       `Unidade detectada automaticamente: ${scale.unit} — todas as medidas foram convertidas para mm (fator ${k}).`,
@@ -723,8 +752,8 @@ export function parseRhex(data: unknown, fileName: string): PromobResult {
  *  - materiais/espessuras somados para escolher a chapa predominante;
  *  - avisos prefixados pelo nome do arquivo.
  */
-export function parseRhexBatch(files: { data: unknown; name: string }[]): PromobResult {
-  const results = files.map((f) => ({ name: f.name, res: parseRhex(f.data, f.name) }));
+export function parseRhexBatch(files: { data: unknown; name: string }[], options: RhexOptions = {}): PromobResult {
+  const results = files.map((f) => ({ name: f.name, res: parseRhex(f.data, f.name, options) }));
   const valid = results.filter((r) => r.res.pieces.length > 0);
   if (valid.length === 0)
     return {

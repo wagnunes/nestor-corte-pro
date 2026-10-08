@@ -55,6 +55,16 @@ function ConfiguracoesPage() {
               value={s.sheet.thickGapMinThickness ?? 25}
               onChange={(v) => patch({ sheet: { ...s.sheet, thickGapMinThickness: v } })}
             />
+            <label className="block text-xs sm:col-span-2">
+              <span className="tech-label">Materiais com veio (separe por vírgula)</span>
+              <input
+                className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                defaultValue={(s.grainMaterials ?? ["Savana"]).join(", ")}
+                onBlur={(e) =>
+                  patch({ grainMaterials: e.target.value.split(",").map((v) => v.trim()).filter(Boolean) })
+                }
+              />
+            </label>
             <NumField
               label="Margem (mm)"
               value={s.sheet.margin}
