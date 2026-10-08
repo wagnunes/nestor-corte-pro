@@ -1,5 +1,5 @@
 /** OperationMapper: dados da otimização (peças posicionadas + operações) → operações CNC. */
-import { buildHoleLayerMap, layerNameForOperation, throughCutDepth, toSheet } from "../dxf";
+import { buildHoleLayerMap, isLargeHoleCut, layerNameForOperation, throughCutDepth, toSheet } from "../dxf";
 import { decodePoints } from "../geometry";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
 import { sheetName } from "../sheet-naming";
@@ -129,6 +129,20 @@ export function mapSheetOperations(
       if (!kind) continue;
       const poly = decodePoints(op.metadata?.["points"]);
 
+      // Furo maior que Ø35 = recorte circular passante, antes do corte externo.
+      if (kind === "DRILL" && isLargeHoleCut(op) && op.diameter !== null && op.x !== null && op.y !== null) {
+        const c = map(op.x, op.y);
+        const d = op.diameter;
+        const full = throughCutDepth(piece, settings);
+        if (op.depth !== null && full !== null && op.depth < full - 0.01)
+          issues.push({ level: "WARNING", message: `${piece.code}: furo Ø${d} com profundidade ${op.depth} mm será cortado como recorte passante (furos acima de Ø35).`, pieceCode: piece.code, operationId: op.id });
+        push("INNER_CUT", placed, piece, op, full, () => {
+          const r = d / 2 - innerOffset;
+          if (r < 0.05) return `furo Ø${d} pequeno demais para a folga do recorte.`;
+          return { diameter: null, paths: [circlePath(c.x, c.y, r)], nominalPaths: [circlePath(c.x, c.y, d / 2)] };
+        }, true);
+        continue;
+      }
       if (kind === "DRILL" && op.diameter !== null && op.x !== null && op.y !== null) {
         const c = map(op.x, op.y);
         const layer = layerNameForOperation(op, holeMap);
