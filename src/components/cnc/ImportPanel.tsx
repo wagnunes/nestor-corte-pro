@@ -104,7 +104,7 @@ export function ImportPanel() {
     }
     if (parsed.length === 0) return;
 
-    const res = parsed.length === 1 ? parseRhex(parsed[0]!.data, parsed[0]!.name) : parseRhexBatch(parsed);
+    const res = parsed.length === 1 ? parseRhex(parsed[0]!.data, parsed[0]!.name, { grainMaterials: project.settings.grainMaterials }) : parseRhexBatch(parsed, { grainMaterials: project.settings.grainMaterials });
     if (res.pieces.length === 0) {
       toast.error("Nenhuma peça encontrada nos arquivos .rhex.");
       return;
@@ -192,7 +192,7 @@ export function ImportPanel() {
         const data: unknown = JSON.parse(text);
         let res: { pieces: PromobResult["pieces"]; structure: string[]; warnings: string[] };
         if (isBoardPartData(data)) res = parseBoardPart(data, f.name);
-        else if (isRhexData(data)) res = parseRhex(data, f.name);
+        else if (isRhexData(data)) res = parseRhex(data, f.name, { grainMaterials: project.settings.grainMaterials });
         else if (isPromobJson(data)) res = parsePromobJson(data, f.name);
         else res = parseProjectJson(text, f.name);
         if (res.pieces.length === 0) {
