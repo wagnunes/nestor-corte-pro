@@ -134,3 +134,9 @@ describe("códigos de fita na descrição da peça", () => {
     expect(svg).not.toContain("0.45");
   });
 });
+describe("QR Code da etiqueta", () => {
+  it("codifica o ID único da peça e pode ser ocultado", () => {
+    expect(labelSvg(label)).toContain('data-qr="4374"');
+    expect(labelSvg(label, { visibleFields: { qrcode: false } })).not.toContain("data-qr");
+  });
+});

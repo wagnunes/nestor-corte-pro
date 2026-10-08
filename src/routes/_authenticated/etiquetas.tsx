@@ -39,13 +39,13 @@ const PRESETS: { label: string; w: number; h: number }[] = [
 const FIELD_NAMES: Record<LabelField, string> = {
   client: "Cliente", project: "Projeto", module: "Módulo", piece: "Peça (ID e descrição)",
   dimensions: "Dimensões", sheet: "Chapa de origem", material: "Material", tapes: "Fitas de borda",
-  barcode: "Código de barras", company: "Empresa", logo: "Logo", sketch: "Croqui",
+  barcode: "Código de barras", qrcode: "QR Code (ID da peça)", company: "Empresa", logo: "Logo", sketch: "Croqui",
 };
 
 const ELEMENT_NAMES: Record<LabelElement, string> = {
   client: "Cliente", sheet: "Chapa", instance: "Identificação da peça", project: "Projeto",
   module: "Módulo", piece: "Peça", dimensions: "Dimensões", material: "Material",
-  tapes: "Fitas", company: "Empresa", sketch: "Croqui", logo: "Logo", barcode: "Código de barras",
+  tapes: "Fitas", company: "Empresa", sketch: "Croqui", logo: "Logo", barcode: "Código de barras", qrcode: "QR Code",
 };
 
 // Perfil de etiqueta: configuração completa salva no navegador (localStorage).
