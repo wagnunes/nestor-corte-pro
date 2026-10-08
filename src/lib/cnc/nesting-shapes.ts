@@ -1,6 +1,6 @@
 import * as Clipper from "clipper-lib";
 import { decodePoints, type Point } from "./geometry";
-import { toSheet, throughCutDepth } from "./dxf";
+import { isLargeHoleCut, toSheet, throughCutDepth } from "./dxf";
 import type { Piece, PlacedPiece, ProjectSettings } from "./types";
 
 const SCALE = 1000;
@@ -24,9 +24,15 @@ export function throughCutouts(piece: Piece, settings: ProjectSettings): Point[]
   const depth = throughCutDepth(piece, settings);
   if (!depth || depth <= 0) return [];
   return piece.operations.flatMap((op) => {
+    let points: Point[] = [];
+    if (isLargeHoleCut(op) && op.x !== null && op.y !== null && op.diameter !== null) {
+      const r = op.diameter / 2, cx = op.x, cy = op.y;
+      points = Array.from({ length: 48 }, (_, i) => ({ x: cx + r * Math.cos((i / 48) * 2 * Math.PI), y: cy + r * Math.sin((i / 48) * 2 * Math.PI) }));
+    } else {
     if (op.type !== "INNER_CUT" && op.type !== "RECESS") return [];
     if (op.depth === null || op.depth < depth - 0.01) return [];
-    let points = decodePoints(op.metadata?.["points"]);
+    }
+    if (!points.length) points = decodePoints(op.metadata?.["points"]);
     if (!points.length && op.x !== null && op.y !== null && op.width !== null && op.height !== null && op.width > 0 && op.height > 0)
       points = rect(op.x, op.y, op.width, op.height);
     const w = piece.width, h = piece.height;

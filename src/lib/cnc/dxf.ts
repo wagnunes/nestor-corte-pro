@@ -385,11 +385,17 @@ function holeKey(op: CNCOperation): string {
  * Numera as camadas de furo em sequência a partir de 02, ordenadas por
  * diâmetro e depois profundidade (valores ausentes — "SEM" — por último).
  */
+/** Regra: furo com diâmetro maior que Ø35 comporta-se como recorte circular passante (05_RECORTES). */
+export const LARGE_HOLE_MIN_DIAMETER = 35;
+export function isLargeHoleCut(op: CNCOperation): boolean {
+  return layerForOperation(op.type) === "02_FUROS" && op.diameter !== null && op.diameter > LARGE_HOLE_MIN_DIAMETER + 0.05;
+}
+
 export function buildHoleLayerMap(pieces: Piece[]): HoleLayerMap {
   const keys = new Set<string>();
   for (const piece of pieces)
     for (const op of piece.operations)
-      if (layerForOperation(op.type) === "02_FUROS") keys.add(holeKey(op));
+      if (layerForOperation(op.type) === "02_FUROS" && !isLargeHoleCut(op)) keys.add(holeKey(op));
   const sorted = Array.from(keys).sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
   const map = new Map<string, number>();
   sorted.forEach((key, i) => map.set(key, i + 2));
@@ -405,6 +411,7 @@ export function buildHoleLayerMap(pieces: Piece[]): HoleLayerMap {
 export function layerNameForOperation(op: CNCOperation, holeMap?: HoleLayerMap): string {
   const base = layerForOperation(op.type);
   if (base !== "02_FUROS") return base;
+  if (isLargeHoleCut(op)) return "05_RECORTES";
   const key = holeKey(op);
   const seq = holeMap?.get(key) ?? 2;
   return `${String(seq).padStart(2, "0")}_FUROS_${key}`;
