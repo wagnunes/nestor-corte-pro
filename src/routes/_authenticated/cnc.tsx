@@ -682,7 +682,7 @@ function CncPage() {
             <NumField label="Película na 1ª passagem (mm)" value={cnc.onionSkin ?? 1} onChange={(v) => save({ onionSkin: v })} />
         </SectionCard>
 
-        <SectionCard icon={<Crosshair className="size-4" />} title="Ferramenta por camada da chapa" subtitle={r ? r.filename.replace(".tap", "") : undefined}>
+        <SectionCard icon={<Crosshair className="size-4" />} title="Ferramenta por camada da chapa">
           {sheetLayers.length === 0 ? (
             <p className="text-xs text-muted-foreground">Execute o nesting para listar as camadas das chapas.</p>
           ) : (
