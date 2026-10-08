@@ -1,6 +1,6 @@
 import * as Clipper from "clipper-lib";
 import { decodePoints, type Point } from "./geometry";
-import { toSheet, throughCutDepth } from "./dxf";
+import { isLargeHoleCut, toSheet, throughCutDepth } from "./dxf";
 import type { Piece, PlacedPiece, ProjectSettings } from "./types";
 
 const SCALE = 1000;
