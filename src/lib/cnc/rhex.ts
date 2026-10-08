@@ -536,7 +536,7 @@ const normName = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "
 
 export interface RhexOptions {
   /** Nomes (trechos) de materiais que sempre têm veio. Ausente = DEFAULT_GRAIN_MATERIALS. */
-  grainMaterials?: string[];
+  grainMaterials?: string[] | undefined;
 }
 
 export function parseRhex(data: unknown, fileName: string, options: RhexOptions = {}): PromobResult {
