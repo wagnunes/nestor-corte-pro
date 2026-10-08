@@ -13,8 +13,15 @@ export interface F4gResult {
 
 const num = (v: string | undefined): number | null => {
   if (v === undefined) return null;
-  const n = Number(v.replace(",", ".").replace(/;\d$/, ""));
-  return Number.isFinite(n) ? n : null;
+  const s = v.replace(/(\d),(\d)/g, "$1.$2").replace(/;\d$/, "").replace(/\s+/g, "");
+  const n = Number(s);
+  if (Number.isFinite(n)) return n;
+  // Expressão simples de soma/subtração (ex.: cabeçalho "l=956+10" → 966).
+  if (/^[+-]?\d+(\.\d+)?([+-]\d+(\.\d+)?)+$/.test(s)) {
+    const sum = s.match(/[+-]?\d+(\.\d+)?/g)!.reduce((a, b) => a + Number(b), 0);
+    return Number.isFinite(sum) ? sum : null;
+  }
+  return null;
 };
 
 /** Comandos de modo/estado do F4Integrate que não viram usinagens internas. */
