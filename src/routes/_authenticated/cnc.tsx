@@ -362,7 +362,7 @@ function CncPage() {
                   {allOk ? "Pronta para salvar" : "Revise os itens"}
                 </span>
               </div>
-              <div className="grid items-stretch gap-2 md:grid-cols-[1fr_auto_1fr_auto_1fr_auto]">
+              <div className="grid items-stretch gap-2 md:grid-cols-3">
                 {steps.map((s, i) => (
                   <div key={s.title} className="contents">
                     <div className={cn("flex min-w-0 items-center gap-3 rounded-md border bg-card p-3", s.ok ? "border-primary/50" : "border-dashed border-border")}>
@@ -379,24 +379,6 @@ function CncPage() {
                         <div className="truncate text-xs text-muted-foreground">{s.sub}</div>
                       </div>
                     </div>
-                    {i < 2 ? (
-                      <div className="hidden items-center text-primary md:flex" aria-hidden>➜</div>
-                    ) : (
-                      <div className="flex flex-col justify-center gap-1.5">
-                        {!activeProfile && (
-                          <input
-                            className="rounded border border-input bg-card px-2 py-1 text-xs"
-                            placeholder="Nome do novo perfil"
-                            value={profileName}
-                            onChange={(e) => setProfileName(e.target.value)}
-                            aria-label="Nome do novo perfil"
-                          />
-                        )}
-                        <button type="button" onClick={saveAll} className="flex items-center justify-center gap-1.5 rounded bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm transition-transform hover:scale-[1.02]">
-                          <Save className="size-4" /> Salvar tudo
-                        </button>
-                      </div>
-                    )}
                   </div>
                 ))}
               </div>
