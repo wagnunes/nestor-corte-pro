@@ -354,12 +354,74 @@ function CncPage() {
 
       {tab === "configuracoes" && (
       <aside className="grid min-w-0 content-start gap-4 pl-1 lg:grid-cols-2 2xl:grid-cols-3" aria-label="Configurações CNC">
-        <div className="col-span-full flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Configurações CNC / Pós-processador{activeProfileId ? ` — ${profiles.find((p) => p.id === activeProfileId)?.name ?? ""}` : ""}</h2>
-          <button type="button" onClick={saveGeneralSettings} className="flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground">
-            <Save className="size-4" /> Salvar configurações
-          </button>
-        </div>
+        {(() => {
+          const logo = activeProfile ? profileLogo(activeProfile, brands) : null;
+          const cutTools = cnc.tools.filter((t) => !/broca|drill/i.test(t.description));
+          const postLabel = cnc.activePostId
+            ? builtinPost(cnc.activePostId)?.label ?? cnc.customPosts?.find((x) => x.id === cnc.activePostId)?.name ?? cnc.postProcessor
+            : "RAIZEN SOLID TAF";
+          const steps = [
+            { ok: !!activeProfile, icon: <Printer className="size-4" />, title: "1 · Máquina", main: activeProfile?.name ?? "Nenhuma selecionada", sub: activeProfile ? `Zero: ${SHEET_ORIGIN_LABELS[cnc.sheetOrigin ?? "bl"]}` : "Salvará como novo perfil", logo },
+            { ok: cnc.tools.length > 0, icon: <Wrench className="size-4" />, title: "2 · Ferramentas", main: `${cnc.tools.length} ferramentas`, sub: `${cutTools.length} fresas · ${cnc.tools.length - cutTools.length} brocas`, logo: null },
+            { ok: !!postLabel, icon: <Settings2 className="size-4" />, title: "3 · Parâmetros", main: postLabel, sub: `Z seguro ${cnc.safeZ} · sobrecorte ${cnc.throughOvercut}`, logo: null },
+          ];
+          const allOk = steps.every((s) => s.ok) || (!activeProfile && cnc.tools.length > 0);
+          const saveAll = () => {
+            if (activeProfile) return saveGeneralSettings();
+            const name = profileName.trim() || cnc.machineName || "Perfil sem nome";
+            saveCurrentAsProfile();
+            toast.success(`Máquina, ferramentas e parâmetros salvos juntos em "${name}".`);
+          };
+          return (
+            <section className="col-span-full rounded-lg border border-primary/40 bg-gradient-to-r from-primary/10 via-card to-primary/5 p-3" aria-label="Resumo da configuração">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">Configuração completa da produção</h2>
+                <span className={cn("flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium", allOk ? "bg-primary/15 text-primary" : "bg-destructive/15 text-destructive")}>
+                  {allOk ? <CheckCircle2 className="size-3.5" /> : <AlertTriangle className="size-3.5" />}
+                  {allOk ? "Pronta para salvar" : "Revise os itens"}
+                </span>
+              </div>
+              <div className="grid items-stretch gap-2 md:grid-cols-[1fr_auto_1fr_auto_1fr_auto]">
+                {steps.map((s, i) => (
+                  <div key={s.title} className="contents">
+                    <div className={cn("flex min-w-0 items-center gap-3 rounded-md border bg-card p-3", s.ok ? "border-primary/50" : "border-dashed border-border")}>
+                      {s.logo ? (
+                        <img src={s.logo} alt="" className="h-10 w-14 shrink-0 object-contain" />
+                      ) : (
+                        <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", s.ok ? "bg-primary/15 text-primary" : "bg-secondary text-muted-foreground")}>{s.icon}</span>
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          {s.title} {s.ok && <CheckCircle2 className="size-3 text-primary" />}
+                        </div>
+                        <div className="truncate text-sm font-semibold">{s.main}</div>
+                        <div className="truncate text-xs text-muted-foreground">{s.sub}</div>
+                      </div>
+                    </div>
+                    {i < 2 ? (
+                      <div className="hidden items-center text-primary md:flex" aria-hidden>➜</div>
+                    ) : (
+                      <div className="flex flex-col justify-center gap-1.5">
+                        {!activeProfile && (
+                          <input
+                            className="rounded border border-input bg-card px-2 py-1 text-xs"
+                            placeholder="Nome do novo perfil"
+                            value={profileName}
+                            onChange={(e) => setProfileName(e.target.value)}
+                            aria-label="Nome do novo perfil"
+                          />
+                        )}
+                        <button type="button" onClick={saveAll} className="flex items-center justify-center gap-1.5 rounded bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm transition-transform hover:scale-[1.02]">
+                          <Save className="size-4" /> Salvar tudo
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
 
         <SectionCard icon={<Printer className="size-4" />} title="Perfis de máquina" subtitle="Reutilizáveis em qualquer projeto" action={<Link to="/maquinas" className="shrink-0 text-xs text-primary underline">Cadastrar marcas e perfis</Link>}>
           <div className="flex flex-wrap items-center gap-2">
