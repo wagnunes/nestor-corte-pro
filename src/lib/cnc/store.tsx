@@ -105,7 +105,8 @@ interface Ctx extends State {
   beginDrag: () => void;
   /** Move uma peça já posicionada para outra chapa. Retorna null em sucesso ou o motivo da recusa. */
   movePlacedToSheet: (instanceId: string, targetSheetIndex: number, ignoreCollision?: boolean) => string | null;
-  rotatePlaced: (instanceId: string) => void;
+  /** Gira a peça; retorna null em sucesso ou o motivo da recusa. */
+  rotatePlaced: (instanceId: string, ignoreCollision?: boolean) => string | null;
   deletePlaced: (instanceId: string) => void;
   undo: () => void;
   redo: () => void;
@@ -601,7 +602,11 @@ export function CncProvider({ children }: { children: ReactNode }) {
         nx = Math.min(Math.max(0, x), Math.max(0, sh.width - target.width));
         ny = Math.min(Math.max(0, y), Math.max(0, sh.height - target.height));
       } else if (!canPlaceAt(spec, sh.items, target, x, y, s.pieces, s.project.settings)) {
-        return false;
+        // Deslizar: mantém o eixo livre quando o outro colide, evitando "travar" no arraste.
+        if (canPlaceAt(spec, sh.items, target, x, target.y, s.pieces, s.project.settings)) ny = target.y;
+        else if (canPlaceAt(spec, sh.items, target, target.x, y, s.pieces, s.project.settings)) nx = target.x;
+        else return false;
+        if (nx === target.x && ny === target.y) return false;
       }
       if (recordUndo) pushUndo(s);
       const sheets = s.nesting.sheets.map((q) =>
@@ -652,33 +657,40 @@ export function CncProvider({ children }: { children: ReactNode }) {
       setState(next);
       return null;
     },
-    rotatePlaced: (instanceId) =>
-      setState((s) => {
-        if (!s.nesting) return s;
-        pushUndo(s);
-        const sheets = s.nesting.sheets.map((sh) => ({
-          ...sh,
-          items: sh.items.map((i) => {
-            if (i.instanceId !== instanceId) return i;
-            const piece = s.pieces.find((p) => p.id === i.pieceId);
-            if (!piece) return i;
-            const rotation = nextAllowedRotation(i.rotation, piece, s.project.settings);
-            if (rotation === i.rotation) return i;
-            const quarterTurn = Math.abs(rotation - i.rotation) % 180 === 90;
-            const candidate = quarterTurn
-              ? { ...i, rotation, width: i.height, height: i.width }
-              : { ...i, rotation };
-            return canPlaceAt(specForThickness({ ...s.project.settings.sheet, width: sh.width, height: sh.height }, sh.thickness), sh.items, candidate, candidate.x, candidate.y, s.pieces, s.project.settings) ? candidate : i;
-          }),
-        }));
-        return {
-          ...s,
-          nesting: { ...s.nesting, sheets },
-          nestingStale: s.nestingStale,
-          exportUnlocked: false,
-          exportUnlockReason: "",
-        };
-      }),
+    rotatePlaced: (instanceId, ignoreCollision = false) => {
+      const s = stateRef.current;
+      if (!s.nesting) return "Nenhum plano de corte gerado.";
+      const sh = s.nesting.sheets.find((q) => q.items.some((i) => i.instanceId === instanceId));
+      if (!sh) return "Peça não encontrada no plano de corte.";
+      const item = sh.items.find((i) => i.instanceId === instanceId)!;
+      const piece = s.pieces.find((p) => p.id === item.pieceId);
+      if (!piece) return "Peça não encontrada.";
+      const rotation = nextAllowedRotation(item.rotation, piece, s.project.settings);
+      if (rotation === item.rotation) return piece.rotationLocked ? "Rotação travada nesta peça." : "Rotação desativada nas configurações.";
+      const quarterTurn = Math.abs(rotation - item.rotation) % 180 === 90;
+      // Gira em torno do centro e recua para dentro da chapa quando passa da margem.
+      const w = quarterTurn ? item.height : item.width;
+      const h = quarterTurn ? item.width : item.height;
+      const spec = specForThickness({ ...s.project.settings.sheet, width: sh.width, height: sh.height }, sh.thickness);
+      const m = ignoreCollision ? 0 : spec.margin;
+      const clamp = (v: number, size: number, total: number) => Math.min(Math.max(m, v), Math.max(m, total - m - size));
+      const cx = clamp(item.x + (item.width - w) / 2, w, sh.width);
+      const cy = clamp(item.y + (item.height - h) / 2, h, sh.height);
+      let candidate: PlacedPiece = { ...item, rotation, width: w, height: h, x: cx, y: cy };
+      if (!ignoreCollision && !canPlaceAt(spec, sh.items, candidate, cx, cy, s.pieces, s.project.settings)) {
+        const alt = { ...candidate, x: clamp(item.x, w, sh.width), y: clamp(item.y, h, sh.height) };
+        if (canPlaceAt(spec, sh.items, alt, alt.x, alt.y, s.pieces, s.project.settings)) candidate = alt;
+        else return "Sem espaço para girar aqui — afaste a peça ou desligue a colisão.";
+      }
+      pushUndo(s);
+      const sheets = s.nesting.sheets.map((q) =>
+        q.index === sh.index ? { ...q, items: q.items.map((i) => (i.instanceId === instanceId ? candidate : i)) } : q,
+      );
+      const next: State = { ...s, nesting: { ...s.nesting, sheets }, nestingStale: s.nestingStale, exportUnlocked: false, exportUnlockReason: "" };
+      stateRef.current = next;
+      setState(next);
+      return null;
+    },
     deletePlaced: (instanceId) =>
       setState((s) => {
         if (!s.nesting) return s;

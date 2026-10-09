@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowRightLeft, Magnet, Move, Play, Redo2, RotateCw, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -84,6 +84,45 @@ function NestingPage() {
     toast.success("Nesting concluído e nova versão registrada.");
   };
 
+  const rotateSelected = (id: string) => {
+    const err = rotatePlaced(id, !collisionOn);
+    if (err) toast.error(err);
+  };
+  const dropToSheet = (id: string, sheetIndex: number) => {
+    const err = movePlacedToSheet(id, sheetIndex, !collisionOn);
+    if (err) toast.error(err);
+  };
+  // Atalhos: R/Espaço gira, setas movem 1 mm (Shift = 10 mm), Delete remove.
+  const keysRef = useRef({ selected, nesting, collisionOn, rotateSelected, movePlaced, deletePlaced });
+  keysRef.current = { selected, nesting, collisionOn, rotateSelected, movePlaced, deletePlaced };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName))) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = keysRef.current;
+      if (!k.selected || !k.nesting) return;
+      const item = k.nesting.sheets.flatMap((q) => q.items).find((i) => i.instanceId === k.selected);
+      if (!item) return;
+      const step = e.shiftKey ? 10 : 1;
+      const d: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+      if (e.key === "r" || e.key === "R" || e.key === " ") {
+        e.preventDefault();
+        k.rotateSelected(item.instanceId);
+      } else if (d[e.key]) {
+        e.preventDefault();
+        const [dx, dy] = d[e.key]!;
+        if (!k.movePlaced(item.instanceId, item.x + dx, item.y + dy, !k.collisionOn)) toast.error("Movimento bloqueado por colisão ou margem.");
+      } else if (e.key === "Delete") {
+        e.preventDefault();
+        k.deletePlaced(item.instanceId);
+        setSelected(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const activeSheetIdx = nesting?.sheets[sheetIdx] ? sheetIdx : 0;
   const sheet = nesting?.sheets[activeSheetIdx];
   const selectedItem = sheet?.items.find((i) => i.instanceId === selected) ?? null;
@@ -110,6 +149,7 @@ function NestingPage() {
               onMove={(id, x, y) => movePlaced(id, x, y, !collisionOn, false)}
               onDragStart={beginDrag}
               onEditPiece={openPieceEditor}
+              onDropToSheet={dropToSheet}
               collisionEnabled={collisionOn}
             />
           ) : <div className="technical-viewer flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">Nenhum nesting executado. Carregue peças e clique em “Gerar plano de corte”.</div>}
@@ -130,7 +170,8 @@ function NestingPage() {
                   </dl>
                   <div className="mt-3 grid grid-cols-2 gap-2">
                     <Button variant="outline" size="sm"
-                      onClick={() => rotatePlaced(selectedItem.instanceId)}
+                      onClick={() => rotateSelected(selectedItem.instanceId)}
+                      title="Atalho: R ou Espaço"
                       className="h-auto min-h-9 whitespace-normal px-1 text-xs"
                     >
                       <RotateCw className="size-3.5" />
