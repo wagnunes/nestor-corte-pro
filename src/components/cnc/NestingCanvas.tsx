@@ -81,7 +81,7 @@ function colorFor(colors: OperationColors, layer: string): string {
 }
 
 /** Um único plano visual para o lote; cada peça mantém as coordenadas locais da sua chapa. */
-export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndexChange, pieces, settings, colors, selected, onSelect, onMove, onDragStart, onEditPiece, collisionEnabled = true }: Props) {
+export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndexChange, pieces, settings, colors, selected, onSelect, onMove, onDragStart, onEditPiece, onDropToSheet, collisionEnabled = true }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [showTextures, setShowTextures] = useState(true);
   const { data: textures = [], isError: texturesError } = useQuery({
@@ -218,6 +218,38 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
     }
   };
   const sheetOrigin: SheetOrigin = settings.cnc?.sheetOrigin ?? "bl";
+  /** Atração magnética às margens e às arestas vizinhas respeitando o GAP (Alt desliga). */
+  const snapPosition = (id: string, slot: Slot, x: number, y: number, disabled: boolean) => {
+    const sheet = sheets.find((q) => q.index === slot.sheet.index) ?? slot.sheet;
+    const item = sheet.items.find((i) => i.instanceId === id);
+    if (!item || disabled) return { x, y };
+    const gap = gapForSheet(settings.sheet, sheet.thickness);
+    const m = settings.sheet.margin;
+    const tol = Math.max(SNAP_MM, 8 / viewRef.current.scale);
+    const xs = [m, sheet.width - m - item.width];
+    const ys = [m, sheet.height - m - item.height];
+    for (const o of sheet.items) {
+      if (o.instanceId === id) continue;
+      xs.push(o.x + o.width + gap, o.x - gap - item.width, o.x);
+      ys.push(o.y + o.height + gap, o.y - gap - item.height, o.y);
+    }
+    const pick = (v: number, list: number[]) => {
+      let best = v, d = tol;
+      for (const c of list) if (Math.abs(c - v) < d) { d = Math.abs(c - v); best = c; }
+      return best;
+    };
+    return { x: pick(x, xs), y: pick(y, ys) };
+  };
+  const onPointerUp = (e: React.PointerEvent) => {
+    if (drag?.mode === "piece") {
+      const over = locate(e.clientX, e.clientY);
+      if (over && over.sheet.index !== drag.slot.sheet.index) {
+        onDropToSheet?.(drag.id, over.sheet.index);
+        onActiveIndexChange(over.index);
+      }
+    }
+    setDrag(null);
+  };
   const onPointerMove = (e: React.PointerEvent) => {
     const hovered = locate(e.clientX, e.clientY);
     if (hovered) {
@@ -229,8 +261,14 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
     if (drag.mode === "pan") {
       setView((v) => ({ ...v, tx: drag.tx + (e.clientX - drag.startX), ty: drag.ty + (e.clientY - drag.startY) }));
     } else {
+      const over = locate(e.clientX, e.clientY);
+      if (over && over.sheet.index !== drag.slot.sheet.index) {
+        if (drag.ok) setDrag({ ...drag, ok: false });
+        return;
+      }
       const c = toSheetCoords(e.clientX, e.clientY, drag.slot);
-      const ok = onMove(drag.id, c.x - drag.offX, c.y - drag.offY);
+      const p = snapPosition(drag.id, drag.slot, c.x - drag.offX, c.y - drag.offY, e.altKey);
+      const ok = onMove(drag.id, p.x, p.y);
       if (ok !== drag.ok) setDrag({ ...drag, ok });
     }
   };
@@ -250,7 +288,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
           <Button variant="outline" size="icon" className="size-7" onClick={() => zoom(1 / 1.2)} title="Reduzir" aria-label="Reduzir"><Minus className="size-3.5" /></Button>
         </div>
       </div>
-      <div ref={wrapRef} className="technical-viewer__canvas min-h-0 flex-1 touch-none select-none" onPointerDown={(e) => onPointerDown(e)} onPointerMove={onPointerMove} onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)}>
+      <div ref={wrapRef} className="technical-viewer__canvas min-h-0 flex-1 touch-none select-none" onPointerDown={(e) => onPointerDown(e)} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => setDrag(null)}>
         <CoordinateAxes className="bottom-3 left-3" origin={sheetOrigin} />
         <div className="absolute left-0 top-0" style={{ width: layout.width, height: layout.height, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`, transformOrigin: "0 0" }}>
           {layout.slots.map((slot) => {
