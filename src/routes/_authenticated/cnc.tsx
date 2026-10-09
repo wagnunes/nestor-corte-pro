@@ -381,7 +381,6 @@ function CncPage() {
                     </div>
                     {i < 2 && <div className="hidden items-center text-primary md:flex" aria-hidden>➜</div>}
                   </div>
-                  </div>
                 ))}
               </div>
             </section>
