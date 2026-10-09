@@ -29,6 +29,8 @@ interface Props {
   onMove: (instanceId: string, x: number, y: number) => boolean;
   onDragStart?: () => void;
   onEditPiece?: (pieceId: string) => void;
+  /** Soltar a peça em outra chapa do lote. */
+  onDropToSheet?: (instanceId: string, sheetIndex: number) => void;
   collisionEnabled?: boolean;
 }
 
@@ -37,6 +39,7 @@ const GAP = 170;
 const LABEL_HEIGHT = 120;
 const PAD = 60;
 const MIN_SCALE = 0.001;
+const SNAP_MM = 15;
 
 function layoutSheets(sheets: NestedSheet[], width: number, height: number) {
   if (!sheets.length) return { slots: [] as Slot[], width: 0, height: 0 };
