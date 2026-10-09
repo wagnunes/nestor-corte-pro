@@ -1,6 +1,6 @@
 import { autoToolForLayer, layerHoleDiameter, hole35Candidates, resolveHole35Tool } from "@/lib/cnc/cnc/tool-manager";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
@@ -387,10 +387,10 @@ function CncPage() {
                   </button>
                 </div>
               </div>
-              <div className="grid items-stretch gap-2 md:grid-cols-3">
+              <div className="flex flex-col gap-2 md:flex-row md:items-stretch">
                 {steps.map((s, i) => (
-                  <div key={s.title} className="contents">
-                    <div className={cn("flex min-w-0 items-center gap-3 rounded-md border bg-card p-3", s.ok ? "border-primary/50" : "border-dashed border-border")}>
+                  <Fragment key={s.title}>
+                    <div className={cn("flex min-w-0 flex-1 items-center gap-3 rounded-md border bg-card p-3", s.ok ? "border-primary/50" : "border-dashed border-border")}>
                       {s.logo ? (
                         <img src={s.logo} alt="" className="h-10 w-14 shrink-0 object-contain" />
                       ) : (
@@ -404,8 +404,8 @@ function CncPage() {
                         <div className="truncate text-xs text-muted-foreground">{s.sub}</div>
                       </div>
                     </div>
-                    {i < 2 && <div className="hidden items-center text-primary md:flex" aria-hidden>➜</div>}
-                  </div>
+                    {i < 2 && <div className="hidden shrink-0 items-center self-center text-primary md:flex" aria-hidden>➜</div>}
+                  </Fragment>
                 ))}
               </div>
             </section>
