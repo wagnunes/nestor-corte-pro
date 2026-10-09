@@ -39,10 +39,24 @@ function NotFoundComponent() {
   );
 }
 
+// Após uma nova publicação, telas abertas podem pedir arquivos antigos que não existem mais.
+// Recarrega uma vez para buscar a versão nova, evitando a tela em branco.
+const STALE_CHUNK_RE = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i;
+function reloadOnceForStaleChunk(): boolean {
+  if (typeof window === "undefined") return false;
+  const key = "nestor.chunkReload";
+  const last = Number(window.sessionStorage.getItem(key) || 0);
+  if (Date.now() - last < 30_000) return false;
+  window.sessionStorage.setItem(key, String(Date.now()));
+  window.location.reload();
+  return true;
+}
+
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
+    if (STALE_CHUNK_RE.test(error instanceof Error ? error.message : String(error)) && reloadOnceForStaleChunk()) return;
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
@@ -132,6 +146,11 @@ function RootComponent() {
   const router = useRouter();
   useEffect(() => {
     void import("@/lib/pwa").then((m) => m.setupPwa());
+    const onPreloadError = (e: Event) => {
+      if (reloadOnceForStaleChunk()) e.preventDefault();
+    };
+    window.addEventListener("vite:preloadError", onPreloadError);
+    return () => window.removeEventListener("vite:preloadError", onPreloadError);
   }, []);
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
