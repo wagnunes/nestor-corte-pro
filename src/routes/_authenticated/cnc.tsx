@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, Printer, Ruler, Save, Settings2, TextCursorInput, Trash2, TrendingUp, Upload, Wrench } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, Printer, Ruler, Settings2, TextCursorInput, Trash2, TrendingUp, Upload, Wrench } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
@@ -12,7 +12,7 @@ import { buildAllTapsZip, cncSettingsOf, exportSheetTap, postUsesNegativeCoords,
 import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/lib/cnc/cnc/types";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
-import { applyProfile, clearProfileSettings, fillProfile, loadProfiles, markBuiltinDeleted, profileFromSettings, renameProfile, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
+import { applyProfile, clearProfileSettings, fillProfile, loadProfiles, markBuiltinDeleted, renameProfile, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
 import { profileBrand } from "@/lib/cnc/cnc/profile-brand";
 import { mergeTools, parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
@@ -258,19 +258,6 @@ function CncPage() {
     saveProfiles(next);
     const p = next.find((x) => x.id === id);
     if (p) toast.success(`Ponto zero de "${p.name}": ${SHEET_ORIGIN_LABELS[origin]}. Selecione o perfil para usar no projeto.`);
-  };
-
-  /** Botão "Salvar configurações": grava as configurações gerais da janela no perfil selecionado e confirma a gravação no projeto. */
-  const saveGeneralSettings = () => {
-    if (activeProfileId) {
-      const next = profiles.map((p) => (p.id === activeProfileId ? fillProfile(p, cnc) : p));
-      setProfiles(next);
-      saveProfiles(next);
-      const name = next.find((p) => p.id === activeProfileId)?.name;
-      toast.success(`Configurações salvas no projeto e no perfil "${name}".`);
-      return;
-    }
-    toast.success("Configurações salvas no projeto. Selecione um perfil de máquina para gravá-las também no perfil.");
   };
 
   const save = (patch: Partial<CncSettings>) => {
