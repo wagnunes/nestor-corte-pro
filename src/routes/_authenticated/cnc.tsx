@@ -379,6 +379,8 @@ function CncPage() {
                         <div className="truncate text-xs text-muted-foreground">{s.sub}</div>
                       </div>
                     </div>
+                    {i < 2 && <div className="hidden items-center text-primary md:flex" aria-hidden>➜</div>}
+                  </div>
                   </div>
                 ))}
               </div>
@@ -387,17 +389,6 @@ function CncPage() {
         })()}
 
         <SectionCard icon={<Printer className="size-4" />} title="Perfis de máquina" subtitle="Reutilizáveis em qualquer projeto" action={<Link to="/maquinas" className="shrink-0 text-xs text-primary underline">Cadastrar marcas e perfis</Link>}>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              className="rounded border border-input bg-card px-2 py-1 text-sm"
-              placeholder="Nome do perfil (ex.: Raizen MDF 15mm)"
-              value={profileName}
-              onChange={(e) => setProfileName(e.target.value)}
-            />
-            <button type="button" onClick={saveCurrentAsProfile} className="flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground">
-              <Save className="size-4" /> Salvar configuração atual como perfil
-            </button>
-          </div>
           <ul className="space-y-2">
               {profiles.map((p) => {
                 const isActive = p.id === activeProfileId;
