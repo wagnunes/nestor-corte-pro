@@ -348,17 +348,11 @@ function CncPage() {
             ? builtinPost(cnc.activePostId)?.label ?? cnc.customPosts?.find((x) => x.id === cnc.activePostId)?.name ?? cnc.postProcessor
             : "RAIZEN SOLID TAF";
           const steps = [
-            { ok: !!activeProfile, icon: <Printer className="size-4" />, title: "1 · Máquina", main: activeProfile?.name ?? "Nenhuma selecionada", sub: activeProfile ? `Zero: ${SHEET_ORIGIN_LABELS[cnc.sheetOrigin ?? "bl"]}` : "Salvará como novo perfil", logo },
+            { ok: !!activeProfile, icon: <Printer className="size-4" />, title: "1 · Máquina", main: activeProfile?.name ?? "Nenhuma selecionada", sub: activeProfile ? `Zero: ${SHEET_ORIGIN_LABELS[cnc.sheetOrigin ?? "bl"]}` : "Nenhum perfil selecionado", logo },
             { ok: cnc.tools.length > 0, icon: <Wrench className="size-4" />, title: "2 · Ferramentas", main: `${cnc.tools.length} ferramentas`, sub: `${cutTools.length} fresas · ${cnc.tools.length - cutTools.length} brocas`, logo: null },
             { ok: !!postLabel, icon: <Settings2 className="size-4" />, title: "3 · Parâmetros", main: postLabel, sub: `Z seguro ${cnc.safeZ} · sobrecorte ${cnc.throughOvercut}`, logo: null },
           ];
           const allOk = steps.every((s) => s.ok) || (!activeProfile && cnc.tools.length > 0);
-          const saveAll = () => {
-            if (activeProfile) return saveGeneralSettings();
-            const name = profileName.trim() || cnc.machineName || "Perfil sem nome";
-            saveCurrentAsProfile();
-            toast.success(`Máquina, ferramentas e parâmetros salvos juntos em "${name}".`);
-          };
           return (
             <section className="col-span-full rounded-lg border border-primary/40 bg-gradient-to-r from-primary/10 via-card to-primary/5 p-3" aria-label="Resumo da configuração">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
