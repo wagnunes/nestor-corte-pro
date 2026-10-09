@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, Printer, Ruler, Settings2, TextCursorInput, Trash2, TrendingUp, Upload, Wrench } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, Printer, Ruler, Save, Settings2, TextCursorInput, Trash2, TrendingUp, Upload, Wrench } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
@@ -12,7 +12,7 @@ import { buildAllTapsZip, cncSettingsOf, exportSheetTap, postUsesNegativeCoords,
 import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/lib/cnc/cnc/types";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
-import { applyProfile, clearProfileSettings, fillProfile, loadProfiles, markBuiltinDeleted, renameProfile, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
+import { applyProfile, clearProfileSettings, fillProfile, loadProfiles, markBuiltinDeleted, profileFromSettings, renameProfile, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
 import { profileBrand } from "@/lib/cnc/cnc/profile-brand";
 import { mergeTools, parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
@@ -298,6 +298,28 @@ function CncPage() {
 
   const [tab, setTab] = useState<"simulacao" | "configuracoes">("simulacao");
   const activeProfile = activeProfileId ? profiles.find((p) => p.id === activeProfileId) : undefined;
+  const [creatingProfile, setCreatingProfile] = useState(false);
+  const [newProfileName, setNewProfileName] = useState("");
+  const createGeneralProfile = () => {
+    const name = newProfileName.trim();
+    if (!name) { toast.error("Informe um nome para o perfil."); return; }
+    if (profiles.some((p) => p.name.trim().toUpperCase() === name.toUpperCase())) { toast.error(`Já existe um perfil chamado "${name}".`); return; }
+    const created = profileFromSettings(name, cnc);
+    const next = [...profiles, created];
+    setProfiles(next);
+    saveProfiles(next);
+    setActiveProfile(created.id);
+    setCreatingProfile(false);
+    setNewProfileName("");
+    toast.success(`Perfil "${name}" criado e em uso.`);
+  };
+  const saveActiveProfile = () => {
+    if (!activeProfile) { toast.error("Crie ou selecione um perfil."); return; }
+    const next = profiles.map((p) => (p.id === activeProfile.id ? fillProfile(p, cnc) : p));
+    setProfiles(next);
+    saveProfiles(next);
+    toast.success(`Perfil "${activeProfile.name}" salvo.`);
+  };
 
   return (
     <div className="cnc-page sheet-workspace-page flex min-h-0 flex-col">
@@ -344,10 +366,26 @@ function CncPage() {
             <section className="col-span-full rounded-lg border border-primary/40 bg-gradient-to-r from-primary/10 via-card to-primary/5 p-3" aria-label="Resumo da configuração">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold">Configuração completa da produção</h2>
-                <span className={cn("flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium", allOk ? "bg-primary/15 text-primary" : "bg-destructive/15 text-destructive")}>
-                  {allOk ? <CheckCircle2 className="size-3.5" /> : <AlertTriangle className="size-3.5" />}
-                  {allOk ? "Pronta para salvar" : "Revise os itens"}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={cn("flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium", allOk ? "bg-primary/15 text-primary" : "bg-destructive/15 text-destructive")}>
+                    {allOk ? <CheckCircle2 className="size-3.5" /> : <AlertTriangle className="size-3.5" />}
+                    {allOk ? "Pronta para salvar" : "Revise os itens"}
+                  </span>
+                  {creatingProfile ? (
+                    <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); createGeneralProfile(); }}>
+                      <input autoFocus className="h-7 w-44 rounded border border-input bg-card px-2 text-xs" placeholder="Nome do perfil" maxLength={120} value={newProfileName} onChange={(e) => setNewProfileName(e.target.value)} />
+                      <button type="submit" className="h-7 rounded bg-primary px-2 text-xs font-medium text-primary-foreground hover:opacity-90">Criar</button>
+                      <button type="button" className="h-7 rounded border border-border px-2 text-xs hover:bg-secondary" onClick={() => { setCreatingProfile(false); setNewProfileName(""); }}>Cancelar</button>
+                    </form>
+                  ) : (
+                    <button type="button" className="flex h-7 items-center gap-1 rounded border border-border bg-card px-2 text-xs hover:bg-secondary" onClick={() => setCreatingProfile(true)}>
+                      <Plus className="size-3.5" /> Criar perfil geral
+                    </button>
+                  )}
+                  <button type="button" disabled={!activeProfile} title={activeProfile ? `Salvar em "${activeProfile.name}"` : "Crie ou selecione um perfil"} className="flex h-7 items-center gap-1 rounded bg-primary px-2 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40" onClick={saveActiveProfile}>
+                    <Save className="size-3.5" /> Salvar perfil
+                  </button>
+                </div>
               </div>
               <div className="grid items-stretch gap-2 md:grid-cols-3">
                 {steps.map((s, i) => (
