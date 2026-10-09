@@ -52,7 +52,6 @@ function CncPage() {
   const cnc = cncSettingsOf(project.settings);
   const [idx, setIdx] = useState(0);
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
-  const [profileName, setProfileName] = useState("");
   const [brands, setBrands] = useState<MachineBrand[]>([]);
   const [brandsReady, setBrandsReady] = useState(false);
   useEffect(() => {
@@ -127,18 +126,6 @@ function CncPage() {
     toast.success(`Pós "${active.name}" removido. Raizen Solid TAF voltou a ser o ativo.`);
   };
 
-  const saveCurrentAsProfile = () => {
-    const name = profileName.trim() || cnc.machineName || "Perfil sem nome";
-    const existing = profiles.find((p) => p.name === name);
-    const next = existing
-      ? profiles.map((p) => (p.id === existing.id ? fillProfile(p, cnc) : p))
-      : [...profiles, profileFromSettings(name, cnc)];
-    setProfiles(next);
-    saveProfiles(next);
-    setActiveProfile(existing?.id ?? next[next.length - 1]?.id ?? null);
-    setProfileName("");
-    toast.success(`Perfil "${name}" salvo`);
-  };
 
   const applyProfileById = (id: string, opts?: { silent?: boolean }) => {
     const p = profiles.find((x) => x.id === id);
