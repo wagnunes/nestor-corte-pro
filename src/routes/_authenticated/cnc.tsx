@@ -12,7 +12,7 @@ import { buildAllTapsZip, cncSettingsOf, exportSheetTap, postUsesNegativeCoords,
 import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/lib/cnc/cnc/types";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
-import { applyProfile, clearProfileSettings, fillProfile, loadProfiles, markBuiltinDeleted, profileFromSettings, renameProfile, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
+import { applyProfile, clearProfileSettings, fillProfile, loadProfiles, markBuiltinDeleted, PROFILES_PULLED_EVENT, profileFromSettings, renameProfile, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
 import { profileBrand } from "@/lib/cnc/cnc/profile-brand";
 import { mergeTools, parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
