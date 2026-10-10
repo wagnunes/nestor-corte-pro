@@ -79,8 +79,8 @@ describe("veio sempre no eixo Y da chapa", () => {
     expect(rotated.height).toBe(700);
     // (x,y) → (h−y, x) com h = 400
     expect(rotated.operations[0]).toMatchObject({ x: 350, y: 100 });
-    // fitas acompanham o giro: topo ← direita, esquerda ← base
-    expect(rotated.edgeBanding).toEqual({ top: false, bottom: true, left: false, right: true });
+    // fitas acompanham o giro anti-horário: topo ← direita, esquerda ← topo, base ← esquerda, direita ← base
+    expect(rotated.edgeBanding).toEqual({ top: false, bottom: true, left: true, right: false });
   });
 
   it("rasgos e recortes retangulares continuam dentro da peça após o giro (porta de vidro)", () => {

@@ -64,6 +64,27 @@ export function markBuiltinDeleted(id: string): void {
   const ids = loadDeletedBuiltinIds();
   ids.add(id);
   localStorage.setItem(DELETED_BUILTINS_KEY, JSON.stringify([...ids]));
+  notifyProfilesChanged();
+}
+
+/** Evento disparado a cada gravação local, consumido pela sincronização em nuvem. */
+export const PROFILES_CHANGED_EVENT = "cnc-profiles-changed";
+/** Evento disparado quando perfis vindos da nuvem substituem os locais. */
+export const PROFILES_PULLED_EVENT = "cnc-profiles-pulled";
+
+function notifyProfilesChanged(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(PROFILES_CHANGED_EVENT));
+}
+
+export function loadDeletedBuiltins(): string[] {
+  return [...loadDeletedBuiltinIds()];
+}
+
+/** Substitui perfis e tombstones locais pelos da nuvem, sem reenviar. */
+export function replaceFromCloud(profiles: unknown[], deletedBuiltins: string[]): void {
+  localStorage.setItem(DELETED_BUILTINS_KEY, JSON.stringify(deletedBuiltins));
+  localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+  window.dispatchEvent(new Event(PROFILES_PULLED_EVENT));
 }
 
 /** Garante que os perfis fixos de marca existam, sem sobrescrever configurações já salvas. */
@@ -99,6 +120,7 @@ export function loadProfiles(): MachineProfile[] {
 
 export function saveProfiles(list: MachineProfile[]): void {
   localStorage.setItem(PROFILES_KEY, JSON.stringify(ensureBuiltinProfiles(list)));
+  notifyProfilesChanged();
 }
 
 export function profileFromSettings(name: string, cnc: CncSettings): MachineProfile {

@@ -8,11 +8,13 @@ import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, P
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
+import { estimateMachining, formatDuration, preflightChecks, preflightStatus } from "@/lib/cnc/cnc/preflight";
+import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { buildAllTapsZip, cncSettingsOf, exportSheetTap, postUsesNegativeCoords, type SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
 import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/lib/cnc/cnc/types";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
-import { applyProfile, clearProfileSettings, fillProfile, loadProfiles, markBuiltinDeleted, profileFromSettings, renameProfile, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
+import { applyProfile, clearProfileSettings, fillProfile, loadProfiles, markBuiltinDeleted, PROFILES_PULLED_EVENT, profileFromSettings, renameProfile, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
 import { profileBrand } from "@/lib/cnc/cnc/profile-brand";
 import { mergeTools, parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
@@ -54,6 +56,11 @@ function CncPage() {
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
   const [brands, setBrands] = useState<MachineBrand[]>([]);
   const [brandsReady, setBrandsReady] = useState(false);
+  useEffect(() => {
+    const reload = () => setProfiles(loadProfiles());
+    window.addEventListener(PROFILES_PULLED_EVENT, reload);
+    return () => window.removeEventListener(PROFILES_PULLED_EVENT, reload);
+  }, []);
   useEffect(() => {
     fetchMachineBrands()
       .then((list) => {
@@ -275,6 +282,12 @@ function CncPage() {
     [nesting, pieces, project.settings],
   );
   const r = results[Math.min(idx, results.length - 1)];
+  const conflictIds = useMemo(
+    () => validateNestingClearances(nesting, project.settings.sheet, pieces, project.settings).conflictingInstanceIds,
+    [nesting, pieces, project.settings],
+  );
+  const estimates = useMemo(() => results.map((x) => estimateMachining(x.moves, cnc.tools)), [results, cnc.tools]);
+  const lotSeconds = estimates.reduce((a, e) => a + e.seconds, 0);
 
   // Camadas realmente presentes na chapa selecionada (mesmos nomes do DXF).
   const sheetLayers = useMemo<string[]>(() => {
@@ -898,6 +911,35 @@ function CncPage() {
                   <p className="tech-label mb-1">Movimentos</p>
                   <p className="num text-xs">G00 {r.moveCounts.G00} · G1 {r.moveCounts.G1} · G2 {r.moveCounts.G2} · G3 {r.moveCounts.G3}</p>
                 </div>
+                <div className="p-3">
+                  <p className="tech-label mb-2">Tempo estimado</p>
+                  <dl className="num space-y-1.5 text-xs">
+                    <div className="flex justify-between gap-2"><dt>Esta chapa</dt><dd className="shrink-0 font-semibold">{formatDuration(estimates[results.indexOf(r)]?.seconds ?? 0)}</dd></div>
+                    {results.length > 1 && <div className="flex justify-between gap-2"><dt>Lote ({results.length} chapas)</dt><dd className="shrink-0 font-semibold">{formatDuration(lotSeconds)}</dd></div>}
+                    <div className="flex justify-between gap-2"><dt>Trocas de ferramenta</dt><dd className="shrink-0 font-semibold">{estimates[results.indexOf(r)]?.toolChanges ?? 0}</dd></div>
+                  </dl>
+                  <p className="mt-1 text-[10px] text-muted-foreground">Avanços das ferramentas; deslocamento rápido a 20 m/min; sem tempo de troca.</p>
+                </div>
+                {(() => {
+                  const checks = preflightChecks(r, { tools: cnc.tools, nestingStale, hasProfile: !!activeProfile, conflicts: r.sheet.items.filter((pl) => conflictIds.has(pl.instanceId)).length });
+                  const st = preflightStatus(checks);
+                  return (
+                    <div className="p-3">
+                      <p className="tech-label mb-2">Checklist pré-voo</p>
+                      <p className={cn("mb-2 text-sm font-semibold", st === "ok" ? "text-success" : st === "warn" ? "text-warning" : "text-critical")}>
+                        {st === "ok" ? "Pronto para usinagem" : st === "warn" ? "Liberado com avisos" : "Corrija antes de usinar"}
+                      </p>
+                      <ul className="space-y-1.5 text-xs">
+                        {checks.map((c) => (
+                          <li key={c.id} className="flex items-start gap-1.5">
+                            {c.status === "ok" ? <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" /> : <AlertTriangle className={cn("mt-0.5 size-3.5 shrink-0", c.status === "warn" ? "text-warning" : "text-critical")} />}
+                            <span><span className="font-semibold">{c.label}</span><span className="block text-muted-foreground">{c.detail}</span></span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })()}
                 <div className={cn("p-3", r.text ? "text-success" : "text-critical")}>
                   <p className="tech-label mb-2">Validação do arquivo</p>
                   <p className="flex items-start gap-1.5 text-sm font-semibold">
