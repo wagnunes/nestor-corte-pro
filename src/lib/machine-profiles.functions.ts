@@ -14,7 +14,7 @@ export const getMachineProfileSet = createServerFn({ method: "GET" })
     const row = data as { profiles: unknown; deleted_builtins: unknown; updated_at: string } | null;
     if (!row) return null;
     return {
-      profiles: Array.isArray(row.profiles) ? (row.profiles as unknown[]) : [],
+      profiles: JSON.stringify(Array.isArray(row.profiles) ? row.profiles : []),
       deletedBuiltins: Array.isArray(row.deleted_builtins) ? (row.deleted_builtins as string[]) : [],
       updatedAt: row.updated_at,
     };

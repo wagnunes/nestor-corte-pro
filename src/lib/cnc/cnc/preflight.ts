@@ -24,7 +24,7 @@ function moveLength(m: CncMove, prev: { x: number; y: number; z: number }): { xy
     void a0; void a1;
     return { xy: r * sweep, z: 0 };
   }
-  const z = m.z ?? prev.z;
+  const z = (m as { z: number | null }).z ?? prev.z;
   return { xy: Math.hypot(m.x - prev.x, m.y - prev.y), z: Math.abs(z - prev.z) };
 }
 
@@ -49,7 +49,7 @@ export function estimateMachining(moves: CncMove[], tools: CncTool[], rapidFeed 
       const f = plungeOnly ? (tool?.plungeFeed || m.f || feed) : (m.f || feed || tool?.feed || 0);
       if (f > 0) cut += (Math.hypot(len.xy, len.z) / f) * 60;
     }
-    pos = { x: m.x, y: m.y, z: m.g === "G2" || m.g === "G3" ? pos.z : (m.z ?? pos.z) };
+    pos = { x: m.x, y: m.y, z: m.g === "G2" || m.g === "G3" ? pos.z : ((m as { z: number | null }).z ?? pos.z) };
   }
   return { seconds: rapid + cut, rapidSeconds: rapid, cutSeconds: cut, toolChanges: changes };
 }

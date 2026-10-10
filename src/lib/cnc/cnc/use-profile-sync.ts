@@ -31,7 +31,8 @@ export function useMachineProfileSync(): void {
     getMachineProfileSet()
       .then((remote) => {
         ready = true;
-        if (remote && remote.profiles.length) replaceFromCloud(remote.profiles, remote.deletedBuiltins);
+        const list = remote ? (JSON.parse(remote.profiles) as unknown[]) : [];
+        if (remote && list.length) replaceFromCloud(list, remote.deletedBuiltins);
         else push();
       })
       .catch(() => {
