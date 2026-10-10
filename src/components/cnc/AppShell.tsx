@@ -45,7 +45,7 @@ const NAV: { to: string; label: string; icon: typeof Gauge }[] = [
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { nestingStale, project } = useCnc();
+  const { nestingStale, project, pieces, nesting } = useCnc();
   const { theme, toggleTheme } = useTheme();
   useMachineProfileSync();
 
@@ -62,6 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <p className="tech-label text-[10px]">PRODUÇÃO CNC</p>
             <p className="truncate font-display text-sm font-semibold text-header-foreground">{project.name}</p>
           </div>
+          <LotStepper pieces={pieces.length} sheets={nesting?.sheets.length ?? 0} nestingOk={!!nesting && !nestingStale} />
           <span className="tech-label ml-auto hidden shrink-0 lg:block">{project.client} · V{project.version} · 1:1 MM</span>
         </div>
         <div className="ribbon-surface flex min-h-28 items-stretch gap-2 overflow-x-auto px-3 py-2 xl:justify-between">
@@ -131,5 +132,29 @@ export function PageHeader({
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
+  );
+}
+
+/** Etapas do lote: Peças → Nesting → Etiquetas → CNC, cada uma liberada pela anterior. */
+function LotStepper({ pieces, sheets, nestingOk }: { pieces: number; sheets: number; nestingOk: boolean }) {
+  const steps: { to: string; label: string; detail: string; done: boolean; ready: boolean }[] = [
+    { to: "/pecas", label: "Peças", detail: pieces ? `${pieces} peça(s)` : "Importe o lote", done: pieces > 0, ready: true },
+    { to: "/nesting", label: "Nesting", detail: nestingOk ? `${sheets} chapa(s)` : pieces ? "Gerar plano" : "Aguardando", done: nestingOk, ready: pieces > 0 },
+    { to: "/etiquetas", label: "Etiquetas", detail: nestingOk ? "Prontas" : "Aguardando", done: nestingOk, ready: nestingOk },
+    { to: "/cnc", label: "CNC .TAP", detail: nestingOk ? "Conferir e exportar" : "Aguardando", done: false, ready: nestingOk },
+  ];
+  return (
+    <ol className="ml-4 hidden items-center gap-1 xl:flex" aria-label="Etapas do lote">
+      {steps.map((st, i) => (
+        <li key={st.to} className="flex items-center gap-1">
+          {i > 0 && <span className={cn("h-px w-4", steps[i - 1]!.done ? "bg-success" : "bg-border")} aria-hidden="true" />}
+          <Link to={st.to} className={cn("flex items-center gap-1.5 rounded border px-2 py-1 text-xs transition-colors hover:bg-secondary", st.done ? "border-success/40 text-success" : st.ready ? "border-primary/40 text-primary" : "border-border text-muted-foreground")}>
+            <span className={cn("flex size-4 items-center justify-center rounded-full text-[10px] font-bold", st.done ? "bg-success text-background" : st.ready ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{st.done ? "✓" : i + 1}</span>
+            <span className="font-semibold">{st.label}</span>
+            <span className="hidden text-[10px] opacity-80 2xl:inline">{st.detail}</span>
+          </Link>
+        </li>
+      ))}
+    </ol>
   );
 }
