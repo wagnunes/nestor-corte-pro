@@ -26,6 +26,7 @@ import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { CloudProjects } from "./CloudProjects";
+import { useMachineProfileSync } from "@/lib/cnc/cnc/use-profile-sync";
 import nestorLogo from "@/assets/nestor-logo-horizontal.svg.asset.json";
 import nestorSymbol from "@/assets/nestor-simbolo.svg.asset.json";
 
@@ -46,6 +47,7 @@ const NAV: { to: string; label: string; icon: typeof Gauge }[] = [
 export function AppShell({ children }: { children: ReactNode }) {
   const { nestingStale, project } = useCnc();
   const { theme, toggleTheme } = useTheme();
+  useMachineProfileSync();
 
   return (
     <div className="app-workbench flex min-h-screen flex-col bg-background">

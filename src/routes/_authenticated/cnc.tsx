@@ -55,6 +55,11 @@ function CncPage() {
   const [brands, setBrands] = useState<MachineBrand[]>([]);
   const [brandsReady, setBrandsReady] = useState(false);
   useEffect(() => {
+    const reload = () => setProfiles(loadProfiles());
+    window.addEventListener(PROFILES_PULLED_EVENT, reload);
+    return () => window.removeEventListener(PROFILES_PULLED_EVENT, reload);
+  }, []);
+  useEffect(() => {
     fetchMachineBrands()
       .then((list) => {
         setBrands(list);
