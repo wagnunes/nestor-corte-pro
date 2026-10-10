@@ -126,6 +126,41 @@ export type Database = {
           },
         ]
       }
+      machine_profile_sets: {
+        Row: {
+          created_at: string
+          deleted_builtins: Json
+          organization_id: string
+          profiles: Json
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          deleted_builtins?: Json
+          organization_id?: string
+          profiles?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          deleted_builtins?: Json
+          organization_id?: string
+          profiles?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "machine_profile_sets_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       material_textures: {
         Row: {
           brand: string | null
