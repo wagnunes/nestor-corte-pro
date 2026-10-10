@@ -21,3 +21,5 @@
 - Conjuntos de ferramentas por máquina ficam em `tool_presets`, separados dos perfis locais.
 - Pós embutidos: Raizen e TURBO_DUO_DNA_ASPIRE (`builtin-posts.ts`, id fixo, não excluível); perfis da marca Mach Duo ativam o TURBO_DUO, salvo pós próprio cadastrado em Máquinas.
 - Furos com Ø > 35 mm (`isLargeHoleCut`) são recortes circulares passantes: camada 05_RECORTES, INNER_CUT compensado para dentro antes do corte externo e vazio válido no encaixe; Ø35 exato segue `hole35Mode`.
+- Perfis de máquina sincronizam por empresa em `machine_profile_sets` (jsonb único): localStorage é cache, a nuvem prevalece ao abrir e cada gravação local é enviada — mesmos perfis no escritório e na máquina.
+- Tempo estimado e checklist pré-voo (`preflight.ts`) derivam só de `SheetTapResult.moves/ops/issues` e da validação de folgas, sem alterar o .TAP.
