@@ -149,7 +149,7 @@ function LotStepper({ pieces, sheets, nestingOk }: { pieces: number; sheets: num
         <li key={st.to} className="flex items-center gap-1">
           {i > 0 && <span className={cn("h-px w-4", steps[i - 1]!.done ? "bg-success" : "bg-border")} aria-hidden="true" />}
           <Link to={st.to} className={cn("flex items-center gap-1.5 rounded border px-2 py-1 text-xs transition-colors hover:bg-secondary", st.done ? "border-success/40 text-success" : st.ready ? "border-primary/40 text-primary" : "border-border text-muted-foreground")}>
-            <span className={cn("flex size-4 items-center justify-center rounded-full text-[10px] font-bold", st.done ? "bg-success text-success-foreground" : st.ready ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{st.done ? "✓" : i + 1}</span>
+            <span className={cn("flex size-4 items-center justify-center rounded-full text-[10px] font-bold", st.done ? "bg-success text-background" : st.ready ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{st.done ? "✓" : i + 1}</span>
             <span className="font-semibold">{st.label}</span>
             <span className="hidden text-[10px] opacity-80 2xl:inline">{st.detail}</span>
           </Link>
