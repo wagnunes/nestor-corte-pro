@@ -219,8 +219,8 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
     name: pp.name,
     extension: pp.extension,
     lineEnding: pp.lineEnding,
-    header: (t, s) => { lastMotion = ""; position = { x: 0, y: 0, z: ctx.safeZ ?? 0 }; return render("HEADER", { ...base(t, s), X: position.x, Y: position.y, Z: position.z }); },
-    toolChange: (t, s) => { lastMotion = ""; return render("TOOLCHANGE", { ...base(t, s), X: position.x, Y: position.y, Z: position.z }); },
+    header: (t, s) => { lastTool = t; lastSpindle = s; lastMotion = ""; position = { x: 0, y: 0, z: ctx.safeZ ?? 0 }; return render("HEADER", { ...base(t, s), X: position.x, Y: position.y, Z: position.z }); },
+    toolChange: (t, s) => { lastTool = t; lastSpindle = s; lastMotion = ""; return render("TOOLCHANGE", { ...base(t, s), X: position.x, Y: position.y, Z: position.z }); },
     segment: (name) => {
       segmentName = name;
       return pp.blocks["NEW_SEGMENT"]?.length ? render("NEW_SEGMENT", { ...base(lastTool, lastSpindle), X: position.x, Y: position.y, Z: position.z }) : [];
