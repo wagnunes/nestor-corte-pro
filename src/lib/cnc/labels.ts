@@ -490,7 +490,7 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
  <line x1="24" y1="${(headerY + 12 * compact).toFixed(1)}" x2="${W - 24}" y2="${(headerY + 12 * compact).toFixed(1)}" stroke="${PALETTE.ink}" stroke-width="2" />
  ${rows.join("\n")}
   ${showSketch && visible("sketch") ? positioned("sketch", sketchSvg(d, sketchBox)) : ""}
-  ${safeLogo && visible("logo") ? positioned("logo", `<image href="${safeLogo}" x="710" y="${sketchTop.toFixed(1)}" width="220" height="${Math.min(220, Math.max(0, innerH - sketchTop - 30)).toFixed(1)}" preserveAspectRatio="xMidYMid meet" />`) : ""}
+  ${safeLogo && visible("logo") ? positioned("logo", `<image href="${safeLogo}" x="${logoX.toFixed(1)}" y="${sketchTop.toFixed(1)}" width="${logoW.toFixed(1)}" height="${Math.min(220, Math.max(0, innerH - sketchTop - 30)).toFixed(1)}" preserveAspectRatio="xMidYMid meet" />`) : ""}
   ${visible("material") ? positioned("material", `<text transform="translate(${W - 26} ${innerH - 30}) rotate(-90)" font-size="26" fill="${PALETTE.ink}">${esc(d.material)}${
     d.thickness ? ` ${d.thickness}mm` : ""
   }</text>`) : ""}
