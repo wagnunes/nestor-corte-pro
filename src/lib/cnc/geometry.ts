@@ -351,6 +351,8 @@ export interface ContourVertex extends Point {
   curve?: boolean;
   /** marca explicitamente o segmento deste vértice até o próximo */
   curveToNext?: boolean;
+  /** vértice encerra uma curva e inicia outra (marcador Curve=false do SMART) */
+  arcBreak?: boolean;
   /** fator de abaulamento (tan(ângulo/4)) do trecho que chega neste vértice */
   bulge?: number | null;
 }
@@ -490,6 +492,7 @@ export function smoothContour(vertices: ContourVertex[], closed = true, maxSag =
         if (!isCurved || typeof current.bulge === "number" || typeof following.bulge === "number") break;
         run.push({ x: following.x, y: following.y });
         endIndex += 1;
+        if (following.arcBreak === true) break;
       }
       const circular = circularArcThroughPoints(run, maxSag);
       if (circular) {

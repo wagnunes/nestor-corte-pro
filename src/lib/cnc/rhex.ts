@@ -433,6 +433,9 @@ export function extractRhexContour(
       // O segundo ponto coincidente carrega o estado do trecho seguinte.
       last.curve = last.curve === true || p.sourceCurve;
       last.curveToNext = curveToNext;
+      // Ponto Curve=false entre coincidentes separa duas curvas distintas:
+      // cada uma vira um arco próprio (sem fundir em uma spline única).
+      if (!p.sourceCurve) last.arcBreak = true;
       if (p.bulge !== null && p.bulge !== undefined) last.bulge = p.bulge;
       continue;
     }
@@ -441,6 +444,7 @@ export function extractRhexContour(
       y: p.y,
       curve: p.sourceCurve,
       curveToNext,
+      arcBreak: !p.sourceCurve,
       bulge: p.bulge ?? null,
     });
   }

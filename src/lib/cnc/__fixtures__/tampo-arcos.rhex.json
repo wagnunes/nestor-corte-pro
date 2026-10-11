@@ -1,0 +1,149 @@
+{
+  "Materials": [
+    {
+      "Code": "10115",
+      "Description": "Cores Branco Tx 15mm",
+      "XLength": 2750,
+      "YLength": 1850,
+      "Thickness": 15,
+      "Texture": false
+    }
+  ],
+  "Parts": [
+    {
+      "ClientCode": "1756",
+      "Client": "6546",
+      "Project": "1_Ambiente_3D",
+      "Module": "",
+      "MaterialCode": "10115",
+      "Description": "Tampo_15mm_-_101",
+      "Quantity": 1,
+      "XLength": 1445.0,
+      "YLength": 877.0,
+      "Contour": {
+        "Vertices": [
+          {
+            "Curve": false,
+            "X": 272,
+            "Y": 238.4
+          },
+          {
+            "Curve": false,
+            "X": 0,
+            "Y": 876.7
+          },
+          {
+            "Curve": true,
+            "X": 0,
+            "Y": 876.7
+          },
+          {
+            "Curve": true,
+            "X": 722.3,
+            "Y": 719.9
+          },
+          {
+            "Curve": true,
+            "X": 1444.6,
+            "Y": 876.7
+          },
+          {
+            "Curve": false,
+            "X": 1444.6,
+            "Y": 876.7
+          },
+          {
+            "Curve": true,
+            "X": 1444.6,
+            "Y": 876.7
+          },
+          {
+            "Curve": true,
+            "X": 1206.6,
+            "Y": 438.4
+          },
+          {
+            "Curve": true,
+            "X": 1444.6,
+            "Y": 0
+          },
+          {
+            "Curve": false,
+            "X": 1444.6,
+            "Y": 0
+          },
+          {
+            "Curve": false,
+            "X": 272,
+            "Y": 238.4
+          }
+        ]
+      },
+      "Borders": {
+        "Left": "",
+        "Right": "MDF",
+        "Top": "MDF",
+        "Bottom": "MDF"
+      },
+      "LabelData": {
+        "smart_01": {
+          "Description": "Cliente",
+          "Value": "6546"
+        },
+        "smart_02": {
+          "Description": "Ambiente",
+          "Value": "1_Ambiente_3D"
+        },
+        "smart_03": {
+          "Description": "Estrutura",
+          "Value": ""
+        },
+        "smart_04": {
+          "Description": "Roteiro",
+          "Value": "VAZIO"
+        },
+        "smart_05": {
+          "Description": "Categoria",
+          "Value": ""
+        },
+        "smart_06": {
+          "Description": "Setor",
+          "Value": ""
+        },
+        "smart_07": {
+          "Description": "Chapa",
+          "Value": "Cores Branco Tx 15mm"
+        },
+        "smart_08": {
+          "Description": "CNC_A",
+          "Value": ""
+        },
+        "smart_09": {
+          "Description": "CNC_B",
+          "Value": ""
+        },
+        "smart_10": {
+          "Description": "Observacoes",
+          "Value": ""
+        },
+        "smart_11": {
+          "Description": "Fita_Frontal",
+          "Value": "MDF"
+        },
+        "smart_12": {
+          "Description": "Fita_Outras",
+          "Value": "MDF"
+        },
+        "smart_13": {
+          "Description": "Desabilitado",
+          "Value": "Falha Geral"
+        },
+        "smart_14": {
+          "Description": "ID_Unico",
+          "Value": "1756"
+        }
+      },
+      "Jobs": []
+    }
+  ]
+}
