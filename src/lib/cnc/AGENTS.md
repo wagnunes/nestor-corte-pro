@@ -23,3 +23,4 @@
 - Furos com Ø > 35 mm (`isLargeHoleCut`) são recortes circulares passantes: camada 05_RECORTES, INNER_CUT compensado para dentro antes do corte externo e vazio válido no encaixe; Ø35 exato segue `hole35Mode`.
 - Perfis de máquina sincronizam por empresa em `machine_profile_sets` (jsonb único): localStorage é cache, a nuvem prevalece ao abrir e cada gravação local é enviada — mesmos perfis no escritório e na máquina.
 - Tempo estimado e checklist pré-voo (`preflight.ts`) derivam só de `SheetTapResult.moves/ops/issues` e da validação de folgas, sem alterar o .TAP.
+- Importação DXF (`dxf-import.ts`): bulge vira arco discretizado no `contour`; camada externa configurável; material/espessura do código 39 → nome do arquivo → manual — mantém o DXF de saída idêntico à forma importada.
