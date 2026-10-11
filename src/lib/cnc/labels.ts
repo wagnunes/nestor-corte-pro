@@ -496,7 +496,7 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
   }</text>`) : ""}
   ${legend && visible("tapes") ? positioned("tapes", `<text x="24" y="${innerH - 18}" font-size="22" fill="${PALETTE.muted}">${esc(legend)}</text>`) : ""}
   ${visible("barcode") ? positioned("barcode", barcodeSvg(barcodeValue, W - 380, innerH - 110, 310, 88)) : ""}
-  ${visible("qrcode") ? positioned("qrcode", qrSvg(d.code, W - 500, innerH - 118, 104)) : ""}
+  ${visible("qrcode") ? positioned("qrcode", qrSvg(d.code, W - 380, qrY, QR_SIZE)) : ""}
   ${company && visible("company") ? positioned("company", `<text x="${W - 90}" y="${innerH - 18}" text-anchor="end" font-size="28" font-weight="700" fill="${PALETTE.ink}">${esc(company)}</text>`) : ""}
  </svg>
 </svg>`;
