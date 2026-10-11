@@ -314,7 +314,7 @@ export function ImportPanel() {
     <div>
       <h2 className="tech-label mb-2 mt-3">Importar arquivos</h2>
 
-      <div className="grid gap-2 xl:grid-cols-5">
+      <div className="grid gap-2 xl:grid-cols-6">
         <DropZone
           title="Arquivo CSV (peças)"
           accept=".csv,.txt"
