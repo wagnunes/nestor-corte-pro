@@ -96,6 +96,15 @@ describe("parseVectricPp", () => {
     expect(() => parseVectricPp(bad)).toThrow(/FOO/);
   });
 
+  it("aceita [TOOLPATH_NAME], [TOOLPATH_NOTES] e [DWELL]", () => {
+    const src = SAMPLE_PP.replace('"[N] G90 G21"', '"[N] G90 G21"\n"([TOOLPATH_NAME] [TOOLPATH_NOTES])"\n"[N] G04 P[DWELL]"');
+    const post = vectricPostProcessor(parseVectricPp(src));
+    post.setContext?.({ filename: "CHAPA.nc", tools: TEST_CNC_SETTINGS.tools, safeZ: 20 });
+    const g = generateTap([rectOp], { ...TEST_CNC_SETTINGS, rampEnabled: false }, post, SHEET);
+    expect(g.text).toContain("(CHAPA.nc )");
+    expect(g.text).toContain("G04 P0");
+  });
+
   it("aceita pós sem FOOTER e não inventa linhas de encerramento", () => {
     const bad = SAMPLE_PP.replace(/begin FOOTER[\s\S]*$/, "");
     const pp = parseVectricPp(bad);

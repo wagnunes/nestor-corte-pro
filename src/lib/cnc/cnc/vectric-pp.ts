@@ -31,6 +31,7 @@ const KNOWN_VARS = new Set([
   "TOOLNAME", "TOOL_DIA", "SAFEZ", "XH", "YH", "ZH",
   "XMIN", "XMAX", "YMIN", "YMAX", "ZMIN", "ZMAX",
   "FILENAME", "DATE", "TIME", "XLENGTH", "YLENGTH", "ZLENGTH",
+  "TOOLPATH_NAME", "TOOLPATH_NOTES", "TOOL_NOTES", "DWELL", "POST_NAME",
 ]);
 
 const REQUIRED_BLOCKS = ["HEADER", "RAPID_MOVE", "FEED_MOVE", "CW_ARC_MOVE", "CCW_ARC_MOVE", "TOOLCHANGE"];
@@ -124,6 +125,9 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
   const lastOut: Record<string, number | string> = {};
   let ctx: PostContext = {};
   let position = { x: 0, y: 0, z: 0 };
+  let segmentName: string | undefined;
+  let lastTool = 0;
+  let lastSpindle = 0;
 
   const fmt = (token: string, value: number | string): string => {
     if (typeof value === "string") return value;
@@ -189,6 +193,11 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
       FILENAME: ctx.filename,
       DATE: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
       TIME: `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`,
+      TOOLPATH_NAME: segmentName ?? ctx.filename ?? pp.name,
+      TOOLPATH_NOTES: "",
+      TOOL_NOTES: "",
+      DWELL: 0,
+      POST_NAME: pp.name,
     };
   };
 
@@ -210,10 +219,12 @@ export function vectricPostProcessor(pp: ParsedVectricPp): PostProcessor {
     name: pp.name,
     extension: pp.extension,
     lineEnding: pp.lineEnding,
-    header: (t, s) => { lastMotion = ""; position = { x: 0, y: 0, z: ctx.safeZ ?? 0 }; return render("HEADER", { ...base(t, s), X: position.x, Y: position.y, Z: position.z }); },
-    toolChange: (t, s) => { lastMotion = ""; return render("TOOLCHANGE", { ...base(t, s), X: position.x, Y: position.y, Z: position.z }); },
-    segment: (name) =>
-      pp.blocks["NEW_SEGMENT"]?.length ? render("NEW_SEGMENT", {}) : [],
+    header: (t, s) => { lastTool = t; lastSpindle = s; lastMotion = ""; position = { x: 0, y: 0, z: ctx.safeZ ?? 0 }; return render("HEADER", { ...base(t, s), X: position.x, Y: position.y, Z: position.z }); },
+    toolChange: (t, s) => { lastTool = t; lastSpindle = s; lastMotion = ""; return render("TOOLCHANGE", { ...base(t, s), X: position.x, Y: position.y, Z: position.z }); },
+    segment: (name) => {
+      segmentName = name;
+      return pp.blocks["NEW_SEGMENT"]?.length ? render("NEW_SEGMENT", { ...base(lastTool, lastSpindle), X: position.x, Y: position.y, Z: position.z }) : [];
+    },
     rapid: (x, y, z) => { position = { x, y, z: z ?? position.z }; return motion("G0", "RAPID_MOVE", "RAPID_MOVE", { X: x, Y: y, Z: z ?? undefined }); },
     feed: (x, y, z, f) => { position = { x, y, z }; return motion("G1", "FIRST_FEED_MOVE", "FEED_MOVE", { X: x, Y: y, Z: z, F: f, FC: f, FP: f }, f); },
     arc: (cw, x, y, i, j, f) => {
