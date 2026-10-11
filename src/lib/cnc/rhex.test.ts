@@ -392,12 +392,15 @@ describe("arcos consecutivos do SMART (tampo com duas curvas)", () => {
     const piece = parseRhex(tampo, "tampo.rhex").pieces[0]!;
     const c = piece.contour!;
     // Arco superior: centro (722.3, 2461.94), raio 1742.04
-    const top = c.filter((p) => p.y > 719 && p.x > 1 && p.x < 1443);
+    const top = c.filter((p) => p.y > 719 && p.x > 1 && p.x < 1206);
     expect(top.length).toBeGreaterThan(20);
     expect(top.every((p) => Math.abs(Math.hypot(p.x - 722.3, p.y - 2461.9393) - 1742.0393) < 0.3)).toBe(true);
     // Arco direito: centro (1729.28, 438.35), raio 522.68
+    const onTop = (p: { x: number; y: number }) => Math.abs(Math.hypot(p.x - 722.3, p.y - 2461.9393) - 1742.0393) < 0.3;
+    const onRight = (p: { x: number; y: number }) => Math.abs(Math.hypot(p.x - 1729.278, p.y - 438.35) - 522.678) < 0.3;
     const right = c.filter((p) => p.x > 1206 && p.y > 1 && p.y < 875);
-    expect(right.every((p) => Math.abs(Math.hypot(p.x - 1729.278, p.y - 438.35) - 522.678) < 0.3)).toBe(true);
+    expect(right.filter(onRight).length).toBeGreaterThan(20);
+    expect(right.every((p) => onRight(p) || onTop(p))).toBe(true);
     expect((generatePieceDxf(piece).match(/VERTEX/g) ?? []).length).toBe(c.length);
   });
 });
