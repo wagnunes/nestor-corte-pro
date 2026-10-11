@@ -455,8 +455,14 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
     rows.push(positioned("dimensions", fittedText(dim, 24, rowY, 61 * compact)));
   }
   const sketchTop = rowY + 95 * compact;
-  const sketchBox = { x: 70, y: sketchTop, w: 620, h: Math.max(0, innerH - sketchTop - (visible("barcode") ? 115 : 40)) };
+  const qrcodeVisible = visible("qrcode");
+  const sketchBox = { x: 70, y: sketchTop, w: qrcodeVisible ? 540 : 620, h: Math.max(0, innerH - sketchTop - (visible("barcode") ? 115 : 40)) };
   const barcodeValue = (d.code.match(/\d+/) ?? [d.code])[0];
+  // QRCode acima do código de barras, alinhado à esquerda do mesmo bloco.
+  const QR_SIZE = 150;
+  const qrY = visible("barcode") ? innerH - 120 - QR_SIZE : innerH - 22 - QR_SIZE;
+  const logoX = qrcodeVisible ? 780 : 710;
+  const logoW = qrcodeVisible ? 150 : 220;
 
   // Legenda de fitas no canto inferior esquerdo: lista todas as fitas distintas
   // com sua classificação B1 (branca) / B2 (colorida).
