@@ -25,6 +25,7 @@ import { validateOcrImport, type OcrValidationReport } from "@/lib/cnc/ocr-valid
 import { NOT_INFORMED } from "@/lib/cnc/types";
 import { applyImportedSheet } from "@/lib/cnc/import-sheet";
 import { parseF4g } from "@/lib/cnc/f4g-import";
+import { DEFAULT_DXF_IMPORT, parseDxfPieces } from "@/lib/cnc/dxf-import";
 import { isBinaryExcel, mergeF4gWithSheet, normProgram, parseF4gSheet, parseF4gSheetWorkbook, type F4gSheetRow } from "@/lib/cnc/f4g-sheet";
 import { Button } from "@/components/ui/button";
 import csvLogo from "@/assets/csv-logo.png.asset.json";
@@ -42,6 +43,7 @@ export function ImportPanel() {
     res: PromobResult;
   } | null>(null);
   const [pdfStatus, setPdfStatus] = useState<string | null>(null);
+  const [dxfLayers] = useState(DEFAULT_DXF_IMPORT.contourLayers.join(", "));
 
   const applySheet = (res: PromobResult) => {
     // Convenção da casa: X (largura) = lado menor, Y (altura) = lado maior da chapa.
@@ -178,6 +180,29 @@ export function ImportPanel() {
     registerFile({ name: pieces.length === 1 ? progFiles[0]!.name : `${pieces.length} programas .f4g (lote)`, kind: "JSON", size });
     toast.success(`${pieces.length} peça(s) importada(s) de programas Felder (.f4g)${rows ? " com dados da planilha do lote" : ""}.${projectInfo}`);
     if (warnings.length) toast.warning(`${warnings.length} aviso(s): ${warnings.slice(0, 3).join(" · ")}${warnings.length > 3 ? " …" : ""}`, { duration: 10000 });
+  };
+
+  const handleDxfFiles = async (files: File[]) => {
+    const pieces: PromobResult["pieces"] = [];
+    const warnings: string[] = [];
+    let size = 0;
+    const opts = { ...DEFAULT_DXF_IMPORT, contourLayers: dxfLayers.split(",") };
+    for (const f of files) {
+      const text = await f.text();
+      size += text.length;
+      try {
+        const r = parseDxfPieces(text, f.name, opts);
+        pieces.push(...r.pieces);
+        warnings.push(...r.warnings);
+      } catch (e) {
+        toast.error((e as Error).message);
+      }
+    }
+    if (!pieces.length) return;
+    setPieces(pieces, "json");
+    registerFile({ name: files.length === 1 ? files[0]!.name : `${files.length} arquivos DXF`, kind: "JSON", size });
+    toast.success(`${pieces.length} peça(s) importada(s) de DXF com o contorno real.`);
+    if (warnings.length) toast.warning(`${warnings.length} aviso(s): ${warnings.slice(0, 3).join(" · ")}`, { duration: 10000 });
   };
 
   const handleJsonFiles = async (files: File[]) => {
@@ -317,6 +342,14 @@ export function ImportPanel() {
           multiple
           onFiles={handleF4gFiles}
         />
+        <DropZone
+          title="DXF de peças"
+          accept=".dxf"
+          hint={`Contorno com arcos · camadas: ${dxfLayers} · material/espessura pelo nome`}
+          multiple
+          onFiles={handleDxfFiles}
+        />
+
 
 
         <DropZone
