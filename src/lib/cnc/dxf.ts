@@ -613,12 +613,18 @@ export function generatePieceDxf(piece: Piece): string {
   const b = new DxfBuilder(buildHoleLayerMap([piece]));
   const w = piece.width ?? 0;
   const h = piece.height ?? 0;
-  b.polyline("01_CORTE", [
-    { x: 0, y: 0 },
-    { x: w, y: 0 },
-    { x: w, y: h },
-    { x: 0, y: h },
-  ], true);
+  // Perfil real da peça (RHEX/DXF com contorno); retângulo só quando não há contorno.
+  const contour = piece.contour && piece.contour.length >= 3 ? piece.contour : null;
+  b.polyline(
+    "01_CORTE",
+    contour ?? [
+      { x: 0, y: 0 },
+      { x: w, y: 0 },
+      { x: w, y: h },
+      { x: 0, y: h },
+    ],
+    true,
+  );
   const fake: PlacedPiece = {
     instanceId: piece.id,
     pieceId: piece.id,
