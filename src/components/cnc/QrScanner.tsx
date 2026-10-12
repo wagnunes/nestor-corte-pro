@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 /** Leitura por câmera (BarcodeDetector nativo ou jsQR) ou por leitor USB/digitação. */
-export function QrScanner({ onCode }: { onCode: (code: string) => void }) {
+export function QrScanner({ onCode, autoStart = false }: { onCode: (code: string) => void; autoStart?: boolean }) {
   const [text, setText] = useState("");
-  const [on, setOn] = useState(false);
+  const [on, setOn] = useState(autoStart);
   const [err, setErr] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const cb = useRef(onCode);

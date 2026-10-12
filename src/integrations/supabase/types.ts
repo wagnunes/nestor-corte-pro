@@ -757,6 +757,47 @@ export type Database = {
           },
         ]
       }
+      shared_scenes: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          organization_id: string
+          scene: Json
+          share_token: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          organization_id?: string
+          scene: Json
+          share_token?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          organization_id?: string
+          scene?: Json
+          share_token?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shared_scenes_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscriptions: {
         Row: {
           billing_cycle: string | null
@@ -872,6 +913,7 @@ export type Database = {
         Returns: Database["public"]["Enums"]["subscription_status"]
       }
       ensure_my_org: { Args: never; Returns: string }
+      get_shared_scene: { Args: { p_token: string }; Returns: Json }
       has_org_role: {
         Args: {
           _org: string

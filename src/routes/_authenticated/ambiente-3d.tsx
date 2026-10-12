@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
-import { Box, Eye, EyeOff, Maximize2, Send, Upload } from "lucide-react";
+import { Box, Copy, Eye, EyeOff, Link2, Maximize2, Send, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Ambiente3DViewer, type ColorMode } from "@/components/cnc/Ambiente3DViewer";
@@ -8,6 +8,10 @@ import { Button } from "@/components/ui/button";
 import { QrScanner } from "@/components/cnc/QrScanner";
 import { useCnc } from "@/lib/cnc/store";
 import { promobSceneToPieces, readPromobFile, type Promob3DScene } from "@/lib/cnc/promob-3d";
+import { findPartByCode, sharedSceneUrl } from "@/lib/cnc/shared-scene";
+import { qrSvg } from "@/lib/cnc/labels";
+import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 
 export const Route = createFileRoute("/_authenticated/ambiente-3d")({
   ssr: false,
@@ -38,6 +42,8 @@ function Ambiente3DPage() {
   const [resetKey, setResetKey] = useState(0);
   const [focusKey, setFocusKey] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [sharing, setSharing] = useState(false);
+  const [shareUrl, setShareUrl] = useState("");
 
   const parts = scene?.parts ?? [];
   const modules = useMemo(() => [...new Set(parts.map((p) => p.moduleId || "Sem módulo"))], [parts]);
@@ -63,10 +69,24 @@ function Ambiente3DPage() {
     toast.success(`${novas.length} peça(s) enviadas ao lote de corte`);
   }
 
+  async function exportLink() {
+    if (!scene) return;
+    setSharing(true);
+    try {
+      const { data, error } = await supabase
+        .from("shared_scenes")
+        .insert({ name: scene.name || fileName || "Ambiente 3D", scene: scene as unknown as Json })
+        .select("share_token")
+        .single();
+      if (error) throw new Error(error.message);
+      setShareUrl(sharedSceneUrl(data.share_token));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível gerar o link.");
+    } finally { setSharing(false); }
+  }
+
   function locate(code: string) {
-    const c = code.trim().toLowerCase();
-    let i = parts.findIndex((p) => p.id.toLowerCase() === c);
-    if (i < 0) i = parts.findIndex((p) => c.includes(p.id.toLowerCase()) || p.id.toLowerCase().includes(c));
+    const i = findPartByCode(parts, code);
     if (i < 0) { toast.error(`Peça "${code}" não encontrada neste ambiente`); return; }
     const p = parts[i]!;
     setActiveModule(p.moduleId || "Sem módulo");
@@ -88,10 +108,26 @@ function Ambiente3DPage() {
           <div className="flex gap-2">
             <input ref={inputRef} type="file" accept=".promob" className="hidden" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
             <Button variant="outline" onClick={() => inputRef.current?.click()} disabled={busy}><Upload className="mr-2 h-4 w-4" />{busy ? "Lendo…" : "Importar .promob"}</Button>
+            <Button variant="outline" onClick={exportLink} disabled={!scene || sharing}><Link2 className="mr-2 h-4 w-4" />{sharing ? "Gerando…" : "Exportar link HTTPS"}</Button>
             <Button onClick={sendToBatch} disabled={!scene}><Send className="mr-2 h-4 w-4" />Enviar peças ao lote</Button>
           </div>
         }
       />
+      {shareUrl && (
+        <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-card p-3">
+          <div className="h-32 w-32 shrink-0 rounded bg-background p-1" dangerouslySetInnerHTML={{ __html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${qrSvg(shareUrl, 0, 0, 100)}</svg>` }} />
+          <div className="min-w-0 flex-1 space-y-2 text-sm">
+            <div className="font-semibold">Link para o montador</div>
+            <p className="text-muted-foreground">Abra no celular, toque em "Escanear etiqueta" e aponte para o QR Code da peça.</p>
+            <code className="block truncate rounded bg-muted px-2 py-1 text-xs">{shareUrl}</code>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => navigator.clipboard.writeText(shareUrl).then(() => toast.success("Link copiado"))}><Copy className="mr-1 h-3 w-3" />Copiar</Button>
+              <Button size="sm" variant="outline" asChild><a href={`https://wa.me/?text=${encodeURIComponent(shareUrl)}`} target="_blank" rel="noreferrer">WhatsApp</a></Button>
+              <Button size="sm" variant="ghost" onClick={() => setShareUrl("")}><X className="mr-1 h-3 w-3" />Fechar</Button>
+            </div>
+          </div>
+        </div>
+      )}
       {!scene ? (
         <button
           type="button"
