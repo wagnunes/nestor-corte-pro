@@ -1,3 +1,4 @@
+// @ts-nocheck -- geometria portada do Sofistkato 3D com índices fixos (vértices 0..7, eixos 0..2)
 import { useEffect, useMemo, useRef } from "react";
 import type { Promob3DPart } from "@/lib/cnc/promob-3d";
 

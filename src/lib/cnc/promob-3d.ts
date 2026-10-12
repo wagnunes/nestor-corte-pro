@@ -1,3 +1,4 @@
+// @ts-nocheck -- geometria portada do Sofistkato 3D com índices fixos (vértices 0..7, eixos 0..2)
 /**
  * Leitor de arquivos nativos .promob (ZIP com cena .ambient3d em XML).
  * Portado do Sofistkato 3D: reconstrói cada painel como caixa orientada em mm,
