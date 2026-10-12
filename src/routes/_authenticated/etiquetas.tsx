@@ -5,7 +5,7 @@ import { Check, ChevronDown, ChevronUp, Download, ImagePlus, Printer, RotateCcw,
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
-import { buildLabels, labelSvg, labelsHtml, DEFAULT_LABEL_SIZE, LABEL_ELEMENTS, LABEL_FIELDS, type LabelElement, type LabelField } from "@/lib/cnc/labels";
+import { buildLabels, labelSvg, labelsHtml, DEFAULT_LABEL_SIZE, DEFAULT_LABEL_SIZES, normalizeLabelSizes, LABEL_ELEMENTS, LABEL_FIELDS, type LabelElement, type LabelField, type LabelSizesConfig } from "@/lib/cnc/labels";
 import { downloadBlob } from "@/lib/cnc/exporters";
 
 export const Route = createFileRoute("/_authenticated/etiquetas")({
@@ -61,6 +61,7 @@ type LabelProfileConfig = {
   visibleFields: Partial<Record<LabelField, boolean>>;
   logoDataUrl: string;
   offsets: Partial<Record<LabelElement, { x: number; y: number }>>;
+  sizes: LabelSizesConfig;
 };
 
 type LabelProfile = { name: string; config: LabelProfileConfig };
@@ -81,6 +82,7 @@ const DEFAULT_CONFIG: LabelProfileConfig = {
   visibleFields: {},
   logoDataUrl: "",
   offsets: {},
+  sizes: DEFAULT_LABEL_SIZES,
 };
 
 function readJson<T>(key: string, fallback: T): T {
