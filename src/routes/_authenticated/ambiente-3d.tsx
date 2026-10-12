@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Ambiente3DViewer, type ColorMode } from "@/components/cnc/Ambiente3DViewer";
 import { Button } from "@/components/ui/button";
+import { QrScanner } from "@/components/cnc/QrScanner";
 import { useCnc } from "@/lib/cnc/store";
 import { promobSceneToPieces, readPromobFile, type Promob3DScene } from "@/lib/cnc/promob-3d";
 
@@ -35,6 +36,7 @@ function Ambiente3DPage() {
   const [xray, setXray] = useState(false);
   const [colorMode, setColorMode] = useState<ColorMode>("material");
   const [resetKey, setResetKey] = useState(0);
+  const [focusKey, setFocusKey] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const parts = scene?.parts ?? [];
@@ -59,6 +61,18 @@ function Ambiente3DPage() {
     const novas = promobSceneToPieces(scene, fileName);
     setPieces([...pieces, ...novas], "merge");
     toast.success(`${novas.length} peça(s) enviadas ao lote de corte`);
+  }
+
+  function locate(code: string) {
+    const c = code.trim().toLowerCase();
+    let i = parts.findIndex((p) => p.id.toLowerCase() === c);
+    if (i < 0) i = parts.findIndex((p) => c.includes(p.id.toLowerCase()) || p.id.toLowerCase().includes(c));
+    if (i < 0) { toast.error(`Peça "${code}" não encontrada neste ambiente`); return; }
+    const p = parts[i]!;
+    setActiveModule(p.moduleId || "Sem módulo");
+    setHidden((h) => { if (!h.has(i)) return h; const n = new Set(h); n.delete(i); return n; });
+    setSelected(i); setFocusKey((k) => k + 1);
+    toast.success(`${p.description || p.name} — ${p.module}`);
   }
 
   function toggleHidden(i: number) {
@@ -93,6 +107,8 @@ function Ambiente3DPage() {
       ) : (
         <div className="grid min-h-[560px] flex-1 grid-cols-[260px_1fr_280px] gap-3">
           <aside className="flex min-h-0 flex-col gap-3 rounded-lg border border-border bg-card p-3">
+            <label className="text-xs font-semibold uppercase text-muted-foreground">Localizar pela etiqueta</label>
+            <QrScanner onCode={locate} />
             <label className="text-xs font-semibold uppercase text-muted-foreground">Módulo</label>
             <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={activeModule} onChange={(e) => { setActiveModule(e.target.value); setSelected(-1); }}>
               <option value="">Todos os módulos</option>
@@ -119,7 +135,7 @@ function Ambiente3DPage() {
             </ul>
           </aside>
           <div className="relative min-h-0 overflow-hidden rounded-lg border border-border">
-            <Ambiente3DViewer parts={parts} selected={selected} hidden={hidden} activeModule={activeModule} explode={explode} xray={xray} colorMode={colorMode} resetKey={resetKey} onSelect={setSelected} />
+            <Ambiente3DViewer parts={parts} selected={selected} hidden={hidden} activeModule={activeModule} explode={explode} xray={xray} colorMode={colorMode} resetKey={resetKey} focusKey={focusKey} onSelect={setSelected} />
             <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/80 px-2 py-1 text-xs text-muted-foreground">
               Arrastar: girar · Botão direito/Shift: mover · Roda: zoom · Clique: selecionar
             </div>
