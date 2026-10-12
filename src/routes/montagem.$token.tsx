@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Maximize2, Minus, Plus, ScanLine, X } from "lucide-react";
+import { Eye, EyeOff, Maximize2, ScanLine, X } from "lucide-react";
 import { Ambiente3DViewer } from "@/components/cnc/Ambiente3DViewer";
 import { QrScanner } from "@/components/cnc/QrScanner";
 import { Button } from "@/components/ui/button";
@@ -34,9 +34,7 @@ function MontagemPage() {
   const [explode, setExplode] = useState(0);
   const [scan, setScan] = useState(false);
   const [msg, setMsg] = useState("");
-  const [viewAction, setViewAction] = useState<{ key: number; type: "zoom-in" | "zoom-out" | "fit" }>({ key: 0, type: "fit" });
-
-  const changeView = (type: "zoom-in" | "zoom-out" | "fit") => setViewAction((current) => ({ key: current.key + 1, type }));
+  const [xray, setXray] = useState(false);
 
   useEffect(() => {
     if (!/^[0-9a-f-]{36}$/i.test(token)) { setError("Link inválido."); return; }
@@ -66,17 +64,17 @@ function MontagemPage() {
           <div className="truncate text-sm font-semibold">{name}</div>
           <div className="text-xs text-muted-foreground">{parts.length} peças</div>
         </div>
-        <Button size="sm" variant="outline" onClick={() => { setSelected(-1); setResetKey((k) => k + 1); }}>
-          <Maximize2 className="mr-1 h-4 w-4" />Tudo
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" aria-pressed={xray} onClick={() => setXray((v) => !v)}>
+            {xray ? <EyeOff className="mr-1 h-4 w-4" /> : <Eye className="mr-1 h-4 w-4" />}Raio-X
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => { setSelected(-1); setResetKey((k) => k + 1); }}>
+            <Maximize2 className="mr-1 h-4 w-4" />Tudo
+          </Button>
+        </div>
       </header>
       <div className="relative min-h-[42dvh] flex-1 sm:min-h-0">
-        <Ambiente3DViewer parts={parts} selected={selected} hidden={new Set()} activeModule="" explode={explode} xray={false} colorMode="material" resetKey={resetKey} viewAction={viewAction} onSelect={setSelected} />
-          <div className="absolute right-3 top-3 flex flex-col gap-2" aria-label="Controles da visualização">
-            <Button size="icon" variant="secondary" className="h-11 w-11 shadow-md" aria-label="Aproximar" onClick={() => changeView("zoom-in")}><Plus className="h-5 w-5" /></Button>
-            <Button size="icon" variant="secondary" className="h-11 w-11 shadow-md" aria-label="Afastar" onClick={() => changeView("zoom-out")}><Minus className="h-5 w-5" /></Button>
-            <Button size="icon" variant="secondary" className="h-11 w-11 shadow-md" aria-label="Reenquadrar ambiente" onClick={() => changeView("fit")}><Maximize2 className="h-5 w-5" /></Button>
-          </div>
+        <Ambiente3DViewer parts={parts} selected={selected} hidden={new Set()} activeModule="" explode={explode} xray={xray} colorMode="material" resetKey={resetKey} onSelect={setSelected} />
         {scan && (
           <div className="absolute left-3 top-3 z-20 w-40 rounded border border-border bg-card p-2 shadow-lg landscape:w-32" aria-label="Leitura contínua de etiquetas">
             <div className="mb-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 text-xs font-semibold">
