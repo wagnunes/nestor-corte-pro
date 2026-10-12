@@ -444,6 +444,7 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
     marginMm = 2,
     visibleFields = {},
     offsets = {},
+    sizes = {},
   } = options;
   const H = canvasHeight(widthMm, heightMm);
   const margin = Math.min(Math.max(0, marginMm / widthMm * W), W * 0.25, H * 0.25);
