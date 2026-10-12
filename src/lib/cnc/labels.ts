@@ -488,7 +488,7 @@ function offcutLabelSvg(d: LabelData, H: number, margin: number, innerH: number,
  <rect x="1" y="1" width="${W - 2}" height="${innerH - 2}" fill="${PALETTE.surface}" stroke="${PALETTE.ink}" stroke-width="4" />
  <rect x="1" y="1" width="${W - 2}" height="${(titleY + 22 * k).toFixed(1)}" fill="${PALETTE.ink}" />
  <text x="${W / 2}" y="${titleY.toFixed(1)}" text-anchor="middle" font-size="${titleFs.toFixed(1)}" font-weight="900" letter-spacing="12" fill="${PALETTE.surface}">SOBRA</text>
- <text x="${W / 2}" y="${cliY.toFixed(1)}" text-anchor="middle" font-size="${cliFs.toFixed(1)}" font-weight="600" fill="${PALETTE.ink}"${showClient ? fit(client, cliFs) : ""}>${esc(showClient ? client : " ")} </text>
+ <text x="${W / 2}" y="${cliY.toFixed(1)}" text-anchor="middle" font-size="${cliFs.toFixed(1)}" font-weight="600" fill="${PALETTE.ink}"${showClient ? fit(client, cliFs) : ""}>${esc(showClient ? client : "")}</text>
  <text x="${W / 2}" y="${matY.toFixed(1)}" text-anchor="middle" font-size="${matFs.toFixed(1)}" font-weight="800" fill="${PALETTE.ink}"${fit(mat, matFs)}>${esc(mat)}</text>
  <text x="${W / 2}" y="${dimY.toFixed(1)}" text-anchor="middle" font-size="${dimFs.toFixed(1)}" font-weight="700" fill="${PALETTE.ink}"${fit(dim, dimFs)}>${esc(dim)}</text>
  ${barcodeSvg(value, (W - bcW) / 2, bcY, bcW, bcH)}
