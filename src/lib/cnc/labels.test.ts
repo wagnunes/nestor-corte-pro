@@ -141,6 +141,28 @@ describe("QR Code da etiqueta", () => {
   });
 });
 
+describe("código de barras da etiqueta de sobra", () => {
+  const sobra: LabelData = {
+    ...label,
+    module: "SOBRA",
+    code: "S01011840900",
+    length: 1840,
+    width: 900,
+    thickness: 15,
+  };
+
+  it("codifica largura, altura e espessura (L..xA..xT..)", () => {
+    const svg = labelSvg(sobra);
+    expect(svg).toContain('data-barcode="L1840xA900xT15"');
+    expect(svg).not.toContain('data-barcode="11840900"');
+  });
+
+  it("omite o trecho da espessura quando ela não existe", () => {
+    const svg = labelSvg({ ...sobra, thickness: null });
+    expect(svg).toContain('data-barcode="L1840xA900"');
+  });
+});
+
 describe("tamanhos do logo, QR Code e código de barras", () => {
   const logo = "data:image/png;base64,AAAA";
   /** Tamanho do módulo do QR em unidades do SVG (proporcional ao lado configurado). */
