@@ -5,6 +5,7 @@
  */
 import { createSlot, decodePoints, type Geometry } from "./geometry";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings, Rotation } from "./types";
+import { detectOffcuts } from "./offcuts";
 
 export const DXF_LAYERS = [
   "00_CHAPA",
