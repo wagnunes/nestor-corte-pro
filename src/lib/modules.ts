@@ -9,6 +9,7 @@ export const MODULES = [
   { key: "reports", label: "Relatórios", routes: ["/relatorios"] },
   { key: "budget", label: "Orçamento", routes: ["/orcamento"] },
   { key: "machines", label: "Cadastro de máquinas", routes: ["/maquinas"] },
+  { key: "ambient_3d", label: "Ambiente 3D", routes: ["/ambiente-3d"] },
   { key: "pen_marking", label: "Marcação com caneta", routes: ["/marcacao-caneta"] },
 ] as const;
 

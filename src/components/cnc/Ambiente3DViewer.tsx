@@ -1,0 +1,202 @@
+// @ts-nocheck -- geometria portada do Sofistkato 3D com índices fixos (vértices 0..7, eixos 0..2)
+import { useEffect, useMemo, useRef } from "react";
+import type { Promob3DPart } from "@/lib/cnc/promob-3d";
+
+export type ColorMode = "material" | "piece";
+
+interface Props {
+  parts: Promob3DPart[];
+  selected: number;
+  hidden: Set<number>;
+  activeModule: string;
+  explode: number; // 0..1
+  xray: boolean;
+  colorMode: ColorMode;
+  resetKey: number;
+  onSelect: (index: number) => void;
+}
+
+// faces da caixa: índice do vértice = xi*4 + yi*2 + zi
+const FACES = [
+  [0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3],
+];
+const EDGES = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+
+const VS = `attribute vec3 p;attribute vec3 n;attribute vec4 c;uniform mat4 m;uniform float flat_;varying vec4 col;
+void main(){gl_Position=m*vec4(p,1.0);vec3 L=normalize(vec3(0.4,-0.6,0.8));float d=flat_>0.5?1.0:0.55+0.45*abs(dot(normalize(n),L));col=vec4(c.rgb*d,c.a);}`;
+const FS = `precision mediump float;varying vec4 col;void main(){gl_FragColor=col;}`;
+
+export function pieceColor(i: number): [number, number, number] {
+  const h = ((i * 137.508) % 360) / 60, c = 0.62, x = c * (1 - Math.abs((h % 2) - 1)), m = 0.24;
+  const rgb = h < 1 ? [c, x, 0] : h < 2 ? [x, c, 0] : h < 3 ? [0, c, x] : h < 4 ? [0, x, c] : h < 5 ? [x, 0, c] : [c, 0, x];
+  return rgb.map((v) => Math.round((v + m) * 255)) as [number, number, number];
+}
+
+function mul(a: Float32Array, b: Float32Array) {
+  const o = new Float32Array(16);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = s;
+  }
+  return o;
+}
+
+export function Ambiente3DViewer(props: Props) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  const cam = useRef({ yaw: -0.6, pitch: 0.45, dist: 4000, target: [0, 0, 0] as number[], panX: 0, panY: 0 });
+  const renderRef = useRef<() => void>(() => {});
+  const pickRef = useRef<(x: number, y: number) => number>(() => -1);
+
+  const bounds = useMemo(() => {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const p of props.parts) for (const v of p.vertices) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], v[k]); hi[k] = Math.max(hi[k], v[k]); }
+    if (!Number.isFinite(lo[0])) return { center: [0, 0, 0], radius: 1000 };
+    return { center: lo.map((l, k) => (l + hi[k]) / 2), radius: Math.max(200, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2) };
+  }, [props.parts]);
+
+  useEffect(() => {
+    cam.current = { yaw: -0.6, pitch: 0.45, dist: bounds.radius * 2.6, target: [...bounds.center], panX: 0, panY: 0 };
+    renderRef.current();
+  }, [bounds, props.resetKey]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current!;
+    const gl = canvas.getContext("webgl", { antialias: true, preserveDrawingBuffer: true });
+    if (!gl) return;
+    const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); return x; };
+    const pr = gl.createProgram()!;
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
+    const aP = gl.getAttribLocation(pr, "p"), aN = gl.getAttribLocation(pr, "n"), aC = gl.getAttribLocation(pr, "c");
+    const uM = gl.getUniformLocation(pr, "m"), uF = gl.getUniformLocation(pr, "flat_");
+    const buf = gl.createBuffer();
+
+    function matrix() {
+      const c = cam.current, w = canvas.width, h = canvas.height;
+      const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
+      const eye = [c.target[0] + c.dist * cp * sy, c.target[1] - c.dist * cp * cy, c.target[2] + c.dist * sp];
+      const f = c.target.map((t, i) => t - eye[i]); const fl = Math.hypot(...f); const F = f.map((x) => x / fl);
+      let s = [F[1] * 1 - F[2] * 0, F[2] * 0 - F[0] * 1, 0]; const sl = Math.hypot(...s) || 1; s = s.map((x) => x / sl);
+      const u = [s[1] * F[2] - s[2] * F[1], s[2] * F[0] - s[0] * F[2], s[0] * F[1] - s[1] * F[0]];
+      const view = new Float32Array([s[0], u[0], -F[0], 0, s[1], u[1], -F[1], 0, s[2], u[2], -F[2], 0,
+        -(s[0] * eye[0] + s[1] * eye[1] + s[2] * eye[2]) + c.panX, -(u[0] * eye[0] + u[1] * eye[1] + u[2] * eye[2]) + c.panY, F[0] * eye[0] + F[1] * eye[1] + F[2] * eye[2], 1]);
+      const near = Math.max(1, c.dist / 200), far = c.dist * 20, fov = 1 / Math.tan(0.4), a = w / Math.max(1, h);
+      const proj = new Float32Array([fov / a, 0, 0, 0, 0, fov, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0]);
+      return mul(proj, view);
+    }
+
+    function geometry(pickMode: boolean) {
+      const P = propsRef.current;
+      const center = P.parts.length ? bounds.center : [0, 0, 0];
+      const solid: number[] = [], trans: number[] = [], lines: number[] = [];
+      P.parts.forEach((part, i) => {
+        if (P.hidden.has(i)) return;
+        if (P.activeModule && (part.moduleId || "Sem módulo") !== P.activeModule) return;
+        let vs = part.vertices;
+        if (P.explode > 0) {
+          const pc = [0, 1, 2].map((k) => vs.reduce((s, v) => s + v[k], 0) / 8);
+          const off = pc.map((x, k) => (x - center[k]) * P.explode * 1.2);
+          vs = vs.map((v) => v.map((x, k) => x + off[k]) as [number, number, number]);
+        }
+        const sel = i === P.selected;
+        let rgb: number[];
+        if (pickMode) rgb = [((i + 1) & 255), ((i + 1) >> 8) & 255, ((i + 1) >> 16) & 255].map((x) => x / 255);
+        else rgb = (sel ? [59, 130, 246] : P.colorMode === "piece" ? pieceColor(i) : part.color).map((x) => x / 255);
+        const alpha = pickMode || !P.xray || sel ? 1 : 0.14;
+        const target = alpha < 1 ? trans : solid;
+        for (const f of FACES) {
+          const [a, b, c] = [vs[f[0]], vs[f[1]], vs[f[2]]];
+          const e1 = b.map((x, k) => x - a[k]), e2 = c.map((x, k) => x - a[k]);
+          const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+          for (const k of [f[0], f[1], f[2], f[0], f[2], f[3]]) target.push(...vs[k], ...n, ...rgb, alpha);
+        }
+        if (!pickMode) {
+          const ec = sel ? [0.1, 0.3, 0.9] : [0.15, 0.17, 0.2];
+          for (const [a, b] of EDGES) lines.push(...vs[a], 0, 0, 1, ...ec, 1, ...vs[b], 0, 0, 1, ...ec, 1);
+        }
+      });
+      return { solid, trans, lines };
+    }
+
+    function draw(data: number[], mode: number) {
+      if (!data.length) return;
+      gl!.bindBuffer(gl!.ARRAY_BUFFER, buf);
+      gl!.bufferData(gl!.ARRAY_BUFFER, new Float32Array(data), gl!.DYNAMIC_DRAW);
+      const st = 40;
+      gl!.enableVertexAttribArray(aP); gl!.vertexAttribPointer(aP, 3, gl!.FLOAT, false, st, 0);
+      gl!.enableVertexAttribArray(aN); gl!.vertexAttribPointer(aN, 3, gl!.FLOAT, false, st, 12);
+      gl!.enableVertexAttribArray(aC); gl!.vertexAttribPointer(aC, 4, gl!.FLOAT, false, st, 24);
+      gl!.drawArrays(mode, 0, data.length / 10);
+    }
+
+    function frame(pickMode: boolean) {
+      const d = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.round(canvas.clientWidth * d), h = Math.round(canvas.clientHeight * d);
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      gl!.viewport(0, 0, w, h);
+      const bg = getComputedStyle(canvas).getPropertyValue("--viewer-bg").trim();
+      if (pickMode) gl!.clearColor(0, 0, 0, 1);
+      else { const m = bg.match(/\d+/g); gl!.clearColor(m ? +m[0] / 255 : 0.93, m ? +m[1] / 255 : 0.94, m ? +m[2] / 255 : 0.95, 1); }
+      gl!.clear(gl!.COLOR_BUFFER_BIT | gl!.DEPTH_BUFFER_BIT);
+      gl!.enable(gl!.DEPTH_TEST);
+      gl!.uniformMatrix4fv(uM, false, matrix());
+      const g = geometry(pickMode);
+      gl!.uniform1f(uF, pickMode ? 1 : 0);
+      gl!.disable(gl!.BLEND);
+      draw(g.solid, gl!.TRIANGLES);
+      if (!pickMode) {
+        gl!.uniform1f(uF, 1);
+        draw(g.lines, gl!.LINES);
+        gl!.uniform1f(uF, 0);
+        gl!.enable(gl!.BLEND); gl!.blendFunc(gl!.SRC_ALPHA, gl!.ONE_MINUS_SRC_ALPHA); gl!.depthMask(false);
+        draw(g.trans, gl!.TRIANGLES);
+        gl!.depthMask(true);
+      }
+    }
+    renderRef.current = () => frame(false);
+    pickRef.current = (x, y) => {
+      frame(true);
+      const d = canvas.width / canvas.clientWidth, px = new Uint8Array(4);
+      gl.readPixels(Math.round(x * d), Math.round(canvas.height - y * d), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      frame(false);
+      return px[0] + (px[1] << 8) + (px[2] << 16) - 1;
+    };
+    frame(false);
+    const ro = new ResizeObserver(() => frame(false));
+    ro.observe(canvas);
+
+    let drag: { x: number; y: number; btn: number; moved: boolean } | null = null;
+    const down = (e: PointerEvent) => { canvas.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, btn: e.button === 0 && !e.shiftKey ? 0 : 2, moved: false }; };
+    const move = (e: PointerEvent) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+      drag.x = e.clientX; drag.y = e.clientY;
+      const c = cam.current;
+      if (drag.btn === 0) { c.yaw -= dx * 0.008; c.pitch = Math.max(-1.5, Math.min(1.5, c.pitch + dy * 0.008)); }
+      else { const k = c.dist / canvas.clientHeight * 0.8; c.panX += dx * k; c.panY -= dy * k; }
+      frame(false);
+    };
+    const up = (e: PointerEvent) => {
+      if (drag && !drag.moved && drag.btn === 0) {
+        const r = canvas.getBoundingClientRect();
+        propsRef.current.onSelect(pickRef.current(e.clientX - r.left, e.clientY - r.top));
+      }
+      drag = null;
+    };
+    const wheel = (e: WheelEvent) => { e.preventDefault(); cam.current.dist *= Math.exp(e.deltaY * 0.001); frame(false); };
+    const ctx = (e: Event) => e.preventDefault();
+    canvas.addEventListener("pointerdown", down); canvas.addEventListener("pointermove", move);
+    canvas.addEventListener("pointerup", up); canvas.addEventListener("wheel", wheel, { passive: false });
+    canvas.addEventListener("contextmenu", ctx);
+    return () => {
+      ro.disconnect();
+      canvas.removeEventListener("pointerdown", down); canvas.removeEventListener("pointermove", move);
+      canvas.removeEventListener("pointerup", up); canvas.removeEventListener("wheel", wheel); canvas.removeEventListener("contextmenu", ctx);
+    };
+  }, [bounds]);
+
+  useEffect(() => { renderRef.current(); }, [props.selected, props.hidden, props.activeModule, props.explode, props.xray, props.colorMode, props.parts]);
+
+  return <canvas ref={canvasRef} className="viewer-3d h-full w-full touch-none cursor-grab" aria-label="Visualização 3D do ambiente" />;
+}

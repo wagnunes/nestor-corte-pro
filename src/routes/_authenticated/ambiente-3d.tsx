@@ -1,0 +1,152 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useRef, useState } from "react";
+import { Box, Eye, EyeOff, Maximize2, Send, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { PageHeader } from "@/components/cnc/AppShell";
+import { Ambiente3DViewer, type ColorMode } from "@/components/cnc/Ambiente3DViewer";
+import { Button } from "@/components/ui/button";
+import { useCnc } from "@/lib/cnc/store";
+import { promobSceneToPieces, readPromobFile, type Promob3DScene } from "@/lib/cnc/promob-3d";
+
+export const Route = createFileRoute("/_authenticated/ambiente-3d")({
+  ssr: false,
+  head: () => ({
+    meta: [
+      { title: "Ambiente 3D — Nestor Corte Pro" },
+      { name: "description", content: "Importe arquivos .promob e veja os móveis montados em 3D, com vista explodida e raio X." },
+      { property: "og:title", content: "Ambiente 3D — Nestor Corte Pro" },
+      { property: "og:description", content: "Visualização 3D de móveis importados do Promob." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: Ambiente3DPage,
+});
+
+function Ambiente3DPage() {
+  const { pieces, setPieces } = useCnc();
+  const [scene, setScene] = useState<Promob3DScene | null>(null);
+  const [fileName, setFileName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState(-1);
+  const [hidden, setHidden] = useState<Set<number>>(new Set());
+  const [activeModule, setActiveModule] = useState("");
+  const [explode, setExplode] = useState(0);
+  const [xray, setXray] = useState(false);
+  const [colorMode, setColorMode] = useState<ColorMode>("material");
+  const [resetKey, setResetKey] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const parts = scene?.parts ?? [];
+  const modules = useMemo(() => [...new Set(parts.map((p) => p.moduleId || "Sem módulo"))], [parts]);
+  const visible = parts.map((p, i) => ({ p, i })).filter(({ p }) => !activeModule || (p.moduleId || "Sem módulo") === activeModule);
+  const sel = selected >= 0 ? parts[selected] : null;
+
+  async function onFile(f: File | undefined) {
+    if (!f) return;
+    setBusy(true);
+    try {
+      const s = await readPromobFile(f);
+      setScene(s); setFileName(f.name); setSelected(-1); setHidden(new Set()); setActiveModule(""); setExplode(0);
+      toast.success(`${s.parts.length} peça(s) lidas de ${f.name}`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível ler o arquivo.");
+    } finally { setBusy(false); }
+  }
+
+  function sendToBatch() {
+    if (!scene) return;
+    const novas = promobSceneToPieces(scene, fileName);
+    setPieces([...pieces, ...novas], "merge");
+    toast.success(`${novas.length} peça(s) enviadas ao lote de corte`);
+  }
+
+  function toggleHidden(i: number) {
+    setHidden((h) => { const n = new Set(h); if (n.has(i)) n.delete(i); else n.add(i); return n; });
+  }
+
+  return (
+    <div className="flex h-full flex-col gap-3">
+      <PageHeader
+        title="Ambiente 3D"
+        description={scene ? `${scene.name} · ${parts.length} peças · ${modules.length} módulo(s)` : "Importe um arquivo .promob"}
+        actions={
+          <div className="flex gap-2">
+            <input ref={inputRef} type="file" accept=".promob" className="hidden" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
+            <Button variant="outline" onClick={() => inputRef.current?.click()} disabled={busy}><Upload className="mr-2 h-4 w-4" />{busy ? "Lendo…" : "Importar .promob"}</Button>
+            <Button onClick={sendToBatch} disabled={!scene}><Send className="mr-2 h-4 w-4" />Enviar peças ao lote</Button>
+          </div>
+        }
+      />
+      {!scene ? (
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}
+          className="flex min-h-[420px] flex-1 flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-border bg-card text-muted-foreground hover:border-primary"
+        >
+          <Box className="h-12 w-12" />
+          <span className="text-base font-medium text-foreground">Arraste o arquivo .promob aqui</span>
+          <span className="text-sm">ou clique para escolher</span>
+        </button>
+      ) : (
+        <div className="grid min-h-[560px] flex-1 grid-cols-[260px_1fr_280px] gap-3">
+          <aside className="flex min-h-0 flex-col gap-3 rounded-lg border border-border bg-card p-3">
+            <label className="text-xs font-semibold uppercase text-muted-foreground">Módulo</label>
+            <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={activeModule} onChange={(e) => { setActiveModule(e.target.value); setSelected(-1); }}>
+              <option value="">Todos os módulos</option>
+              {modules.map((m) => <option key={m} value={m}>{m === "Sem módulo" ? m : `Módulo ${m}`}</option>)}
+            </select>
+            <label className="text-xs font-semibold uppercase text-muted-foreground">Vista explodida · {Math.round(explode * 100)}%</label>
+            <input type="range" min={0} max={100} value={explode * 100} onChange={(e) => setExplode(Number(e.target.value) / 100)} />
+            <div className="grid grid-cols-2 gap-2">
+              <Button size="sm" variant={xray ? "default" : "outline"} onClick={() => setXray(!xray)}>Raio X</Button>
+              <Button size="sm" variant="outline" onClick={() => setColorMode(colorMode === "material" ? "piece" : "material")}>{colorMode === "material" ? "Cor por peça" : "Cor material"}</Button>
+              <Button size="sm" variant="outline" onClick={() => setResetKey((k) => k + 1)}><Maximize2 className="mr-1 h-3 w-3" />Enquadrar</Button>
+              <Button size="sm" variant="outline" onClick={() => setHidden(new Set())} disabled={!hidden.size}>Mostrar tudo</Button>
+            </div>
+            <div className="text-xs font-semibold uppercase text-muted-foreground">Peças ({visible.length})</div>
+            <ul className="min-h-0 flex-1 overflow-auto text-sm">
+              {visible.map(({ p, i }) => (
+                <li key={i} className={`flex items-center gap-1 rounded px-1 ${i === selected ? "bg-primary/15" : "hover:bg-muted"}`}>
+                  <button type="button" className="min-w-0 flex-1 truncate py-1 text-left" onClick={() => setSelected(i)}>{p.description || p.name}</button>
+                  <button type="button" aria-label="Ocultar ou mostrar" onClick={() => toggleHidden(i)} className="text-muted-foreground">
+                    {hidden.has(i) ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </aside>
+          <div className="relative min-h-0 overflow-hidden rounded-lg border border-border">
+            <Ambiente3DViewer parts={parts} selected={selected} hidden={hidden} activeModule={activeModule} explode={explode} xray={xray} colorMode={colorMode} resetKey={resetKey} onSelect={setSelected} />
+            <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/80 px-2 py-1 text-xs text-muted-foreground">
+              Arrastar: girar · Botão direito/Shift: mover · Roda: zoom · Clique: selecionar
+            </div>
+          </div>
+          <aside className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3 text-sm">
+            <div className="text-xs font-semibold uppercase text-muted-foreground">Peça selecionada</div>
+            {sel ? (
+              <>
+                <div className="text-base font-semibold">{sel.description || sel.name}</div>
+                <Info k="ID único" v={sel.id} />
+                <Info k="Medidas (mm)" v={[...sel.size].sort((a, b) => b - a).map((x) => Math.round(x * 10) / 10).join(" × ")} />
+                <Info k="Material" v={sel.materialName} />
+                <Info k="Fita" v={scene.materialNames[sel.edgeMaterial] ?? sel.edgeMaterial} />
+                <Info k="Módulo" v={sel.module} />
+                <Button size="sm" variant="outline" onClick={() => toggleHidden(selected)}>{hidden.has(selected) ? "Mostrar peça" : "Ocultar peça"}</Button>
+              </>
+            ) : <p className="text-muted-foreground">Clique numa peça no 3D ou na lista.</p>}
+            {scene.unknownMaterials.length > 0 && (
+              <p className="mt-auto text-xs text-muted-foreground">Materiais sem cor cadastrada: {scene.unknownMaterials.length} (cor aproximada).</p>
+            )}
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Info({ k, v }: { k: string; v: string }) {
+  return <div><div className="text-xs text-muted-foreground">{k}</div><div className="break-all font-medium">{v || "NÃO INFORMADO"}</div></div>;
+}
