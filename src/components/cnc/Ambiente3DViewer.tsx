@@ -13,6 +13,8 @@ interface Props {
   xray: boolean;
   colorMode: ColorMode;
   resetKey: number;
+  /** muda para centralizar a câmera na peça selecionada */
+  focusKey?: number;
   onSelect: (index: number) => void;
 }
 
@@ -195,6 +197,18 @@ export function Ambiente3DViewer(props: Props) {
       canvas.removeEventListener("pointerup", up); canvas.removeEventListener("wheel", wheel); canvas.removeEventListener("contextmenu", ctx);
     };
   }, [bounds]);
+
+  useEffect(() => {
+    const p = props.parts[props.selected];
+    if (!props.focusKey || !p) return;
+    const lo = [0, 1, 2].map((k) => Math.min(...p.vertices.map((v) => v[k])));
+    const hi = [0, 1, 2].map((k) => Math.max(...p.vertices.map((v) => v[k])));
+    const c = cam.current;
+    c.target = lo.map((l, k) => (l + hi[k]) / 2);
+    c.panX = 0; c.panY = 0;
+    c.dist = Math.max(600, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) * 2.5);
+    renderRef.current();
+  }, [props.focusKey]);
 
   useEffect(() => { renderRef.current(); }, [props.selected, props.hidden, props.activeModule, props.explode, props.xray, props.colorMode, props.parts]);
 
