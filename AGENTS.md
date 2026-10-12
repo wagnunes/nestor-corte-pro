@@ -22,3 +22,4 @@
 - Regras de geometria/CNC/nesting/pós: ver src/lib/cnc/AGENTS.md.
 - Company modules/limits: superadmin-managed `organizations.features/limits` override the plan; `org_limit` enforces limits in the database (including `max_machines`). Navigation always displays every module; `src/lib/modules.ts` maps routes for the authenticated layout to show an unavailable-module notice instead of restricted content. Missing definitions allow access.
 - Barra de etapas do lote (AppShell) deriva só de peças/nesting/stale do store — sem estado próprio.
+- Public assembly uses the shared scanner's compact mode and changes selection only on QR detection; keeping camera state and camera framing independent prevents scans from closing the feed or hiding other modules.
