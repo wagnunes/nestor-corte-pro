@@ -120,12 +120,13 @@ function EtiquetasPage() {
   const [pageMarginMm, setPageMarginMm] = useState(6);
   const [visibleFields, setVisibleFields] = useState<Partial<Record<LabelField, boolean>>>({});
   const [offsets, setOffsets] = useState<Partial<Record<LabelElement, { x: number; y: number }>>>({});
+  const [sizes, setSizes] = useState<LabelSizesConfig>({ ...DEFAULT_LABEL_SIZES });
   const [profiles, setProfiles] = useState<LabelProfile[]>([]);
   const [profileName, setProfileName] = useState("");
   const [configOpen, setConfigOpen] = useState(true);
 
   const currentConfig = (): LabelProfileConfig => ({
-    showSketch, company, widthMm, heightMm, layout, marginMm, gapMm, pageMarginMm, visibleFields, logoDataUrl, offsets,
+    showSketch, company, widthMm, heightMm, layout, marginMm, gapMm, pageMarginMm, visibleFields, logoDataUrl, offsets, sizes,
   });
 
   const applyConfig = (config: LabelProfileConfig) => {
@@ -141,6 +142,7 @@ function EtiquetasPage() {
     setVisibleFields(c.visibleFields);
     setLogoDataUrl(c.logoDataUrl);
     setOffsets(c.offsets);
+    setSizes(normalizeLabelSizes(c.sizes));
   };
 
   // Restaura a última configuração usada e os perfis salvos (somente no navegador).
@@ -194,6 +196,19 @@ function EtiquetasPage() {
       delete next[element];
       return next;
     });
+  };
+
+  const clampSize = (value: number, maxMm: number) =>
+    Number.isFinite(value) ? Math.min(maxMm, Math.max(2, value)) : null;
+  const setSizeField = (part: "logo" | "barcode", field: "w" | "h", value: number) => {
+    const clamped = clampSize(value, Math.max(20, widthMm || 0) * 0.6);
+    if (clamped === null) return;
+    setSizes((prev) => ({ ...prev, [part]: { ...prev[part], [field]: clamped } }));
+  };
+  const setQrSize = (value: number) => {
+    const clamped = clampSize(value, Math.max(20, widthMm || 0) * 0.6);
+    if (clamped === null) return;
+    setSizes((prev) => ({ ...prev, qrcode: clamped }));
   };
 
   const labels = useMemo(() => buildLabels(project, pieces, nesting), [project, pieces, nesting]);
