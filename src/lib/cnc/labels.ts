@@ -471,7 +471,11 @@ function offcutLabelSvg(d: LabelData, H: number, margin: number, innerH: number,
     const est = text.length * fs * 0.6;
     return est > W - 80 ? ` textLength="${W - 80}" lengthAdjust="spacingAndGlyphs"` : "";
   };
-  const value = (d.code.match(/\d+/) ?? [d.code])[0];
+  // Código de barras carrega as medidas da sobra: L=largura, A=altura, T=espessura (mm).
+  const hasDim = Number.isFinite(d.length) && Number.isFinite(d.width);
+  const value = hasDim
+    ? `L${d.length}xA${d.width}${Number.isFinite(d.thickness) ? `xT${d.thickness}` : ""}`
+    : (d.code.match(/\d+/) ?? [d.code])[0];
   const titleFs = 150 * k, matFs = 64 * k, dimFs = 84 * k;
   const titleY = 20 + titleFs * 0.95;
   const matY = titleY + 26 * k + matFs;
