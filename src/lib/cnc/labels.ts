@@ -534,9 +534,6 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
     legendParts.push(`${tapeCodeOf(t.name)}: ${t.name}`);
   }
   const legend = legendParts.length ? legendParts.join("  |  ") : "";
-  const safeLogo = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(logoDataUrl)
-    ? logoDataUrl.replace(/\s/g, "")
-    : "";
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" font-family="Helvetica, Arial, sans-serif">
  <svg x="${margin.toFixed(2)}" y="${margin.toFixed(2)}" width="${(W - 2 * margin).toFixed(2)}" height="${innerH.toFixed(2)}" viewBox="0 0 ${W} ${innerH.toFixed(2)}" preserveAspectRatio="none">
