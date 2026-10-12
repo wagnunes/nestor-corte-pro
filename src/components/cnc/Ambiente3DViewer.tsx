@@ -53,6 +53,11 @@ export function Ambiente3DViewer(props: Props) {
   const pickRef = useRef<(x: number, y: number) => number>(() => -1);
 
   const clampDistance = (distance: number) => Math.max(bounds.radius * 0.12, Math.min(bounds.radius * 14, distance));
+  const fitDistance = () => {
+    const canvas = canvasRef.current;
+    const portraitFactor = canvas ? Math.max(1, canvas.clientHeight / Math.max(1, canvas.clientWidth)) : 1;
+    return clampDistance(bounds.radius * 2.6 * portraitFactor);
+  };
 
   const bounds = useMemo(() => {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -169,7 +174,7 @@ export function Ambiente3DViewer(props: Props) {
       return px[0] + (px[1] << 8) + (px[2] << 16) - 1;
     };
     frame(false);
-    let lastFitRatio = Math.max(1, canvas.clientHeight / Math.max(1, canvas.clientWidth));
+    let lastFitRatio = 1;
     const ro = new ResizeObserver(() => {
       const nextFitRatio = Math.max(1, canvas.clientHeight / Math.max(1, canvas.clientWidth));
       if (Number.isFinite(nextFitRatio) && lastFitRatio > 0 && Math.abs(nextFitRatio - lastFitRatio) > 0.08) {
@@ -190,7 +195,7 @@ export function Ambiente3DViewer(props: Props) {
       return { distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), centerX: (a.x + b.x) / 2, centerY: (a.y + b.y) / 2 };
     };
     const down = (e: PointerEvent) => {
-      canvas.setPointerCapture(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* evento sintético ou captura indisponível */ }
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY, btn: e.button === 0 && !e.shiftKey ? 0 : 2, moved: false };
       else { pinch = pinchState(); drag = null; }
@@ -261,7 +266,7 @@ export function Ambiente3DViewer(props: Props) {
     const action = props.viewAction;
     if (!action) return;
     if (action.type === "fit") {
-      cam.current = { yaw: -0.6, pitch: 0.45, dist: bounds.radius * 2.6, target: [...bounds.center], panX: 0, panY: 0 };
+      cam.current = { yaw: -0.6, pitch: 0.45, dist: fitDistance(), target: [...bounds.center], panX: 0, panY: 0 };
     } else {
       cam.current.dist = clampDistance(cam.current.dist * (action.type === "zoom-in" ? 0.78 : 1.28));
     }
