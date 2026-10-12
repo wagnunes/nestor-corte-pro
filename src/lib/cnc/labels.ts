@@ -471,10 +471,12 @@ function offcutLabelSvg(d: LabelData, H: number, margin: number, innerH: number,
     const est = text.length * fs * 0.6;
     return est > W - 80 ? ` textLength="${W - 80}" lengthAdjust="spacingAndGlyphs"` : "";
   };
-  // Código de barras carrega as medidas da sobra apenas com números: largura-altura[-espessura] (mm).
+  // Código de barras da sobra: medidas (mm) + tipo do material.
+  // Formato: largura-altura[-espessura][-material] (ex.: 1840-900-15-MDF).
   const hasDim = Number.isFinite(d.length) && Number.isFinite(d.width);
+  const matValue = (d.material || "").trim();
   const value = hasDim
-    ? `${d.length}-${d.width}${Number.isFinite(d.thickness) ? `-${d.thickness}` : ""}`
+    ? `${d.length}-${d.width}${Number.isFinite(d.thickness) ? `-${d.thickness}` : ""}${matValue ? `-${matValue}` : ""}`
     : (d.code.match(/\d+/) ?? [d.code])[0];
   const client = (d.client ?? "").trim();
   const showClient = client && client !== "—";
