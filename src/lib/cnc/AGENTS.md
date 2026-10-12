@@ -25,3 +25,4 @@
 - Tempo estimado e checklist pré-voo (`preflight.ts`) derivam só de `SheetTapResult.moves/ops/issues` e da validação de folgas, sem alterar o .TAP.
 - Importação DXF (`dxf-import.ts`): bulge vira arco discretizado no `contour`; camada externa configurável; material/espessura do código 39 → nome do arquivo → manual — mantém o DXF de saída idêntico à forma importada.
 - Compensação de raio (`polygonOffsetPath`) usa Clipper jtMiter/etClosedPolygon, maior área, CCW — offset analítico invadia o contorno nominal em quinas agudas/côncavas.
+- Ambiente 3D (`promob-3d.ts` + `Ambiente3DViewer`): .promob lido no navegador (ZIP via DecompressionStream, sem dependência) e desenhado em WebGL puro portado do Sofistkato; painéis viram peças pela menor dimensão = espessura — evita bibliotecas 3D pesadas.
