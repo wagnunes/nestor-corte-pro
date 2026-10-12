@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Maximize2, ScanLine, X } from "lucide-react";
+import { Maximize2, Minus, Plus, ScanLine, X } from "lucide-react";
 import { Ambiente3DViewer } from "@/components/cnc/Ambiente3DViewer";
 import { QrScanner } from "@/components/cnc/QrScanner";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,9 @@ function MontagemPage() {
   const [explode, setExplode] = useState(0);
   const [scan, setScan] = useState(false);
   const [msg, setMsg] = useState("");
+  const [viewAction, setViewAction] = useState<{ key: number; type: "zoom-in" | "zoom-out" | "fit" }>({ key: 0, type: "fit" });
+
+  const changeView = (type: "zoom-in" | "zoom-out" | "fit") => setViewAction((current) => ({ key: current.key + 1, type }));
 
   useEffect(() => {
     if (!/^[0-9a-f-]{36}$/i.test(token)) { setError("Link inválido."); return; }
@@ -61,8 +64,8 @@ function MontagemPage() {
   if (!scene) return <div className="flex min-h-dvh items-center justify-center text-muted-foreground">Carregando ambiente…</div>;
 
   return (
-    <div className="flex h-dvh flex-col bg-background text-foreground">
-      <header className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
+    <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-background text-foreground">
+      <header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold">{name}</div>
           <div className="text-xs text-muted-foreground">{parts.length} peças</div>
@@ -71,32 +74,39 @@ function MontagemPage() {
           <Maximize2 className="mr-1 h-4 w-4" />Tudo
         </Button>
       </header>
-      <div className="relative min-h-0 flex-1">
-        <Ambiente3DViewer parts={parts} selected={selected} hidden={new Set()} activeModule={activeModule} explode={explode} xray={false} colorMode="material" resetKey={resetKey} focusKey={focusKey} onSelect={setSelected} />
+      <div className="relative min-h-[42dvh] flex-1 sm:min-h-0">
+        <Ambiente3DViewer parts={parts} selected={selected} hidden={new Set()} activeModule={activeModule} explode={explode} xray={false} colorMode="material" resetKey={resetKey} focusKey={focusKey} viewAction={viewAction} onSelect={setSelected} />
+        {!scan && (
+          <div className="absolute right-3 top-3 flex flex-col gap-2" aria-label="Controles da visualização">
+            <Button size="icon" variant="secondary" className="h-11 w-11 shadow-md" aria-label="Aproximar" onClick={() => changeView("zoom-in")}><Plus className="h-5 w-5" /></Button>
+            <Button size="icon" variant="secondary" className="h-11 w-11 shadow-md" aria-label="Afastar" onClick={() => changeView("zoom-out")}><Minus className="h-5 w-5" /></Button>
+            <Button size="icon" variant="secondary" className="h-11 w-11 shadow-md" aria-label="Reenquadrar ambiente" onClick={() => { changeView("fit"); setActiveModule(""); setSelected(-1); }}><Maximize2 className="h-5 w-5" /></Button>
+          </div>
+        )}
         {scan && (
-          <div className="absolute inset-x-2 top-2 rounded-lg border border-border bg-card p-3 shadow-lg">
-            <div className="mb-2 flex items-center justify-between text-sm font-semibold">
+          <div className="absolute inset-0 z-20 overflow-y-auto bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur-sm sm:inset-x-3 sm:inset-y-3 sm:mx-auto sm:max-w-lg sm:rounded-lg sm:border sm:border-border">
+            <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm font-semibold">
               Aponte para o QR Code da etiqueta
-              <button type="button" aria-label="Fechar" onClick={() => setScan(false)}><X className="h-4 w-4" /></button>
+              <Button size="icon" variant="ghost" className="h-11 w-11 shrink-0" aria-label="Fechar câmera" onClick={() => setScan(false)}><X className="h-5 w-5" /></Button>
             </div>
             <QrScanner onCode={locate} autoStart />
           </div>
         )}
       </div>
-      <footer className="space-y-2 border-t border-border p-3">
+      <footer className="max-h-[38dvh] shrink-0 space-y-2 overflow-y-auto border-t border-border px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 landscape:max-h-[46dvh]">
         {msg && <p className="text-sm text-destructive">{msg}</p>}
         {sel ? (
           <div className="text-sm">
-            <div className="font-semibold">{sel.description || sel.name}</div>
-            <div className="text-muted-foreground">
+            <div className="truncate font-semibold">{sel.description || sel.name}</div>
+            <div className="break-words text-muted-foreground">
               {[...sel.size].sort((a, b) => b - a).map((x) => Math.round(x * 10) / 10).join(" × ")} mm · {sel.materialName} · Módulo {sel.module}
             </div>
             <div className="text-xs text-muted-foreground">ID {sel.id}</div>
           </div>
         ) : <p className="text-sm text-muted-foreground">Toque em Escanear e aponte para a etiqueta da peça.</p>}
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+        <label className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 text-xs text-muted-foreground">
           Explodir
-          <input className="flex-1" type="range" min={0} max={100} value={explode * 100} onChange={(e) => setExplode(Number(e.target.value) / 100)} />
+          <input className="h-8 w-full touch-pan-x" type="range" min={0} max={100} value={explode * 100} onChange={(e) => setExplode(Number(e.target.value) / 100)} />
         </label>
         <Button className="h-12 w-full text-base" onClick={() => { setMsg(""); setScan(true); }}>
           <ScanLine className="mr-2 h-5 w-5" />Escanear etiqueta
