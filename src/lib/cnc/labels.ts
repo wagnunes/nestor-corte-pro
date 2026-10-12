@@ -65,6 +65,35 @@ export interface LabelOptions {
   logoDataUrl?: string;
   /** Deslocamentos em mm relativos à posição original; X para a direita, Y para baixo. */
   offsets?: Partial<Record<LabelElement, { x: number; y: number }>>;
+  /** Tamanhos em mm do logo, QR Code e código de barras; ausente usa os padrões. */
+  sizes?: LabelSizes;
+}
+
+export interface LabelSizes {
+  logo?: { w?: number; h?: number };
+  qrcode?: number;
+  barcode?: { w?: number; h?: number };
+}
+export type LabelSizesConfig = { logo: { w: number; h: number }; qrcode: number; barcode: { w: number; h: number } };
+
+/** Padrões maiores para logo, QR Code e código de barras (mm). */
+export const DEFAULT_LABEL_SIZES: LabelSizesConfig = { logo: { w: 22, h: 22 }, qrcode: 20, barcode: { w: 36, h: 10 } };
+
+/** Completa tamanhos ausentes ou inválidos com os padrões e limita valores absurdos. */
+export function normalizeLabelSizes(sizes?: LabelSizes): LabelSizesConfig {
+  const mm = (value: number | undefined, def: number, max: number) =>
+    Number.isFinite(value) ? Math.min(max, Math.max(2, value as number)) : def;
+  return {
+    logo: {
+      w: mm(sizes?.logo?.w, DEFAULT_LABEL_SIZES.logo.w, 200),
+      h: mm(sizes?.logo?.h, DEFAULT_LABEL_SIZES.logo.h, 200),
+    },
+    qrcode: mm(sizes?.qrcode, DEFAULT_LABEL_SIZES.qrcode, 200),
+    barcode: {
+      w: mm(sizes?.barcode?.w, DEFAULT_LABEL_SIZES.barcode.w, 200),
+      h: mm(sizes?.barcode?.h, DEFAULT_LABEL_SIZES.barcode.h, 60),
+    },
+  };
 }
 
 export const LABEL_FIELDS = ["client", "project", "module", "piece", "dimensions", "sheet", "material", "tapes", "barcode", "qrcode", "company", "logo", "sketch"] as const;
