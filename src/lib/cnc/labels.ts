@@ -486,13 +486,39 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
   }
   const sketchTop = rowY + 95 * compact;
   const qrcodeVisible = visible("qrcode");
-  const sketchBox = { x: 70, y: sketchTop, w: qrcodeVisible ? 540 : 620, h: Math.max(0, innerH - sketchTop - (visible("barcode") ? 115 : 40)) };
+  const barcodeVisible = visible("barcode");
   const barcodeValue = (d.code.match(/\d+/) ?? [d.code])[0];
-  // QRCode acima do código de barras, alinhado à esquerda do mesmo bloco.
-  const QR_SIZE = 150;
-  const qrY = visible("barcode") ? innerH - 120 - QR_SIZE : innerH - 22 - QR_SIZE;
-  const logoX = qrcodeVisible ? 780 : 710;
-  const logoW = qrcodeVisible ? 150 : 220;
+  const size = normalizeLabelSizes(sizes);
+  const scale = W / widthMm;
+  const logoW = size.logo.w * scale;
+  const bcW = size.barcode.w * scale;
+  const bcH = size.barcode.h * scale;
+  const qrU = size.qrcode * scale;
+  // Bloco inferior direito: código de barras ancorado à direita, QR Code acima dele
+  // (recuado à esquerda quando o logo é largo) e logo ancorado à direita.
+  const bcX = W - 70 - bcW;
+  const bcY = innerH - 22 - bcH;
+  const logoX = W - 70 - logoW;
+  const logoH = Math.max(
+    0,
+    Math.min(size.logo.h * scale, innerH - sketchTop - 30, barcodeVisible ? Math.max(60, bcY - sketchTop - 10) : Infinity),
+  );
+  const qrX = Math.min(bcX, logoX - 10 - qrU);
+  const qrY = barcodeVisible ? bcY - 10 - qrU : innerH - 22 - qrU;
+  const safeLogo = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(logoDataUrl)
+    ? logoDataUrl.replace(/\s/g, "")
+    : "";
+  const limits: number[] = [];
+  if (qrcodeVisible) limits.push(qrX);
+  if (barcodeVisible) limits.push(bcX);
+  if (safeLogo) limits.push(logoX);
+  const sketchRight = limits.length ? Math.min(...limits) - 10 : W - 310;
+  const sketchBox = {
+    x: 70,
+    y: sketchTop,
+    w: Math.max(200, Math.min(620, sketchRight - 70)),
+    h: Math.max(0, innerH - sketchTop - (barcodeVisible ? 115 : 40)),
+  };
 
   // Legenda de fitas no canto inferior esquerdo: lista todas as fitas distintas
   // com sua classificação B1 (branca) / B2 (colorida).
