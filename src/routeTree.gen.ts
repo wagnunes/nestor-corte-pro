@@ -13,6 +13,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedAmbiente3dRouteImport } from './routes/_authenticated/ambiente-3d'
 import { Route as AuthenticatedAssinaturaRouteImport } from './routes/_authenticated/assinatura'
 import { Route as AuthenticatedChapasRouteImport } from './routes/_authenticated/chapas'
 import { Route as AuthenticatedCncRouteImport } from './routes/_authenticated/cnc'
@@ -52,6 +53,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedAmbiente3dRoute = AuthenticatedAmbiente3dRouteImport.update({
+  id: '/ambiente-3d',
+  path: '/ambiente-3d',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedAssinaturaRoute = AuthenticatedAssinaturaRouteImport.update({
@@ -168,6 +174,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/ambiente-3d': typeof AuthenticatedAmbiente3dRoute
   '/assinatura': typeof AuthenticatedAssinaturaRoute
   '/chapas': typeof AuthenticatedChapasRoute
   '/cnc': typeof AuthenticatedCncRoute
@@ -193,6 +200,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/ambiente-3d': typeof AuthenticatedAmbiente3dRoute
   '/assinatura': typeof AuthenticatedAssinaturaRoute
   '/chapas': typeof AuthenticatedChapasRoute
   '/cnc': typeof AuthenticatedCncRoute
@@ -221,6 +229,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/_authenticated/ambiente-3d': typeof AuthenticatedAmbiente3dRoute
   '/_authenticated/assinatura': typeof AuthenticatedAssinaturaRoute
   '/_authenticated/chapas': typeof AuthenticatedChapasRoute
   '/_authenticated/cnc': typeof AuthenticatedCncRoute
@@ -250,6 +259,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/reset-password'
+    | '/ambiente-3d'
     | '/assinatura'
     | '/chapas'
     | '/cnc'
@@ -275,6 +285,7 @@ export interface FileRouteTypes {
   to:
     | '/auth'
     | '/reset-password'
+    | '/ambiente-3d'
     | '/assinatura'
     | '/chapas'
     | '/cnc'
@@ -302,6 +313,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/reset-password'
+    | '/_authenticated/ambiente-3d'
     | '/_authenticated/assinatura'
     | '/_authenticated/chapas'
     | '/_authenticated/cnc'
@@ -361,6 +373,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/ambiente-3d': {
+      id: '/_authenticated/ambiente-3d'
+      path: '/ambiente-3d'
+      fullPath: '/ambiente-3d'
+      preLoaderRoute: typeof AuthenticatedAmbiente3dRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/assinatura': {
@@ -514,6 +533,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedAmbiente3dRoute: typeof AuthenticatedAmbiente3dRoute
   AuthenticatedAssinaturaRoute: typeof AuthenticatedAssinaturaRoute
   AuthenticatedChapasRoute: typeof AuthenticatedChapasRoute
   AuthenticatedCncRoute: typeof AuthenticatedCncRoute
@@ -538,6 +558,7 @@ interface AuthenticatedRouteRouteChildren {
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedAmbiente3dRoute: AuthenticatedAmbiente3dRoute,
   AuthenticatedAssinaturaRoute: AuthenticatedAssinaturaRoute,
   AuthenticatedChapasRoute: AuthenticatedChapasRoute,
   AuthenticatedCncRoute: AuthenticatedCncRoute,
