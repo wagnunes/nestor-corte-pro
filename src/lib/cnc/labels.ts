@@ -8,6 +8,7 @@ import type { CNCOperation, NestingResult, Piece, Project } from "./types";
 import { buildTapeRegistry, distinctTapes, pieceTapes, tapeKey, type EdgeTapes, type TapeRegistry } from "./tapes";
 import { PRINT_TECHNICAL_PALETTE as PALETTE } from "./visual-palette";
 import { sheetName } from "./sheet-naming";
+import { detectOffcuts } from "./offcuts";
 import QRCode from "qrcode";
 
 export interface LabelData {
@@ -224,6 +225,28 @@ export function buildLabels(project: Project, pieces: Piece[], nesting: NestingR
             `${sheet.index}-${it.instanceId}`,
           ),
         );
+      });
+      // Etiquetas das sobras detectadas (mesma numeração do .TAP: SOBRA 01, 02...).
+      detectOffcuts([sheet], s).forEach((d, i) => {
+        const code = `SOBRA ${String(i + 1).padStart(2, "0")}`;
+        out.push({
+          key: `${sheet.index}-sobra-${d.key}`,
+          client: project.client || "—",
+          project: project.name || "—",
+          module: "SOBRA",
+          piece: `${code} — ${d.width} × ${d.height} mm`,
+          code: `S${sheet.index}${String(i + 1).padStart(2, "0")}${d.width}${d.height}`,
+          length: d.width,
+          width: d.height,
+          thickness: d.thickness ?? s.thickness ?? null,
+          material: d.material || s.material || "—",
+          sheetLabel: sheetName(sheet),
+          instanceLabel: code,
+          banding: { top: false, bottom: false, left: false, right: false },
+          grain: "none",
+          operations: [],
+          contour: null,
+        });
       });
     }
     return out;

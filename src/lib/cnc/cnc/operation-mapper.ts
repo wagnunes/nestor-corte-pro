@@ -1,5 +1,6 @@
 /** OperationMapper: dados da otimização (peças posicionadas + operações) → operações CNC. */
-import { buildHoleLayerMap, isLargeHoleCut, layerNameForOperation, throughCutDepth, toSheet } from "../dxf";
+import { buildHoleLayerMap, isLargeHoleCut, layerNameForOperation, OFFCUT_LAYER, throughCutDepth, toSheet } from "../dxf";
+import { detectOffcuts } from "../offcuts";
 import { decodePoints } from "../geometry";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
 import { sheetName } from "../sheet-naming";
@@ -256,6 +257,30 @@ export function mapSheetOperations(
       if ((cnc.smallPieceTwoPass ?? true) && skin > last.zCut + 1e-6 && skin < surfaceZ - 1e-6) last.levels = [skin, last.zCut];
     }
   }
+
+  // Sobras detectadas: contorno retangular na camada 13_SOBRA, corte passante pelo lado de fora.
+  const offcuts = settings.sheet ? detectOffcuts([sheet], settings.sheet) : [];
+  offcuts.forEach((d, i) => {
+    const code = `SOBRA ${String(i + 1).padStart(2, "0")}`;
+    const tool = tm.get(cnc.toolByLayer[OFFCUT_LAYER] ?? autoToolForLayer(OFFCUT_LAYER, cnc)?.number ?? tm.toolNumberForLayer("01_CORTE", "OUTER_CUT"));
+    if (!tm.isValid(tool)) {
+      issues.push({ level: "ERROR", message: `${code}: camada ${OFFCUT_LAYER} sem ferramenta válida.`, pieceCode: code });
+      return;
+    }
+    ops.push({
+      id: `op${++seq}`,
+      instanceId: `sobra-${d.key}`,
+      kind: "OUTER_CUT",
+      layer: OFFCUT_LAYER,
+      pieceCode: code,
+      operationId: null,
+      tool: tool.number,
+      depth: surfaceZ,
+      zCut: -cnc.throughOvercut,
+      diameter: null,
+      paths: [rectOutsidePath(d.x, d.y, d.x + d.width, d.y + d.height, tool.diameter / 2)],
+    });
+  });
   return { ops, issues, surfaceZ };
 }
 

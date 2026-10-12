@@ -5,6 +5,7 @@
  */
 import { createSlot, decodePoints, type Geometry } from "./geometry";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings, Rotation } from "./types";
+import { detectOffcuts } from "./offcuts";
 
 export const DXF_LAYERS = [
   "00_CHAPA",
@@ -17,9 +18,13 @@ export const DXF_LAYERS = [
   "09_VEIO",
   "10_POCKETS",
   "12_FACE_BOTTOM",
+  "13_SOBRA",
 ] as const;
 
 export type DxfLayer = (typeof DXF_LAYERS)[number];
+
+/** Camada de corte das sobras detectadas no nesting. */
+export const OFFCUT_LAYER = "13_SOBRA" as const;
 
 export type DxfEntityType = "LINE" | "POLYLINE" | "CIRCLE" | "ARC" | "TEXT";
 
@@ -56,6 +61,7 @@ const LAYER_COLORS: Record<DxfLayer, number> = {
   "09_VEIO": 30,
   "10_POCKETS": 40,
   "12_FACE_BOTTOM": 171,
+  "13_SOBRA": 2,
 };
 
 export function layerForOperation(type: CNCOperation["type"]): DxfLayer {
@@ -532,6 +538,20 @@ function fillSheet(
       else b.line("09_VEIO", cx, cy - len, cx, cy + len);
     }
     for (const op of piece.operations) emitOperation(b, op, item, piece);
+  }
+
+  // Sobras detectadas: contorno de corte passante na camada 13_SOBRA.
+  const th = sheet.thickness ?? settings.sheet?.thickness ?? null;
+  const offZ = th !== null && th > 0 ? -th : 0;
+  if (settings.sheet) {
+    for (const d of detectOffcuts([sheet], settings.sheet)) {
+      b.polyline(OFFCUT_LAYER, [
+        { x: dx + d.x, y: dy + d.y },
+        { x: dx + d.x + d.width, y: dy + d.y },
+        { x: dx + d.x + d.width, y: dy + d.y + d.height },
+        { x: dx + d.x, y: dy + d.y + d.height },
+      ], true, offZ);
+    }
   }
 }
 

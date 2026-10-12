@@ -14,7 +14,7 @@ export function layerHoleDiameter(layer: string): number | null {
  * (a fresa de corte da máquina), depois a de menor número.
  */
 function autoMillForLayer(layer: string, s: CncSettings): CncTool | null {
-  if (!/CORTE|RECORTES|CANAIS/i.test(layer)) return null;
+  if (!/CORTE|RECORTES|CANAIS|SOBRA/i.test(layer)) return null;
   const mills = s.tools
     .filter((t) => /FRESA/i.test(t.description) && Math.abs(t.diameter - 6) <= 0.05)
     .sort((a, b) => a.number - b.number);
