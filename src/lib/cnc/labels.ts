@@ -471,20 +471,24 @@ function offcutLabelSvg(d: LabelData, H: number, margin: number, innerH: number,
     const est = text.length * fs * 0.6;
     return est > W - 80 ? ` textLength="${W - 80}" lengthAdjust="spacingAndGlyphs"` : "";
   };
-  // Código de barras carrega as medidas da sobra: L=largura, A=altura, T=espessura (mm).
+  // Código de barras carrega as medidas da sobra apenas com números: largura-altura[-espessura] (mm).
   const hasDim = Number.isFinite(d.length) && Number.isFinite(d.width);
   const value = hasDim
-    ? `L${d.length}xA${d.width}${Number.isFinite(d.thickness) ? `xT${d.thickness}` : ""}`
+    ? `${d.length}-${d.width}${Number.isFinite(d.thickness) ? `-${d.thickness}` : ""}`
     : (d.code.match(/\d+/) ?? [d.code])[0];
-  const titleFs = 150 * k, matFs = 64 * k, dimFs = 84 * k;
+  const client = (d.client ?? "").trim();
+  const showClient = client && client !== "—";
+  const titleFs = 150 * k, matFs = 64 * k, dimFs = 84 * k, cliFs = 46 * k;
   const titleY = 20 + titleFs * 0.95;
-  const matY = titleY + 26 * k + matFs;
+  const cliY = titleY + 30 * k + cliFs;
+  const matY = (showClient ? cliY + 16 * k : titleY + 26 * k) + matFs;
   const dimY = Math.min(bcY - 24 * k, matY + 30 * k + dimFs);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" font-family="Helvetica, Arial, sans-serif">
  <svg x="${margin.toFixed(2)}" y="${margin.toFixed(2)}" width="${(W - 2 * margin).toFixed(2)}" height="${innerH.toFixed(2)}" viewBox="0 0 ${W} ${innerH.toFixed(2)}" preserveAspectRatio="none">
  <rect x="1" y="1" width="${W - 2}" height="${innerH - 2}" fill="${PALETTE.surface}" stroke="${PALETTE.ink}" stroke-width="4" />
  <rect x="1" y="1" width="${W - 2}" height="${(titleY + 22 * k).toFixed(1)}" fill="${PALETTE.ink}" />
  <text x="${W / 2}" y="${titleY.toFixed(1)}" text-anchor="middle" font-size="${titleFs.toFixed(1)}" font-weight="900" letter-spacing="12" fill="${PALETTE.surface}">SOBRA</text>
+ <text x="${W / 2}" y="${cliY.toFixed(1)}" text-anchor="middle" font-size="${cliFs.toFixed(1)}" font-weight="600" fill="${PALETTE.ink}"${showClient ? fit(client, cliFs) : ""}>${esc(showClient ? client : " ")} </text>
  <text x="${W / 2}" y="${matY.toFixed(1)}" text-anchor="middle" font-size="${matFs.toFixed(1)}" font-weight="800" fill="${PALETTE.ink}"${fit(mat, matFs)}>${esc(mat)}</text>
  <text x="${W / 2}" y="${dimY.toFixed(1)}" text-anchor="middle" font-size="${dimFs.toFixed(1)}" font-weight="700" fill="${PALETTE.ink}"${fit(dim, dimFs)}>${esc(dim)}</text>
  ${barcodeSvg(value, (W - bcW) / 2, bcY, bcW, bcH)}
