@@ -60,8 +60,11 @@ function CncPage() {
   const savedOffcutsFor = useRef<unknown>(null);
   /** Salva no estoque todas as sobras detectadas no nesting atual (uma vez por nesting). */
   const autoSaveOffcuts = async () => {
-    if (!nesting || nestingStale || savedOffcutsFor.current === nesting) return;
-    const items = detectOffcuts(nesting.sheets, project.settings.sheet)
+    if (!nesting || nestingStale) return;
+    if (savedOffcutsFor.current === nesting) { toast.info("Sobras deste nesting já foram salvas."); return; }
+    const detected = detectOffcuts(nesting.sheets, project.settings.sheet);
+    if (!detected.length) { toast.info("Nenhuma sobra detectada neste nesting."); return; }
+    const items = detected
       .map((d) => {
         const material = (d.material ?? project.settings.sheet.material ?? "").trim();
         const th = d.thickness ?? Number(project.settings.sheet.thickness);
@@ -77,6 +80,8 @@ function CncPage() {
         notes: `Chapa ${it.d.sheetIndex} · X ${Math.round(it.d.x)} / Y ${Math.round(it.d.y)}`,
         originProjectId: currentProjectId,
       }));
+    const skipped = detected.length - items.length;
+    if (skipped > 0) toast.warning(`${skipped} sobra(s) ignorada(s) por falta de material ou espessura.`);
     if (!items.length) return;
     try {
       await createOffcutsFn({ data: { items } });
