@@ -25,6 +25,10 @@ import { ToolPresetsPanel } from "@/components/cnc/ToolPresetsPanel";
 import raizenLogo from "@/assets/logo-raizen.png.asset.json";
 import machLogo from "@/assets/logo-mach.png.asset.json";
 import etoolsLogo from "@/assets/logo-etools.png.asset.json";
+import { useServerFn } from "@tanstack/react-start";
+import { useQueryClient } from "@tanstack/react-query";
+import { createOffcuts } from "@/lib/offcuts.functions";
+import { detectOffcuts } from "@/lib/cnc/offcuts";
 
 export const Route = createFileRoute("/_authenticated/cnc")({
   head: () => ({
@@ -50,7 +54,39 @@ const profileLogo = (profile: MachineProfile, brands: MachineBrand[] = []) => {
 };
 
 function CncPage() {
-  const { nesting, nestingStale, pieces, project, setProject } = useCnc();
+  const { nesting, nestingStale, pieces, project, setProject, currentProjectId } = useCnc();
+  const createOffcutsFn = useServerFn(createOffcuts);
+  const queryClient = useQueryClient();
+  const savedOffcutsFor = useRef<unknown>(null);
+  /** Salva no estoque todas as sobras detectadas no nesting atual (uma vez por nesting). */
+  const autoSaveOffcuts = async () => {
+    if (!nesting || nestingStale || savedOffcutsFor.current === nesting) return;
+    const items = detectOffcuts(nesting.sheets, project.settings.sheet)
+      .map((d) => {
+        const material = (d.material ?? project.settings.sheet.material ?? "").trim();
+        const th = d.thickness ?? Number(project.settings.sheet.thickness);
+        return { d, material, thickness: Number.isFinite(th) && th > 0 ? th : null };
+      })
+      .filter((it) => it.material && it.thickness !== null)
+      .map((it) => ({
+        material: it.material,
+        thickness: it.thickness!,
+        width: it.d.width,
+        height: it.d.height,
+        source: "auto" as const,
+        notes: `Chapa ${it.d.sheetIndex} · X ${Math.round(it.d.x)} / Y ${Math.round(it.d.y)}`,
+        originProjectId: currentProjectId,
+      }));
+    if (!items.length) return;
+    try {
+      await createOffcutsFn({ data: { items } });
+      savedOffcutsFor.current = nesting;
+      await queryClient.invalidateQueries({ queryKey: ["offcuts"] });
+      toast.success(`${items.length} sobra(s) salva(s) no estoque.`);
+    } catch (e) {
+      toast.error(e instanceof Error ? `Sobras não salvas: ${e.message}` : "Falha ao salvar sobras");
+    }
+  };
   const cnc = cncSettingsOf(project.settings);
   const [idx, setIdx] = useState(0);
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
