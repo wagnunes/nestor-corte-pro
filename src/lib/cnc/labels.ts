@@ -543,13 +543,13 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
  <line x1="24" y1="${(headerY + 12 * compact).toFixed(1)}" x2="${W - 24}" y2="${(headerY + 12 * compact).toFixed(1)}" stroke="${PALETTE.ink}" stroke-width="2" />
  ${rows.join("\n")}
   ${showSketch && visible("sketch") ? positioned("sketch", sketchSvg(d, sketchBox)) : ""}
-  ${safeLogo && visible("logo") ? positioned("logo", `<image href="${safeLogo}" x="${logoX.toFixed(1)}" y="${sketchTop.toFixed(1)}" width="${logoW.toFixed(1)}" height="${Math.min(220, Math.max(0, innerH - sketchTop - 30)).toFixed(1)}" preserveAspectRatio="xMidYMid meet" />`) : ""}
+  ${safeLogo && visible("logo") ? positioned("logo", `<image href="${safeLogo}" x="${logoX.toFixed(1)}" y="${sketchTop.toFixed(1)}" width="${logoW.toFixed(1)}" height="${logoH.toFixed(1)}" preserveAspectRatio="xMidYMid meet" />`) : ""}
   ${visible("material") ? positioned("material", `<text transform="translate(${W - 26} ${innerH - 30}) rotate(-90)" font-size="26" fill="${PALETTE.ink}">${esc(d.material)}${
     d.thickness ? ` ${d.thickness}mm` : ""
   }</text>`) : ""}
   ${legend && visible("tapes") ? positioned("tapes", `<text x="24" y="${innerH - 18}" font-size="22" fill="${PALETTE.muted}">${esc(legend)}</text>`) : ""}
-  ${visible("barcode") ? positioned("barcode", barcodeSvg(barcodeValue, W - 380, innerH - 110, 310, 88)) : ""}
-  ${visible("qrcode") ? positioned("qrcode", qrSvg(d.code, W - 380, qrY, QR_SIZE)) : ""}
+  ${visible("barcode") ? positioned("barcode", barcodeSvg(barcodeValue, bcX, bcY, bcW, bcH)) : ""}
+  ${visible("qrcode") ? positioned("qrcode", qrSvg(d.code, qrX, qrY, qrU)) : ""}
   ${company && visible("company") ? positioned("company", `<text x="${W - 90}" y="${innerH - 18}" text-anchor="end" font-size="28" font-weight="700" fill="${PALETTE.ink}">${esc(company)}</text>`) : ""}
  </svg>
 </svg>`;
