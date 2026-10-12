@@ -30,8 +30,6 @@ function MontagemPage() {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(-1);
-  const [activeModule, setActiveModule] = useState("");
-  const [focusKey, setFocusKey] = useState(0);
   const [resetKey, setResetKey] = useState(0);
   const [explode, setExplode] = useState(0);
   const [scan, setScan] = useState(false);
@@ -55,9 +53,7 @@ function MontagemPage() {
   function locate(code: string) {
     const i = findPartByCode(parts, code);
     if (i < 0) { setMsg(`Peça "${code}" não pertence a este ambiente.`); return; }
-    const p = parts[i]!;
-    setActiveModule(p.moduleId || "Sem módulo");
-    setSelected(i); setFocusKey((k) => k + 1); setScan(false); setMsg("");
+    setSelected(i); setMsg("");
   }
 
   if (error) return <div className="flex min-h-dvh items-center justify-center p-6 text-center text-muted-foreground">{error}</div>;
@@ -70,26 +66,24 @@ function MontagemPage() {
           <div className="truncate text-sm font-semibold">{name}</div>
           <div className="text-xs text-muted-foreground">{parts.length} peças</div>
         </div>
-        <Button size="sm" variant="outline" onClick={() => { setActiveModule(""); setSelected(-1); setResetKey((k) => k + 1); }}>
+        <Button size="sm" variant="outline" onClick={() => { setSelected(-1); setResetKey((k) => k + 1); }}>
           <Maximize2 className="mr-1 h-4 w-4" />Tudo
         </Button>
       </header>
       <div className="relative min-h-[42dvh] flex-1 sm:min-h-0">
-        <Ambiente3DViewer parts={parts} selected={selected} hidden={new Set()} activeModule={activeModule} explode={explode} xray={false} colorMode="material" resetKey={resetKey} focusKey={focusKey} viewAction={viewAction} onSelect={setSelected} />
-        {!scan && (
+        <Ambiente3DViewer parts={parts} selected={selected} hidden={new Set()} activeModule="" explode={explode} xray={false} colorMode="material" resetKey={resetKey} viewAction={viewAction} onSelect={setSelected} />
           <div className="absolute right-3 top-3 flex flex-col gap-2" aria-label="Controles da visualização">
             <Button size="icon" variant="secondary" className="h-11 w-11 shadow-md" aria-label="Aproximar" onClick={() => changeView("zoom-in")}><Plus className="h-5 w-5" /></Button>
             <Button size="icon" variant="secondary" className="h-11 w-11 shadow-md" aria-label="Afastar" onClick={() => changeView("zoom-out")}><Minus className="h-5 w-5" /></Button>
-            <Button size="icon" variant="secondary" className="h-11 w-11 shadow-md" aria-label="Reenquadrar ambiente" onClick={() => { changeView("fit"); setActiveModule(""); setSelected(-1); }}><Maximize2 className="h-5 w-5" /></Button>
+            <Button size="icon" variant="secondary" className="h-11 w-11 shadow-md" aria-label="Reenquadrar ambiente" onClick={() => changeView("fit")}><Maximize2 className="h-5 w-5" /></Button>
           </div>
-        )}
         {scan && (
-          <div className="absolute inset-0 z-20 overflow-y-auto bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur-sm sm:inset-x-3 sm:inset-y-3 sm:mx-auto sm:max-w-lg sm:rounded-lg sm:border sm:border-border">
-            <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm font-semibold">
-              Aponte para o QR Code da etiqueta
+          <div className="absolute left-3 top-3 z-20 w-40 rounded border border-border bg-card p-2 shadow-lg landscape:w-32" aria-label="Leitura contínua de etiquetas">
+            <div className="mb-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 text-xs font-semibold">
+              Câmera
               <Button size="icon" variant="ghost" className="h-11 w-11 shrink-0" aria-label="Fechar câmera" onClick={() => setScan(false)}><X className="h-5 w-5" /></Button>
             </div>
-            <QrScanner onCode={locate} autoStart />
+            <QrScanner onCode={locate} autoStart compact />
           </div>
         )}
       </div>
@@ -108,9 +102,9 @@ function MontagemPage() {
           Explodir
           <input className="h-8 w-full touch-pan-x" type="range" min={0} max={100} value={explode * 100} onChange={(e) => setExplode(Number(e.target.value) / 100)} />
         </label>
-        <Button className="h-12 w-full text-base" onClick={() => { setMsg(""); setScan(true); }}>
+        {!scan && <Button className="h-12 w-full text-base" onClick={() => { setMsg(""); setScan(true); }}>
           <ScanLine className="mr-2 h-5 w-5" />Escanear etiqueta
-        </Button>
+        </Button>}
       </footer>
     </div>
   );
