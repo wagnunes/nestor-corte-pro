@@ -15,6 +15,8 @@ interface Props {
   resetKey: number;
   /** muda para centralizar a câmera na peça selecionada */
   focusKey?: number;
+  /** comando externo para aproximar, afastar ou reenquadrar */
+  viewAction?: { key: number; type: "zoom-in" | "zoom-out" | "fit" };
   onSelect: (index: number) => void;
 }
 
@@ -50,6 +52,8 @@ export function Ambiente3DViewer(props: Props) {
   const renderRef = useRef<() => void>(() => {});
   const pickRef = useRef<(x: number, y: number) => number>(() => -1);
 
+  const clampDistance = (distance: number) => Math.max(bounds.radius * 0.12, Math.min(bounds.radius * 14, distance));
+
   const bounds = useMemo(() => {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const p of props.parts) for (const v of p.vertices) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], v[k]); hi[k] = Math.max(hi[k], v[k]); }
@@ -63,7 +67,8 @@ export function Ambiente3DViewer(props: Props) {
   }, [bounds, props.resetKey]);
 
   useEffect(() => {
-    const canvas = canvasRef.current!;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
     const gl = canvas.getContext("webgl", { antialias: true, preserveDrawingBuffer: true });
     if (!gl) return;
     const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); return x; };
@@ -164,12 +169,47 @@ export function Ambiente3DViewer(props: Props) {
       return px[0] + (px[1] << 8) + (px[2] << 16) - 1;
     };
     frame(false);
-    const ro = new ResizeObserver(() => frame(false));
+    let lastFitRatio = Math.max(1, canvas.clientHeight / Math.max(1, canvas.clientWidth));
+    const ro = new ResizeObserver(() => {
+      const nextFitRatio = Math.max(1, canvas.clientHeight / Math.max(1, canvas.clientWidth));
+      if (Number.isFinite(nextFitRatio) && lastFitRatio > 0 && Math.abs(nextFitRatio - lastFitRatio) > 0.08) {
+        cam.current.dist = clampDistance(cam.current.dist * nextFitRatio / lastFitRatio);
+        lastFitRatio = nextFitRatio;
+      }
+      frame(false);
+    });
     ro.observe(canvas);
 
+    const pointers = new Map<number, { x: number; y: number }>();
     let drag: { x: number; y: number; btn: number; moved: boolean } | null = null;
-    const down = (e: PointerEvent) => { canvas.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, btn: e.button === 0 && !e.shiftKey ? 0 : 2, moved: false }; };
+    let pinch: { distance: number; centerX: number; centerY: number } | null = null;
+    const pinchState = () => {
+      const points = [...pointers.values()];
+      if (points.length < 2) return null;
+      const [a, b] = points;
+      return { distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), centerX: (a.x + b.x) / 2, centerY: (a.y + b.y) / 2 };
+    };
+    const down = (e: PointerEvent) => {
+      canvas.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY, btn: e.button === 0 && !e.shiftKey ? 0 : 2, moved: false };
+      else { pinch = pinchState(); drag = null; }
+    };
     const move = (e: PointerEvent) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size >= 2) {
+        const next = pinchState();
+        if (!next || !pinch) { pinch = next; return; }
+        const c = cam.current;
+        c.dist = clampDistance(c.dist * pinch.distance / next.distance);
+        const k = c.dist / Math.max(1, canvas.clientHeight) * 0.8;
+        c.panX += (next.centerX - pinch.centerX) * k;
+        c.panY -= (next.centerY - pinch.centerY) * k;
+        pinch = next;
+        frame(false);
+        return;
+      }
       if (!drag) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
@@ -184,9 +224,16 @@ export function Ambiente3DViewer(props: Props) {
         const r = canvas.getBoundingClientRect();
         propsRef.current.onSelect(pickRef.current(e.clientX - r.left, e.clientY - r.top));
       }
+      pointers.delete(e.pointerId);
+      pinch = pinchState();
       drag = null;
     };
-    const wheel = (e: WheelEvent) => { e.preventDefault(); cam.current.dist *= Math.exp(e.deltaY * 0.001); frame(false); };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
+      cam.current.dist = clampDistance(cam.current.dist * Math.exp(dy * 0.0015));
+      frame(false);
+    };
     const ctx = (e: Event) => e.preventDefault();
     canvas.addEventListener("pointerdown", down); canvas.addEventListener("pointermove", move);
     canvas.addEventListener("pointerup", up); canvas.addEventListener("wheel", wheel, { passive: false });
@@ -209,6 +256,17 @@ export function Ambiente3DViewer(props: Props) {
     c.dist = Math.max(600, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) * 2.5);
     renderRef.current();
   }, [props.focusKey]);
+
+  useEffect(() => {
+    const action = props.viewAction;
+    if (!action) return;
+    if (action.type === "fit") {
+      cam.current = { yaw: -0.6, pitch: 0.45, dist: bounds.radius * 2.6, target: [...bounds.center], panX: 0, panY: 0 };
+    } else {
+      cam.current.dist = clampDistance(cam.current.dist * (action.type === "zoom-in" ? 0.78 : 1.28));
+    }
+    renderRef.current();
+  }, [props.viewAction?.key]);
 
   useEffect(() => { renderRef.current(); }, [props.selected, props.hidden, props.activeModule, props.explode, props.xray, props.colorMode, props.parts]);
 

@@ -24,5 +24,6 @@
 - [x] Tela CNC em guias: Simulação e exportação (console em largura total) e Configurações CNC / Pós-processador (grade em duas colunas), sem alterar o .TAP.
 - [x] Organizar informações do CNC em colunas laterais verticais e liberar altura para a simulação da trajetória.
 - [x] Alinhar na simulação CNC o percurso emitido com as peças físicas nos quatro pontos zero, preservando coordenadas exibidas e arquivo de máquina.
+- [ ] Ajustar o link público do Ambiente 3D para celular, com pinça, pan, controles de zoom e câmera QR responsiva.
 - [x] .TAP: coordenadas negativas a partir do ponto zero para TurboDuo (opção por pós)
 - [x] Exibir os logos enviados de CSV e PDF ao fundo dos respectivos banners de importação, preservando JSON/RHEX e os controles.

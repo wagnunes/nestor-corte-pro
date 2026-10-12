@@ -18,8 +18,9 @@ export function QrScanner({ onCode, autoStart = false }: { onCode: (code: string
     const canvas = document.createElement("canvas");
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-        const v = videoRef.current!;
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 1280 } } });
+        const v = videoRef.current;
+        if (!v) return;
         v.srcObject = stream; await v.play();
         const BD = (window as unknown as { BarcodeDetector?: new (o: object) => { detect: (s: CanvasImageSource) => Promise<{ rawValue: string }[]> } }).BarcodeDetector;
         const detector = BD ? new BD({ formats: ["qr_code", "code_128"] }) : null;
@@ -31,7 +32,8 @@ export function QrScanner({ onCode, autoStart = false }: { onCode: (code: string
             if (detector) value = (await detector.detect(v).catch(() => []))[0]?.rawValue ?? "";
             else if (jsQR) {
               canvas.width = v.videoWidth; canvas.height = v.videoHeight;
-              const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+              const ctx = canvas.getContext("2d", { willReadFrequently: true });
+              if (!ctx) return;
               ctx.drawImage(v, 0, 0);
               value = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)?.data ?? "";
             }
@@ -58,7 +60,12 @@ export function QrScanner({ onCode, autoStart = false }: { onCode: (code: string
           {on ? <CameraOff className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
         </Button>
       </form>
-      {on && <video ref={videoRef} muted playsInline className="aspect-video w-full rounded border border-border bg-muted object-cover" />}
+      {on && (
+        <div className="relative mx-auto aspect-square w-full max-w-md overflow-hidden rounded border border-border bg-muted">
+          <video ref={videoRef} muted playsInline className="h-full w-full object-cover" />
+          <div className="pointer-events-none absolute inset-[16%] rounded border-2 border-primary shadow-[0_0_0_999px_color-mix(in_oklab,var(--background)_52%,transparent)]" aria-hidden="true" />
+        </div>
+      )}
       {err && <p className="text-xs text-destructive">{err}</p>}
     </div>
   );
