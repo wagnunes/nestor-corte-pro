@@ -151,15 +151,24 @@ describe("código de barras da etiqueta de sobra", () => {
     thickness: 15,
   };
 
-  it("codifica largura, altura e espessura (L..xA..xT..)", () => {
+  it("codifica largura, altura e espessura sem letras", () => {
     const svg = labelSvg(sobra);
-    expect(svg).toContain('data-barcode="L1840xA900xT15"');
+    expect(svg).toContain('data-barcode="1840-900-15"');
     expect(svg).not.toContain('data-barcode="11840900"');
+    expect(svg).not.toContain('data-barcode="L1840xA900xT15"');
   });
 
   it("omite o trecho da espessura quando ela não existe", () => {
     const svg = labelSvg({ ...sobra, thickness: null });
-    expect(svg).toContain('data-barcode="L1840xA900"');
+    expect(svg).toContain('data-barcode="1840-900"');
+  });
+
+  it("mostra o nome do cliente entre o cabeçalho e o material", () => {
+    const svg = labelSvg(sobra);
+    expect(svg).toContain(">Cliente teste</text>");
+    const empty = labelSvg({ ...sobra, client: "—" });
+    expect(empty).not.toContain(">Cliente teste</text>");
+    expect(empty).not.toContain(">—</text>");
   });
 });
 
