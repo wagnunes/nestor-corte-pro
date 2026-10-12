@@ -33,6 +33,7 @@ import { Route as AuthenticatedPlanoCorteRouteImport } from './routes/_authentic
 import { Route as AuthenticatedPlataformaRouteImport } from './routes/_authenticated/plataforma'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as AuthenticatedTexturasRouteImport } from './routes/_authenticated/texturas'
+import { Route as MontagemTokenRouteImport } from './routes/montagem.$token'
 import { Route as AuthenticatedPecasEditarPieceIdRouteImport } from './routes/_authenticated/pecas_.editar.$pieceId'
 import { Route as ApiPublicBillingWebhookGatewayRouteImport } from './routes/api/public/billing/webhook.$gateway'
 
@@ -157,6 +158,11 @@ const AuthenticatedTexturasRoute = AuthenticatedTexturasRouteImport.update({
   path: '/texturas',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const MontagemTokenRoute = MontagemTokenRouteImport.update({
+  id: '/montagem/$token',
+  path: '/montagem/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedPecasEditarPieceIdRoute =
   AuthenticatedPecasEditarPieceIdRouteImport.update({
     id: '/pecas_/editar/$pieceId',
@@ -194,6 +200,7 @@ export interface FileRoutesByFullPath {
   '/plataforma': typeof AuthenticatedPlataformaRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/texturas': typeof AuthenticatedTexturasRoute
+  '/montagem/$token': typeof MontagemTokenRoute
   '/pecas/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
   '/api/public/billing/webhook/$gateway': typeof ApiPublicBillingWebhookGatewayRoute
 }
@@ -220,6 +227,7 @@ export interface FileRoutesByTo {
   '/plataforma': typeof AuthenticatedPlataformaRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/texturas': typeof AuthenticatedTexturasRoute
+  '/montagem/$token': typeof MontagemTokenRoute
   '/': typeof AuthenticatedIndexRoute
   '/pecas/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
   '/api/public/billing/webhook/$gateway': typeof ApiPublicBillingWebhookGatewayRoute
@@ -249,6 +257,7 @@ export interface FileRoutesById {
   '/_authenticated/plataforma': typeof AuthenticatedPlataformaRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/_authenticated/texturas': typeof AuthenticatedTexturasRoute
+  '/montagem/$token': typeof MontagemTokenRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/pecas_/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
   '/api/public/billing/webhook/$gateway': typeof ApiPublicBillingWebhookGatewayRoute
@@ -279,6 +288,7 @@ export interface FileRouteTypes {
     | '/plataforma'
     | '/relatorios'
     | '/texturas'
+    | '/montagem/$token'
     | '/pecas/editar/$pieceId'
     | '/api/public/billing/webhook/$gateway'
   fileRoutesByTo: FileRoutesByTo
@@ -305,6 +315,7 @@ export interface FileRouteTypes {
     | '/plataforma'
     | '/relatorios'
     | '/texturas'
+    | '/montagem/$token'
     | '/'
     | '/pecas/editar/$pieceId'
     | '/api/public/billing/webhook/$gateway'
@@ -333,6 +344,7 @@ export interface FileRouteTypes {
     | '/_authenticated/plataforma'
     | '/_authenticated/relatorios'
     | '/_authenticated/texturas'
+    | '/montagem/$token'
     | '/_authenticated/'
     | '/_authenticated/pecas_/editar/$pieceId'
     | '/api/public/billing/webhook/$gateway'
@@ -342,6 +354,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  MontagemTokenRoute: typeof MontagemTokenRoute
   ApiPublicBillingWebhookGatewayRoute: typeof ApiPublicBillingWebhookGatewayRoute
 }
 
@@ -515,6 +528,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTexturasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/montagem/$token': {
+      id: '/montagem/$token'
+      path: '/montagem/$token'
+      fullPath: '/montagem/$token'
+      preLoaderRoute: typeof MontagemTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/pecas_/editar/$pieceId': {
       id: '/_authenticated/pecas_/editar/$pieceId'
       path: '/pecas/editar/$pieceId'
@@ -589,6 +609,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  MontagemTokenRoute: MontagemTokenRoute,
   ApiPublicBillingWebhookGatewayRoute: ApiPublicBillingWebhookGatewayRoute,
 }
 export const routeTree = rootRouteImport
