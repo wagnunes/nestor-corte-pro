@@ -502,6 +502,41 @@ function EtiquetasPage() {
           </div>
         </div>
         <fieldset className="w-full border-t border-border pt-3">
+          <legend className="tech-label">Tamanhos (mm)</legend>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            <label className="flex flex-col gap-1">
+              <span className="tech-label">Logo · largura</span>
+              <input type="number" min={5} max={Math.round(Math.max(20, widthMm) * 0.6)} step="1" value={sizes.logo.w}
+                onChange={(e) => setSizeField("logo", "w", e.target.valueAsNumber)}
+                className="num w-20 rounded border border-border bg-card px-2 py-1" />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="tech-label">Logo · altura</span>
+              <input type="number" min={5} max={Math.round(Math.max(20, widthMm) * 0.6)} step="1" value={sizes.logo.h}
+                onChange={(e) => setSizeField("logo", "h", e.target.valueAsNumber)}
+                className="num w-20 rounded border border-border bg-card px-2 py-1" />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="tech-label">QR Code · lado</span>
+              <input type="number" min={5} max={Math.round(Math.max(20, widthMm) * 0.6)} step="1" value={sizes.qrcode}
+                onChange={(e) => setQrSize(e.target.valueAsNumber)}
+                className="num w-20 rounded border border-border bg-card px-2 py-1" />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="tech-label">Código de barras · largura</span>
+              <input type="number" min={10} max={Math.round(Math.max(20, widthMm) * 0.6)} step="1" value={sizes.barcode.w}
+                onChange={(e) => setSizeField("barcode", "w", e.target.valueAsNumber)}
+                className="num w-20 rounded border border-border bg-card px-2 py-1" />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="tech-label">Código de barras · altura</span>
+              <input type="number" min={4} max={Math.round(Math.max(20, widthMm) * 0.2)} step="1" value={sizes.barcode.h}
+                onChange={(e) => setSizeField("barcode", "h", e.target.valueAsNumber)}
+                className="num w-20 rounded border border-border bg-card px-2 py-1" />
+            </label>
+          </div>
+        </fieldset>
+        <fieldset className="w-full border-t border-border pt-3">
           <legend className="tech-label">Perfis de etiqueta</legend>
           <div className="flex flex-wrap items-center gap-2">
             <input
