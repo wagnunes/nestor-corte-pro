@@ -457,6 +457,37 @@ export function qrSvg(value: string, x: number, y: number, size: number): string
   return `<path data-qr="${esc(clean)}" d="${parts.join("")}" fill="${PALETTE.ink}" />`;
 }
 
+/** Etiqueta de sobra: SOBRA, material e medida em destaque + código de barras. */
+function offcutLabelSvg(d: LabelData, H: number, margin: number, innerH: number, widthMm: number, sizes: LabelSizes): string {
+  const size = normalizeLabelSizes(sizes);
+  const scale = W / widthMm;
+  const k = Math.min(1, Math.max(0.6, innerH / 650));
+  const mat = `${d.material}${d.thickness ? ` ${d.thickness}mm` : ""}`;
+  const dim = `${d.length ?? "—"} × ${d.width ?? "—"} mm`;
+  const bcW = Math.min(W - 120, size.barcode.w * scale * 1.6);
+  const bcH = Math.min(innerH * 0.22, size.barcode.h * scale * 1.2);
+  const bcY = innerH - 24 - bcH;
+  const fit = (text: string, fs: number) => {
+    const est = text.length * fs * 0.6;
+    return est > W - 80 ? ` textLength="${W - 80}" lengthAdjust="spacingAndGlyphs"` : "";
+  };
+  const value = (d.code.match(/\d+/) ?? [d.code])[0];
+  const titleFs = 150 * k, matFs = 64 * k, dimFs = 84 * k;
+  const titleY = 20 + titleFs * 0.95;
+  const matY = titleY + 26 * k + matFs;
+  const dimY = Math.min(bcY - 24 * k, matY + 30 * k + dimFs);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" font-family="Helvetica, Arial, sans-serif">
+ <svg x="${margin.toFixed(2)}" y="${margin.toFixed(2)}" width="${(W - 2 * margin).toFixed(2)}" height="${innerH.toFixed(2)}" viewBox="0 0 ${W} ${innerH.toFixed(2)}" preserveAspectRatio="none">
+ <rect x="1" y="1" width="${W - 2}" height="${innerH - 2}" fill="${PALETTE.surface}" stroke="${PALETTE.ink}" stroke-width="4" />
+ <rect x="1" y="1" width="${W - 2}" height="${(titleY + 22 * k).toFixed(1)}" fill="${PALETTE.ink}" />
+ <text x="${W / 2}" y="${titleY.toFixed(1)}" text-anchor="middle" font-size="${titleFs.toFixed(1)}" font-weight="900" letter-spacing="12" fill="${PALETTE.surface}">SOBRA</text>
+ <text x="${W / 2}" y="${matY.toFixed(1)}" text-anchor="middle" font-size="${matFs.toFixed(1)}" font-weight="800" fill="${PALETTE.ink}"${fit(mat, matFs)}>${esc(mat)}</text>
+ <text x="${W / 2}" y="${dimY.toFixed(1)}" text-anchor="middle" font-size="${dimFs.toFixed(1)}" font-weight="700" fill="${PALETTE.ink}"${fit(dim, dimFs)}>${esc(dim)}</text>
+ ${barcodeSvg(value, (W - bcW) / 2, bcY, bcW, bcH)}
+ </svg>
+</svg>`;
+}
+
 export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
   const {
     showSketch = true,
@@ -481,6 +512,7 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
     if (!x && !y) return content;
     return `<g data-label-element="${element}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)})">${content}</g>`;
   };
+  if (d.module === "SOBRA") return offcutLabelSvg(d, H, margin, innerH, widthMm, sizes);
   const compact = Math.min(1, Math.max(0.66, innerH / 650));
   const line = 52 * compact;
   let rowY = 44 * compact;
