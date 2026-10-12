@@ -140,3 +140,39 @@ describe("QR Code da etiqueta", () => {
     expect(labelSvg(label, { visibleFields: { qrcode: false } })).not.toContain("data-qr");
   });
 });
+
+describe("tamanhos do logo, QR Code e código de barras", () => {
+  const logo = "data:image/png;base64,AAAA";
+  /** Tamanho do módulo do QR em unidades do SVG (proporcional ao lado configurado). */
+  const qrModule = (svg: string): number => {
+    const d = /data-qr="4374" d="([^"]+)"/.exec(svg)?.[1] ?? "";
+    return Number(/h([\d.]+)/.exec(d)?.[1] ?? 0);
+  };
+  /** Borda direita do retângulo do croqui (não pode invadir o bloco QR/logo). */
+  const sketchRight = (svg: string): number => {
+    const rect = /<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" fill="none"/.exec(svg);
+    return rect ? Number(rect[1]) + Number(rect[3]) : 0;
+  };
+
+  it("usa tamanhos maiores por padrão e compartilha com a impressão", () => {
+    const svg = labelSvg(label, { logoDataUrl: logo });
+    expect(svg).toContain('width="220.0"'); // logo 22 mm
+    expect(svg).toContain('height="100"'); // código de barras 10 mm
+    expect(sketchRight(svg)).toBeLessThan(500); // croqui não invade QR/logo maiores
+    expect(labelsHtml([label], { logoDataUrl: logo })).toContain(svg);
+  });
+
+  it("permite ajustar cada tamanho em mm", () => {
+    const base = labelSvg(label, { logoDataUrl: logo });
+    const svg = labelSvg(label, {
+      logoDataUrl: logo,
+      sizes: { logo: { w: 30, h: 30 }, qrcode: 30, barcode: { w: 20, h: 5 } },
+    });
+    expect(svg).toContain('width="300.0"');
+    expect(svg).toContain('height="50"');
+    expect(qrModule(svg)).toBeCloseTo(qrModule(base) * 1.5, 1);
+    expect(labelsHtml([label], { sizes: { qrcode: 30 } })).toContain(
+      labelSvg(label, { sizes: { qrcode: 30 } }),
+    );
+  });
+});

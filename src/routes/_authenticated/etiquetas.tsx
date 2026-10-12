@@ -5,7 +5,7 @@ import { Check, ChevronDown, ChevronUp, Download, ImagePlus, Printer, RotateCcw,
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
-import { buildLabels, labelSvg, labelsHtml, DEFAULT_LABEL_SIZE, LABEL_ELEMENTS, LABEL_FIELDS, type LabelElement, type LabelField } from "@/lib/cnc/labels";
+import { buildLabels, labelSvg, labelsHtml, DEFAULT_LABEL_SIZE, DEFAULT_LABEL_SIZES, normalizeLabelSizes, LABEL_ELEMENTS, LABEL_FIELDS, type LabelElement, type LabelField, type LabelSizesConfig } from "@/lib/cnc/labels";
 import { downloadBlob } from "@/lib/cnc/exporters";
 
 export const Route = createFileRoute("/_authenticated/etiquetas")({
@@ -61,6 +61,7 @@ type LabelProfileConfig = {
   visibleFields: Partial<Record<LabelField, boolean>>;
   logoDataUrl: string;
   offsets: Partial<Record<LabelElement, { x: number; y: number }>>;
+  sizes: LabelSizesConfig;
 };
 
 type LabelProfile = { name: string; config: LabelProfileConfig };
@@ -81,6 +82,7 @@ const DEFAULT_CONFIG: LabelProfileConfig = {
   visibleFields: {},
   logoDataUrl: "",
   offsets: {},
+  sizes: DEFAULT_LABEL_SIZES,
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -118,12 +120,13 @@ function EtiquetasPage() {
   const [pageMarginMm, setPageMarginMm] = useState(6);
   const [visibleFields, setVisibleFields] = useState<Partial<Record<LabelField, boolean>>>({});
   const [offsets, setOffsets] = useState<Partial<Record<LabelElement, { x: number; y: number }>>>({});
+  const [sizes, setSizes] = useState<LabelSizesConfig>({ ...DEFAULT_LABEL_SIZES });
   const [profiles, setProfiles] = useState<LabelProfile[]>([]);
   const [profileName, setProfileName] = useState("");
   const [configOpen, setConfigOpen] = useState(true);
 
   const currentConfig = (): LabelProfileConfig => ({
-    showSketch, company, widthMm, heightMm, layout, marginMm, gapMm, pageMarginMm, visibleFields, logoDataUrl, offsets,
+    showSketch, company, widthMm, heightMm, layout, marginMm, gapMm, pageMarginMm, visibleFields, logoDataUrl, offsets, sizes,
   });
 
   const applyConfig = (config: LabelProfileConfig) => {
@@ -139,6 +142,7 @@ function EtiquetasPage() {
     setVisibleFields(c.visibleFields);
     setLogoDataUrl(c.logoDataUrl);
     setOffsets(c.offsets);
+    setSizes(normalizeLabelSizes(c.sizes));
   };
 
   // Restaura a última configuração usada e os perfis salvos (somente no navegador).
@@ -194,6 +198,19 @@ function EtiquetasPage() {
     });
   };
 
+  const clampSize = (value: number, maxMm: number) =>
+    Number.isFinite(value) ? Math.min(maxMm, Math.max(2, value)) : null;
+  const setSizeField = (part: "logo" | "barcode", field: "w" | "h", value: number) => {
+    const clamped = clampSize(value, Math.max(20, widthMm || 0) * 0.6);
+    if (clamped === null) return;
+    setSizes((prev) => ({ ...prev, [part]: { ...prev[part], [field]: clamped } }));
+  };
+  const setQrSize = (value: number) => {
+    const clamped = clampSize(value, Math.max(20, widthMm || 0) * 0.6);
+    if (clamped === null) return;
+    setSizes((prev) => ({ ...prev, qrcode: clamped }));
+  };
+
   const labels = useMemo(() => buildLabels(project, pieces, nesting), [project, pieces, nesting]);
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -218,6 +235,7 @@ function EtiquetasPage() {
     visibleFields,
     logoDataUrl,
     offsets,
+    sizes,
   };
 
   // Guarda a última configuração usada para restaurar na próxima visita.
@@ -228,7 +246,7 @@ function EtiquetasPage() {
       /* armazenamento cheio ou indisponível — ignora */
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showSketch, company, widthMm, heightMm, layout, marginMm, gapMm, pageMarginMm, visibleFields, logoDataUrl, offsets]);
+  }, [showSketch, company, widthMm, heightMm, layout, marginMm, gapMm, pageMarginMm, visibleFields, logoDataUrl, offsets, sizes]);
 
   const loadLogo = (file: File | undefined) => {
     if (!file) return;
@@ -443,6 +461,41 @@ function EtiquetasPage() {
             )}
           </div>
         </div>
+        <fieldset className="w-full border-t border-border pt-3">
+          <legend className="tech-label">Tamanhos (mm)</legend>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            <label className="flex flex-col gap-1">
+              <span className="tech-label">Logo · largura</span>
+              <input type="number" min={5} max={Math.round(Math.max(20, widthMm) * 0.6)} step="1" value={sizes.logo.w}
+                onChange={(e) => setSizeField("logo", "w", e.target.valueAsNumber)}
+                className="num w-20 rounded border border-border bg-card px-2 py-1" />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="tech-label">Logo · altura</span>
+              <input type="number" min={5} max={Math.round(Math.max(20, widthMm) * 0.6)} step="1" value={sizes.logo.h}
+                onChange={(e) => setSizeField("logo", "h", e.target.valueAsNumber)}
+                className="num w-20 rounded border border-border bg-card px-2 py-1" />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="tech-label">QR Code · lado</span>
+              <input type="number" min={5} max={Math.round(Math.max(20, widthMm) * 0.6)} step="1" value={sizes.qrcode}
+                onChange={(e) => setQrSize(e.target.valueAsNumber)}
+                className="num w-20 rounded border border-border bg-card px-2 py-1" />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="tech-label">Código de barras · largura</span>
+              <input type="number" min={10} max={Math.round(Math.max(20, widthMm) * 0.6)} step="1" value={sizes.barcode.w}
+                onChange={(e) => setSizeField("barcode", "w", e.target.valueAsNumber)}
+                className="num w-20 rounded border border-border bg-card px-2 py-1" />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="tech-label">Código de barras · altura</span>
+              <input type="number" min={4} max={Math.round(Math.max(20, widthMm) * 0.2)} step="1" value={sizes.barcode.h}
+                onChange={(e) => setSizeField("barcode", "h", e.target.valueAsNumber)}
+                className="num w-20 rounded border border-border bg-card px-2 py-1" />
+            </label>
+          </div>
+        </fieldset>
         <fieldset className="w-full border-t border-border pt-3">
           <legend className="tech-label">Campos visíveis</legend>
           <div className="grid gap-x-5 gap-y-2 sm:grid-cols-3 xl:grid-cols-4">

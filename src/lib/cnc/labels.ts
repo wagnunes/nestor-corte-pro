@@ -65,6 +65,35 @@ export interface LabelOptions {
   logoDataUrl?: string;
   /** Deslocamentos em mm relativos à posição original; X para a direita, Y para baixo. */
   offsets?: Partial<Record<LabelElement, { x: number; y: number }>>;
+  /** Tamanhos em mm do logo, QR Code e código de barras; ausente usa os padrões. */
+  sizes?: LabelSizes;
+}
+
+export interface LabelSizes {
+  logo?: { w?: number; h?: number };
+  qrcode?: number;
+  barcode?: { w?: number; h?: number };
+}
+export type LabelSizesConfig = { logo: { w: number; h: number }; qrcode: number; barcode: { w: number; h: number } };
+
+/** Padrões maiores para logo, QR Code e código de barras (mm). */
+export const DEFAULT_LABEL_SIZES: LabelSizesConfig = { logo: { w: 22, h: 22 }, qrcode: 20, barcode: { w: 36, h: 10 } };
+
+/** Completa tamanhos ausentes ou inválidos com os padrões e limita valores absurdos. */
+export function normalizeLabelSizes(sizes?: LabelSizes): LabelSizesConfig {
+  const mm = (value: number | undefined, def: number, max: number) =>
+    Number.isFinite(value) ? Math.min(max, Math.max(2, value as number)) : def;
+  return {
+    logo: {
+      w: mm(sizes?.logo?.w, DEFAULT_LABEL_SIZES.logo.w, 200),
+      h: mm(sizes?.logo?.h, DEFAULT_LABEL_SIZES.logo.h, 200),
+    },
+    qrcode: mm(sizes?.qrcode, DEFAULT_LABEL_SIZES.qrcode, 200),
+    barcode: {
+      w: mm(sizes?.barcode?.w, DEFAULT_LABEL_SIZES.barcode.w, 200),
+      h: mm(sizes?.barcode?.h, DEFAULT_LABEL_SIZES.barcode.h, 60),
+    },
+  };
 }
 
 export const LABEL_FIELDS = ["client", "project", "module", "piece", "dimensions", "sheet", "material", "tapes", "barcode", "qrcode", "company", "logo", "sketch"] as const;
@@ -415,6 +444,7 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
     marginMm = 2,
     visibleFields = {},
     offsets = {},
+    sizes = {},
   } = options;
   const H = canvasHeight(widthMm, heightMm);
   const margin = Math.min(Math.max(0, marginMm / widthMm * W), W * 0.25, H * 0.25);
@@ -456,13 +486,39 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
   }
   const sketchTop = rowY + 95 * compact;
   const qrcodeVisible = visible("qrcode");
-  const sketchBox = { x: 70, y: sketchTop, w: qrcodeVisible ? 540 : 620, h: Math.max(0, innerH - sketchTop - (visible("barcode") ? 115 : 40)) };
+  const barcodeVisible = visible("barcode");
   const barcodeValue = (d.code.match(/\d+/) ?? [d.code])[0];
-  // QRCode acima do código de barras, alinhado à esquerda do mesmo bloco.
-  const QR_SIZE = 150;
-  const qrY = visible("barcode") ? innerH - 120 - QR_SIZE : innerH - 22 - QR_SIZE;
-  const logoX = qrcodeVisible ? 780 : 710;
-  const logoW = qrcodeVisible ? 150 : 220;
+  const size = normalizeLabelSizes(sizes);
+  const scale = W / widthMm;
+  const logoW = size.logo.w * scale;
+  const bcW = size.barcode.w * scale;
+  const bcH = size.barcode.h * scale;
+  const qrU = size.qrcode * scale;
+  // Bloco inferior direito: código de barras ancorado à direita, QR Code acima dele
+  // (recuado à esquerda quando o logo é largo) e logo ancorado à direita.
+  const bcX = W - 70 - bcW;
+  const bcY = innerH - 22 - bcH;
+  const logoX = W - 70 - logoW;
+  const logoH = Math.max(
+    0,
+    Math.min(size.logo.h * scale, innerH - sketchTop - 30, barcodeVisible ? Math.max(60, bcY - sketchTop - 10) : Infinity),
+  );
+  const qrX = Math.min(bcX, logoX - 10 - qrU);
+  const qrY = barcodeVisible ? bcY - 10 - qrU : innerH - 22 - qrU;
+  const safeLogo = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(logoDataUrl)
+    ? logoDataUrl.replace(/\s/g, "")
+    : "";
+  const limits: number[] = [];
+  if (qrcodeVisible) limits.push(qrX);
+  if (barcodeVisible) limits.push(bcX);
+  if (safeLogo) limits.push(logoX);
+  const sketchRight = limits.length ? Math.min(...limits) - 10 : W - 310;
+  const sketchBox = {
+    x: 70,
+    y: sketchTop,
+    w: Math.max(200, Math.min(620, sketchRight - 70)),
+    h: Math.max(0, innerH - sketchTop - (barcodeVisible ? 115 : 40)),
+  };
 
   // Legenda de fitas no canto inferior esquerdo: lista todas as fitas distintas
   // com sua classificação B1 (branca) / B2 (colorida).
@@ -478,9 +534,6 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
     legendParts.push(`${tapeCodeOf(t.name)}: ${t.name}`);
   }
   const legend = legendParts.length ? legendParts.join("  |  ") : "";
-  const safeLogo = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(logoDataUrl)
-    ? logoDataUrl.replace(/\s/g, "")
-    : "";
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" font-family="Helvetica, Arial, sans-serif">
  <svg x="${margin.toFixed(2)}" y="${margin.toFixed(2)}" width="${(W - 2 * margin).toFixed(2)}" height="${innerH.toFixed(2)}" viewBox="0 0 ${W} ${innerH.toFixed(2)}" preserveAspectRatio="none">
@@ -490,13 +543,13 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
  <line x1="24" y1="${(headerY + 12 * compact).toFixed(1)}" x2="${W - 24}" y2="${(headerY + 12 * compact).toFixed(1)}" stroke="${PALETTE.ink}" stroke-width="2" />
  ${rows.join("\n")}
   ${showSketch && visible("sketch") ? positioned("sketch", sketchSvg(d, sketchBox)) : ""}
-  ${safeLogo && visible("logo") ? positioned("logo", `<image href="${safeLogo}" x="${logoX.toFixed(1)}" y="${sketchTop.toFixed(1)}" width="${logoW.toFixed(1)}" height="${Math.min(220, Math.max(0, innerH - sketchTop - 30)).toFixed(1)}" preserveAspectRatio="xMidYMid meet" />`) : ""}
+  ${safeLogo && visible("logo") ? positioned("logo", `<image href="${safeLogo}" x="${logoX.toFixed(1)}" y="${sketchTop.toFixed(1)}" width="${logoW.toFixed(1)}" height="${logoH.toFixed(1)}" preserveAspectRatio="xMidYMid meet" />`) : ""}
   ${visible("material") ? positioned("material", `<text transform="translate(${W - 26} ${innerH - 30}) rotate(-90)" font-size="26" fill="${PALETTE.ink}">${esc(d.material)}${
     d.thickness ? ` ${d.thickness}mm` : ""
   }</text>`) : ""}
   ${legend && visible("tapes") ? positioned("tapes", `<text x="24" y="${innerH - 18}" font-size="22" fill="${PALETTE.muted}">${esc(legend)}</text>`) : ""}
-  ${visible("barcode") ? positioned("barcode", barcodeSvg(barcodeValue, W - 380, innerH - 110, 310, 88)) : ""}
-  ${visible("qrcode") ? positioned("qrcode", qrSvg(d.code, W - 380, qrY, QR_SIZE)) : ""}
+  ${visible("barcode") ? positioned("barcode", barcodeSvg(barcodeValue, bcX, bcY, bcW, bcH)) : ""}
+  ${visible("qrcode") ? positioned("qrcode", qrSvg(d.code, qrX, qrY, qrU)) : ""}
   ${company && visible("company") ? positioned("company", `<text x="${W - 90}" y="${innerH - 18}" text-anchor="end" font-size="28" font-weight="700" fill="${PALETTE.ink}">${esc(company)}</text>`) : ""}
  </svg>
 </svg>`;
