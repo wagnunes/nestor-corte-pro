@@ -440,7 +440,7 @@ function barcodeSvg(value: string, x: number, y: number, w: number, h: number): 
       cx += barW + Number(pat[i + 1] ?? 0) * mw;
     }
   }
-  return `<g>${rects.join("")}</g>`;
+  return `<g data-barcode="${esc(clean)}">${rects.join("")}</g>`;
 }
 
 /** QR Code vetorial (nível M) com o ID único da peça. */
