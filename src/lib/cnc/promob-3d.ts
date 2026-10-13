@@ -158,7 +158,7 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
     parts.push({
       id: attr(child(e, "ASSOCIATIONREGISTRY"), "UNIQUEID", String(entityCount)),
       name: attr(e, "ID", "Peça"),
-      description: attr(attributes.find((x) => attr(x, "ID") === "DESCRIPTION"), "VALUE"),
+      description: cleanDescription(attr(attributes.find((x) => attr(x, "ID") === "DESCRIPTION"), "VALUE")),
       dimensions: { WIDTH: attr(dims, "WIDTH", "0"), HEIGHT: attr(dims, "HEIGHT", "0"), DEPTH: attr(dims, "DEPTH", "0") },
       size: [Math.abs(hi[0] - lo[0]), Math.abs(hi[1] - lo[1]), Math.abs(hi[2] - lo[2])],
       vertices, color: col, edgeColor: ecol, material, edgeMaterial, materialName: names[material], kind,

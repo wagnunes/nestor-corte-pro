@@ -164,10 +164,18 @@ function stripEdgeCodes(name: string): string {
   return stripped.replace(/\s{2,}/g, " ").trim();
 }
 
+/** Remove macros do Promob não preenchidas (ex.: "#DESC_AMB#!#DESC_AGR#") e separadores residuais. */
+function stripPromobMacros(name: string): string {
+  return name
+    .replace(/#[A-Za-z_]+#/g, " ")
+    .replace(/[\s!|]+/g, " ")
+    .trim();
+}
+
 /** Evita duplicar a descrição quando ela já aparece no código (ex.: "1401 / AILAT_GAV_DIR - AILAT_GAV_DIR"). */
 function dedupePieceLabel(code: string, name: string | null | undefined): string {
   const c = (code || "").trim();
-  const n = stripEdgeCodes((name || "").trim());
+  const n = stripEdgeCodes(stripPromobMacros((name || "").trim()));
   if (!c) return n || "—";
   if (!n || n === c) return c;
   const norm = (s: string) => s.replace(/[\s_\-\/]+/g, "").toUpperCase();
