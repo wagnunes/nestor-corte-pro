@@ -5,6 +5,9 @@ import { ArrowRightLeft, Magnet, Move, Play, Redo2, RotateCw, Trash2, Undo2 } fr
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { NestingCanvas } from "@/components/cnc/NestingCanvas";
+import { lazy, Suspense } from "react";
+import type { View3DStyle } from "@/components/cnc/Nesting3DViewer";
+const Nesting3DViewer = lazy(() => import("@/components/cnc/Nesting3DViewer").then((m) => ({ default: m.Nesting3DViewer })));
 import { OffcutsPanel, toNestingOffcuts, useOffcuts } from "@/components/cnc/OffcutsPanel";
 import { fmt, round } from "@/lib/cnc/geometry";
 import { openPieceEditor, useCnc } from "@/lib/cnc/store";
@@ -71,6 +74,11 @@ function NestingPage() {
   const [moveTarget, setMoveTarget] = useState<number | null>(null);
   const [useStock, setUseStock] = useState(true);
   const offcuts = useOffcuts();
+  const [mode3d, setMode3d] = useState(false);
+  const [style3d, setStyle3d] = useState<View3DStyle>("textured");
+  const [ortho, setOrtho] = useState(false);
+  const [allSheets, setAllSheets] = useState(false);
+  const [view3d, setView3d] = useState<{ key: number; view: "iso" | "top" | "front" | "left" }>({ key: 0, view: "iso" });
 
   const run = async () => {
     if (!pieces.length) {
@@ -134,7 +142,27 @@ function NestingPage() {
       <PageHeader title="Nesting" />
       <div className="nesting-workspace grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
         <section className="nesting-center flex min-h-0 min-w-0 flex-col" aria-label="Visualização do nesting">
-          {sheet ? (
+          {sheet && <div className="mb-2 flex flex-wrap items-center gap-2" role="toolbar" aria-label="Modo de visualização">
+            <Button size="sm" variant={mode3d ? "outline" : "default"} onClick={() => setMode3d(false)}>2D Técnico</Button>
+            <Button size="sm" variant={mode3d ? "default" : "outline"} onClick={() => setMode3d(true)}>3D Realista</Button>
+            {mode3d && <>
+              <span className="mx-1 h-5 w-px bg-border" />
+              {(["textured", "solid", "wire"] as View3DStyle[]).map((s) => <Button key={s} size="sm" variant={style3d === s ? "secondary" : "ghost"} onClick={() => setStyle3d(s)}>{s === "textured" ? "Texturizado" : s === "solid" ? "Sólido" : "Aramado"}</Button>)}
+              <span className="mx-1 h-5 w-px bg-border" />
+              <Button size="sm" variant="ghost" onClick={() => setOrtho(!ortho)}>{ortho ? "Ortogonal" : "Perspectiva"}</Button>
+              {(["iso", "top", "front", "left"] as const).map((v) => <Button key={v} size="sm" variant="ghost" onClick={() => setView3d({ key: view3d.key + 1, view: v })}>{v === "iso" ? "Iso" : v === "top" ? "Topo" : v === "front" ? "Frente" : "Lateral"}</Button>)}
+              <span className="mx-1 h-5 w-px bg-border" />
+              <Button size="sm" variant={allSheets ? "secondary" : "ghost"} onClick={() => setAllSheets(!allSheets)}>{allSheets ? "Todas as chapas" : "Chapa atual"}</Button>
+              {!allSheets && nesting && nesting.sheets.length > 1 && <select aria-label="Chapa" value={activeSheetIdx} onChange={(e) => setSheetIdx(Number(e.target.value))} className="num rounded border border-border bg-card px-2 py-1 text-xs">{nesting.sheets.map((s, i) => <option key={s.index} value={i}>{sheetName(s)}</option>)}</select>}
+            </>}
+          </div>}
+          {sheet && mode3d ? (
+            <Suspense fallback={<div className="technical-viewer flex flex-1 items-center justify-center text-sm text-muted-foreground">Carregando 3D…</div>}>
+              <Nesting3DViewer sheets={nesting?.sheets ?? []} activeIndex={activeSheetIdx} showAll={allSheets} pieces={pieces} settings={project.settings}
+                selected={selected} onSelect={(id) => { setSelected(id); if (id && nesting) { const i = nesting.sheets.findIndex((s) => s.items.some((it) => it.instanceId === id)); if (i >= 0) setSheetIdx(i); } }}
+                style={style3d} ortho={ortho} viewKey={view3d} />
+            </Suspense>
+          ) : sheet ? (
             <NestingCanvas
               key={nesting?.createdAt}
               sheets={nesting?.sheets ?? []}
