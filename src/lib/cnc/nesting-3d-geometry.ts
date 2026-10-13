@@ -90,7 +90,9 @@ export function buildNestingPieceGeometry(piece: Piece, item: PlacedPiece, setti
       for (const attr of Object.values(g.attributes)) {
         for (let i = 0; i < attr.count; i += 3) for (let k = 0; k < attr.itemSize; k++) {
           const a = attr.array[(i + 1) * attr.itemSize + k];
-          attr.array[(i + 1) * attr.itemSize + k] = attr.array[(i + 2) * attr.itemSize + k];
+          const b = attr.array[(i + 2) * attr.itemSize + k];
+          if (a === undefined || b === undefined) continue;
+          attr.array[(i + 1) * attr.itemSize + k] = b;
           attr.array[(i + 2) * attr.itemSize + k] = a;
         }
       }

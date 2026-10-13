@@ -62,7 +62,7 @@ describe("real machining depth in nesting 3D", () => {
     expect(hit([operation({ face: "unknown" })], 50, 50)).toBeCloseTo(18);
   });
   it("keeps polygon pockets and existing large through cutouts", () => {
-    expect(hit([operation({ type: "POCKET", diameter: null, depth: 7, metadata: { points: JSON.stringify([{ x: 20, y: 20 }, { x: 80, y: 20 }, { x: 50, y: 80 }]) } })], 50, 40)).toBeCloseTo(11);
+    expect(hit([operation({ type: "POCKET", diameter: null, depth: 7, metadata: { points: "20,20 80,20 50,80" } })], 50, 40)).toBeCloseTo(11);
     expect(hit([operation({ diameter: 50, depth: 3 })], 50, 50)).toBeUndefined();
   });
   it("never mutates production inputs", () => {
