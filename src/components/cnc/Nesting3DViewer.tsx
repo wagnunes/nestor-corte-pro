@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { NestedSheet, Piece, ProjectSettings } from "@/lib/cnc/types";
-import { outerContour, cutoutContours } from "@/lib/cnc/nesting-shapes";
-import { isLargeHoleCut, toSheet } from "@/lib/cnc/dxf";
+import { buildNestingPieceGeometry } from "@/lib/cnc/nesting-3d-geometry";
 import { fetchNestingTextures, materialKey } from "@/lib/cnc/material-textures";
 import { sheetName } from "@/lib/cnc/sheet-naming";
 
@@ -60,7 +59,7 @@ export function Nesting3DViewer(p: Props) {
 
   // cena base
   useEffect(() => {
-    const el = host.current!;
+    const el = host.current; if (!el) return;
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     el.appendChild(renderer.domElement);
@@ -123,23 +122,23 @@ export function Nesting3DViewer(p: Props) {
     const selMat = new THREE.LineBasicMaterial({ color: "#3b82f6" });
     list.forEach((sheet) => {
       const sg = new THREE.Group(); sg.position.x = ox; c.group.add(sg);
-      const t = sheet.thickness ?? 18;
+      const t = sheet.thickness;
       // mesa/sobra da chapa
       const base = new THREE.Mesh(new THREE.BoxGeometry(sheet.width, sheet.height, 2),
         new THREE.MeshStandardMaterial({ color: "#5c6168", roughness: 0.9, wireframe: p.style === "wire" }));
       base.position.set(sheet.width / 2, sheet.height / 2, -1); sg.add(base);
       // rótulo
       const cv = document.createElement("canvas"); cv.width = 1024; cv.height = 128;
-      const g = cv.getContext("2d")!; g.fillStyle = "#f2f2f2"; g.font = "bold 64px sans-serif"; g.fillText(sheetName(sheet), 10, 88);
+      const g = cv.getContext("2d");
+      if (g) { g.fillStyle = "#f2f2f2"; g.font = "bold 64px sans-serif"; g.fillText(sheetName(sheet), 10, 88); }
       const lbl = new THREE.Mesh(new THREE.PlaneGeometry(1600, 200), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true }));
       lbl.position.set(800, sheet.height + 160, 0); sg.add(lbl);
       const tex = textures.get(materialKey(sheet.material ?? ""));
       sheet.items.forEach((item, idx) => {
         const piece = byId.get(item.pieceId); if (!piece) return;
-        const outer = outerContour(piece, item);
-        const shape = new THREE.Shape(outer.map((q) => new THREE.Vector2(q.x, q.y)));
-        for (const h of cutoutContours(piece, item, p.settings)) shape.holes.push(new THREE.Path(h.map((q) => new THREE.Vector2(q.x, q.y))));
-        const geo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 24 });
+        const thickness = t ?? piece.thickness;
+        if (thickness === null || !Number.isFinite(thickness) || thickness <= 0) return;
+        const geo = buildNestingPieceGeometry(piece, item, p.settings, thickness);
         let mat: THREE.Material;
         if (p.style === "textured" && tex) {
           const tt = tex.clone(); tt.needsUpdate = true;
@@ -148,28 +147,12 @@ export function Nesting3DViewer(p: Props) {
           if (item.rotation === 90 || item.rotation === 270) tt.rotation = Math.PI / 2;
           mat = new THREE.MeshStandardMaterial({ map: tt, roughness: 0.7 });
         } else mat = new THREE.MeshStandardMaterial({ color: p.style === "textured" ? "#d8c7a8" : color(idx), roughness: 0.7, wireframe: p.style === "wire" });
-        const mesh = new THREE.Mesh(geo, mat);
+        cutMat.wireframe = p.style === "wire";
+        const mesh = new THREE.Mesh(geo, [mat, cutMat]);
         mesh.userData["instanceId"] = item.instanceId; sg.add(mesh);
         const isSel = item.instanceId === p.selected;
         sg.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), isSel ? selMat : edgeMat));
         if (isSel) { const hl = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: "#3b82f6", transparent: true, opacity: 0.35 })); hl.userData["instanceId"] = item.instanceId; sg.add(hl); }
-        // usinagens: furos cegos e canais/rebaixos escavados (visual)
-        for (const op of piece.operations) {
-          if (isLargeHoleCut(op)) continue;
-          const d = Math.min(op.depth ?? 0, t); if (d <= 0) continue;
-          const z = op.face === "BOTTOM" ? d / 2 : t - d / 2 + 0.3;
-          if (op.diameter && op.x !== null && op.y !== null && (op.type === "HOLE" || op.type === "THROUGH_HOLE" || op.type === "BLIND_HOLE" || !op.width)) {
-            const c0 = toSheet(item, piece, op.x, op.y);
-            const m = new THREE.Mesh(new THREE.CylinderGeometry(op.diameter / 2, op.diameter / 2, d, 24), cutMat);
-            m.rotation.x = Math.PI / 2; m.position.set(c0.x, c0.y, z); m.userData["instanceId"] = item.instanceId; sg.add(m);
-          } else if (op.x !== null && op.y !== null && op.width && op.height && op.type !== "INNER_CUT" && op.type !== "CUT") {
-            const a = toSheet(item, piece, op.x, op.y), b = toSheet(item, piece, op.x + op.width, op.y + op.height);
-            const w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
-            if (w < 0.5 || h < 0.5) continue;
-            const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cutMat);
-            m.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, z); m.userData["instanceId"] = item.instanceId; sg.add(m);
-          }
-        }
       });
       ox += sheet.width + SHEET_SPACING;
     });
