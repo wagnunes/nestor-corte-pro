@@ -18,6 +18,19 @@ function hit(ops: CNCOperation[], x: number, y: number, bottom = false, placed =
 }
 
 describe("real machining depth in nesting 3D", () => {
+  it("maps core UVs proportionally in mm without changing laminate UVs", () => {
+    const geo = buildNestingPieceGeometry(piece([operation()]), item, settings, 18);
+    const pos = geo.getAttribute("position"), uv = geo.getAttribute("uv"), normal = geo.getAttribute("normal");
+    for (const group of geo.groups) for (let i = group.start; i < group.start + group.count; i++) {
+      expect(Number.isFinite(uv.getX(i)) && Number.isFinite(uv.getY(i))).toBe(true);
+      if (Math.abs(normal.getZ(i)) > 0.99) {
+        const scale = group.materialIndex === 1 ? 100 : 1;
+        expect(uv.getX(i)).toBeCloseTo(pos.getX(i) / scale);
+        expect(uv.getY(i)).toBeCloseTo(pos.getY(i) / scale);
+      } else if (group.materialIndex === 1) expect(uv.getY(i)).toBeCloseTo(pos.getZ(i) / 100);
+    }
+    geo.dispose();
+  });
   it("removes the top cap of Ø35 × 13 and leaves its floor at Z5", () => {
     expect(hit([operation()], 50, 50)).toBeCloseTo(5);
     expect(hit([operation()], 90, 50)).toBeCloseTo(18);

@@ -1,3 +1,6 @@
+/** Tom médio da referência cru_mdf.jpg enviada pelo usuário. */
+export const MDF_CORE_COLOR = "#cda884";
+
 /** Paleta única dos desenhos técnicos exportáveis (SVG/HTML, sem dependência do tema da interface). */
 export const PRINT_TECHNICAL_PALETTE = {
   canvas: "#f3f5f6",

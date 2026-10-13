@@ -5,6 +5,8 @@ import type { NestedSheet, Piece, ProjectSettings } from "@/lib/cnc/types";
 import { buildNestingPieceGeometry } from "@/lib/cnc/nesting-3d-geometry";
 import { fetchNestingTextures, materialKey } from "@/lib/cnc/material-textures";
 import { sheetName } from "@/lib/cnc/sheet-naming";
+import mdfCoreAsset from "@/assets/cru_mdf.jpg.asset.json";
+import { MDF_CORE_COLOR } from "@/lib/cnc/visual-palette";
 
 export type View3DStyle = "textured" | "solid" | "wire";
 
@@ -23,6 +25,24 @@ interface Props {
 
 const SHEET_SPACING = 300;
 
+function disposeGroup(group: THREE.Group, retained: Set<THREE.Texture>) {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const maps = new Set<THREE.Texture>();
+  group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh || o instanceof THREE.LineSegments)) return;
+    geometries.add(o.geometry);
+    for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+      materials.add(mat);
+      if ("map" in mat && mat.map instanceof THREE.Texture && !retained.has(mat.map)) maps.add(mat.map);
+    }
+  });
+  geometries.forEach((g) => g.dispose());
+  materials.forEach((m) => m.dispose());
+  maps.forEach((t) => t.dispose());
+  group.clear();
+}
+
 function color(i: number) {
   return new THREE.Color().setHSL(((i * 137.508) % 360) / 360, 0.5, 0.58);
 }
@@ -35,8 +55,25 @@ export function Nesting3DViewer(p: Props) {
     controls: OrbitControls; group: THREE.Group; box: THREE.Box3; render: () => void;
   } | null>(null);
   const [textures, setTextures] = useState<Map<string, THREE.Texture>>(new Map());
+  const [coreTexture, setCoreTexture] = useState<THREE.Texture | null>(null);
+  const retainedTextures = useRef(new Set<THREE.Texture>());
+  retainedTextures.current = new Set([...textures.values(), ...(coreTexture ? [coreTexture] : [])]);
   const propsRef = useRef(p);
   propsRef.current = p;
+
+  useEffect(() => {
+    let alive = true;
+    const texture = new THREE.TextureLoader().load(mdfCoreAsset.url, (loaded) => {
+      if (!alive) { loaded.dispose(); return; }
+      loaded.colorSpace = THREE.SRGBColorSpace;
+      loaded.wrapS = loaded.wrapT = THREE.RepeatWrapping;
+      setCoreTexture(loaded);
+    }, undefined, () => {
+      texture.dispose();
+      if (alive) setCoreTexture(null);
+    });
+    return () => { alive = false; texture.dispose(); };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -105,19 +142,24 @@ export function Nesting3DViewer(p: Props) {
     renderer.domElement.addEventListener("pointerdown", onDown);
     renderer.domElement.addEventListener("pointerup", onUp);
     return () => {
-      ro.disconnect(); controls.dispose(); renderer.dispose(); el.removeChild(renderer.domElement); ctx.current = null;
+      ro.disconnect(); controls.dispose(); disposeGroup(group, retainedTextures.current); renderer.dispose(); el.removeChild(renderer.domElement); ctx.current = null;
     };
   }, []);
 
   // geometria
   useEffect(() => {
     const c = ctx.current; if (!c) return;
-    c.group.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) { o.geometry.dispose(); } });
-    c.group.clear();
+    disposeGroup(c.group, retainedTextures.current);
     const byId = new Map(p.pieces.map((x) => [x.id, x]));
     const list = p.showAll ? p.sheets : p.sheets.filter((_, i) => i === p.activeIndex);
     let ox = 0;
-    const cutMat = new THREE.MeshStandardMaterial({ color: "#2a1d12", roughness: 1 });
+    const useCoreTexture = p.style === "textured" && coreTexture !== null;
+    const cutMat = new THREE.MeshStandardMaterial({
+      // White multiplier preserves the uploaded photograph's colors.
+      color: useCoreTexture ? new THREE.Color(1, 1, 1) : MDF_CORE_COLOR,
+      map: useCoreTexture ? coreTexture : null, roughness: 1, metalness: 0,
+      wireframe: p.style === "wire",
+    });
     const edgeMat = new THREE.LineBasicMaterial({ color: p.style === "wire" ? "#9fe0b0" : "#202020" });
     const selMat = new THREE.LineBasicMaterial({ color: "#3b82f6" });
     list.forEach((sheet) => {
@@ -147,7 +189,6 @@ export function Nesting3DViewer(p: Props) {
           if (item.rotation === 90 || item.rotation === 270) tt.rotation = Math.PI / 2;
           mat = new THREE.MeshStandardMaterial({ map: tt, roughness: 0.7 });
         } else mat = new THREE.MeshStandardMaterial({ color: p.style === "textured" ? "#d8c7a8" : color(idx), roughness: 0.7, wireframe: p.style === "wire" });
-        cutMat.wireframe = p.style === "wire";
         const mesh = new THREE.Mesh(geo, [mat, cutMat]);
         mesh.userData["instanceId"] = item.instanceId; sg.add(mesh);
         const isSel = item.instanceId === p.selected;
@@ -158,7 +199,7 @@ export function Nesting3DViewer(p: Props) {
     });
     c.box.setFromObject(c.group);
     c.render();
-  }, [p.sheets, p.activeIndex, p.showAll, p.pieces, p.settings, p.selected, p.style, textures]);
+  }, [p.sheets, p.activeIndex, p.showAll, p.pieces, p.settings, p.selected, p.style, textures, coreTexture]);
 
   // câmera: projeção e vistas
   const fitKey = `${p.showAll}|${p.activeIndex}|${p.sheets.length}`;
