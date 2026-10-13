@@ -24,6 +24,16 @@ export interface Promob3DPart {
   kind: string;
   module: string;
   moduleId: string;
+  appearanceSource?: "original" | "catalog" | "missing";
+  textureKey?: string | undefined;
+  edgeTextureKey?: string | undefined;
+}
+
+export interface SceneTexture {
+  /** Bounded raster copy, not a private Storage URL. */
+  image: string;
+  aspect: number;
+  grainDirection: string;
 }
 
 export interface Promob3DScene {
@@ -32,6 +42,7 @@ export interface Promob3DScene {
   materialNames: Record<string, string>;
   unknownMaterials: string[];
   entityCount: number;
+  textures?: Record<string, SceneTexture>;
 }
 
 const MAX_XML = 80 * 1024 * 1024;
@@ -105,12 +116,12 @@ export async function promobZipXml(buffer: ArrayBuffer): Promise<string> {
   return decoder.decode(out).replace(/^\uFEFF/, "");
 }
 
-const PALETTE: Record<string, { name: string; rgb: [number, number, number] }> = {
-  cru_mdf: { name: "MDF cru", rgb: [174, 143, 99] },
-  branco_tx_mdf: { name: "Branco TX MDF", rgb: [246, 246, 242] },
-  guararapes_savana: { name: "Guararapes Savana", rgb: [157, 130, 102] },
-  berneck_opera: { name: "Berneck Ópera", rgb: [130, 127, 122] },
-  esquadria: { name: "Esquadria · aproximação", rgb: [242, 242, 242] },
+const MATERIAL_NAMES: Record<string, string> = {
+  cru_mdf: "MDF cru",
+  branco_tx_mdf: "Branco TX MDF",
+  guararapes_savana: "Guararapes Savana",
+  berneck_opera: "Berneck Ópera",
+  esquadria: "Esquadria",
 };
 
 export function parsePromobSceneRoot(root: Element): Promob3DScene {
@@ -125,7 +136,7 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
     let found: string | null = null;
     const visit = (m: Element) => {
       const type = attr(m, "IDMODELTYPE");
-      if (PALETTE[type]) { found = type; return; }
+      if (MATERIAL_NAMES[type]) { found = type; return; }
       const list = children(m, "MODEL");
       if (!list.length && !/faces_|bordas_/.test(type)) found = type;
       for (const c of list) { visit(c); if (found) return; }
@@ -134,12 +145,9 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
     return found as string | null;
   }
   function color(id: string): [number, number, number] {
-    if (PALETTE[id]) { names[id] = PALETTE[id].name; return PALETTE[id].rgb; }
-    names[id] = id === "nao_identificado" ? "Material não identificado" : id.replaceAll("_", " ");
+    names[id] = MATERIAL_NAMES[id] ?? (id === "nao_identificado" ? "Material não identificado" : id.replaceAll("_", " "));
     unknown.add(id);
-    const t = id.toLowerCase();
-    return /branco|white/.test(t) ? [246, 246, 242] : /preto|black/.test(t) ? [48, 48, 48]
-      : /cinza|grey|gray/.test(t) ? [145, 145, 145] : /madeira|carvalho|oak|nogueira|walnut|savana/.test(t) ? [164, 132, 93] : [172, 178, 184];
+    return [190, 194, 197];
   }
   function add(e: Element, lo: number[], hi: number[], material: string, edgeMaterial: string, kind = "painel") {
     if (parts.length >= MAX_PARTS) throw new Error("O projeto excede o limite de 15.000 peças.");
@@ -168,7 +176,7 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
       description: cleanDescription(attr(attributes.find((x) => attr(x, "ID") === "DESCRIPTION"), "VALUE")),
       dimensions: { WIDTH: attr(dims, "WIDTH", "0"), HEIGHT: attr(dims, "HEIGHT", "0"), DEPTH: attr(dims, "DEPTH", "0") },
       size: [Math.abs(hi[0] - lo[0]), Math.abs(hi[1] - lo[1]), Math.abs(hi[2] - lo[2])],
-      vertices, color: col, edgeColor: ecol, material, edgeMaterial, materialName: names[material], kind,
+      vertices, color: col, edgeColor: ecol, material, edgeMaterial, materialName: names[material], kind, appearanceSource: "missing",
       module: currentModule, moduleId: currentModuleId,
     });
   }

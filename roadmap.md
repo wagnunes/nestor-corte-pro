@@ -28,3 +28,5 @@
 - [x] Manter câmera em miniatura no topo da montagem pública, leitura contínua e destaque da peça no projeto completo — validado com cena e câmera simuladas em retrato e paisagem; câmera física ainda não conferida.
 - [x] .TAP: coordenadas negativas a partir do ponto zero para TurboDuo (opção por pós)
 - [x] Exibir os logos enviados de CSV e PDF ao fundo dos respectivos banners de importação, preservando JSON/RHEX e os controles.
+- [x] Resolver cores e texturas do Ambiente 3D pelo catálogo exato, ajustar iluminação e transportar cópias de imagens em novos links — 312 testes e cena sintética conferidos no computador/celular.
+- [ ] Conferir extração de cores/imagens originais e fidelidade com o projeto real — depende de arquivo .promob de referência; os anexos disponíveis não contêm .promob/.ambient3d. Consulta ao catálogo e criação do link com conta real dependem do acesso ao Supabase externo.

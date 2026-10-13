@@ -74,7 +74,7 @@ function MontagemPage() {
         </div>
       </header>
       <div className="relative min-h-[42dvh] flex-1 sm:min-h-0">
-        <Ambiente3DViewer parts={parts} selected={selected} hidden={new Set()} activeModule="" explode={explode} xray={xray} colorMode="material" resetKey={resetKey} onSelect={setSelected} />
+        <Ambiente3DViewer parts={parts} textures={scene.textures} selected={selected} hidden={new Set()} activeModule="" explode={explode} xray={xray} colorMode="material" resetKey={resetKey} onSelect={setSelected} />
         {scan && (
           <div className="absolute left-3 top-3 z-20 w-40 rounded border border-border bg-card p-2 shadow-lg landscape:w-32" aria-label="Leitura contínua de etiquetas">
             <div className="mb-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 text-xs font-semibold">
