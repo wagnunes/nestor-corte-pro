@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import type { Promob3DScene } from "@/lib/cnc/promob-3d";
 import { findPartByCode } from "@/lib/cnc/shared-scene";
+import { sanitizeCalibrations } from "@/lib/cnc/scene-appearance";
 
 export const Route = createFileRoute("/montagem/$token")({
   ssr: false,
@@ -74,7 +75,7 @@ function MontagemPage() {
         </div>
       </header>
       <div className="relative min-h-[42dvh] flex-1 sm:min-h-0">
-        <Ambiente3DViewer parts={parts} textures={scene.textures} selected={selected} hidden={new Set()} activeModule="" explode={explode} xray={xray} colorMode="material" resetKey={resetKey} onSelect={setSelected} />
+        <Ambiente3DViewer parts={parts} textures={scene.textures} calibrations={sanitizeCalibrations(scene.calibrations)} materialNames={scene.materialNames} selected={selected} hidden={new Set()} activeModule="" explode={explode} xray={xray} colorMode="material" resetKey={resetKey} onSelect={setSelected} />
         {scan && (
           <div className="absolute left-3 top-3 z-20 w-40 rounded border border-border bg-card p-2 shadow-lg landscape:w-32" aria-label="Leitura contínua de etiquetas">
             <div className="mb-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 text-xs font-semibold">
