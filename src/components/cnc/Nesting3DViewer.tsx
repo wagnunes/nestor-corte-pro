@@ -158,11 +158,11 @@ export function Nesting3DViewer(p: Props) {
           if (isLargeHoleCut(op)) continue;
           const d = Math.min(op.depth ?? 0, t); if (d <= 0) continue;
           const z = op.face === "BOTTOM" ? d / 2 : t - d / 2 + 0.3;
-          if (op.diameter && op.x !== null && op.y !== null && (op.type === "HOLE" || op.type === "DRILL" || !op.width)) {
+          if (op.diameter && op.x !== null && op.y !== null && (op.type === "HOLE" || op.type === "THROUGH_HOLE" || op.type === "BLIND_HOLE" || !op.width)) {
             const c0 = toSheet(item, piece, op.x, op.y);
             const m = new THREE.Mesh(new THREE.CylinderGeometry(op.diameter / 2, op.diameter / 2, d, 24), cutMat);
             m.rotation.x = Math.PI / 2; m.position.set(c0.x, c0.y, z); m.userData.instanceId = item.instanceId; sg.add(m);
-          } else if (op.x !== null && op.y !== null && op.width && op.height && op.type !== "INNER_CUT") {
+          } else if (op.x !== null && op.y !== null && op.width && op.height && op.type !== "INNER_CUT" && op.type !== "CUT") {
             const a = toSheet(item, piece, op.x, op.y), b = toSheet(item, piece, op.x + op.width, op.y + op.height);
             const w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
             if (w < 0.5 || h < 0.5) continue;
