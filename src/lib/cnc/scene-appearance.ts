@@ -123,7 +123,7 @@ const clamp = (v: unknown, lo: number, hi: number, d: number) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
 
 export function sanitizeCalibration(v: unknown): SceneMaterialCalibration {
-  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const o = (v && typeof v === "object" ? v : {}) as Partial<Record<keyof SceneMaterialCalibration, unknown>>;
   return {
     brightness: clamp(o.brightness, 0.5, 1.5, 1),
     contrast: clamp(o.contrast, 0.5, 1.5, 1),
