@@ -1,11 +1,13 @@
 // @ts-nocheck -- geometria portada do Sofistkato 3D com índices fixos (vértices 0..7, eixos 0..2)
 import { useEffect, useMemo, useRef } from "react";
-import type { Promob3DPart } from "@/lib/cnc/promob-3d";
+import type { Promob3DPart, SceneTexture } from "@/lib/cnc/promob-3d";
+import { safeSceneTexture, MAX_SCENE_TEXTURES, MAX_SCENE_TEXTURE_CHARS } from "@/lib/cnc/scene-appearance";
 
 export type ColorMode = "material" | "piece";
 
 interface Props {
   parts: Promob3DPart[];
+  textures?: Record<string, SceneTexture>;
   selected: number;
   hidden: Set<number>;
   activeModule: string;
@@ -26,9 +28,11 @@ const FACES = [
 ];
 const EDGES = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
 
-const VS = `attribute vec3 p;attribute vec3 n;attribute vec4 c;uniform mat4 m;uniform float flat_;varying vec4 col;
-void main(){gl_Position=m*vec4(p,1.0);vec3 L=normalize(vec3(0.4,-0.6,0.8));float d=flat_>0.5?1.0:0.55+0.45*abs(dot(normalize(n),L));col=vec4(c.rgb*d,c.a);}`;
-const FS = `precision mediump float;varying vec4 col;void main(){gl_FragColor=col;}`;
+const VS = `attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;uniform mat4 m;uniform float flat_;varying vec4 col;varying vec2 texUV;varying float light;
+void main(){gl_Position=m*vec4(p,1.0);vec3 L=normalize(vec3(0.4,-0.6,0.8));light=flat_>0.5?1.0:0.78+0.22*abs(dot(normalize(n),L));col=c;texUV=uv;}`;
+const FS = `precision mediump float;varying vec4 col;varying vec2 texUV;varying float light;uniform sampler2D image;uniform float textured;uniform float flat_;
+void main(){vec3 base=textured>0.5?texture2D(image,fract(texUV)).rgb:col.rgb;
+vec3 shaded=pow(pow(base,vec3(2.2))*light,vec3(1.0/2.2));gl_FragColor=vec4(flat_>0.5?base:shaded,col.a);}`;
 
 export function pieceColor(i: number): [number, number, number] {
   const h = ((i * 137.508) % 360) / 60, c = 0.62, x = c * (1 - Math.abs((h % 2) - 1)), m = 0.24;
@@ -80,8 +84,33 @@ export function Ambiente3DViewer(props: Props) {
     const pr = gl.createProgram()!;
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
     const aP = gl.getAttribLocation(pr, "p"), aN = gl.getAttribLocation(pr, "n"), aC = gl.getAttribLocation(pr, "c");
+    const aUV = gl.getAttribLocation(pr, "uv");
     const uM = gl.getUniformLocation(pr, "m"), uF = gl.getUniformLocation(pr, "flat_");
+    const uT = gl.getUniformLocation(pr, "textured");
+    gl.uniform1i(gl.getUniformLocation(pr, "image"), 0);
     const buf = gl.createBuffer();
+    const gpuTextures = new Map<string, WebGLTexture>();
+    const images: HTMLImageElement[] = [];
+    let disposed = false, textureChars = 0;
+    for (const [key, resource] of Object.entries(propsRef.current.textures ?? {}).slice(0, MAX_SCENE_TEXTURES)) {
+      if (!safeSceneTexture(resource) || textureChars + resource.image.length > MAX_SCENE_TEXTURE_CHARS) continue;
+      textureChars += resource.image.length;
+      const img = new Image(); images.push(img);
+      img.onload = () => {
+        if (disposed) return;
+        const tex = gl.createTexture();
+        if (!tex) return;
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gpuTextures.set(key, tex); frame(false);
+      };
+      img.src = resource.image;
+    }
 
     function matrix() {
       const c = cam.current, w = canvas.width, h = canvas.height;
@@ -100,7 +129,7 @@ export function Ambiente3DViewer(props: Props) {
     function geometry(pickMode: boolean) {
       const P = propsRef.current;
       const center = P.parts.length ? bounds.center : [0, 0, 0];
-      const solid: number[] = [], trans: number[] = [], lines: number[] = [];
+      const solid = new Map<string, number[]>(), trans = new Map<string, number[]>(), lines: number[] = [];
       P.parts.forEach((part, i) => {
         if (P.hidden.has(i)) return;
         if (P.activeModule && (part.moduleId || "Sem módulo") !== P.activeModule) return;
@@ -115,30 +144,54 @@ export function Ambiente3DViewer(props: Props) {
         if (pickMode) rgb = [((i + 1) & 255), ((i + 1) >> 8) & 255, ((i + 1) >> 16) & 255].map((x) => x / 255);
         else rgb = (sel ? [59, 130, 246] : P.colorMode === "piece" ? pieceColor(i) : part.color).map((x) => x / 255);
         const alpha = pickMode || !P.xray || sel ? 1 : 0.14;
-        const target = alpha < 1 ? trans : solid;
-        for (const f of FACES) {
+        const batches = alpha < 1 ? trans : solid;
+        const thinAxis = part.size.indexOf(Math.min(...part.size));
+        for (const [faceIndex, f] of FACES.entries()) {
+          const faceAxis = Math.floor(faceIndex / 2);
+          const broad = faceAxis === thinAxis;
+          const key = !pickMode && !sel && P.colorMode === "material" ? (broad ? part.textureKey : part.edgeTextureKey) ?? "" : "";
+          const resource = P.textures?.[key];
+          const activeKey = gpuTextures.has(key) ? key : "";
+          const target = batches.get(activeKey) ?? []; batches.set(activeKey, target);
+          const faceRgb = !pickMode && !sel && P.colorMode === "material" && !broad ? part.edgeColor.map((x) => x / 255) : rgb;
+          const axes = [0, 1, 2].filter((axis) => axis !== faceAxis);
+          // Local coordinates follow the panel rotation, not world axes.
+          if (resource?.grainDirection === "vertical" && part.size[axes[0]] > part.size[axes[1]]) axes.reverse();
+          if (resource?.grainDirection === "horizontal" && part.size[axes[0]] < part.size[axes[1]]) axes.reverse();
+          const aspect = resource?.aspect ?? 1;
+          const tileHeight = Math.max(...part.size) / Math.max(1, aspect);
+          const tileWidth = tileHeight * aspect;
           const [a, b, c] = [vs[f[0]], vs[f[1]], vs[f[2]]];
           const e1 = b.map((x, k) => x - a[k]), e2 = c.map((x, k) => x - a[k]);
           const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-          for (const k of [f[0], f[1], f[2], f[0], f[2], f[3]]) target.push(...vs[k], ...n, ...rgb, alpha);
+          for (const k of [f[0], f[1], f[2], f[0], f[2], f[3]]) {
+            const local = [k >> 2, (k >> 1) & 1, k & 1];
+            target.push(...vs[k], ...n, ...faceRgb, alpha,
+              local[axes[0]] * part.size[axes[0]] / tileWidth,
+              local[axes[1]] * part.size[axes[1]] / tileHeight);
+          }
         }
         if (!pickMode) {
           const ec = sel ? [0.1, 0.3, 0.9] : [0.15, 0.17, 0.2];
-          for (const [a, b] of EDGES) lines.push(...vs[a], 0, 0, 1, ...ec, 1, ...vs[b], 0, 0, 1, ...ec, 1);
+          for (const [a, b] of EDGES) lines.push(...vs[a], 0, 0, 1, ...ec, 1, 0, 0, ...vs[b], 0, 0, 1, ...ec, 1, 0, 0);
         }
       });
       return { solid, trans, lines };
     }
 
-    function draw(data: number[], mode: number) {
+    function draw(data: number[], mode: number, textureKey = "") {
       if (!data.length) return;
+      const texture = gpuTextures.get(textureKey);
+      gl.uniform1f(uT, texture ? 1 : 0);
+      if (texture) gl.bindTexture(gl.TEXTURE_2D, texture);
       gl!.bindBuffer(gl!.ARRAY_BUFFER, buf);
       gl!.bufferData(gl!.ARRAY_BUFFER, new Float32Array(data), gl!.DYNAMIC_DRAW);
-      const st = 40;
+      const st = 48;
       gl!.enableVertexAttribArray(aP); gl!.vertexAttribPointer(aP, 3, gl!.FLOAT, false, st, 0);
       gl!.enableVertexAttribArray(aN); gl!.vertexAttribPointer(aN, 3, gl!.FLOAT, false, st, 12);
       gl!.enableVertexAttribArray(aC); gl!.vertexAttribPointer(aC, 4, gl!.FLOAT, false, st, 24);
-      gl!.drawArrays(mode, 0, data.length / 10);
+      gl.enableVertexAttribArray(aUV); gl.vertexAttribPointer(aUV, 2, gl.FLOAT, false, st, 40);
+      gl!.drawArrays(mode, 0, data.length / 12);
     }
 
     function frame(pickMode: boolean) {
@@ -155,13 +208,13 @@ export function Ambiente3DViewer(props: Props) {
       const g = geometry(pickMode);
       gl!.uniform1f(uF, pickMode ? 1 : 0);
       gl!.disable(gl!.BLEND);
-      draw(g.solid, gl!.TRIANGLES);
+      for (const [key, data] of g.solid) draw(data, gl.TRIANGLES, key);
       if (!pickMode) {
         gl!.uniform1f(uF, 1);
         draw(g.lines, gl!.LINES);
         gl!.uniform1f(uF, 0);
         gl!.enable(gl!.BLEND); gl!.blendFunc(gl!.SRC_ALPHA, gl!.ONE_MINUS_SRC_ALPHA); gl!.depthMask(false);
-        draw(g.trans, gl!.TRIANGLES);
+        for (const [key, data] of g.trans) draw(data, gl.TRIANGLES, key);
         gl!.depthMask(true);
       }
     }
@@ -244,11 +297,15 @@ export function Ambiente3DViewer(props: Props) {
     canvas.addEventListener("pointerup", up); canvas.addEventListener("wheel", wheel, { passive: false });
     canvas.addEventListener("contextmenu", ctx);
     return () => {
+      disposed = true;
+      for (const img of images) { img.onload = null; img.src = ""; }
+      for (const tex of gpuTextures.values()) gl.deleteTexture(tex);
+      gl.deleteBuffer(buf); gl.deleteProgram(pr);
       ro.disconnect();
       canvas.removeEventListener("pointerdown", down); canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up); canvas.removeEventListener("wheel", wheel); canvas.removeEventListener("contextmenu", ctx);
     };
-  }, [bounds]);
+  }, [bounds, props.textures]);
 
   useEffect(() => {
     const p = props.parts[props.selected];

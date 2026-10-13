@@ -12,6 +12,8 @@ import { findPartByCode, sharedSceneUrl } from "@/lib/cnc/shared-scene";
 import { qrSvg } from "@/lib/cnc/labels";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
+import { fetchNestingTextures } from "@/lib/cnc/material-textures";
+import { resolveSceneAppearance } from "@/lib/cnc/scene-appearance";
 
 export const Route = createFileRoute("/_authenticated/ambiente-3d")({
   ssr: false,
@@ -54,8 +56,12 @@ function Ambiente3DPage() {
     if (!f) return;
     setBusy(true);
     try {
-      const s = await readPromobFile(f);
-      setScene(s); setFileName(f.name); setSelected(-1); setHidden(new Set()); setActiveModule(""); setExplode(0);
+      const imported = await readPromobFile(f);
+      let catalog: Awaited<ReturnType<typeof fetchNestingTextures>> = [];
+      try { catalog = await fetchNestingTextures(); }
+      catch { toast.warning("Não foi possível consultar as texturas. Materiais sem referência serão exibidos em tom neutro."); }
+      const s = await resolveSceneAppearance(imported, catalog);
+      setScene(s); setFileName(f.name); setSelected(-1); setHidden(new Set()); setActiveModule(""); setExplode(0); setShareUrl("");
       toast.success(`${s.parts.length} peça(s) lidas de ${f.name}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível ler o arquivo.");
@@ -88,7 +94,8 @@ function Ambiente3DPage() {
   function locate(code: string) {
     const i = findPartByCode(parts, code);
     if (i < 0) { toast.error(`Peça "${code}" não encontrada neste ambiente`); return; }
-    const p = parts[i]!;
+    const p = parts[i];
+    if (!p) return;
     setActiveModule(p.moduleId || "Sem módulo");
     setHidden((h) => { if (!h.has(i)) return h; const n = new Set(h); n.delete(i); return n; });
     setSelected(i); setFocusKey((k) => k + 1);
@@ -174,7 +181,7 @@ function Ambiente3DPage() {
             </ul>
           </aside>
           <div className="relative min-h-0 overflow-hidden rounded-lg border border-border">
-            <Ambiente3DViewer parts={parts} selected={selected} hidden={hidden} activeModule={activeModule} explode={explode} xray={xray} colorMode={colorMode} resetKey={resetKey} focusKey={focusKey} onSelect={setSelected} />
+            <Ambiente3DViewer parts={parts} textures={scene.textures} selected={selected} hidden={hidden} activeModule={activeModule} explode={explode} xray={xray} colorMode={colorMode} resetKey={resetKey} focusKey={focusKey} onSelect={setSelected} />
             <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/80 px-2 py-1 text-xs text-muted-foreground">
               Arrastar: girar · Botão direito/Shift: mover · Roda: zoom · Clique: selecionar
             </div>
@@ -187,13 +194,14 @@ function Ambiente3DPage() {
                 {sel.description ? <Info k="Descrição" v={sel.description} /> : null}
                 <Info k="Medidas (mm)" v={[...sel.size].sort((a, b) => b - a).map((x) => Math.round(x * 10) / 10).join(" × ")} />
                 <Info k="Material" v={sel.materialName} />
+                <Info k="Referência visual" v={sel.appearanceSource === "original" ? "Projeto importado" : sel.appearanceSource === "catalog" ? "Catálogo de texturas" : "NÃO INFORMADO"} />
                 <Info k="Fita" v={scene.materialNames[sel.edgeMaterial] ?? sel.edgeMaterial} />
                 <Info k="Módulo" v={sel.module} />
                 <Button size="sm" variant="outline" onClick={() => toggleHidden(selected)}>{hidden.has(selected) ? "Mostrar peça" : "Ocultar peça"}</Button>
               </>
             ) : <p className="text-muted-foreground">Clique numa peça no 3D ou na lista.</p>}
             {scene.unknownMaterials.length > 0 && (
-              <p className="mt-auto text-xs text-muted-foreground">Materiais sem cor cadastrada: {scene.unknownMaterials.length} (cor aproximada).</p>
+              <p className="mt-auto text-xs text-muted-foreground">Materiais sem referência visual: {scene.unknownMaterials.length}.</p>
             )}
           </aside>
         </div>

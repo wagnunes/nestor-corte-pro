@@ -24,6 +24,16 @@ export interface Promob3DPart {
   kind: string;
   module: string;
   moduleId: string;
+  appearanceSource?: "original" | "catalog" | "missing";
+  textureKey?: string;
+  edgeTextureKey?: string;
+}
+
+export interface SceneTexture {
+  /** Bounded raster copy, not a private Storage URL. */
+  image: string;
+  aspect: number;
+  grainDirection: string;
 }
 
 export interface Promob3DScene {
@@ -32,6 +42,7 @@ export interface Promob3DScene {
   materialNames: Record<string, string>;
   unknownMaterials: string[];
   entityCount: number;
+  textures?: Record<string, SceneTexture>;
 }
 
 const MAX_XML = 80 * 1024 * 1024;
@@ -134,12 +145,9 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
     return found as string | null;
   }
   function color(id: string): [number, number, number] {
-    if (PALETTE[id]) { names[id] = PALETTE[id].name; return PALETTE[id].rgb; }
-    names[id] = id === "nao_identificado" ? "Material não identificado" : id.replaceAll("_", " ");
+    names[id] = PALETTE[id]?.name ?? (id === "nao_identificado" ? "Material não identificado" : id.replaceAll("_", " "));
     unknown.add(id);
-    const t = id.toLowerCase();
-    return /branco|white/.test(t) ? [246, 246, 242] : /preto|black/.test(t) ? [48, 48, 48]
-      : /cinza|grey|gray/.test(t) ? [145, 145, 145] : /madeira|carvalho|oak|nogueira|walnut|savana/.test(t) ? [164, 132, 93] : [172, 178, 184];
+    return [190, 194, 197];
   }
   function add(e: Element, lo: number[], hi: number[], material: string, edgeMaterial: string, kind = "painel") {
     if (parts.length >= MAX_PARTS) throw new Error("O projeto excede o limite de 15.000 peças.");
@@ -168,7 +176,7 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
       description: cleanDescription(attr(attributes.find((x) => attr(x, "ID") === "DESCRIPTION"), "VALUE")),
       dimensions: { WIDTH: attr(dims, "WIDTH", "0"), HEIGHT: attr(dims, "HEIGHT", "0"), DEPTH: attr(dims, "DEPTH", "0") },
       size: [Math.abs(hi[0] - lo[0]), Math.abs(hi[1] - lo[1]), Math.abs(hi[2] - lo[2])],
-      vertices, color: col, edgeColor: ecol, material, edgeMaterial, materialName: names[material], kind,
+      vertices, color: col, edgeColor: ecol, material, edgeMaterial, materialName: names[material], kind, appearanceSource: "missing",
       module: currentModule, moduleId: currentModuleId,
     });
   }
