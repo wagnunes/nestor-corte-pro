@@ -42,6 +42,13 @@ const child = (e: Element | null | undefined, name: string) =>
 const children = (e: Element | null | undefined, name: string) =>
   e ? Array.from(e.children).filter((c) => c.localName === name) : [];
 const attr = (e: Element | null | undefined, k: string, fallback = "") => e?.getAttribute(k) ?? fallback;
+/** Remove macros do Promob não preenchidas (ex.: "#DESC_AMB#!#DESC_AGR#") da descrição da peça. */
+function cleanDescription(v: string | undefined): string {
+  return (v ?? "")
+    .replace(/#[A-Za-z_]+#/g, " ")
+    .replace(/[\s!|]+/g, " ")
+    .trim();
+}
 function num(e: Element | null | undefined, k: string, fallback = 0) {
   const v = Number(attr(e, k, String(fallback)));
   if (!Number.isFinite(v)) throw new Error("O projeto contém dimensões ou posições inválidas.");
