@@ -67,7 +67,7 @@ export async function imageAverageColor(file: File): Promise<string> {
 }
 
 /** Cria ou substitui a textura do catálogo pelo nome exato do material. */
-export async function uploadMaterialTexture(input: { name: string; file: File; colorHex: string; grain: "vertical" | "horizontal" | "none"; existingId?: string; existingPath?: string | null }): Promise<string> {
+export async function uploadMaterialTexture(input: { name: string; file: File; colorHex: string; grain: "vertical" | "horizontal" | "none"; existingId?: string | undefined; existingPath?: string | null | undefined }): Promise<string> {
   const { file } = input;
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Use JPG, PNG ou WEBP");
   if (file.size > 8 * 1024 * 1024) throw new Error("Imagem acima de 8 MB");

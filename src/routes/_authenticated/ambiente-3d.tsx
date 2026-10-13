@@ -107,7 +107,7 @@ function Ambiente3DPage() {
       const id = await uploadMaterialTexture({ name: activeMaterialName, file: texFile, colorHex: texColor, grain: texGrain, existingId: ex?.id, existingPath: ex?.texture_path });
       catalog = await fetchNestingTextures();
       const textures = { ...(scene.textures ?? {}) }; delete textures[`catalog:${id}`];
-      const prepared: Promob3DScene = { ...scene, textures, parts: scene.parts.map((p) => materialKey(p.materialName || "") === activeCalKey ? { ...p, appearanceSource: undefined } : p) };
+      const prepared: Promob3DScene = { ...scene, textures, parts: scene.parts.map((p) => materialKey(p.materialName || "") === activeCalKey ? { ...p, appearanceSource: "catalog" as const } : p) };
       setScene(await resolveSceneAppearance(prepared, catalog));
       setTexFile(null); setShareUrl("");
       toast.success(`Textura de ${activeMaterialName} importada`);
