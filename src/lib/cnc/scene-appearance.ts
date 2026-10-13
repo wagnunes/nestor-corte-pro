@@ -8,7 +8,7 @@ export const MAX_SCENE_TEXTURES = 32;
 export const MAX_TEXTURE_CHARS = 180_000;
 export const MAX_SCENE_TEXTURE_CHARS = 4_000_000;
 
-export function safeSceneTexture(value: SceneTexture | undefined): value is SceneTexture {
+export function safeSceneTexture(value: SceneTexture | null | undefined): value is SceneTexture {
   return !!value && typeof value.image === "string" && value.image.length <= MAX_TEXTURE_CHARS &&
     /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(value.image) &&
     Number.isFinite(value.aspect) && value.aspect > 0 && value.aspect <= 100;
