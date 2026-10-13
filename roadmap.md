@@ -32,4 +32,4 @@
 - [ ] Conferir extração de cores/imagens originais e fidelidade com o projeto real — depende de arquivo .promob de referência; os anexos disponíveis não contêm .promob/.ambient3d. Consulta ao catálogo e criação do link com conta real dependem do acesso ao Supabase externo.
 - [x] Representar cavidades reais de furos e rasgos no Nesting 3D, sem alterar exportações — 13 testes e cena de teste conferidos em computador e celular.
 - [ ] Conferir cavidades no lote real salvo — depende do acesso autenticado ao Supabase externo, indisponível para verificação automática.
-- [ ] Aplicar a textura anexada ao miolo exposto no Nesting 3D, com cor alternativa e conferência dos estilos.
+- [x] Aplicar a textura anexada ao miolo exposto no Nesting 3D, com cor alternativa — 12 testes passando; Texturizado, Sólido, Aramado e falha de imagem conferidos em cena de teste.
