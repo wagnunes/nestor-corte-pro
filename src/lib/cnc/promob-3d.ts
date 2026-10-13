@@ -25,8 +25,8 @@ export interface Promob3DPart {
   module: string;
   moduleId: string;
   appearanceSource?: "original" | "catalog" | "missing";
-  textureKey?: string;
-  edgeTextureKey?: string;
+  textureKey?: string | undefined;
+  edgeTextureKey?: string | undefined;
 }
 
 export interface SceneTexture {

@@ -69,7 +69,7 @@ export async function resolveSceneAppearance(
       textures[key] = value; total += value.image.length;
     }
   }
-  const appearances = new Map<string, { color: [number, number, number]; textureKey?: string; source: "original" | "catalog" | "missing" }>();
+  const appearances = new Map<string, { color: [number, number, number]; textureKey?: string | undefined; source: "original" | "catalog" | "missing" }>();
   const ids = [...new Set(scene.parts.flatMap((p) => [p.material, p.edgeMaterial]))];
   for (const id of ids) {
     const original = scene.parts.find((p) => p.material === id && p.appearanceSource === "original");

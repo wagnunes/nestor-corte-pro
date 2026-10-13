@@ -7,7 +7,7 @@ export type ColorMode = "material" | "piece";
 
 interface Props {
   parts: Promob3DPart[];
-  textures?: Record<string, SceneTexture>;
+  textures?: Record<string, SceneTexture> | undefined;
   selected: number;
   hidden: Set<number>;
   activeModule: string;
