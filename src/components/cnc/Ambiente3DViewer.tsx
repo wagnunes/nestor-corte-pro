@@ -28,7 +28,7 @@ const FACES = [
 ];
 const EDGES = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
 
-const VS = `attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;uniform mat4 m;uniform float flat_;varying vec4 col;varying vec2 texUV;varying float light;
+const VS = `precision mediump float;attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;uniform mat4 m;uniform float flat_;varying vec4 col;varying vec2 texUV;varying float light;
 void main(){gl_Position=m*vec4(p,1.0);vec3 L=normalize(vec3(0.4,-0.6,0.8));light=flat_>0.5?1.0:0.78+0.22*abs(dot(normalize(n),L));col=c;texUV=uv;}`;
 const FS = `precision mediump float;varying vec4 col;varying vec2 texUV;varying float light;uniform sampler2D image;uniform float textured;uniform float flat_;
 void main(){vec3 base=textured>0.5?texture2D(image,fract(texUV)).rgb:col.rgb;
@@ -80,9 +80,19 @@ export function Ambiente3DViewer(props: Props) {
     if (!canvas) return;
     const gl = canvas.getContext("webgl", { antialias: true, preserveDrawingBuffer: true });
     if (!gl) return;
-    const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); return x; };
-    const pr = gl.createProgram()!;
-    gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
+    const sh = (t: number, s: string) => {
+      const shader = gl.createShader(t);
+      if (!shader) return null;
+      gl.shaderSource(shader, s); gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) { gl.deleteShader(shader); return null; }
+      return shader;
+    };
+    const pr = gl.createProgram(), vertex = sh(gl.VERTEX_SHADER, VS), fragment = sh(gl.FRAGMENT_SHADER, FS);
+    if (!pr || !vertex || !fragment) return;
+    gl.attachShader(pr, vertex); gl.attachShader(pr, fragment); gl.linkProgram(pr);
+    gl.deleteShader(vertex); gl.deleteShader(fragment);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { gl.deleteProgram(pr); return; }
+    gl.useProgram(pr);
     const aP = gl.getAttribLocation(pr, "p"), aN = gl.getAttribLocation(pr, "n"), aC = gl.getAttribLocation(pr, "c");
     const aUV = gl.getAttribLocation(pr, "uv");
     const uM = gl.getUniformLocation(pr, "m"), uF = gl.getUniformLocation(pr, "flat_");
@@ -195,6 +205,7 @@ export function Ambiente3DViewer(props: Props) {
     }
 
     function frame(pickMode: boolean) {
+      if (disposed) return;
       const d = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.round(canvas.clientWidth * d), h = Math.round(canvas.clientHeight * d);
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -298,6 +309,8 @@ export function Ambiente3DViewer(props: Props) {
     canvas.addEventListener("contextmenu", ctx);
     return () => {
       disposed = true;
+      renderRef.current = () => {};
+      pickRef.current = () => -1;
       for (const img of images) { img.onload = null; img.src = ""; }
       for (const tex of gpuTextures.values()) gl.deleteTexture(tex);
       gl.deleteBuffer(buf); gl.deleteProgram(pr);
