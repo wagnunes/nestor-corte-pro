@@ -13,7 +13,8 @@ import { qrSvg } from "@/lib/cnc/labels";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { fetchNestingTextures } from "@/lib/cnc/material-textures";
-import { resolveSceneAppearance } from "@/lib/cnc/scene-appearance";
+import { resolveSceneAppearance, sanitizeCalibration, sanitizeCalibrations, NEUTRAL_CALIBRATION, type SceneMaterialCalibration } from "@/lib/cnc/scene-appearance";
+import { materialKey } from "@/lib/cnc/material-textures";
 
 export const Route = createFileRoute("/_authenticated/ambiente-3d")({
   ssr: false,
@@ -31,7 +32,9 @@ export const Route = createFileRoute("/_authenticated/ambiente-3d")({
 });
 
 function Ambiente3DPage() {
-  const { pieces, setPieces } = useCnc();
+  const { pieces, setPieces, project, setProject } = useCnc();
+  const calibrations = useMemo(() => sanitizeCalibrations(project.settings.textureCalibrations), [project.settings.textureCalibrations]);
+  const [calMaterial, setCalMaterial] = useState("");
   const [scene, setScene] = useState<Promob3DScene | null>(null);
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,6 +54,19 @@ function Ambiente3DPage() {
   const modules = useMemo(() => [...new Set(parts.map((p) => p.moduleId || "Sem módulo"))], [parts]);
   const visible = parts.map((p, i) => ({ p, i })).filter(({ p }) => !activeModule || (p.moduleId || "Sem módulo") === activeModule);
   const sel = selected >= 0 ? parts[selected] : null;
+  const materialOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const p of parts) { const n = p.materialName; if (n) m.set(materialKey(n), n); const e = scene?.materialNames[p.edgeMaterial]; if (e) m.set(materialKey(e), e); }
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
+  }, [parts, scene]);
+  const activeCalKey = sel?.materialName ? materialKey(sel.materialName) : calMaterial;
+  const activeCal = calibrations[activeCalKey] ?? NEUTRAL_CALIBRATION;
+  function saveCalibration(key: string, next: SceneMaterialCalibration | null) {
+    if (!key) return;
+    const all = { ...calibrations };
+    if (next) all[key] = sanitizeCalibration(next); else delete all[key];
+    setProject({ ...project, settings: { ...project.settings, textureCalibrations: all } });
+  }
 
   async function onFile(f: File | undefined) {
     if (!f) return;
@@ -81,7 +97,7 @@ function Ambiente3DPage() {
     try {
       const { data, error } = await supabase
         .from("shared_scenes")
-        .insert({ name: scene.name || fileName || "Ambiente 3D", scene: scene as unknown as Json })
+        .insert({ name: scene.name || fileName || "Ambiente 3D", scene: { ...scene, calibrations } as unknown as Json })
         .select("share_token")
         .single();
       if (error) throw new Error(error.message);
@@ -181,7 +197,7 @@ function Ambiente3DPage() {
             </ul>
           </aside>
           <div className="relative min-h-0 overflow-hidden rounded-lg border border-border">
-            <Ambiente3DViewer parts={parts} textures={scene.textures} selected={selected} hidden={hidden} activeModule={activeModule} explode={explode} xray={xray} colorMode={colorMode} resetKey={resetKey} focusKey={focusKey} onSelect={setSelected} />
+            <Ambiente3DViewer parts={parts} textures={scene.textures} calibrations={calibrations} materialNames={scene.materialNames} selected={selected} hidden={hidden} activeModule={activeModule} explode={explode} xray={xray} colorMode={colorMode} resetKey={resetKey} focusKey={focusKey} onSelect={setSelected} />
             <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/80 px-2 py-1 text-xs text-muted-foreground">
               Arrastar: girar · Botão direito/Shift: mover · Roda: zoom · Clique: selecionar
             </div>
@@ -200,6 +216,31 @@ function Ambiente3DPage() {
                 <Button size="sm" variant="outline" onClick={() => toggleHidden(selected)}>{hidden.has(selected) ? "Mostrar peça" : "Ocultar peça"}</Button>
               </>
             ) : <p className="text-muted-foreground">Clique numa peça no 3D ou na lista.</p>}
+            <div className="mt-2 border-t border-border pt-2 text-xs font-semibold uppercase text-muted-foreground">Calibrar material</div>
+            <select className="h-8 rounded border border-input bg-background px-2 text-sm" value={activeCalKey} disabled={!!sel}
+              onChange={(e) => setCalMaterial(e.target.value)} aria-label="Material para calibrar">
+              <option value="">Selecione um material</option>
+              {materialOptions.map(([k, n]) => <option key={k} value={k}>{n}{calibrations[k] ? " •" : ""}</option>)}
+            </select>
+            {sel ? <p className="text-xs text-muted-foreground">Material da peça selecionada. Desmarque a peça para escolher outro.</p> : null}
+            {activeCalKey ? (
+              <div className="space-y-2">
+                <CalSlider label="Brilho" min={0.5} max={1.5} step={0.01} value={activeCal.brightness} onChange={(v) => saveCalibration(activeCalKey, { ...activeCal, brightness: v })} />
+                <CalSlider label="Contraste" min={0.5} max={1.5} step={0.01} value={activeCal.contrast} onChange={(v) => saveCalibration(activeCalKey, { ...activeCal, contrast: v })} />
+                <CalSlider label="Saturação" min={0} max={2} step={0.01} value={activeCal.saturation} onChange={(v) => saveCalibration(activeCalKey, { ...activeCal, saturation: v })} />
+                <CalSlider label="Escala do desenho" min={0.25} max={4} step={0.05} value={activeCal.scale} onChange={(v) => saveCalibration(activeCalKey, { ...activeCal, scale: v })} />
+                <CalSlider label="Intensidade da textura" min={0} max={1} step={0.01} value={activeCal.textureMix} onChange={(v) => saveCalibration(activeCalKey, { ...activeCal, textureMix: v })} />
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs text-muted-foreground" htmlFor="cal-tint">Tonalidade</label>
+                  <input id="cal-tint" type="color" value={activeCal.tint} onChange={(e) => saveCalibration(activeCalKey, { ...activeCal, tint: e.target.value })} className="h-7 w-12 rounded border border-input bg-background" />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button size="sm" variant={activeCal.rotation === 90 ? "default" : "outline"} onClick={() => saveCalibration(activeCalKey, { ...activeCal, rotation: activeCal.rotation === 90 ? 0 : 90 })}>Girar veio 90°</Button>
+                  <Button size="sm" variant="outline" onClick={() => saveCalibration(activeCalKey, null)} disabled={!calibrations[activeCalKey]}>Restaurar padrão</Button>
+                </div>
+                <p className="text-xs text-muted-foreground">Salvo no projeto. Altera só a visualização 3D e o link do montador.</p>
+              </div>
+            ) : null}
             {scene.unknownMaterials.length > 0 && (
               <p className="mt-auto text-xs text-muted-foreground">Materiais sem referência visual: {scene.unknownMaterials.length}.</p>
             )}
@@ -212,4 +253,13 @@ function Ambiente3DPage() {
 
 function Info({ k, v }: { k: string; v: string }) {
   return <div><div className="text-xs text-muted-foreground">{k}</div><div className="break-all font-medium">{v || "NÃO INFORMADO"}</div></div>;
+}
+
+function CalSlider({ label, min, max, step, value, onChange }: { label: string; min: number; max: number; step: number; value: number; onChange: (v: number) => void }) {
+  return (
+    <label className="block">
+      <span className="flex justify-between text-xs text-muted-foreground"><span>{label}</span><span>{value.toFixed(2)}</span></span>
+      <input type="range" className="w-full" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+    </label>
+  );
 }
