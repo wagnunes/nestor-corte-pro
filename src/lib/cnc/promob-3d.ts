@@ -42,6 +42,13 @@ const child = (e: Element | null | undefined, name: string) =>
 const children = (e: Element | null | undefined, name: string) =>
   e ? Array.from(e.children).filter((c) => c.localName === name) : [];
 const attr = (e: Element | null | undefined, k: string, fallback = "") => e?.getAttribute(k) ?? fallback;
+/** Remove macros do Promob não preenchidas (ex.: "#DESC_AMB#!#DESC_AGR#") da descrição da peça. */
+function cleanDescription(v: string | undefined): string {
+  return (v ?? "")
+    .replace(/#[A-Za-z_]+#/g, " ")
+    .replace(/[\s!|]+/g, " ")
+    .trim();
+}
 function num(e: Element | null | undefined, k: string, fallback = 0) {
   const v = Number(attr(e, k, String(fallback)));
   if (!Number.isFinite(v)) throw new Error("O projeto contém dimensões ou posições inválidas.");
@@ -158,7 +165,7 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
     parts.push({
       id: attr(child(e, "ASSOCIATIONREGISTRY"), "UNIQUEID", String(entityCount)),
       name: attr(e, "ID", "Peça"),
-      description: attr(attributes.find((x) => attr(x, "ID") === "DESCRIPTION"), "VALUE"),
+      description: cleanDescription(attr(attributes.find((x) => attr(x, "ID") === "DESCRIPTION"), "VALUE")),
       dimensions: { WIDTH: attr(dims, "WIDTH", "0"), HEIGHT: attr(dims, "HEIGHT", "0"), DEPTH: attr(dims, "DEPTH", "0") },
       size: [Math.abs(hi[0] - lo[0]), Math.abs(hi[1] - lo[1]), Math.abs(hi[2] - lo[2])],
       vertices, color: col, edgeColor: ecol, material, edgeMaterial, materialName: names[material], kind,

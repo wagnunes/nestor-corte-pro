@@ -133,6 +133,14 @@ describe("códigos de fita na descrição da peça", () => {
     expect(svg).toContain("Peça: 222936");
     expect(svg).not.toContain("0.45");
   });
+
+  it("troca macros do Promob não preenchidas pelo código da peça", () => {
+    const labels = buildLabels(project, [piece({ code: "B!LAT_SUP_ESQ", name: "#DESC_AMB#!#DESC_AGR#" })], null);
+    expect(labels[0]!.piece).toBe("B!LAT_SUP_ESQ");
+    const svg = labelSvg(labels[0]!);
+    expect(svg).toContain("Peça: B!LAT_SUP_ESQ");
+    expect(svg).not.toContain("DESC_AMB");
+  });
 });
 describe("QR Code da etiqueta", () => {
   it("codifica o ID único da peça e pode ser ocultado", () => {
