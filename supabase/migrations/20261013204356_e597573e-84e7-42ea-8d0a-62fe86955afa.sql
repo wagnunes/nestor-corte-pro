@@ -1,0 +1,2 @@
+DROP POLICY IF EXISTS "settings readable" ON public.platform_settings;
+CREATE POLICY "settings readable by platform admins" ON public.platform_settings FOR SELECT TO authenticated USING (public.is_platform_admin());
