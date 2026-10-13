@@ -45,3 +45,47 @@ export async function fetchNestingTextures(): Promise<MaterialTexture[]> {
   }
   return data.map((row) => ({ ...row, url: row.texture_path ? urls.get(row.texture_path) ?? null : null }));
 }
+/** Cor média real da imagem (amostrada), em #rrggbb. */
+export function averageColorHex(data: Uint8ClampedArray): string {
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i + 3 < data.length; i += 4) {
+    if (data[i + 3]! < 8) continue;
+    r += data[i]!; g += data[i + 1]!; b += data[i + 2]!; n++;
+  }
+  if (!n) return "#d9d9d9";
+  return "#" + [r, g, b].map((v) => Math.round(v / n).toString(16).padStart(2, "0")).join("");
+}
+
+export async function imageAverageColor(file: File): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  try {
+    const c = document.createElement("canvas"); c.width = 64; c.height = 64;
+    const ctx = c.getContext("2d"); if (!ctx) return "#d9d9d9";
+    ctx.drawImage(bmp, 0, 0, 64, 64);
+    return averageColorHex(ctx.getImageData(0, 0, 64, 64).data);
+  } finally { bmp.close(); }
+}
+
+/** Cria ou substitui a textura do catálogo pelo nome exato do material. */
+export async function uploadMaterialTexture(input: { name: string; file: File; colorHex: string; grain: "vertical" | "horizontal" | "none"; existingId?: string; existingPath?: string | null }): Promise<string> {
+  const { file } = input;
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Use JPG, PNG ou WEBP");
+  if (file.size > 8 * 1024 * 1024) throw new Error("Imagem acima de 8 MB");
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) throw new Error("Sessão expirada");
+  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+  const texture_path = `${u.user.id}/${crypto.randomUUID()}.${ext}`;
+  const up = await supabase.storage.from("textures").upload(texture_path, file, { contentType: file.type });
+  if (up.error) throw up.error;
+  const row = { name: input.name, color_hex: input.colorHex, grain_direction: input.grain, texture_path };
+  if (input.existingId) {
+    const { error } = await supabase.from("material_textures").update(row).eq("id", input.existingId);
+    if (error) throw error;
+    if (input.existingPath) await supabase.storage.from("textures").remove([input.existingPath]);
+    return input.existingId;
+  }
+  const { data, error } = await supabase.from("material_textures")
+    .insert({ ...row, category: input.grain === "none" ? "unicolor" : "madeirado", user_id: u.user.id }).select("id").single();
+  if (error) throw error;
+  return data.id;
+}
