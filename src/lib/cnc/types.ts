@@ -152,6 +152,8 @@ export interface ProjectSettings {
   nestingQuality?: "fast" | "advanced";
   /** Trechos de nomes de materiais que sempre têm veio na importação. Ausente = ["Savana"]. */
   grainMaterials?: string[];
+  /** Calibração visual 3D das texturas por material (chave normalizada). Só aparência. */
+  textureCalibrations?: Record<string, import("./scene-appearance").SceneMaterialCalibration>;
 }
 
 export interface Tool {
