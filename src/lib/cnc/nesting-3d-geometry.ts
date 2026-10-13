@@ -127,6 +127,23 @@ export function buildNestingPieceGeometry(piece: Piece, item: PlacedPiece, setti
     const count = g.getAttribute("position").count;
     merged.addGroup(start, count, roles[i] ?? 0); start += count; g.dispose();
   });
+  // Core-only planar mapping in physical mm: wall height must not stretch
+  // the fiber pattern. Laminate UVs remain unchanged.
+  const positions = merged.getAttribute("position");
+  const normals = merged.getAttribute("normal");
+  const uv = merged.getAttribute("uv");
+  const patternSize = 100; // Visual repeat size, not a manufacturing dimension.
+  if (positions && normals && uv) for (const group of merged.groups) {
+    if (group.materialIndex !== 1) continue;
+    for (let i = group.start; i < group.start + group.count; i += 3) {
+      const nx = Math.abs(normals.getX(i)), ny = Math.abs(normals.getY(i)), nz = Math.abs(normals.getZ(i));
+      for (let j = i; j < i + 3; j++) {
+        const x = positions.getX(j), y = positions.getY(j), z = positions.getZ(j);
+        uv.setXY(j, (nz >= nx && nz >= ny ? x : nx >= ny ? y : x) / patternSize,
+          (nz >= nx && nz >= ny ? y : z) / patternSize);
+      }
+    }
+  }
   merged.computeBoundingBox();
   return merged;
 }

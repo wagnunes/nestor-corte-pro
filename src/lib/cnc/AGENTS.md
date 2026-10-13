@@ -31,3 +31,4 @@
 - Calibração de texturas 3D por material fica em `ProjectSettings.textureCalibrations` (chave `materialKey`), aplicada só por uniforms do shader e copiada sanitizada para `shared_scenes` — nunca altera peças, nesting, DXF ou .TAP.
 - Calibração no Ambiente 3D é rascunho até "Salvar calibração"; "Importar textura" grava no catálogo `material_textures` pelo nome exato do material e re-resolve a cena — não cria segundo catálogo.
 - Nesting 3D uses `nesting-3d-geometry` to subtract nominal machining profiles with Clipper at actual Z boundaries, including bottom-face cavities; grouped meshes expose laminate and core without changing nesting, DXF or TAP data.
+- Nesting core appearance uses an app-owned texture with solid-color fallback and physical planar UVs only on core groups — this preserves laminate mapping and keeps the visual independent of private material catalogs.
