@@ -1,13 +1,18 @@
 // @ts-nocheck -- geometria portada do Sofistkato 3D com índices fixos (vértices 0..7, eixos 0..2)
 import { useEffect, useMemo, useRef } from "react";
 import type { Promob3DPart, SceneTexture } from "@/lib/cnc/promob-3d";
-import { safeSceneTexture, MAX_SCENE_TEXTURES, MAX_SCENE_TEXTURE_CHARS } from "@/lib/cnc/scene-appearance";
+import { safeSceneTexture, MAX_SCENE_TEXTURES, MAX_SCENE_TEXTURE_CHARS, NEUTRAL_CALIBRATION, hexRgb, type SceneMaterialCalibration } from "@/lib/cnc/scene-appearance";
+import { materialKey } from "@/lib/cnc/material-textures";
 
 export type ColorMode = "material" | "piece";
 
 interface Props {
   parts: Promob3DPart[];
   textures?: Record<string, SceneTexture> | undefined;
+  /** Calibração visual por materialKey(nome). */
+  calibrations?: Record<string, SceneMaterialCalibration> | undefined;
+  /** Nomes dos materiais (para a fita). */
+  materialNames?: Record<string, string> | undefined;
   selected: number;
   hidden: Set<number>;
   activeModule: string;
@@ -30,8 +35,9 @@ const EDGES = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [
 
 const VS = `precision mediump float;attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;uniform mat4 m;uniform float flat_;varying vec4 col;varying vec2 texUV;varying float light;
 void main(){gl_Position=m*vec4(p,1.0);vec3 L=normalize(vec3(0.4,-0.6,0.8));light=flat_>0.5?1.0:0.78+0.22*abs(dot(normalize(n),L));col=c;texUV=uv;}`;
-const FS = `precision mediump float;varying vec4 col;varying vec2 texUV;varying float light;uniform sampler2D image;uniform float textured;uniform float flat_;
-void main(){vec3 base=textured>0.5?texture2D(image,fract(texUV)).rgb:col.rgb;
+const FS = `precision mediump float;varying vec4 col;varying vec2 texUV;varying float light;uniform sampler2D image;uniform float textured;uniform float flat_;uniform vec4 adj;uniform vec3 tint;uniform vec2 uvT;
+void main(){vec2 t=(uvT.y>0.5?texUV.yx:texUV)/uvT.x;vec3 base=textured>0.5?mix(col.rgb,texture2D(image,fract(t)).rgb,adj.w):col.rgb;
+if(flat_<0.5){base=((base-0.5)*adj.y+0.5)*adj.x;float l=dot(base,vec3(0.2126,0.7152,0.0722));base=clamp(mix(vec3(l),base,adj.z)*tint,0.0,1.0);}
 vec3 shaded=pow(pow(base,vec3(2.2))*light,vec3(1.0/2.2));gl_FragColor=vec4(flat_>0.5?base:shaded,col.a);}`;
 
 export function pieceColor(i: number): [number, number, number] {
@@ -97,6 +103,8 @@ export function Ambiente3DViewer(props: Props) {
     const aUV = gl.getAttribLocation(pr, "uv");
     const uM = gl.getUniformLocation(pr, "m"), uF = gl.getUniformLocation(pr, "flat_");
     const uT = gl.getUniformLocation(pr, "textured");
+    const uAdj = gl.getUniformLocation(pr, "adj"), uTint = gl.getUniformLocation(pr, "tint"), uUvT = gl.getUniformLocation(pr, "uvT");
+    const batchCal = new Map<string, SceneMaterialCalibration>();
     gl.uniform1i(gl.getUniformLocation(pr, "image"), 0);
     const buf = gl.createBuffer();
     const gpuTextures = new Map<string, WebGLTexture>();
@@ -162,7 +170,12 @@ export function Ambiente3DViewer(props: Props) {
           const key = !pickMode && !sel && P.colorMode === "material" ? (broad ? part.textureKey : part.edgeTextureKey) ?? "" : "";
           const resource = P.textures?.[key];
           const activeKey = gpuTextures.has(key) ? key : "";
-          const target = batches.get(activeKey) ?? []; batches.set(activeKey, target);
+          const calName = broad ? part.materialName : (P.materialNames?.[part.edgeMaterial] ?? part.edgeMaterial);
+          const calKey = !pickMode && !sel && P.colorMode === "material" ? materialKey(calName || "") : "";
+          const cal = (calKey && P.calibrations?.[calKey]) || NEUTRAL_CALIBRATION;
+          const batchKey = `${activeKey}|${calKey}`;
+          batchCal.set(batchKey, cal);
+          const target = batches.get(batchKey) ?? []; batches.set(batchKey, target);
           const faceRgb = !pickMode && !sel && P.colorMode === "material" && !broad ? part.edgeColor.map((x) => x / 255) : rgb;
           const axes = [0, 1, 2].filter((axis) => axis !== faceAxis);
           // Local coordinates follow the panel rotation, not world axes.
@@ -191,7 +204,14 @@ export function Ambiente3DViewer(props: Props) {
 
     function draw(data: number[], mode: number, textureKey = "") {
       if (!data.length) return;
-      const texture = gpuTextures.get(textureKey);
+      const [texKey, calKey] = textureKey.split("|");
+      const cal = batchCal.get(textureKey) ?? NEUTRAL_CALIBRATION;
+      const tint = hexRgb(cal.tint) ?? [255, 255, 255];
+      gl.uniform4f(uAdj, cal.brightness, cal.contrast, cal.saturation, cal.textureMix);
+      gl.uniform3f(uTint, tint[0] / 255, tint[1] / 255, tint[2] / 255);
+      gl.uniform2f(uUvT, cal.scale, cal.rotation === 90 ? 1 : 0);
+      void calKey;
+      const texture = gpuTextures.get(texKey ?? "");
       gl.uniform1f(uT, texture ? 1 : 0);
       if (texture) gl.bindTexture(gl.TEXTURE_2D, texture);
       gl!.bindBuffer(gl!.ARRAY_BUFFER, buf);
@@ -343,7 +363,7 @@ export function Ambiente3DViewer(props: Props) {
     renderRef.current();
   }, [props.viewAction?.key]);
 
-  useEffect(() => { renderRef.current(); }, [props.selected, props.hidden, props.activeModule, props.explode, props.xray, props.colorMode, props.parts]);
+  useEffect(() => { renderRef.current(); }, [props.selected, props.hidden, props.activeModule, props.explode, props.xray, props.colorMode, props.parts, props.calibrations]);
 
   return <canvas ref={canvasRef} className="viewer-3d h-full w-full touch-none cursor-grab" aria-label="Visualização 3D do ambiente" />;
 }
