@@ -43,6 +43,8 @@ export interface Promob3DScene {
   unknownMaterials: string[];
   entityCount: number;
   textures?: Record<string, SceneTexture>;
+  /** Calibração visual por materialKey(nome do material). */
+  calibrations?: Record<string, import("./scene-appearance").SceneMaterialCalibration>;
 }
 
 const MAX_XML = 80 * 1024 * 1024;

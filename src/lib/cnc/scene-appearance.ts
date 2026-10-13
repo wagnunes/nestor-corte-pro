@@ -104,3 +104,57 @@ export async function resolveSceneAppearance(
     }),
   };
 }
+/** Ajuste visual por material — só aparência 3D, nunca dados de produção. */
+export interface SceneMaterialCalibration {
+  brightness: number; // 0.5..1.5
+  contrast: number; // 0.5..1.5
+  saturation: number; // 0..2
+  tint: string; // #rrggbb, #ffffff = neutro
+  scale: number; // 0.25..4 (tamanho do desenho)
+  rotation: 0 | 90;
+  textureMix: number; // 0..1
+}
+
+export const NEUTRAL_CALIBRATION: SceneMaterialCalibration = {
+  brightness: 1, contrast: 1, saturation: 1, tint: "#ffffff", scale: 1, rotation: 0, textureMix: 1,
+};
+
+const clamp = (v: unknown, lo: number, hi: number, d: number) =>
+  typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
+
+export function sanitizeCalibration(v: unknown): SceneMaterialCalibration {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  return {
+    brightness: clamp(o.brightness, 0.5, 1.5, 1),
+    contrast: clamp(o.contrast, 0.5, 1.5, 1),
+    saturation: clamp(o.saturation, 0, 2, 1),
+    tint: typeof o.tint === "string" && hexRgb(o.tint) ? o.tint.toLowerCase() : "#ffffff",
+    scale: clamp(o.scale, 0.25, 4, 1),
+    rotation: o.rotation === 90 ? 90 : 0,
+    textureMix: clamp(o.textureMix, 0, 1, 1),
+  };
+}
+
+export function sanitizeCalibrations(v: unknown): Record<string, SceneMaterialCalibration> {
+  const out: Record<string, SceneMaterialCalibration> = {};
+  if (!v || typeof v !== "object") return out;
+  for (const [k, c] of Object.entries(v as Record<string, unknown>).slice(0, 200)) {
+    if (typeof k === "string" && k.length <= 120) out[k] = sanitizeCalibration(c);
+  }
+  return out;
+}
+
+export function isNeutralCalibration(c: SceneMaterialCalibration): boolean {
+  return (Object.keys(NEUTRAL_CALIBRATION) as (keyof SceneMaterialCalibration)[]).every((k) => c[k] === NEUTRAL_CALIBRATION[k]);
+}
+
+/** Mesma fórmula do shader, para cores sem textura e testes. */
+export function applyCalibration(rgb: [number, number, number], c: SceneMaterialCalibration): [number, number, number] {
+  const t = hexRgb(c.tint) ?? [255, 255, 255];
+  let v = rgb.map((x) => x / 255);
+  v = v.map((x) => (x - 0.5) * c.contrast + 0.5);
+  v = v.map((x) => x * c.brightness);
+  const l = 0.2126 * v[0]! + 0.7152 * v[1]! + 0.0722 * v[2]!;
+  v = v.map((x, i) => (l + (x - l) * c.saturation) * (t[i]! / 255));
+  return v.map((x) => Math.round(Math.min(1, Math.max(0, x)) * 255)) as [number, number, number];
+}
