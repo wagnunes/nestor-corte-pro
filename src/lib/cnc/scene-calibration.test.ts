@@ -16,3 +16,9 @@ describe("calibração de textura", () => {
     expect(r).toBe(g); expect(g).toBe(b);
   });
 });
+import { averageColorHex } from "./material-textures";
+describe("cor média", () => {
+  it("ignora pixels transparentes", () => {
+    expect(averageColorHex(new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 255, 255, 9, 9, 9, 0]))).toBe("#800080");
+  });
+});

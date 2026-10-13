@@ -29,3 +29,4 @@
 - Link HTTPS público do Ambiente 3D (`shared_scenes` + RPC `get_shared_scene` por token): o montador abre /montagem/$token sem login e lê o QR já existente da etiqueta — etiquetas não mudam.
 - Visualizador 3D público usa Pointer Events com um dedo para órbita, dois para pinça/pan e limites de distância; controles visíveis repetem zoom/enquadramento — mantém o uso móvel acessível sem biblioteca 3D.
 - Calibração de texturas 3D por material fica em `ProjectSettings.textureCalibrations` (chave `materialKey`), aplicada só por uniforms do shader e copiada sanitizada para `shared_scenes` — nunca altera peças, nesting, DXF ou .TAP.
+- Calibração no Ambiente 3D é rascunho até "Salvar calibração"; "Importar textura" grava no catálogo `material_textures` pelo nome exato do material e re-resolve a cena — não cria segundo catálogo.

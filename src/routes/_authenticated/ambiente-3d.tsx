@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Copy, Eye, EyeOff, Link2, Maximize2, Send, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
@@ -14,7 +14,8 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { fetchNestingTextures } from "@/lib/cnc/material-textures";
 import { resolveSceneAppearance, sanitizeCalibration, sanitizeCalibrations, NEUTRAL_CALIBRATION, type SceneMaterialCalibration } from "@/lib/cnc/scene-appearance";
-import { materialKey } from "@/lib/cnc/material-textures";
+import { materialKey, uploadMaterialTexture, imageAverageColor } from "@/lib/cnc/material-textures";
+import { CalibrationSwatch } from "@/components/cnc/CalibrationSwatch";
 
 export const Route = createFileRoute("/_authenticated/ambiente-3d")({
   ssr: false,
@@ -35,6 +36,13 @@ function Ambiente3DPage() {
   const { pieces, setPieces, project, setProject } = useCnc();
   const calibrations = useMemo(() => sanitizeCalibrations(project.settings.textureCalibrations), [project.settings.textureCalibrations]);
   const [calMaterial, setCalMaterial] = useState("");
+  const [draft, setDraft] = useState<{ key: string; cal: SceneMaterialCalibration } | null>(null);
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [texFile, setTexFile] = useState<File | null>(null);
+  const [texColor, setTexColor] = useState("#d9d9d9");
+  const [texGrain, setTexGrain] = useState<"vertical" | "horizontal" | "none">("vertical");
+  const [texBusy, setTexBusy] = useState(false);
+  const texInputRef = useRef<HTMLInputElement>(null);
   const [scene, setScene] = useState<Promob3DScene | null>(null);
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,7 +68,53 @@ function Ambiente3DPage() {
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
   }, [parts, scene]);
   const activeCalKey = sel?.materialName ? materialKey(sel.materialName) : calMaterial;
-  const activeCal = calibrations[activeCalKey] ?? NEUTRAL_CALIBRATION;
+  const savedCal = calibrations[activeCalKey] ?? NEUTRAL_CALIBRATION;
+  const pending = !!draft && draft.key === activeCalKey;
+  const activeCal = pending ? draft.cal : savedCal;
+  const setCal = (next: SceneMaterialCalibration) => { if (activeCalKey) setDraft({ key: activeCalKey, cal: sanitizeCalibration(next) }); };
+  useEffect(() => {
+    if (draft && draft.key !== activeCalKey) { toast.warning("Ajustes não salvos do material anterior foram descartados."); setDraft(null); }
+    setTexFile(null);
+  }, [activeCalKey]);
+  const viewerCalibrations = useMemo(() => showOriginal ? {} : draft ? { ...calibrations, [draft.key]: draft.cal } : calibrations, [calibrations, draft, showOriginal]);
+  const activeMaterialName = materialOptions.find(([k]) => k === activeCalKey)?.[1] ?? sel?.materialName ?? "";
+  const sample = useMemo(() => {
+    for (const p of parts) {
+      if (p.materialName && materialKey(p.materialName) === activeCalKey) return { color: p.color, texture: p.textureKey ? scene?.textures?.[p.textureKey] : undefined };
+      const e = scene?.materialNames[p.edgeMaterial];
+      if (e && materialKey(e) === activeCalKey) return { color: p.edgeColor, texture: p.edgeTextureKey ? scene?.textures?.[p.edgeTextureKey] : undefined };
+    }
+    return null;
+  }, [parts, scene, activeCalKey]);
+
+  async function chooseTexture(f: File | undefined) {
+    if (!f) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { toast.error("Use JPG, PNG ou WEBP"); return; }
+    if (f.size > 8 * 1024 * 1024) { toast.error("Imagem acima de 8 MB"); return; }
+    setTexFile(f);
+    try { setTexColor(await imageAverageColor(f)); } catch { /* mantém cor atual */ }
+  }
+
+  async function importTexture() {
+    if (!scene || !texFile || !activeMaterialName) return;
+    setTexBusy(true);
+    try {
+      let catalog = await fetchNestingTextures();
+      const existing = catalog.filter((t) => materialKey(t.name) === activeCalKey);
+      if (existing.length > 1) throw new Error("Há mais de uma textura com esse nome no catálogo. Ajuste na tela Texturas.");
+      const ex = existing[0];
+      if (ex && !window.confirm(`"${ex.name}" já tem textura no catálogo. Substituir?`)) return;
+      const id = await uploadMaterialTexture({ name: activeMaterialName, file: texFile, colorHex: texColor, grain: texGrain, existingId: ex?.id, existingPath: ex?.texture_path });
+      catalog = await fetchNestingTextures();
+      const textures = { ...(scene.textures ?? {}) }; delete textures[`catalog:${id}`];
+      const prepared: Promob3DScene = { ...scene, textures, parts: scene.parts.map((p) => materialKey(p.materialName || "") === activeCalKey ? { ...p, appearanceSource: "catalog" as const } : p) };
+      setScene(await resolveSceneAppearance(prepared, catalog));
+      setTexFile(null); setShareUrl("");
+      toast.success(`Textura de ${activeMaterialName} importada`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível importar a textura.");
+    } finally { setTexBusy(false); }
+  }
   function saveCalibration(key: string, next: SceneMaterialCalibration | null) {
     if (!key) return;
     const all = { ...calibrations };
@@ -197,7 +251,7 @@ function Ambiente3DPage() {
             </ul>
           </aside>
           <div className="relative min-h-0 overflow-hidden rounded-lg border border-border">
-            <Ambiente3DViewer parts={parts} textures={scene.textures} calibrations={calibrations} materialNames={scene.materialNames} selected={selected} hidden={hidden} activeModule={activeModule} explode={explode} xray={xray} colorMode={colorMode} resetKey={resetKey} focusKey={focusKey} onSelect={setSelected} />
+            <Ambiente3DViewer parts={parts} textures={scene.textures} calibrations={viewerCalibrations} materialNames={scene.materialNames} selected={selected} hidden={hidden} activeModule={activeModule} explode={explode} xray={xray} colorMode={colorMode} resetKey={resetKey} focusKey={focusKey} onSelect={setSelected} />
             <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/80 px-2 py-1 text-xs text-muted-foreground">
               Arrastar: girar · Botão direito/Shift: mover · Roda: zoom · Clique: selecionar
             </div>
@@ -218,27 +272,58 @@ function Ambiente3DPage() {
             ) : <p className="text-muted-foreground">Clique numa peça no 3D ou na lista.</p>}
             <div className="mt-2 border-t border-border pt-2 text-xs font-semibold uppercase text-muted-foreground">Calibrar material</div>
             <select className="h-8 rounded border border-input bg-background px-2 text-sm" value={activeCalKey} disabled={!!sel}
-              onChange={(e) => setCalMaterial(e.target.value)} aria-label="Material para calibrar">
+              onChange={(e) => { if (draft && !window.confirm("Descartar ajustes não salvos?")) return; setDraft(null); setCalMaterial(e.target.value); }} aria-label="Material para calibrar">
               <option value="">Selecione um material</option>
               {materialOptions.map(([k, n]) => <option key={k} value={k}>{n}{calibrations[k] ? " •" : ""}</option>)}
             </select>
             {sel ? <p className="text-xs text-muted-foreground">Material da peça selecionada. Desmarque a peça para escolher outro.</p> : null}
             {activeCalKey ? (
               <div className="space-y-2">
-                <CalSlider label="Brilho" min={0.5} max={1.5} step={0.01} value={activeCal.brightness} onChange={(v) => saveCalibration(activeCalKey, { ...activeCal, brightness: v })} />
-                <CalSlider label="Contraste" min={0.5} max={1.5} step={0.01} value={activeCal.contrast} onChange={(v) => saveCalibration(activeCalKey, { ...activeCal, contrast: v })} />
-                <CalSlider label="Saturação" min={0} max={2} step={0.01} value={activeCal.saturation} onChange={(v) => saveCalibration(activeCalKey, { ...activeCal, saturation: v })} />
-                <CalSlider label="Escala do desenho" min={0.25} max={4} step={0.05} value={activeCal.scale} onChange={(v) => saveCalibration(activeCalKey, { ...activeCal, scale: v })} />
-                <CalSlider label="Intensidade da textura" min={0} max={1} step={0.01} value={activeCal.textureMix} onChange={(v) => saveCalibration(activeCalKey, { ...activeCal, textureMix: v })} />
+                <CalSlider label="Brilho" min={0.5} max={1.5} step={0.01} value={activeCal.brightness} onChange={(v) => setCal({ ...activeCal, brightness: v })} />
+                <CalSlider label="Contraste" min={0.5} max={1.5} step={0.01} value={activeCal.contrast} onChange={(v) => setCal({ ...activeCal, contrast: v })} />
+                <CalSlider label="Saturação" min={0} max={2} step={0.01} value={activeCal.saturation} onChange={(v) => setCal({ ...activeCal, saturation: v })} />
+                <CalSlider label="Escala do desenho" min={0.25} max={4} step={0.05} value={activeCal.scale} onChange={(v) => setCal({ ...activeCal, scale: v })} />
+                <CalSlider label="Intensidade da textura" min={0} max={1} step={0.01} value={activeCal.textureMix} onChange={(v) => setCal({ ...activeCal, textureMix: v })} />
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs text-muted-foreground" htmlFor="cal-tint">Tonalidade</label>
-                  <input id="cal-tint" type="color" value={activeCal.tint} onChange={(e) => saveCalibration(activeCalKey, { ...activeCal, tint: e.target.value })} className="h-7 w-12 rounded border border-input bg-background" />
+                  <input id="cal-tint" type="color" value={activeCal.tint} onChange={(e) => setCal({ ...activeCal, tint: e.target.value })} className="h-7 w-12 rounded border border-input bg-background" />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <Button size="sm" variant={activeCal.rotation === 90 ? "default" : "outline"} onClick={() => saveCalibration(activeCalKey, { ...activeCal, rotation: activeCal.rotation === 90 ? 0 : 90 })}>Girar veio 90°</Button>
-                  <Button size="sm" variant="outline" onClick={() => saveCalibration(activeCalKey, null)} disabled={!calibrations[activeCalKey]}>Restaurar padrão</Button>
+                  <Button size="sm" variant={activeCal.rotation === 90 ? "default" : "outline"} onClick={() => setCal({ ...activeCal, rotation: activeCal.rotation === 90 ? 0 : 90 })}>Girar veio 90°</Button>
+                  <Button size="sm" variant="outline" onClick={() => setCal(NEUTRAL_CALIBRATION)}>Restaurar padrão</Button>
                 </div>
-                <p className="text-xs text-muted-foreground">Salvo no projeto. Altera só a visualização 3D e o link do montador.</p>
+                {sample ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <CalibrationSwatch label="Original" color={sample.color} texture={sample.texture} cal={NEUTRAL_CALIBRATION} />
+                    <CalibrationSwatch label={pending ? "Calibrado (não salvo)" : "Calibrado"} color={sample.color} texture={sample.texture} cal={activeCal} />
+                  </div>
+                ) : null}
+                <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={showOriginal} onChange={(e) => setShowOriginal(e.target.checked)} />Ver original no 3D</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button size="sm" disabled={!pending} onClick={() => { if (!draft) return; saveCalibration(draft.key, draft.cal); setDraft(null); toast.success("Calibração salva no projeto"); }}>Salvar calibração</Button>
+                  <Button size="sm" variant="outline" disabled={!pending} onClick={() => setDraft(null)}>Descartar</Button>
+                </div>
+                <p className="text-xs text-muted-foreground">Altera só a visualização 3D e o link do montador.</p>
+                <div className="space-y-2 border-t border-border pt-2">
+                  <input ref={texInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { chooseTexture(e.target.files?.[0]); e.target.value = ""; }} />
+                  <Button size="sm" variant="outline" className="w-full" onClick={() => texInputRef.current?.click()} disabled={texBusy}><Upload className="mr-1 h-3 w-3" />Importar textura</Button>
+                  {texFile ? (
+                    <>
+                      <p className="truncate text-xs text-muted-foreground">{texFile.name} → {activeMaterialName}</p>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-xs text-muted-foreground" htmlFor="tex-color">Cor média</label>
+                        <input id="tex-color" type="color" value={texColor} onChange={(e) => setTexColor(e.target.value)} className="h-7 w-12 rounded border border-input bg-background" />
+                      </div>
+                      <select className="h-8 w-full rounded border border-input bg-background px-2 text-sm" value={texGrain} onChange={(e) => setTexGrain(e.target.value as typeof texGrain)} aria-label="Direção do veio">
+                        <option value="vertical">Veio vertical</option><option value="horizontal">Veio horizontal</option><option value="none">Sem veio</option>
+                      </select>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button size="sm" onClick={importTexture} disabled={texBusy}>{texBusy ? "Enviando…" : "Enviar"}</Button>
+                        <Button size="sm" variant="ghost" onClick={() => setTexFile(null)} disabled={texBusy}>Cancelar</Button>
+                      </div>
+                    </>
+                  ) : null}
+                </div>
               </div>
             ) : null}
             {scene.unknownMaterials.length > 0 && (
