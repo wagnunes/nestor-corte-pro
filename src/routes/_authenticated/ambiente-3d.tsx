@@ -141,8 +141,8 @@ function Ambiente3DPage() {
           <span className="text-sm">ou clique para escolher</span>
         </button>
       ) : (
-        <div className="grid min-h-[560px] flex-1 grid-cols-[260px_1fr_280px] gap-3">
-          <aside className="flex min-h-0 flex-col gap-3 rounded-lg border border-border bg-card p-3">
+        <div className="sticky top-48 grid h-[calc(100dvh-14rem)] min-h-[420px] grid-cols-[260px_1fr_280px] gap-3 overflow-hidden">
+          <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-card p-3">
             <label className="text-xs font-semibold uppercase text-muted-foreground">Localizar pela etiqueta</label>
             <QrScanner onCode={locate} />
             <label className="text-xs font-semibold uppercase text-muted-foreground">Módulo</label>
@@ -176,7 +176,7 @@ function Ambiente3DPage() {
               Arrastar: girar · Botão direito/Shift: mover · Roda: zoom · Clique: selecionar
             </div>
           </div>
-          <aside className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3 text-sm">
+          <aside className="flex min-h-0 flex-col gap-2 overflow-y-auto rounded-lg border border-border bg-card p-3 text-sm">
             <div className="text-xs font-semibold uppercase text-muted-foreground">Peça selecionada</div>
             {sel ? (
               <>
