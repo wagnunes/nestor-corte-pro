@@ -162,7 +162,10 @@ function Ambiente3DPage() {
             <ul className="min-h-0 flex-1 overflow-auto text-sm">
               {visible.map(({ p, i }) => (
                 <li key={i} className={`flex items-center gap-1 rounded px-1 ${i === selected ? "bg-primary/15" : "hover:bg-muted"}`}>
-                  <button type="button" className="min-w-0 flex-1 truncate py-1 text-left" onClick={() => setSelected(i)}>{p.description || p.name}</button>
+<button type="button" className="min-w-0 flex-1 truncate py-1 text-left" onClick={() => setSelected(i)}>
+                    <span className="block truncate font-medium">{p.id}</span>
+                    {p.description ? <span className="block truncate text-xs text-muted-foreground">{p.description}</span> : null}
+                  </button>
                   <button type="button" aria-label="Ocultar ou mostrar" onClick={() => toggleHidden(i)} className="text-muted-foreground">
                     {hidden.has(i) ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   </button>
@@ -180,8 +183,8 @@ function Ambiente3DPage() {
             <div className="text-xs font-semibold uppercase text-muted-foreground">Peça selecionada</div>
             {sel ? (
               <>
-                <div className="text-base font-semibold">{sel.description || sel.name}</div>
-                <Info k="ID único" v={sel.id} />
+                <div className="text-base font-semibold">{sel.id}</div>
+                {sel.description ? <Info k="Descrição" v={sel.description} /> : null}
                 <Info k="Medidas (mm)" v={[...sel.size].sort((a, b) => b - a).map((x) => Math.round(x * 10) / 10).join(" × ")} />
                 <Info k="Material" v={sel.materialName} />
                 <Info k="Fita" v={scene.materialNames[sel.edgeMaterial] ?? sel.edgeMaterial} />
