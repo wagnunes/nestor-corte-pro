@@ -28,3 +28,4 @@
 - [x] Manter câmera em miniatura no topo da montagem pública, leitura contínua e destaque da peça no projeto completo — validado com cena e câmera simuladas em retrato e paisagem; câmera física ainda não conferida.
 - [x] .TAP: coordenadas negativas a partir do ponto zero para TurboDuo (opção por pós)
 - [x] Exibir os logos enviados de CSV e PDF ao fundo dos respectivos banners de importação, preservando JSON/RHEX e os controles.
+- [ ] Resolver cores e texturas do Ambiente 3D por referência real, ajustar iluminação e preservar a aparência em novos links públicos.
