@@ -222,8 +222,6 @@ export function Ambiente3DViewer(props: Props) {
             const c = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
             const l = Math.hypot(...c) || 1; return c.map((x) => x / l);
           };
-          const axisN = nrm(bottom[0], top[0], [bottom[0][0] + 1, bottom[0][1], bottom[0][2]]);
-          void axisN;
           const up = top[0].map((x, k) => x - bottom[0][k]);
           for (const [a, b, c] of triangulatePolygon(outline)) {
             let nTop = nrm(top[a], top[b], top[c]);
