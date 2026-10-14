@@ -27,6 +27,8 @@ export interface Promob3DPart {
   appearanceSource?: "original" | "catalog" | "missing";
   textureKey?: string | undefined;
   edgeTextureKey?: string | undefined;
+  /** Só paredes: contorno real da planta (mm, mundo) extrudado de z0 a z1. */
+  prism?: { outline: [number, number][]; z0: number; z1: number };
 }
 
 export interface SceneTexture {
@@ -69,6 +71,54 @@ function num(e: Element | null | undefined, k: string, fallback = 0) {
 }
 const vec = (e: Element | null | undefined, keys = "XYZ", fb: number[] = [0, 0, 0]) =>
   [...keys].map((k, i) => num(e, k, fb[i])) as [number, number, number];
+
+/** Contorno real da parede no Promob: região superior (+Z) ou inferior (C=-1, X espelhado). */
+export function wallOutline(e: Element): [number, number][] | null {
+  const regions = child(e, "REGIONS");
+  if (!regions) return null;
+  const all = Array.from(regions.children);
+  const read = (r: Element, mirror: boolean) => {
+    const pos = child(r, "POSITION"), base = vec(child(pos, "PONTOBASE"));
+    const pts = children(child(r, "POINTS"), "POINT").map((pt) => {
+      const x = num(pt, "X"), y = num(pt, "Y");
+      return [Math.round((base[0] + (mirror ? -x : x)) * 1000) / 1000, Math.round((base[1] + y) * 1000) / 1000] as [number, number];
+    });
+    return pts.length >= 3 ? pts : null;
+  };
+  const top = all.find((r) => /_FACE_SUPERIOR_/i.test(attr(r, "ID")));
+  if (top) { const o = read(top, false); if (o) return o; }
+  const bottom = all.find((r) => /_FACE_INFERIOR_/i.test(attr(r, "ID")));
+  if (bottom && num(child(child(bottom, "POSITION"), "NORMAL"), "C") < 0) return read(bottom, true);
+  return null;
+}
+
+/** Ear-clipping para polígonos simples (côncavos); devolve índices em sentido anti-horário. */
+export function triangulatePolygon(pts: [number, number][]): [number, number, number][] {
+  const n = pts.length;
+  if (n < 3) return [];
+  let area = 0;
+  for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+  const idx = [...Array(n).keys()];
+  if (area < 0) idx.reverse();
+  const cross = (a: number[], b: number[], c: number[]) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const inside = (p: number[], a: number[], b: number[], c: number[]) =>
+    cross(a, b, p) >= -1e-9 && cross(b, c, p) >= -1e-9 && cross(c, a, p) >= -1e-9;
+  const out: [number, number, number][] = [];
+  let guard = 0;
+  while (idx.length > 3 && guard++ < n * n) {
+    let clipped = false;
+    for (let k = 0; k < idx.length; k++) {
+      const i0 = idx[(k + idx.length - 1) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length];
+      const a = pts[i0], b = pts[i1], c = pts[i2];
+      if (cross(a, b, c) <= 1e-9) continue;
+      if (idx.some((j) => j !== i0 && j !== i1 && j !== i2 && inside(pts[j], a, b, c))) continue;
+      out.push([i0, i1, i2]); idx.splice(k, 1); clipped = true; break;
+    }
+    if (!clipped) idx.splice(0, 1); // degenerado (colinear): descarta o vértice
+  }
+  if (idx.length === 3) out.push([idx[0], idx[1], idx[2]]);
+  return out;
+}
 
 async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
   const ds = new DecompressionStream("deflate-raw");
@@ -200,12 +250,19 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
       const limits = child(e, "LIMITS");
       if (limits) {
         const lo = vec(child(limits, "MIN")), hi = vec(child(limits, "MAX"));
-        const d = hi.map((h, k) => h - lo[k]);
-        // Parede real é fina (alvenaria); caixa grossa é o envelope do cômodo, não uma parede.
-        if (d.every((x) => x > 0.5) && Math.min(...d) <= 600) {
-          add(e, lo, hi, "parede", "parede", "parede");
-          const w = parts[parts.length - 1];
-          if (w?.kind === "parede") { w.color = [232, 232, 230]; w.edgeColor = [252, 252, 252]; w.materialName = ""; }
+        const outline = wallOutline(e);
+        // Desenha só o contorno real da planta; a caixa de LIMITS serve apenas para enquadrar.
+        if (outline && hi[2] - lo[2] > 0.5) {
+          const vertices: [number, number, number][] = [];
+          for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) vertices.push([x, y, z]);
+          parts.push({
+            id: attr(child(e, "ASSOCIATIONREGISTRY"), "UNIQUEID", String(entityCount)), name: attr(e, "ID", "Parede"), description: "",
+            dimensions: { WIDTH: attr(child(e, "INSERTDIMENSION"), "WIDTH", "0"), HEIGHT: attr(child(e, "INSERTDIMENSION"), "HEIGHT", "0"), DEPTH: attr(child(e, "INSERTDIMENSION"), "DEPTH", "0") },
+            size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]], vertices,
+            color: [232, 232, 230], edgeColor: [252, 252, 252], material: "parede", edgeMaterial: "parede", materialName: "",
+            kind: "parede", appearanceSource: "missing", module: "Sem módulo", moduleId: "",
+            prism: { outline, z0: lo[2], z1: hi[2] },
+          });
         }
       }
     } else if (!hidden && !floorOrCeiling && isPanel(e) && !desc.some(isPanel)) {
