@@ -192,7 +192,18 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
     const nextModule = moduleId || (!environment ? ownId : "");
     currentModuleId = nextModule;
     currentModule = nextModule ? "Módulo " + nextModule : "Sem módulo";
-    if (!hidden && isPanel(e) && !desc.some(isPanel)) {
+    if (!hidden && /^PAREDE/i.test(attr(e, "ID")) && !isPanel(e)) {
+      // Parede: só visual (kind "parede"), nunca vira peça de corte. Usa LIMITS reais; sem LIMITS não é inventada.
+      const limits = child(e, "LIMITS");
+      if (limits) {
+        const lo = vec(child(limits, "MIN")), hi = vec(child(limits, "MAX"));
+        if (hi.every((h, k) => h - lo[k] > 0.5)) {
+          add(e, lo, hi, "parede", "parede", "parede");
+          const w = parts[parts.length - 1];
+          if (w?.kind === "parede") { w.color = [226, 228, 232]; w.edgeColor = [200, 203, 208]; w.materialName = ""; }
+        }
+      }
+    } else if (!hidden && isPanel(e) && !desc.some(isPanel)) {
       let mat: string | null = null, edge: string | null = null;
       for (const m of models(e)) {
         const type = attr(m, "IDMODELTYPE");
@@ -206,7 +217,8 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
     for (const c of desc) walk(c, hidden, level + 1, nextModule);
   }
   for (const e of children(root, "INFORMACOES")) walk(e);
-  if (!parts.length) throw new Error("Nenhum painel compatível foi encontrado no arquivo.");
+  if (!parts.some((p) => p.kind !== "parede")) throw new Error("Nenhum painel compatível foi encontrado no arquivo.");
+  unknown.delete("parede"); delete names.parede;
   return { parts, materialNames: names, unknownMaterials: [...unknown], entityCount, name: attr(root, "NAME", "Projeto").trim() };
 }
 
@@ -225,6 +237,11 @@ export async function readPromobFile(file: File): Promise<Promob3DScene> {
 }
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
+
+/** Índices das paredes (arquitetura, só visual). */
+export function wallIndices(parts: Promob3DPart[]): number[] {
+  return parts.flatMap((p, i) => (p.kind === "parede" ? [i] : []));
+}
 
 /** Converte painéis da cena em peças de corte: menor dimensão = espessura. */
 export function promobSceneToPieces(scene: Promob3DScene, fileName: string): Piece[] {
