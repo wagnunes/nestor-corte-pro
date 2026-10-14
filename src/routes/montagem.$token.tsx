@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Eye, EyeOff, Maximize2, ScanLine, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { BrickWall, Eye, EyeOff, Maximize2, ScanLine, X } from "lucide-react";
 import { Ambiente3DViewer } from "@/components/cnc/Ambiente3DViewer";
 import { QrScanner } from "@/components/cnc/QrScanner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import type { Promob3DScene } from "@/lib/cnc/promob-3d";
+import { wallIndices, type Promob3DScene } from "@/lib/cnc/promob-3d";
 import { findPartByCode } from "@/lib/cnc/shared-scene";
 import { sanitizeCalibrations } from "@/lib/cnc/scene-appearance";
 
@@ -36,6 +36,7 @@ function MontagemPage() {
   const [scan, setScan] = useState(false);
   const [msg, setMsg] = useState("");
   const [xray, setXray] = useState(false);
+  const [showWalls, setShowWalls] = useState(true);
 
   useEffect(() => {
     if (!/^[0-9a-f-]{36}$/i.test(token)) { setError("Link inválido."); return; }
@@ -48,6 +49,9 @@ function MontagemPage() {
 
   const parts = scene?.parts ?? [];
   const sel = selected >= 0 ? parts[selected] : null;
+  const walls = useMemo(() => wallIndices(parts), [parts]);
+  const viewerHidden = useMemo(() => new Set(showWalls ? [] : walls), [walls, showWalls]);
+  const pickPart = (i: number) => { if (i < 0 || parts[i]?.kind !== "parede") setSelected(i); };
 
   function locate(code: string) {
     const i = findPartByCode(parts, code);
@@ -63,9 +67,12 @@ function MontagemPage() {
       <header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold">{name}</div>
-          <div className="text-xs text-muted-foreground">{parts.length} peças</div>
+          <div className="text-xs text-muted-foreground">{parts.length - walls.length} peças</div>
         </div>
         <div className="flex items-center gap-2">
+          {walls.length > 0 && <Button size="sm" variant="outline" aria-pressed={showWalls} onClick={() => setShowWalls((v) => !v)}>
+            <BrickWall className="mr-1 h-4 w-4" />{showWalls ? "Ocultar paredes" : "Paredes"}
+          </Button>}
           <Button size="sm" variant="outline" aria-pressed={xray} onClick={() => setXray((v) => !v)}>
             {xray ? <EyeOff className="mr-1 h-4 w-4" /> : <Eye className="mr-1 h-4 w-4" />}Raio-X
           </Button>
@@ -75,7 +82,7 @@ function MontagemPage() {
         </div>
       </header>
       <div className="relative min-h-[42dvh] flex-1 sm:min-h-0">
-        <Ambiente3DViewer parts={parts} textures={scene.textures} calibrations={sanitizeCalibrations(scene.calibrations)} materialNames={scene.materialNames} selected={selected} hidden={new Set()} activeModule="" explode={explode} xray={xray} colorMode="material" resetKey={resetKey} onSelect={setSelected} />
+        <Ambiente3DViewer parts={parts} textures={scene.textures} calibrations={sanitizeCalibrations(scene.calibrations)} materialNames={scene.materialNames} selected={selected} hidden={viewerHidden} activeModule="" explode={explode} xray={xray} colorMode="material" resetKey={resetKey} onSelect={pickPart} />
         {scan && (
           <div className="absolute left-3 top-3 z-20 w-40 rounded border border-border bg-card p-2 shadow-lg landscape:w-32" aria-label="Leitura contínua de etiquetas">
             <div className="mb-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 text-xs font-semibold">
