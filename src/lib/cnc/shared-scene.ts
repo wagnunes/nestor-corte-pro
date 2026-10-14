@@ -9,6 +9,7 @@ export function sharedSceneUrl(token: string): string {
 
 /** Acha a peça pelo código lido no QR da etiqueta (igual, depois contido). */
 export function findPartByCode(parts: Promob3DPart[], code: string): number {
+  parts = parts.map((p) => (p.kind === "parede" ? { ...p, id: "\u0000" } : p));
   const c = code.trim().toLowerCase();
   if (!c) return -1;
   let i = parts.findIndex((p) => p.id.toLowerCase() === c);
