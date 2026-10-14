@@ -268,6 +268,9 @@ function Ambiente3DPage() {
                 <div className="text-base font-semibold">{sel.id}</div>
                 {sel.description ? <Info k="Descrição" v={sel.description} /> : null}
                 <Info k="Medidas (mm)" v={[...sel.size].sort((a, b) => b - a).map((x) => Math.round(x * 10) / 10).join(" × ")} />
+                <Info k="Formato" v={sel.shape?.kind ?? "Retangular"} />
+                {sel.shape?.holes?.length ? <Info k="Recortes vazados" v={String(sel.shape.holes.length)} /> : null}
+                {sel.shapeIssue ? <p className="text-xs text-destructive">{sel.shapeIssue}</p> : null}
                 <Info k="Material" v={sel.materialName} />
                 <Info k="Referência visual" v={sel.appearanceSource === "original" ? "Projeto importado" : sel.appearanceSource === "catalog" ? "Catálogo de texturas" : "NÃO INFORMADO"} />
                 <Info k="Fita" v={scene.materialNames[sel.edgeMaterial] ?? sel.edgeMaterial} />

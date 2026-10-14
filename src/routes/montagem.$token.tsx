@@ -101,7 +101,8 @@ function MontagemPage() {
             <div className="break-words text-muted-foreground">
               {[...sel.size].sort((a, b) => b - a).map((x) => Math.round(x * 10) / 10).join(" × ")} mm · {sel.materialName} · Módulo {sel.module}
             </div>
-            <div className="text-xs text-muted-foreground">ID {sel.id}</div>
+            <div className="text-xs text-muted-foreground">ID {sel.id} · Formato {sel.shape?.kind ?? "retangular"}{sel.shape?.holes?.length ? ` · ${sel.shape.holes.length} recorte(s)` : ""}</div>
+            {sel.shapeIssue ? <div className="text-xs text-destructive">{sel.shapeIssue}</div> : null}
           </div>
         ) : <p className="text-sm text-muted-foreground">Toque em Escanear e aponte para a etiqueta da peça.</p>}
         <label className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 text-xs text-muted-foreground">
