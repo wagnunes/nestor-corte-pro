@@ -192,7 +192,9 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
     const nextModule = moduleId || (!environment ? ownId : "");
     currentModuleId = nextModule;
     currentModule = nextModule ? "Módulo " + nextModule : "Sem módulo";
-    if (!hidden && /^PAREDE/i.test(attr(e, "ID")) && !isPanel(e)) {
+    // Piso/teto nunca viram peça nem parede: só as paredes reais do modelo são exibidas.
+    const floorOrCeiling = isFloorOrCeiling(attr(e, "ID"));
+    if (!hidden && !floorOrCeiling && /^PAREDE/i.test(attr(e, "ID")) && !isPanel(e)) {
       // Parede: só visual (kind "parede"), nunca vira peça de corte. Usa LIMITS reais; sem LIMITS não é inventada.
       const limits = child(e, "LIMITS");
       if (limits) {
@@ -203,7 +205,7 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
           if (w?.kind === "parede") { w.color = [226, 228, 232]; w.edgeColor = [200, 203, 208]; w.materialName = ""; }
         }
       }
-    } else if (!hidden && isPanel(e) && !desc.some(isPanel)) {
+    } else if (!hidden && !floorOrCeiling && isPanel(e) && !desc.some(isPanel)) {
       let mat: string | null = null, edge: string | null = null;
       for (const m of models(e)) {
         const type = attr(m, "IDMODELTYPE");
@@ -237,6 +239,11 @@ export async function readPromobFile(file: File): Promise<Promob3DScene> {
 }
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
+
+/** Piso/teto do ambiente: nunca viram peça nem parede — só as paredes reais do modelo são exibidas. */
+export function isFloorOrCeiling(id: string): boolean {
+  return /^(PISOTETO|PISO|TETO)/i.test(id);
+}
 
 /** Índices das paredes (arquitetura, só visual). */
 export function wallIndices(parts: Promob3DPart[]): number[] {
