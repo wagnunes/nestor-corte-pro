@@ -233,6 +233,11 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
     for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]])
       vertices.push(origin.map((o, i) => Math.round((o + a[i] * x + b[i] * y + n[i] * z) * 10000) / 10000) as [number, number, number]);
     if (vertices.some((vv) => vv.some((x) => !Number.isFinite(x) || Math.abs(x) > 1e8))) throw new Error("Coordenadas inválidas no projeto.");
+    // Só usa o contorno real quando a menor dimensão é a espessura (eixo Z local) — evita desenhar errado.
+    const outline = hi[2] - lo[2] > 0 && hi[2] - lo[2] <= Math.min(hi[0] - lo[0], hi[1] - lo[1]) ? panelOutline(e) : null;
+    const world = (x: number, y: number, z: number) =>
+      origin.map((o, i) => Math.round((o + a[i] * x + b[i] * y + n[i] * z) * 10000) / 10000) as [number, number, number];
+    const shape = outline ? { outline, bottom: outline.map(([x, y]) => world(x, y, lo[2])), top: outline.map(([x, y]) => world(x, y, hi[2])) } : undefined;
     const dims = child(e, "INSERTDIMENSION");
     const attributes = children(child(e, "ATTRIBUTES"), "ATTRIBUTE");
     const col = color(material), ecol = color(edgeMaterial);
@@ -244,6 +249,7 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
       size: [Math.abs(hi[0] - lo[0]), Math.abs(hi[1] - lo[1]), Math.abs(hi[2] - lo[2])],
       vertices, color: col, edgeColor: ecol, material, edgeMaterial, materialName: names[material], kind, appearanceSource: "missing",
       module: currentModule, moduleId: currentModuleId,
+      ...(shape ? { shape } : {}),
     });
   }
   function walk(e: Element, hidden = false, level = 0, moduleId = "") {
