@@ -110,7 +110,8 @@ export function triangulateWithHoles(outer: P2[], holes: P2[][]): P2[][] {
   for (let i = 0; i + 1 < ys.length; i++) {
     const c = new Clipper.Clipper();
     c.AddPaths([outer, ...holes].map(path), Clipper.PolyType.ptSubject, true);
-    c.AddPath([{ X: x0, Y: ys[i] }, { X: x1, Y: ys[i] }, { X: x1, Y: ys[i + 1] }, { X: x0, Y: ys[i + 1] }], Clipper.PolyType.ptClip, true);
+    const ya = ys[i]!, yb = ys[i + 1]!;
+    c.AddPath([{ X: x0, Y: ya }, { X: x1, Y: ya }, { X: x1, Y: yb }, { X: x0, Y: yb }], Clipper.PolyType.ptClip, true);
     const sol: { X: number; Y: number }[][] = [];
     c.Execute(Clipper.ClipType.ctIntersection, sol, Clipper.PolyFillType.pftEvenOdd, Clipper.PolyFillType.pftNonZero);
     for (const piece of sol) {
