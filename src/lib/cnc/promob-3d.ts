@@ -29,6 +29,8 @@ export interface Promob3DPart {
   edgeTextureKey?: string | undefined;
   /** Só paredes: contorno real da planta (mm, mundo) extrudado de z0 a z1. */
   prism?: { outline: [number, number][]; z0: number; z1: number };
+  /** Painéis não retangulares (L, recortes): contorno local real e seus vértices no mundo (base/topo). */
+  shape?: { outline: [number, number][]; bottom: [number, number, number][]; top: [number, number, number][] };
 }
 
 export interface SceneTexture {
@@ -90,6 +92,18 @@ export function wallOutline(e: Element): [number, number][] | null {
   const bottom = all.find((r) => /_FACE_INFERIOR_/i.test(attr(r, "ID")));
   if (bottom && num(child(child(bottom, "POSITION"), "NORMAL"), "C") < 0) return read(bottom, true);
   return null;
+}
+
+/** Contorno local real do painel (região da face superior), só quando não é um retângulo simples. */
+export function panelOutline(e: Element): [number, number][] | null {
+  const regions = child(e, "REGIONS");
+  if (!regions) return null;
+  const top = Array.from(regions.children).find((r) => /_FACE_SUPERIOR_/i.test(attr(r, "ID")));
+  if (!top) return null;
+  const base = vec(child(child(top, "POSITION"), "PONTOBASE"));
+  const pts = children(child(top, "POINTS"), "POINT").map((pt) =>
+    [Math.round((base[0] + num(pt, "X")) * 1000) / 1000, Math.round((base[1] + num(pt, "Y")) * 1000) / 1000] as [number, number]);
+  return pts.length > 4 ? pts : null;
 }
 
 /** Ear-clipping para polígonos simples (côncavos); devolve índices em sentido anti-horário. */
