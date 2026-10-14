@@ -229,15 +229,17 @@ export function Ambiente3DViewer(props: Props) {
             const lx = rings[r].outline[k][0] - mx, ly = rings[r].outline[k][1] - my;
             return swap ? [ly / tileW, lx / tile] : [lx / tileW, ly / tile];
           };
-          void uv;
-          for (const tri of triangulateWithHoles(outline, (part.shape.holes ?? []).map((h) => h.outline))) {
-            const T = tri.map(([r, k]) => rings[r].top[k]), B = tri.map(([r, k]) => rings[r].bottom[k]);
+          const F = part.shape.frame;
+          const toW = (x: number, y: number, z: number) => F ? F.o.map((o, i) => o + F.a[i] * x + F.b[i] * y + F.n[i] * z) : [x, y, z];
+          const luv = (p: number[]) => { const lx = p[0] - mx, ly = p[1] - my; return swap ? [ly / tileW, lx / tile] : [lx / tileW, ly / tile]; };
+          if (F) for (const tri of triangulateWithHoles(outline, (part.shape.holes ?? []).map((h) => h.outline))) {
+            const T = tri.map((p) => toW(p[0], p[1], F.z1)), B = tri.map((p) => toW(p[0], p[1], F.z0));
             let order = [0, 1, 2];
             let nTop = nrm(T[0], T[1], T[2]);
             if (nTop[0] * up[0] + nTop[1] * up[1] + nTop[2] * up[2] < 0) { order = [0, 2, 1]; nTop = nTop.map((x) => -x); }
-            for (const o of order) faceT.push(...mv(T[o]), ...nTop, ...rgb, alpha, ...ringUv(tri[o][0], tri[o][1]));
+            for (const o of order) faceT.push(...mv(T[o]), ...nTop, ...rgb, alpha, ...luv(tri[o]));
             const nBot = nTop.map((x) => -x);
-            for (const o of [order[0], order[2], order[1]]) faceT.push(...mv(B[o]), ...nBot, ...rgb, alpha, ...ringUv(tri[o][0], tri[o][1]));
+            for (const o of [order[0], order[2], order[1]]) faceT.push(...mv(B[o]), ...nBot, ...rgb, alpha, ...luv(tri[o]));
           }
           const ec = sel ? [0.1, 0.3, 0.9] : [0.15, 0.17, 0.2];
           for (const ring of rings) ring.outline.forEach((_, k) => {

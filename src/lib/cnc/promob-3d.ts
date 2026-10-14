@@ -35,6 +35,8 @@ export interface Promob3DPart {
     outline: [number, number][]; bottom: [number, number, number][]; top: [number, number, number][];
     holes?: { outline: [number, number][]; bottom: [number, number, number][]; top: [number, number, number][] }[];
     kind?: PanelShapeKind;
+    /** Referencial local → mundo: origem, eixos a/b e normal n (mm). */
+    frame?: { o: number[]; a: number[]; b: number[]; n: number[]; z0: number; z1: number };
   };
   /** Aviso quando o contorno do arquivo foi rejeitado e a peça ficou como caixa. */
   shapeIssue?: string;
@@ -267,7 +269,7 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
     const world = (x: number, y: number, z: number) =>
       origin.map((o, i) => Math.round((o + a[i] * x + b[i] * y + n[i] * z) * 10000) / 10000) as [number, number, number];
     const ringW = (r: [number, number][]) => ({ outline: r, bottom: r.map(([x, y]) => world(x, y, lo[2])), top: r.map(([x, y]) => world(x, y, hi[2])) });
-    const shape = read.shape ? { ...ringW(read.shape.outline), holes: read.shape.holes.map(ringW), kind: read.shape.kind } : undefined;
+    const shape = read.shape ? { ...ringW(read.shape.outline), holes: read.shape.holes.map(ringW), kind: read.shape.kind, frame: { o: origin, a, b, n, z0: lo[2], z1: hi[2] } } : undefined;
     const dims = child(e, "INSERTDIMENSION");
     const attributes = children(child(e, "ATTRIBUTES"), "ATTRIBUTE");
     const col = color(material), ecol = color(edgeMaterial);

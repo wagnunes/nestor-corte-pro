@@ -36,9 +36,8 @@ describe("contorno de painel", () => {
   it("triangulação com furo cobre a área exata", () => {
     const o: P2[] = [[0, 0], [1000, 0], [1000, 600], [0, 600]];
     const h: P2[] = [[100, 100], [300, 100], [300, 300], [100, 300]];
-    const rings = [o, h];
-    const tris = triangulateWithHoles(o, [h]);
-    const sum = tris.reduce((s, t) => s + area(t.map(([r, k]) => rings[r]![k]!)), 0);
+        const tris = triangulateWithHoles(o, [h]);
+    const sum = tris.reduce((s, t) => s + area(t), 0);
     expect(sum).toBeCloseTo(600000 - 40000, 1);
   });
 });
