@@ -190,6 +190,59 @@ export function Ambiente3DViewer(props: Props) {
         const alpha = pickMode || !P.xray || sel ? 1 : 0.14;
         const batches = alpha < 1 ? trans : solid;
         const thinAxis = part.size.indexOf(Math.min(...part.size));
+        if (part.shape) {
+          // Painel com contorno real (L, recortes): prisma do contorno, sem a caixa de LIMITS.
+          const off = vs[0].map((x, k) => x - part.vertices[0][k]);
+          const mv = (p: number[]) => p.map((x, k) => x + off[k]);
+          const { outline, bottom, top } = part.shape;
+          const texKey = !pickMode && !sel && P.colorMode === "material" ? part.textureKey ?? "" : "";
+          const resource = P.textures?.[texKey];
+          const activeKey = gpuTextures.has(texKey) ? texKey : "";
+          const calKey = !pickMode && !sel && P.colorMode === "material" ? materialKey(part.materialName || "") : "";
+          const edgeCalName = P.materialNames?.[part.edgeMaterial] ?? part.edgeMaterial;
+          const edgeCalKey = !pickMode && !sel && P.colorMode === "material" ? materialKey(edgeCalName || "") : "";
+          const faceKey = `${activeKey}|${calKey}`, sideKey = `|${edgeCalKey}`;
+          batchCal.set(faceKey, (calKey && P.calibrations?.[calKey]) || NEUTRAL_CALIBRATION);
+          batchCal.set(sideKey, (edgeCalKey && P.calibrations?.[edgeCalKey]) || NEUTRAL_CALIBRATION);
+          const faceT = batches.get(faceKey) ?? []; batches.set(faceKey, faceT);
+          const sideT = batches.get(sideKey) ?? []; batches.set(sideKey, sideT);
+          const sideRgb = !pickMode && !sel && P.colorMode === "material" ? part.edgeColor.map((x) => x / 255) : rgb;
+          const tile = Math.max(...part.size) / Math.max(1, resource?.aspect ?? 1);
+          const tileW = tile * (resource?.aspect ?? 1);
+          const xs = outline.map((p) => p[0]), ys = outline.map((p) => p[1]);
+          const mx = Math.min(...xs), my = Math.min(...ys);
+          const swap = resource?.grainDirection === "vertical" ? (Math.max(...xs) - mx) > (Math.max(...ys) - my)
+            : resource?.grainDirection === "horizontal" ? (Math.max(...xs) - mx) < (Math.max(...ys) - my) : false;
+          const uv = (k: number) => {
+            const lx = outline[k][0] - mx, ly = outline[k][1] - my;
+            return swap ? [ly / tileW, lx / tile] : [lx / tileW, ly / tile];
+          };
+          const nrm = (p0: number[], p1: number[], p2: number[]) => {
+            const e1 = p1.map((x, k) => x - p0[k]), e2 = p2.map((x, k) => x - p0[k]);
+            const c = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+            const l = Math.hypot(...c) || 1; return c.map((x) => x / l);
+          };
+          const up = top[0].map((x, k) => x - bottom[0][k]);
+          for (const [a, b, c] of triangulatePolygon(outline)) {
+            let nTop = nrm(top[a], top[b], top[c]);
+            const flip = nTop[0] * up[0] + nTop[1] * up[1] + nTop[2] * up[2] < 0;
+            const order = flip ? [a, c, b] : [a, b, c];
+            nTop = nrm(top[order[0]], top[order[1]], top[order[2]]);
+            for (const k of order) faceT.push(...mv(top[k]), ...nTop, ...rgb, alpha, ...uv(k));
+            const rev = [order[0], order[2], order[1]];
+            const nBot = nTop.map((x) => -x);
+            for (const k of rev) faceT.push(...mv(bottom[k]), ...nBot, ...rgb, alpha, ...uv(k));
+          }
+          const ec = sel ? [0.1, 0.3, 0.9] : [0.15, 0.17, 0.2];
+          outline.forEach((_, k) => {
+            const k1 = (k + 1) % outline.length;
+            const q = [mv(bottom[k]), mv(bottom[k1]), mv(top[k1]), mv(top[k])];
+            const n = nrm(q[0], q[1], q[2]);
+            for (const v of [0, 1, 2, 0, 2, 3]) sideT.push(...q[v], ...n, ...sideRgb, alpha, 0, 0);
+            if (!pickMode) for (const [u, v] of [[0, 1], [3, 2], [0, 3]]) lines.push(...q[u], 0, 0, 1, ...ec, 1, 0, 0, ...q[v], 0, 0, 1, ...ec, 1, 0, 0);
+          });
+          return;
+        }
         for (const [faceIndex, f] of FACES.entries()) {
           const faceAxis = Math.floor(faceIndex / 2);
           const broad = faceAxis === thinAxis;
