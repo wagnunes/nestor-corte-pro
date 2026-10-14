@@ -194,15 +194,18 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
     currentModule = nextModule ? "Módulo " + nextModule : "Sem módulo";
     // Piso/teto nunca viram peça nem parede: só as paredes reais do modelo são exibidas.
     const floorOrCeiling = isFloorOrCeiling(attr(e, "ID"));
-    if (!hidden && !floorOrCeiling && /^PAREDE/i.test(attr(e, "ID")) && !isPanel(e)) {
+    const hasWallChild = (x: Element): boolean => children(child(x, "INFORMACOESCOLECAO"), "INFORMACOES").some((c) => /^PAREDE/i.test(attr(c, "ID")) || hasWallChild(c));
+    if (!hidden && !floorOrCeiling && /^PAREDE/i.test(attr(e, "ID")) && !isPanel(e) && !hasWallChild(e)) {
       // Parede: só visual (kind "parede"), nunca vira peça de corte. Usa LIMITS reais; sem LIMITS não é inventada.
       const limits = child(e, "LIMITS");
       if (limits) {
         const lo = vec(child(limits, "MIN")), hi = vec(child(limits, "MAX"));
-        if (hi.every((h, k) => h - lo[k] > 0.5)) {
+        const d = hi.map((h, k) => h - lo[k]);
+        // Parede real é fina (alvenaria); caixa grossa é o envelope do cômodo, não uma parede.
+        if (d.every((x) => x > 0.5) && Math.min(...d) <= 600) {
           add(e, lo, hi, "parede", "parede", "parede");
           const w = parts[parts.length - 1];
-          if (w?.kind === "parede") { w.color = [226, 228, 232]; w.edgeColor = [200, 203, 208]; w.materialName = ""; }
+          if (w?.kind === "parede") { w.color = [232, 232, 230]; w.edgeColor = [252, 252, 252]; w.materialName = ""; }
         }
       }
     } else if (!hidden && !floorOrCeiling && isPanel(e) && !desc.some(isPanel)) {

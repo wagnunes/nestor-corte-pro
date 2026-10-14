@@ -97,6 +97,8 @@ export async function resolveSceneAppearance(
     ...scene, textures,
     unknownMaterials: ids.filter((id) => appearances.get(id)?.source === "missing"),
     parts: scene.parts.map((part) => {
+      // Walls keep their architectural colours; they never carry a catalog material.
+      if (part.kind === "parede") return part;
       const face = appearances.get(part.material);
       const edge = appearances.get(part.edgeMaterial);
       return { ...part, color: face?.color ?? UNREFERENCED_COLOR, edgeColor: edge?.color ?? UNREFERENCED_COLOR,
