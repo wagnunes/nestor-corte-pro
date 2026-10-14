@@ -21,7 +21,7 @@ import { triangulatePolygon } from "./promob-3d";
 
 describe("triangulatePolygon", () => {
   // Contorno real da PAREDE de CLOSET_JOIVILE_CAPELINI.promob (região superior, mundo em mm).
-  const base = [24.48, 1185.379];
+  const base: [number, number] = [24.48, 1185.379];
   const rel: [number, number][] = [[0, 0], [-600, 0], [-600, 2970], [2910, 2970], [2910, 480], [750, 480], [750, -2412.857], [900, -2412.857],
     [900, 330], [3060, 330], [3060, 3120], [-750, 3120], [-750, -150], [0, -150]];
   const outline = rel.map(([x, y]) => [base[0] + x, base[1] + y] as [number, number]);
