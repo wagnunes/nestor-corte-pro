@@ -1,6 +1,7 @@
 // @ts-nocheck -- geometria portada do Sofistkato 3D com índices fixos (vértices 0..7, eixos 0..2)
 import { useEffect, useMemo, useRef } from "react";
 import type { Promob3DPart, SceneTexture } from "@/lib/cnc/promob-3d";
+import { triangulateWithHoles } from "@/lib/cnc/panel-shape";
 import { triangulatePolygon } from "@/lib/cnc/promob-3d";
 import { safeSceneTexture, MAX_SCENE_TEXTURES, MAX_SCENE_TEXTURE_CHARS, NEUTRAL_CALIBRATION, hexRgb, type SceneMaterialCalibration } from "@/lib/cnc/scene-appearance";
 import { materialKey } from "@/lib/cnc/material-textures";
@@ -223,20 +224,25 @@ export function Ambiente3DViewer(props: Props) {
             const l = Math.hypot(...c) || 1; return c.map((x) => x / l);
           };
           const up = top[0].map((x, k) => x - bottom[0][k]);
-          for (const [a, b, c] of triangulatePolygon(outline)) {
-            let nTop = nrm(top[a], top[b], top[c]);
-            const flip = nTop[0] * up[0] + nTop[1] * up[1] + nTop[2] * up[2] < 0;
-            const order = flip ? [a, c, b] : [a, b, c];
-            nTop = nrm(top[order[0]], top[order[1]], top[order[2]]);
-            for (const k of order) faceT.push(...mv(top[k]), ...nTop, ...rgb, alpha, ...uv(k));
-            const rev = [order[0], order[2], order[1]];
+          const rings = [part.shape, ...(part.shape.holes ?? [])];
+          const ringUv = (r: number, k: number) => {
+            const lx = rings[r].outline[k][0] - mx, ly = rings[r].outline[k][1] - my;
+            return swap ? [ly / tileW, lx / tile] : [lx / tileW, ly / tile];
+          };
+          void uv;
+          for (const tri of triangulateWithHoles(outline, (part.shape.holes ?? []).map((h) => h.outline))) {
+            const T = tri.map(([r, k]) => rings[r].top[k]), B = tri.map(([r, k]) => rings[r].bottom[k]);
+            let order = [0, 1, 2];
+            let nTop = nrm(T[0], T[1], T[2]);
+            if (nTop[0] * up[0] + nTop[1] * up[1] + nTop[2] * up[2] < 0) { order = [0, 2, 1]; nTop = nTop.map((x) => -x); }
+            for (const o of order) faceT.push(...mv(T[o]), ...nTop, ...rgb, alpha, ...ringUv(tri[o][0], tri[o][1]));
             const nBot = nTop.map((x) => -x);
-            for (const k of rev) faceT.push(...mv(bottom[k]), ...nBot, ...rgb, alpha, ...uv(k));
+            for (const o of [order[0], order[2], order[1]]) faceT.push(...mv(B[o]), ...nBot, ...rgb, alpha, ...ringUv(tri[o][0], tri[o][1]));
           }
           const ec = sel ? [0.1, 0.3, 0.9] : [0.15, 0.17, 0.2];
-          outline.forEach((_, k) => {
-            const k1 = (k + 1) % outline.length;
-            const q = [mv(bottom[k]), mv(bottom[k1]), mv(top[k1]), mv(top[k])];
+          for (const ring of rings) ring.outline.forEach((_, k) => {
+            const k1 = (k + 1) % ring.outline.length;
+            const q = [mv(ring.bottom[k]), mv(ring.bottom[k1]), mv(ring.top[k1]), mv(ring.top[k])];
             const n = nrm(q[0], q[1], q[2]);
             for (const v of [0, 1, 2, 0, 2, 3]) sideT.push(...q[v], ...n, ...sideRgb, alpha, 0, 0);
             if (!pickMode) for (const [u, v] of [[0, 1], [3, 2], [0, 3]]) lines.push(...q[u], 0, 0, 1, ...ec, 1, 0, 0, ...q[v], 0, 0, 1, ...ec, 1, 0, 0);
