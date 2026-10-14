@@ -65,7 +65,7 @@ describe("encaixe de peças em L e curvas pelo contorno real", () => {
   };
   it("encaixa duas peças em L numa chapa onde as caixas retangulares não cabem", () => {
     const s = settings();
-    s.sheet = { ...s.sheet, width: 1000, height: 1400, margin: 10, gap: 12 };
+    s.sheet = { ...s.sheet, width: 1000, height: 1400, margin: 15, gap: 12 };
     const a = L("A"), b = L("B");
     const r = runNesting([a, b], s);
     expect(r.unplaced).toHaveLength(0);
@@ -74,7 +74,7 @@ describe("encaixe de peças em L e curvas pelo contorno real", () => {
   });
   it("respeita o veio: peça com veio nunca gira 90°/270° no encaixe", () => {
     const s = settings();
-    s.sheet = { ...s.sheet, width: 1000, height: 1400, margin: 10, gap: 12 };
+    s.sheet = { ...s.sheet, width: 1000, height: 1400, margin: 15, gap: 12 };
     const a = L("A"), b = L("B");
     a.grainDirection = "vertical"; b.grainDirection = "vertical";
     const r = runNesting([a, b], s);
@@ -82,7 +82,7 @@ describe("encaixe de peças em L e curvas pelo contorno real", () => {
   });
   it("encaixa peça curva (semicírculo) usando o contorno discretizado", () => {
     const s = settings();
-    s.sheet = { ...s.sheet, width: 600, height: 600, margin: 10, gap: 12 };
+    s.sheet = { ...s.sheet, width: 600, height: 600, margin: 15, gap: 12 };
     const arc = Array.from({ length: 33 }, (_, i) => ({ x: 250 + 250 * Math.cos(Math.PI * i / 32), y: 250 * Math.sin(Math.PI * i / 32) }));
     const half = piece("H", arc); half.width = 500; half.height = 250;
     const r = runNesting([half, { ...piece("Q"), width: 120, height: 120 }], s);
