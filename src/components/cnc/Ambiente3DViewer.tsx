@@ -214,10 +214,6 @@ export function Ambiente3DViewer(props: Props) {
           const mx = Math.min(...xs), my = Math.min(...ys);
           const swap = resource?.grainDirection === "vertical" ? (Math.max(...xs) - mx) > (Math.max(...ys) - my)
             : resource?.grainDirection === "horizontal" ? (Math.max(...xs) - mx) < (Math.max(...ys) - my) : false;
-          const uv = (k: number) => {
-            const lx = outline[k][0] - mx, ly = outline[k][1] - my;
-            return swap ? [ly / tileW, lx / tile] : [lx / tileW, ly / tile];
-          };
           const nrm = (p0: number[], p1: number[], p2: number[]) => {
             const e1 = p1.map((x, k) => x - p0[k]), e2 = p2.map((x, k) => x - p0[k]);
             const c = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
@@ -225,10 +221,6 @@ export function Ambiente3DViewer(props: Props) {
           };
           const up = top[0].map((x, k) => x - bottom[0][k]);
           const rings = [part.shape, ...(part.shape.holes ?? [])];
-          const ringUv = (r: number, k: number) => {
-            const lx = rings[r].outline[k][0] - mx, ly = rings[r].outline[k][1] - my;
-            return swap ? [ly / tileW, lx / tile] : [lx / tileW, ly / tile];
-          };
           const F = part.shape.frame;
           const toW = (x: number, y: number, z: number) => F ? F.o.map((o, i) => o + F.a[i] * x + F.b[i] * y + F.n[i] * z) : [x, y, z];
           const luv = (p: number[]) => { const lx = p[0] - mx, ly = p[1] - my; return swap ? [ly / tileW, lx / tile] : [lx / tileW, ly / tile]; };
