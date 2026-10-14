@@ -58,7 +58,8 @@ export function validatePanelShape(outer: P2[], holes: P2[][], lo: number[], hi:
   if (outer.length < 3) return "contorno sem área";
   if (hasSelfIntersection({ kind: "polyline", closed: true, points: outer.map(([x, y]) => ({ x, y })) })) return "contorno se cruza";
   if (area(outer) < 1) return "contorno sem área";
-  if (outer.some(([x, y]) => x < lo[0] - TOL || x > hi[0] + TOL || y < lo[1] - TOL || y > hi[1] + TOL)) return "contorno fora das medidas da peça";
+  const [lx = 0, ly = 0] = lo, [hx = 0, hy = 0] = hi;
+  if (outer.some(([x, y]) => x < lx - TOL || x > hx + TOL || y < ly - TOL || y > hy + TOL)) return "contorno fora das medidas da peça";
   for (const h of holes) {
     if (h.length < 3 || area(h) < 0.01) return "recorte sem área";
     if (hasSelfIntersection({ kind: "polyline", closed: true, points: h.map(([x, y]) => ({ x, y })) })) return "recorte se cruza";
