@@ -57,3 +57,36 @@ describe("encaixe pela forma real", () => {
     expect(validateNestingClearances(result, s.sheet, [p], s).issues).toHaveLength(0);
   });
 });
+describe("encaixe de peças em L e curvas pelo contorno real", () => {
+  const L = (id: string) => {
+    const p = piece(id, [{ x: 0, y: 0 }, { x: 900, y: 0 }, { x: 900, y: 250 }, { x: 250, y: 250 }, { x: 250, y: 900 }, { x: 0, y: 900 }]);
+    p.width = 900; p.height = 900;
+    return p;
+  };
+  it("encaixa duas peças em L numa chapa onde as caixas retangulares não cabem", () => {
+    const s = settings();
+    s.sheet = { ...s.sheet, width: 1000, height: 1400, margin: 15, gap: 12 };
+    const a = L("A"), b = L("B");
+    const r = runNesting([a, b], s);
+    expect(r.unplaced).toHaveLength(0);
+    expect(r.sheets).toHaveLength(1);
+    expect(validateNestingClearances(r, s.sheet, [a, b], s).issues).toHaveLength(0);
+  });
+  it("respeita o veio: peça com veio nunca gira 90°/270° no encaixe", () => {
+    const s = settings();
+    s.sheet = { ...s.sheet, width: 1000, height: 1400, margin: 15, gap: 12 };
+    const a = L("A"), b = L("B");
+    a.grainDirection = "vertical"; b.grainDirection = "vertical";
+    const r = runNesting([a, b], s);
+    for (const sh of r.sheets) for (const it of sh.items) expect([0, 180]).toContain(it.rotation);
+  });
+  it("encaixa peça curva (semicírculo) usando o contorno discretizado", () => {
+    const s = settings();
+    s.sheet = { ...s.sheet, width: 600, height: 600, margin: 15, gap: 12 };
+    const arc = Array.from({ length: 33 }, (_, i) => ({ x: 250 + 250 * Math.cos(Math.PI * i / 32), y: 250 * Math.sin(Math.PI * i / 32) }));
+    const half = piece("H", arc); half.width = 500; half.height = 250;
+    const r = runNesting([half, { ...piece("Q"), width: 120, height: 120 }], s);
+    expect(r.unplaced).toHaveLength(0);
+    expect(validateNestingClearances(r, s.sheet, [half], s).issues).toHaveLength(0);
+  });
+});

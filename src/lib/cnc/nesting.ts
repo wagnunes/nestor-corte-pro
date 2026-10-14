@@ -347,58 +347,78 @@ function orientSheetItems(items: PlacedPiece[], width: number, height: number, o
   });
 }
 
-/** Candidate corners from real edges and vertices, complemented by a bounded
+/** Candidate corners from real contour vertices (with GAP offsets so parts can
+ *  nest into concave L/U notches and along curves), complemented by a bounded
  *  grid for openings whose walls do not align with bounding rectangles. */
-function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usable: Rect, inst: Instance, origin: SheetOrigin) {
+function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usable: Rect, inst: Instance, origin: SheetOrigin, gap: number) {
   const right = origin === "br" || origin === "tr";
   const top = origin === "tl" || origin === "tr";
   const baseX = right ? usable.x + usable.width - inst.width : usable.x;
   const baseY = top ? usable.y + usable.height - inst.height : usable.y;
   const xs = new Set<number>([baseX]);
   const ys = new Set<number>([baseY]);
+  const r = (v: number) => Math.round(v * 1000) / 1000;
   for (const item of items) {
     const piece = byId.get(item.pieceId);
     if (!piece) continue;
     for (const p of outerContour(piece, item)) {
-      xs.add(p.x); xs.add(p.x - inst.width);
-      ys.add(p.y); ys.add(p.y - inst.height);
+      for (const x of [p.x, p.x + gap, p.x - inst.width, p.x - inst.width - gap]) xs.add(r(x));
+      for (const y of [p.y, p.y + gap, p.y - inst.height, p.y - inst.height - gap]) ys.add(r(y));
     }
   }
+  const inX = (x: number) => x >= usable.x - 1e-6 && x + inst.width <= usable.x + usable.width + 1e-6;
+  const inY = (y: number) => y >= usable.y - 1e-6 && y + inst.height <= usable.y + usable.height + 1e-6;
+  const cx = [...xs].filter(inX), cy = [...ys].filter(inY);
   const grid = Math.max(30, Math.min(inst.width, inst.height) / 3);
+  const gx: number[] = [], gy: number[] = [];
   if (items.length) {
-    for (let x = usable.x; x <= usable.x + usable.width - inst.width; x += grid) xs.add(x);
-    for (let y = usable.y; y <= usable.y + usable.height - inst.height; y += grid) ys.add(y);
+    for (let x = usable.x; x <= usable.x + usable.width - inst.width; x += grid) gx.push(x);
+    for (let y = usable.y; y <= usable.y + usable.height - inst.height; y += grid) gy.push(y);
   }
-  const orderedX = [...xs].filter((x) => x >= usable.x - 1e-6 && x + inst.width <= usable.x + usable.width + 1e-6).sort((a, b) => right ? b - a : a - b);
-  const orderedY = [...ys].filter((y) => y >= usable.y - 1e-6 && y + inst.height <= usable.y + usable.height + 1e-6).sort((a, b) => top ? b - a : a - b);
-  return { orderedX: orderedX.slice(0, 35), orderedY: orderedY.slice(0, 35) };
+  const merge = (exact: number[], g: number[], desc: boolean, cap: number) => {
+    const keep = exact.length >= cap ? exact : [...exact, ...g.filter((_, i) => i % Math.max(1, Math.ceil(g.length / (cap - exact.length))) === 0)];
+    return [...new Set(keep)].sort((a, b) => desc ? b - a : a - b).slice(0, Math.max(cap, exact.length));
+  };
+  return { orderedX: merge(cx, gx, right, 60), orderedY: merge(cy, gy, top, 60) };
 }
 
 function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin): PlacedPiece[] {
   const out = [...placed];
-  for (let i = 0; i < remaining.length && out.length <= 40;) {
+  const gap = settings.sheet.gap;
+  for (let i = 0; i < remaining.length && out.length <= 120;) {
     const inst = remaining[i];
     if (!inst) break;
     const piece = byId.get(inst.pieceId);
     if (!piece) { i++; continue; }
     let found: PlacedPiece | null = null;
-    for (const turn of inst.allowRotation ? [false, true] : [false]) {
+    let foundKey: number[] | null = null;
+    // Todas as rotações permitidas (0/90/180/270 sem veio; 0/180 com veio):
+    // 180°/270° são essenciais para encaixar peças em L umas nas outras.
+    const rots = allowedRotations(piece, settings);
+    const ordered = origin === "tr" && !piece.rotationLocked ? [...rots].sort((a, b) => ((a + 180) % 360) - ((b + 180) % 360)) : rots;
+    for (const rotation of ordered) {
+      const turn = rotation === 90 || rotation === 270;
       const w = turn ? inst.height : inst.width, h = turn ? inst.width : inst.height;
       const candidateInst = { ...inst, width: w, height: h };
-      const { orderedX, orderedY } = contourCandidates(out, byId, usable, candidateInst, origin);
+      const { orderedX, orderedY } = contourCandidates(out, byId, usable, candidateInst, origin, gap);
+      let hit: PlacedPiece | null = null;
       for (const y of orderedY) {
         for (const x of orderedX) {
-          const baseRotation = turn ? 90 : 0;
-          const rotation = origin === "tr" && !piece.rotationLocked ? ((baseRotation + 180) % 360) as Rotation : baseRotation as Rotation;
           const candidate: PlacedPiece = { instanceId: `${inst.pieceId}#${inst.copyIndex}`, pieceId: inst.pieceId, code: inst.code, x, y, width: w, height: h, rotation, copyIndex: inst.copyIndex };
           if (shapeWithinSheet(candidate, piece, usable.x * 2 + usable.width, usable.y * 2 + usable.height, usable.x) &&
-              out.every((other) => { const p = byId.get(other.pieceId); return p ? shapesClear(candidate, piece, other, p, settings, settings.sheet.gap) : !checkCollision({ x, y, width: w, height: h }, other, settings.sheet.gap); })) {
-            found = candidate; break;
+              out.every((other) => { const p = byId.get(other.pieceId); return p ? shapesClear(candidate, piece, other, p, settings, gap) : !checkCollision({ x, y, width: w, height: h }, other, gap); })) {
+            hit = candidate; break;
           }
         }
-        if (found) break;
+        if (hit) break;
       }
-      if (found) break;
+      if (hit) {
+        // Bottom-left relativo ao ponto zero: menor Y, depois menor X.
+        const ky = origin === "tl" || origin === "tr" ? -(hit.y + h) : hit.y;
+        const kx = origin === "br" || origin === "tr" ? -(hit.x + w) : hit.x;
+        const key = [Math.round(ky), Math.round(kx)];
+        if (!foundKey || lex(key, foundKey) < 0) { found = hit; foundKey = key; }
+      }
     }
     if (found) { out.push(found); remaining.splice(i, 1); }
     else i++;
@@ -629,7 +649,7 @@ function runNestingGroup(
     const trial = [...feasible].sort(SORTERS[0]);
     const contourSheets: MaxRectsSheet[] = [];
     let guard = 0;
-    while (trial.length && guard++ < 5000 && feasible.length <= 40) {
+    while (trial.length && guard++ < 5000 && feasible.length <= 120) {
       const sheet = new MaxRectsSheet(usable, settings.sheet.gap);
       sheet.placed = fillByContour(trial, [], usable, settings, byId, origin);
       if (!sheet.placed.length) break;
