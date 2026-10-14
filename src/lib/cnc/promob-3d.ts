@@ -240,6 +240,11 @@ export async function readPromobFile(file: File): Promise<Promob3DScene> {
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
+/** Piso/teto do ambiente: nunca viram peça nem parede — só as paredes reais do modelo são exibidas. */
+export function isFloorOrCeiling(id: string): boolean {
+  return /^(PISOTETO|PISO|TETO)/i.test(id);
+}
+
 /** Índices das paredes (arquitetura, só visual). */
 export function wallIndices(parts: Promob3DPart[]): number[] {
   return parts.flatMap((p, i) => (p.kind === "parede" ? [i] : []));
