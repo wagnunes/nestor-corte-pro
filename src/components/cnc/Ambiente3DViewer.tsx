@@ -1,6 +1,7 @@
 // @ts-nocheck -- geometria portada do Sofistkato 3D com índices fixos (vértices 0..7, eixos 0..2)
 import { useEffect, useMemo, useRef } from "react";
 import type { Promob3DPart, SceneTexture } from "@/lib/cnc/promob-3d";
+import { triangulatePolygon } from "@/lib/cnc/promob-3d";
 import { safeSceneTexture, MAX_SCENE_TEXTURES, MAX_SCENE_TEXTURE_CHARS, NEUTRAL_CALIBRATION, hexRgb, type SceneMaterialCalibration } from "@/lib/cnc/scene-appearance";
 import { materialKey } from "@/lib/cnc/material-textures";
 
