@@ -205,7 +205,7 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
           if (w?.kind === "parede") { w.color = [226, 228, 232]; w.edgeColor = [200, 203, 208]; w.materialName = ""; }
         }
       }
-    } else if (!hidden && isPanel(e) && !desc.some(isPanel)) {
+    } else if (!hidden && !floorOrCeiling && isPanel(e) && !desc.some(isPanel)) {
       let mat: string | null = null, edge: string | null = null;
       for (const m of models(e)) {
         const type = attr(m, "IDMODELTYPE");
