@@ -1,6 +1,7 @@
 // @ts-nocheck -- geometria portada do Sofistkato 3D com índices fixos (vértices 0..7, eixos 0..2)
 import { useEffect, useMemo, useRef } from "react";
 import type { Promob3DPart, SceneTexture } from "@/lib/cnc/promob-3d";
+import { triangulatePolygon } from "@/lib/cnc/promob-3d";
 import { safeSceneTexture, MAX_SCENE_TEXTURES, MAX_SCENE_TEXTURE_CHARS, NEUTRAL_CALIBRATION, hexRgb, type SceneMaterialCalibration } from "@/lib/cnc/scene-appearance";
 import { materialKey } from "@/lib/cnc/material-textures";
 
@@ -151,6 +152,31 @@ export function Ambiente3DViewer(props: Props) {
       P.parts.forEach((part, i) => {
         if (P.hidden.has(i)) return;
         if (P.activeModule && (part.moduleId || "Sem módulo") !== P.activeModule) return;
+        if (part.prism) {
+          // Parede: prisma do contorno real da planta; nunca selecionável.
+          if (pickMode) return;
+          const { outline, z0, z1 } = part.prism;
+          const alpha = P.xray ? 0.14 : 1;
+          const target = (alpha < 1 ? trans : solid).get("|") ?? [];
+          (alpha < 1 ? trans : solid).set("|", target);
+          batchCal.set("|", NEUTRAL_CALIBRATION);
+          const side = part.color.map((x) => x / 255), top = part.edgeColor.map((x) => x / 255);
+          const push = (p: number[], n: number[], c: number[]) => target.push(...p, ...n, ...c, alpha, 0, 0);
+          for (const [a, b, c] of triangulatePolygon(outline)) {
+            for (const k of [a, b, c]) push([outline[k][0], outline[k][1], z1], [0, 0, 1], top);
+            for (const k of [a, c, b]) push([outline[k][0], outline[k][1], z0], [0, 0, -1], top);
+          }
+          const ec = [0.08, 0.08, 0.1];
+          outline.forEach((p0, k) => {
+            const p1 = outline[(k + 1) % outline.length];
+            const dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.hypot(dx, dy) || 1;
+            const n = [dy / len, -dx / len, 0];
+            const q = [[p0[0], p0[1], z0], [p1[0], p1[1], z0], [p1[0], p1[1], z1], [p0[0], p0[1], z1]];
+            for (const v of [0, 1, 2, 0, 2, 3]) push(q[v], n, side);
+            for (const [u, v] of [[0, 1], [3, 2], [0, 3]]) lines.push(...q[u], 0, 0, 1, ...ec, 1, 0, 0, ...q[v], 0, 0, 1, ...ec, 1, 0, 0);
+          });
+          return;
+        }
         let vs = part.vertices;
         if (P.explode > 0) {
           const pc = [0, 1, 2].map((k) => vs.reduce((s, v) => s + v[k], 0) / 8);
