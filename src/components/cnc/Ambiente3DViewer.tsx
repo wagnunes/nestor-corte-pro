@@ -160,7 +160,7 @@ export function Ambiente3DViewer(props: Props) {
         const sel = i === P.selected;
         let rgb: number[];
         if (pickMode) rgb = [((i + 1) & 255), ((i + 1) >> 8) & 255, ((i + 1) >> 16) & 255].map((x) => x / 255);
-        else rgb = (sel ? [59, 130, 246] : P.colorMode === "piece" ? pieceColor(i) : part.color).map((x) => x / 255);
+        else rgb = (sel ? [59, 130, 246] : P.colorMode === "piece" && part.kind !== "parede" ? pieceColor(i) : part.color).map((x) => x / 255);
         const alpha = pickMode || !P.xray || sel ? 1 : 0.14;
         const batches = alpha < 1 ? trans : solid;
         const thinAxis = part.size.indexOf(Math.min(...part.size));
@@ -176,7 +176,7 @@ export function Ambiente3DViewer(props: Props) {
           const batchKey = `${activeKey}|${calKey}`;
           batchCal.set(batchKey, cal);
           const target = batches.get(batchKey) ?? []; batches.set(batchKey, target);
-          const faceRgb = !pickMode && !sel && P.colorMode === "material" && !broad ? part.edgeColor.map((x) => x / 255) : rgb;
+          const faceRgb = !pickMode && !sel && (P.colorMode === "material" || part.kind === "parede") && !broad ? part.edgeColor.map((x) => x / 255) : rgb;
           const axes = [0, 1, 2].filter((axis) => axis !== faceAxis);
           // Local coordinates follow the panel rotation, not world axes.
           if (resource?.grainDirection === "vertical" && part.size[axes[0]] > part.size[axes[1]]) axes.reverse();
@@ -195,7 +195,7 @@ export function Ambiente3DViewer(props: Props) {
           }
         }
         if (!pickMode) {
-          const ec = sel ? [0.1, 0.3, 0.9] : [0.15, 0.17, 0.2];
+          const ec = sel ? [0.1, 0.3, 0.9] : part.kind === "parede" ? [0.08, 0.08, 0.1] : [0.15, 0.17, 0.2];
           for (const [a, b] of EDGES) lines.push(...vs[a], 0, 0, 1, ...ec, 1, 0, 0, ...vs[b], 0, 0, 1, ...ec, 1, 0, 0);
         }
       });

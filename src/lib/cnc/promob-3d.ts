@@ -202,7 +202,7 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
         if (hi.every((h, k) => h - lo[k] > 0.5)) {
           add(e, lo, hi, "parede", "parede", "parede");
           const w = parts[parts.length - 1];
-          if (w?.kind === "parede") { w.color = [226, 228, 232]; w.edgeColor = [200, 203, 208]; w.materialName = ""; }
+          if (w?.kind === "parede") { w.color = [232, 232, 230]; w.edgeColor = [252, 252, 252]; w.materialName = ""; }
         }
       }
     } else if (!hidden && !floorOrCeiling && isPanel(e) && !desc.some(isPanel)) {
