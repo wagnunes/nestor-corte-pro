@@ -63,7 +63,6 @@ export function validatePanelShape(outer: P2[], holes: P2[][], lo: number[], hi:
     if (hasSelfIntersection({ kind: "polyline", closed: true, points: h.map(([x, y]) => ({ x, y })) })) return "recorte se cruza";
     if (clipArea([h], [outer], Clipper.ClipType.ctDifference) > 0.01) return "recorte fora da peça";
     // Recorte encostado na borda não é furo vazado: deixaria a peça aberta.
-    const inner = Clipper.Clipper.MinkowskiSum ? null : null; void inner;
     if (h.some((p) => outer.some((q, i) => distSeg(p, q, outer[(i + 1) % outer.length]!) < TOL))) return "recorte encosta na borda";
   }
   for (let i = 0; i < holes.length; i++) for (let j = i + 1; j < holes.length; j++)

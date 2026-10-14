@@ -5,6 +5,7 @@
  * com material, fita, módulo e ID único. Também converte painéis em peças de corte.
  */
 import type { Piece } from "./types";
+import { classifyShape, needsShape, ringFromVertices, validatePanelShape, type PanelShapeKind } from "./panel-shape";
 
 export interface Promob3DPart {
   id: string;
@@ -30,7 +31,13 @@ export interface Promob3DPart {
   /** Só paredes: contorno real da planta (mm, mundo) extrudado de z0 a z1. */
   prism?: { outline: [number, number][]; z0: number; z1: number };
   /** Painéis não retangulares (L, recortes): contorno local real e seus vértices no mundo (base/topo). */
-  shape?: { outline: [number, number][]; bottom: [number, number, number][]; top: [number, number, number][] };
+  shape?: {
+    outline: [number, number][]; bottom: [number, number, number][]; top: [number, number, number][];
+    holes?: { outline: [number, number][]; bottom: [number, number, number][]; top: [number, number, number][] }[];
+    kind?: PanelShapeKind;
+  };
+  /** Aviso quando o contorno do arquivo foi rejeitado e a peça ficou como caixa. */
+  shapeIssue?: string;
 }
 
 export interface SceneTexture {
@@ -94,17 +101,37 @@ export function wallOutline(e: Element): [number, number][] | null {
   return null;
 }
 
-/** Contorno local real do painel (região da face superior), só quando não é um retângulo simples. */
-export function panelOutline(e: Element): [number, number][] | null {
+/** Contorno local real do painel: anéis das faces superior (e inferior espelhada), com bulge quando houver. */
+export function panelShapeFromXml(e: Element, lo: number[], hi: number[]): { shape?: PanelShapeLocal; issue?: string } {
   const regions = child(e, "REGIONS");
-  if (!regions) return null;
-  const top = Array.from(regions.children).find((r) => /_FACE_SUPERIOR_/i.test(attr(r, "ID")));
-  if (!top) return null;
-  const base = vec(child(child(top, "POSITION"), "PONTOBASE"));
-  const pts = children(child(top, "POINTS"), "POINT").map((pt) =>
-    [Math.round((base[0] + num(pt, "X")) * 1000) / 1000, Math.round((base[1] + num(pt, "Y")) * 1000) / 1000] as [number, number]);
-  return pts.length > 4 ? pts : null;
+  if (!regions) return {};
+  const all = Array.from(regions.children);
+  const read = (r: Element, mirror: boolean) => {
+    const base = vec(child(child(r, "POSITION"), "PONTOBASE"));
+    const vs = children(child(r, "POINTS"), "POINT").map((pt) => {
+      const bulge = pt.getAttribute("BULGE");
+      const x = num(pt, "X"), y = num(pt, "Y");
+      return { x: base[0] + (mirror ? -x : x), y: base[1] + y, ...(bulge != null && Number.isFinite(Number(bulge)) ? { bulge: (mirror ? -1 : 1) * Number(bulge) } : {}) };
+    });
+    return ringFromVertices(vs);
+  };
+  const tops = all.filter((r) => /_FACE_SUPERIOR_/i.test(attr(r, "ID"))).map((r) => read(r, false)).filter((r) => r.ring.length >= 3);
+  const bottoms = all.filter((r) => /_FACE_INFERIOR_/i.test(attr(r, "ID")) && num(child(child(r, "POSITION"), "NORMAL"), "C") < 0)
+    .map((r) => read(r, true)).filter((r) => r.ring.length >= 3);
+  const rings = tops.length ? tops : bottoms;
+  if (!rings.length) return {};
+  // Maior anel = contorno externo; demais anéis da mesma face = recortes vazados.
+  const ar = (r: [number, number][]) => Math.abs(r.reduce((s, a, i) => { const b = r[(i + 1) % r.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+  const sorted = [...rings].sort((a, b) => ar(b.ring) - ar(a.ring));
+  const outer = sorted[0].ring, holes = sorted.slice(1).map((r) => r.ring);
+  if (!needsShape(outer, holes)) return {};
+  const other = tops.length && bottoms.length ? [...bottoms].sort((a, b) => ar(b.ring) - ar(a.ring))[0].ring : null;
+  const issue = validatePanelShape(outer, holes, lo, hi, other);
+  if (issue) return { issue: "Contorno do Promob inválido: " + issue };
+  return { shape: { outline: outer, holes, kind: classifyShape(outer, holes, sorted.some((r) => r.curved)) } };
 }
+
+export interface PanelShapeLocal { outline: [number, number][]; holes: [number, number][][]; kind: PanelShapeKind }
 
 /** Ear-clipping para polígonos simples (côncavos); devolve índices em sentido anti-horário. */
 export function triangulatePolygon(pts: [number, number][]): [number, number, number][] {
@@ -234,10 +261,13 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
       vertices.push(origin.map((o, i) => Math.round((o + a[i] * x + b[i] * y + n[i] * z) * 10000) / 10000) as [number, number, number]);
     if (vertices.some((vv) => vv.some((x) => !Number.isFinite(x) || Math.abs(x) > 1e8))) throw new Error("Coordenadas inválidas no projeto.");
     // Só usa o contorno real quando a menor dimensão é a espessura (eixo Z local) — evita desenhar errado.
-    const outline = hi[2] - lo[2] > 0 && hi[2] - lo[2] <= Math.min(hi[0] - lo[0], hi[1] - lo[1]) ? panelOutline(e) : null;
+    // Só usa o contorno real quando a menor dimensão é a espessura (eixo Z local) — evita desenhar errado.
+    const flat = hi[2] - lo[2] > 0 && hi[2] - lo[2] <= Math.min(hi[0] - lo[0], hi[1] - lo[1]);
+    const read = flat ? panelShapeFromXml(e, lo, hi) : {};
     const world = (x: number, y: number, z: number) =>
       origin.map((o, i) => Math.round((o + a[i] * x + b[i] * y + n[i] * z) * 10000) / 10000) as [number, number, number];
-    const shape = outline ? { outline, bottom: outline.map(([x, y]) => world(x, y, lo[2])), top: outline.map(([x, y]) => world(x, y, hi[2])) } : undefined;
+    const ringW = (r: [number, number][]) => ({ outline: r, bottom: r.map(([x, y]) => world(x, y, lo[2])), top: r.map(([x, y]) => world(x, y, hi[2])) });
+    const shape = read.shape ? { ...ringW(read.shape.outline), holes: read.shape.holes.map(ringW), kind: read.shape.kind } : undefined;
     const dims = child(e, "INSERTDIMENSION");
     const attributes = children(child(e, "ATTRIBUTES"), "ATTRIBUTE");
     const col = color(material), ecol = color(edgeMaterial);
@@ -250,6 +280,7 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
       vertices, color: col, edgeColor: ecol, material, edgeMaterial, materialName: names[material], kind, appearanceSource: "missing",
       module: currentModule, moduleId: currentModuleId,
       ...(shape ? { shape } : {}),
+      ...(read.issue ? { shapeIssue: read.issue } : {}),
     });
   }
   function walk(e: Element, hidden = false, level = 0, moduleId = "") {
