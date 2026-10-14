@@ -7,7 +7,7 @@ import { Ambiente3DViewer, type ColorMode } from "@/components/cnc/Ambiente3DVie
 import { Button } from "@/components/ui/button";
 import { QrScanner } from "@/components/cnc/QrScanner";
 import { useCnc } from "@/lib/cnc/store";
-import { promobSceneToPieces, readPromobFile, type Promob3DScene } from "@/lib/cnc/promob-3d";
+import { promobSceneToPieces, readPromobFile, wallIndices, type Promob3DScene } from "@/lib/cnc/promob-3d";
 import { findPartByCode, sharedSceneUrl } from "@/lib/cnc/shared-scene";
 import { qrSvg } from "@/lib/cnc/labels";
 import { supabase } from "@/integrations/supabase/client";
@@ -51,6 +51,7 @@ function Ambiente3DPage() {
   const [activeModule, setActiveModule] = useState("");
   const [explode, setExplode] = useState(0);
   const [xray, setXray] = useState(false);
+  const [showWalls, setShowWalls] = useState(true);
   const [colorMode, setColorMode] = useState<ColorMode>("material");
   const [resetKey, setResetKey] = useState(0);
   const [focusKey, setFocusKey] = useState(0);
@@ -60,8 +61,11 @@ function Ambiente3DPage() {
 
   const parts = scene?.parts ?? [];
   const modules = useMemo(() => [...new Set(parts.map((p) => p.moduleId || "Sem módulo"))], [parts]);
-  const visible = parts.map((p, i) => ({ p, i })).filter(({ p }) => !activeModule || (p.moduleId || "Sem módulo") === activeModule);
+  const visible = parts.map((p, i) => ({ p, i })).filter(({ p }) => p.kind !== "parede").filter(({ p }) => !activeModule || (p.moduleId || "Sem módulo") === activeModule);
   const sel = selected >= 0 ? parts[selected] : null;
+  const walls = useMemo(() => wallIndices(parts), [parts]);
+  const viewerHidden = useMemo(() => showWalls ? hidden : new Set([...hidden, ...walls]), [hidden, walls, showWalls]);
+  const pickPart = (i: number) => { if (i < 0 || parts[i]?.kind !== "parede") setSelected(i); };
   const materialOptions = useMemo(() => {
     const m = new Map<string, string>();
     for (const p of parts) { const n = p.materialName; if (n) m.set(materialKey(n), n); const e = scene?.materialNames[p.edgeMaterial]; if (e) m.set(materialKey(e), e); }
@@ -132,7 +136,7 @@ function Ambiente3DPage() {
       catch { toast.warning("Não foi possível consultar as texturas. Materiais sem referência serão exibidos em tom neutro."); }
       const s = await resolveSceneAppearance(imported, catalog);
       setScene(s); setFileName(f.name); setSelected(-1); setHidden(new Set()); setActiveModule(""); setExplode(0); setShareUrl("");
-      toast.success(`${s.parts.length} peça(s) lidas de ${f.name}`);
+      toast.success(`${s.parts.filter((x) => x.kind !== "parede").length} peça(s) lidas de ${f.name}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível ler o arquivo.");
     } finally { setBusy(false); }
@@ -180,7 +184,7 @@ function Ambiente3DPage() {
     <div className="flex h-full flex-col gap-3">
       <PageHeader
         title="Ambiente 3D"
-        description={scene ? `${scene.name} · ${parts.length} peças · ${modules.length} módulo(s)` : "Importe um arquivo .promob"}
+        description={scene ? `${scene.name} · ${parts.length - walls.length} peças · ${walls.length ? `${walls.length} parede(s) · ` : ""}${modules.length} módulo(s)` : "Importe um arquivo .promob"}
         actions={
           <div className="flex gap-2">
             <input ref={inputRef} type="file" accept=".promob" className="hidden" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
@@ -231,6 +235,7 @@ function Ambiente3DPage() {
             <input type="range" min={0} max={100} value={explode * 100} onChange={(e) => setExplode(Number(e.target.value) / 100)} />
             <div className="grid grid-cols-2 gap-2">
               <Button size="sm" variant={xray ? "default" : "outline"} onClick={() => setXray(!xray)}>Raio X</Button>
+              <Button size="sm" variant={showWalls ? "default" : "outline"} disabled={!walls.length} onClick={() => setShowWalls(!showWalls)}>{walls.length ? (showWalls ? "Ocultar paredes" : "Mostrar paredes") : "Sem paredes"}</Button>
               <Button size="sm" variant="outline" onClick={() => setColorMode(colorMode === "material" ? "piece" : "material")}>{colorMode === "material" ? "Cor por peça" : "Cor material"}</Button>
               <Button size="sm" variant="outline" onClick={() => setResetKey((k) => k + 1)}><Maximize2 className="mr-1 h-3 w-3" />Enquadrar</Button>
               <Button size="sm" variant="outline" onClick={() => setHidden(new Set())} disabled={!hidden.size}>Mostrar tudo</Button>
@@ -251,7 +256,7 @@ function Ambiente3DPage() {
             </ul>
           </aside>
           <div className="relative min-h-0 overflow-hidden rounded-lg border border-border">
-            <Ambiente3DViewer parts={parts} textures={scene.textures} calibrations={viewerCalibrations} materialNames={scene.materialNames} selected={selected} hidden={hidden} activeModule={activeModule} explode={explode} xray={xray} colorMode={colorMode} resetKey={resetKey} focusKey={focusKey} onSelect={setSelected} />
+            <Ambiente3DViewer parts={parts} textures={scene.textures} calibrations={viewerCalibrations} materialNames={scene.materialNames} selected={selected} hidden={viewerHidden} activeModule={activeModule} explode={explode} xray={xray} colorMode={colorMode} resetKey={resetKey} focusKey={focusKey} onSelect={pickPart} />
             <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/80 px-2 py-1 text-xs text-muted-foreground">
               Arrastar: girar · Botão direito/Shift: mover · Roda: zoom · Clique: selecionar
             </div>
