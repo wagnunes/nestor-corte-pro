@@ -192,7 +192,9 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
     const nextModule = moduleId || (!environment ? ownId : "");
     currentModuleId = nextModule;
     currentModule = nextModule ? "Módulo " + nextModule : "Sem módulo";
-    if (!hidden && /^PAREDE/i.test(attr(e, "ID")) && !isPanel(e)) {
+    // Piso/teto nunca viram peça nem parede: só as paredes reais do modelo são exibidas.
+    const floorOrCeiling = /^(PISOTETO|PISO|TETO)/i.test(attr(e, "ID"));
+    if (!hidden && !floorOrCeiling && /^PAREDE/i.test(attr(e, "ID")) && !isPanel(e)) {
       // Parede: só visual (kind "parede"), nunca vira peça de corte. Usa LIMITS reais; sem LIMITS não é inventada.
       const limits = child(e, "LIMITS");
       if (limits) {
