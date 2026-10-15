@@ -408,10 +408,17 @@ function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rec
       const { orderedX, orderedY } = contourCandidates(out, byId, usable, candidateInst, origin, gap);
       let hit: PlacedPiece | null = null;
       for (const y of orderedY) {
+        if (Date.now() > deadline) break;
         for (const x of orderedX) {
           const candidate: PlacedPiece = { instanceId: `${inst.pieceId}#${inst.copyIndex}`, pieceId: inst.pieceId, code: inst.code, x, y, width: w, height: h, rotation, copyIndex: inst.copyIndex };
+          const box = { x, y, width: w, height: h };
           if (shapeWithinSheet(candidate, piece, usable.x * 2 + usable.width, usable.y * 2 + usable.height, usable.x) &&
-              out.every((other) => { const p = byId.get(other.pieceId); return p ? shapesClear(candidate, piece, other, p, settings, gap) : !checkCollision({ x, y, width: w, height: h }, other, gap); })) {
+              out.every((other) => {
+                // Caixas afastadas pelo GAP já garantem folga: evita o teste caro de contorno.
+                if (!checkCollision(box, other, gap)) return true;
+                const p = byId.get(other.pieceId);
+                return p ? shapesClear(candidate, piece, other, p, settings, gap) : false;
+              })) {
             hit = candidate; break;
           }
         }
