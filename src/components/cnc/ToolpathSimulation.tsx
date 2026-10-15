@@ -387,6 +387,7 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
     return baseView;
   }, [baseView]);
   const [view, setView] = useState<ViewBox>(initialView);
+  const svgRef = useRef<SVGSVGElement>(null);
   const [canvasPx, setCanvasPx] = useState(1000);
   useEffect(() => {
     const el = svgRef.current;
@@ -443,7 +444,6 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
 
   // Drag to pan.
   const dragRef = useRef<{ cx: number; cy: number; v: ViewBox } | null>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
   const pointerPoint = (e: React.PointerEvent, anchor: Point | null): { point: Point; snapped: boolean } | null => {
     const svg = svgRef.current;
     const matrix = svg?.getScreenCTM();
