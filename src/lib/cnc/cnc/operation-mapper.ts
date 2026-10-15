@@ -262,7 +262,9 @@ export function mapSheetOperations(
   const offcuts = settings.sheet ? detectOffcuts([sheet], settings.sheet) : [];
   offcuts.forEach((d, i) => {
     const code = `SOBRA ${String(i + 1).padStart(2, "0")}`;
-    const tool = tm.get(cnc.toolByLayer[OFFCUT_LAYER] ?? autoToolForLayer(OFFCUT_LAYER, cnc)?.number ?? tm.toolNumberForLayer("01_CORTE", "OUTER_CUT"));
+    const thickOffcut =
+      cnc.thickCutTool != null && surfaceZ >= (cnc.thickCutMinThickness ?? 25) - 1e-6 ? cnc.thickCutTool : undefined;
+    const tool = tm.get(cnc.toolByLayer[OFFCUT_LAYER] ?? thickOffcut ?? autoToolForLayer(OFFCUT_LAYER, cnc)?.number ?? tm.toolNumberForLayer("01_CORTE", "OUTER_CUT"));
     if (!tm.isValid(tool)) {
       issues.push({ level: "ERROR", message: `${code}: camada ${OFFCUT_LAYER} sem ferramenta válida.`, pieceCode: code });
       return;
