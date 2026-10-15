@@ -758,11 +758,11 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
                     <circle cx={b.x} cy={b.y} r={px * 3} fill="var(--color-background)" stroke="var(--color-info)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
                     {(() => {
                       const label = `${measurementValues.distance.toFixed(2)} mm`;
-                      const fs = px * 14;
-                      const w = label.length * fs * 0.62 + px * 12;
-                      const h = fs + px * 8;
-                      const cx = (a.x + b.x) / 2 + measurementNormal.x * px * 22;
-                      const cy = (a.y + b.y) / 2 - measurementNormal.y * px * 22;
+                      const fs = px * 20;
+                      const w = label.length * fs * 0.62 + px * 16;
+                      const h = fs + px * 10;
+                      const cx = (a.x + b.x) / 2 + measurementNormal.x * px * 28;
+                      const cy = (a.y + b.y) / 2 - measurementNormal.y * px * 28;
                       return <g>
                         <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} rx={px * 4} fill="var(--color-background)" stroke="var(--color-info)" strokeWidth={1} vectorEffect="non-scaling-stroke" opacity={0.95} />
                         <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central" fill="var(--color-info)" fontSize={fs} fontFamily="var(--font-mono)" fontWeight={700}>{label}</text>
