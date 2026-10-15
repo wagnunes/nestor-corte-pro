@@ -361,7 +361,11 @@ function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usabl
   for (const item of items) {
     const piece = byId.get(item.pieceId);
     if (!piece) continue;
-    for (const p of outerContour(piece, item)) {
+    const pts = outerContour(piece, item);
+    // Arcos discretizados geram centenas de vértices: amostra no máx. ~32.
+    const step = Math.max(1, Math.ceil(pts.length / 32));
+    for (let k = 0; k < pts.length; k += step) {
+      const p = pts[k]!;
       for (const x of [p.x, p.x + gap, p.x - inst.width, p.x - inst.width - gap]) xs.add(r(x));
       for (const y of [p.y, p.y + gap, p.y - inst.height, p.y - inst.height - gap]) ys.add(r(y));
     }
@@ -379,10 +383,11 @@ function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usabl
     const keep = exact.length >= cap ? exact : [...exact, ...g.filter((_, i) => i % Math.max(1, Math.ceil(g.length / (cap - exact.length))) === 0)];
     return [...new Set(keep)].sort((a, b) => desc ? b - a : a - b).slice(0, Math.max(cap, exact.length));
   };
-  return { orderedX: merge(cx, gx, right, 60), orderedY: merge(cy, gy, top, 60) };
+  return { orderedX: merge(cx, gx, right, 40).slice(0, 80), orderedY: merge(cy, gy, top, 40).slice(0, 80) };
 }
 
 function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin): PlacedPiece[] {
+  const deadline = Date.now() + 4000;
   const out = [...placed];
   const gap = settings.sheet.gap;
   for (let i = 0; i < remaining.length && out.length <= 120;) {
@@ -403,10 +408,17 @@ function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rec
       const { orderedX, orderedY } = contourCandidates(out, byId, usable, candidateInst, origin, gap);
       let hit: PlacedPiece | null = null;
       for (const y of orderedY) {
+        if (Date.now() > deadline) break;
         for (const x of orderedX) {
           const candidate: PlacedPiece = { instanceId: `${inst.pieceId}#${inst.copyIndex}`, pieceId: inst.pieceId, code: inst.code, x, y, width: w, height: h, rotation, copyIndex: inst.copyIndex };
+          const box = { x, y, width: w, height: h };
           if (shapeWithinSheet(candidate, piece, usable.x * 2 + usable.width, usable.y * 2 + usable.height, usable.x) &&
-              out.every((other) => { const p = byId.get(other.pieceId); return p ? shapesClear(candidate, piece, other, p, settings, gap) : !checkCollision({ x, y, width: w, height: h }, other, gap); })) {
+              out.every((other) => {
+                // Caixas afastadas pelo GAP já garantem folga: evita o teste caro de contorno.
+                if (!checkCollision(box, other, gap)) return true;
+                const p = byId.get(other.pieceId);
+                return p ? shapesClear(candidate, piece, other, p, settings, gap) : false;
+              })) {
             hit = candidate; break;
           }
         }
