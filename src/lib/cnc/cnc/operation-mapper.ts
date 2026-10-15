@@ -85,8 +85,10 @@ export function mapSheetOperations(
   ) => {
     const ref = { pieceCode: piece.code, operationId: src?.id ?? null };
     const layer = src ? layerNameForOperation(src, holeMap) : "01_CORTE";
+    // Chapa grossa: a fresa configurada para chapa grossa tem prioridade sobre a
+    // ferramenta da camada nos cortes (externo e recorte interno) das peças.
     const thick =
-      (kind === "OUTER_CUT" || kind === "INNER_CUT") && cnc.thickCutTool != null && cnc.toolByLayer[layer] == null &&
+      (kind === "OUTER_CUT" || kind === "INNER_CUT") && cnc.thickCutTool != null &&
       surfaceZ >= (cnc.thickCutMinThickness ?? 25) - 1e-6
         ? cnc.thickCutTool
         : undefined;
