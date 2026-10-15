@@ -309,7 +309,15 @@ function parseG100Paths(lines: string[], t: number | null, fileName: string, war
     if (cx === null || cy === null) { warnings.push(`${fileName} linha ${i + 1}: arco sem centro — tratado como reta.`); cur.points.push({ x, y }); return; }
     const rad = Math.hypot(prev.x - cx, prev.y - cy);
     let a0 = Math.atan2(prev.y - cy, prev.x - cx), a1 = Math.atan2(y - cy, x - cx);
-    if (cw) { while (a1 >= a0) a1 -= 2 * Math.PI; } else { while (a1 <= a0) a1 += 2 * Math.PI; }
+    let dirCw = cw;
+    if (three && um !== null && vm !== null) {
+      // Sentido definido pelo ponto de passagem U/V (independe da convenção G2/G3).
+      let am = Math.atan2(vm - cy, um - cx), e = a1;
+      while (e <= a0) e += 2 * Math.PI;
+      while (am <= a0) am += 2 * Math.PI;
+      dirCw = !(am < e);
+    }
+    if (dirCw) { while (a1 >= a0) a1 -= 2 * Math.PI; } else { while (a1 <= a0) a1 += 2 * Math.PI; }
     const n = Math.max(8, Math.ceil(Math.abs(a1 - a0) * rad / 2));
     for (let k = 1; k <= n; k++) {
       const a = a0 + ((a1 - a0) * k) / n;
