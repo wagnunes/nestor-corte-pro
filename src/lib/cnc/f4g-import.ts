@@ -152,7 +152,20 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     warnings.push(`${fileName} linha ${i + 1}: comando G${g[0]} não interpretado — ignorado.`);
   });
 
-  for (const p of paths.items) {
+  // Percurso passante que envolve a peça inteira = contorno real (não é recorte interno).
+  let contour: { x: number; y: number }[] | null = null;
+  const TOLC = 2;
+  const items = paths.items.filter((p) => {
+    if (contour || !p.through || p.channelDepth !== null) return true;
+    const xs = p.points.map((q) => q.x), ys = p.points.map((q) => q.y);
+    const ok = Math.min(...xs) <= TOLC && Math.min(...ys) <= TOLC && Math.max(...xs) >= width - TOLC && Math.max(...ys) >= height - TOLC;
+    if (!ok) return true;
+    const pts = p.points.map((q) => ({ x: Math.min(width, Math.max(0, q.x)), y: Math.min(height, Math.max(0, q.y)) }));
+    const area = pts.reduce((a, q, k) => { const n = pts[(k + 1) % pts.length]!; return a + q.x * n.y - n.x * q.y; }, 0);
+    contour = area < 0 ? pts.reverse() : pts;
+    return false;
+  });
+  for (const p of items) {
     const xs = p.points.map((q) => q.x), ys = p.points.map((q) => q.y);
     const x0 = Math.min(...xs), y0 = Math.min(...ys);
     operations.push({
@@ -187,6 +200,7 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     edgeBanding: { top: false, bottom: false, left: false, right: false },
     face: "TOP",
     operations,
+    contour,
     origin: { file: fileName, line: null, jsonPath: null },
   };
   return { piece, warnings };
@@ -265,6 +279,19 @@ function parseG100Paths(lines: string[], t: number | null, fileName: string, war
     if (mv === "1") { cur.points.push({ x, y }); return; }
     const cw = mv === "2";
     let cx: number | null = null, cy: number | null = null;
+    // G2.3/G3.3 (F4Integrate): arco por 3 pontos — U/V = ponto de passagem.
+    const three = /G[23]\.3/.test(line);
+    const um = three ? num(line.match(/U(-?[\d.]+)/)?.[1]) : null;
+    const vm = three ? num(line.match(/V(-?[\d.]+)/)?.[1]) : null;
+    if (three && um !== null && vm !== null) {
+      const ax = prev.x, ay = prev.y, bx = um, by = vm;
+      const d = 2 * (ax * (by - y) + bx * (y - ay) + x * (ay - by));
+      if (Math.abs(d) > 1e-9) {
+        const a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = x * x + y * y;
+        cx = (a2 * (by - y) + b2 * (y - ay) + c2 * (ay - by)) / d;
+        cy = (a2 * (x - bx) + b2 * (ax - x) + c2 * (bx - ax)) / d;
+      }
+    } else {
     const im = line.match(/I(-?[\d.]+)(;1)?/), jm = line.match(/J(-?[\d.]+)(;1)?/);
     if (im && jm) {
       cx = Number(im[1]) + (im[2] ? 0 : prev.x);
@@ -278,10 +305,19 @@ function parseG100Paths(lines: string[], t: number | null, fileName: string, war
         cx = mx + (s * h * dy) / d; cy = my - (s * h * dx) / d;
       }
     }
+    }
     if (cx === null || cy === null) { warnings.push(`${fileName} linha ${i + 1}: arco sem centro — tratado como reta.`); cur.points.push({ x, y }); return; }
     const rad = Math.hypot(prev.x - cx, prev.y - cy);
     let a0 = Math.atan2(prev.y - cy, prev.x - cx), a1 = Math.atan2(y - cy, x - cx);
-    if (cw) { while (a1 >= a0) a1 -= 2 * Math.PI; } else { while (a1 <= a0) a1 += 2 * Math.PI; }
+    let dirCw = cw;
+    if (three && um !== null && vm !== null) {
+      // Sentido definido pelo ponto de passagem U/V (independe da convenção G2/G3).
+      let am = Math.atan2(vm - cy, um - cx), e = a1;
+      while (e <= a0) e += 2 * Math.PI;
+      while (am <= a0) am += 2 * Math.PI;
+      dirCw = !(am < e);
+    }
+    if (dirCw) { while (a1 >= a0) a1 -= 2 * Math.PI; } else { while (a1 <= a0) a1 += 2 * Math.PI; }
     const n = Math.max(8, Math.ceil(Math.abs(a1 - a0) * rad / 2));
     for (let k = 1; k <= n; k++) {
       const a = a0 + ((a1 - a0) * k) / n;
