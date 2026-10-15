@@ -150,6 +150,16 @@ export function measurementReadout(a: Point, b: Point) {
 
 /** Encaixa em vértices ou na projeção ortogonal mais próxima de qualquer segmento. */
 export function snapMeasurementPoint(point: Point, segments: Segment[], tolerance: number): { point: Point; snapped: boolean } {
+  // Vértices têm prioridade: cantos e extremos são os pontos de medição mais exatos.
+  let vertex: Point | null = null;
+  let vertexDistance = tolerance;
+  for (const { a, b } of segments) {
+    for (const v of [a, b]) {
+      const d = Math.hypot(point.x - v.x, point.y - v.y);
+      if (d <= vertexDistance) { vertex = v; vertexDistance = d; }
+    }
+  }
+  if (vertex) return { point: { x: vertex.x, y: vertex.y }, snapped: true };
   let best = point;
   let bestDistance = tolerance;
   for (const { a, b } of segments) {
@@ -377,7 +387,18 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
     return baseView;
   }, [baseView]);
   const [view, setView] = useState<ViewBox>(initialView);
-  const measureUi = view.w / 50;
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [canvasPx, setCanvasPx] = useState(1000);
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setCanvasPx(Math.max(1, el.getBoundingClientRect().width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // 1 pixel de tela em mm: a cota mantém tamanho fixo na tela em qualquer zoom.
+  const px = view.w / canvasPx;
+  const measureUi = px * 14;
   const zoomPercent = Math.round(baseView.w / view.w * 100);
   useEffect(() => { setView(initialView); }, [initialView]);
   // Atalhos de teclado: H trava na horizontal, V na vertical, L libera.
@@ -423,7 +444,6 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
 
   // Drag to pan.
   const dragRef = useRef<{ cx: number; cy: number; v: ViewBox } | null>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
   const pointerPoint = (e: React.PointerEvent, anchor: Point | null): { point: Point; snapped: boolean } | null => {
     const svg = svgRef.current;
     const matrix = svg?.getScreenCTM();
@@ -667,7 +687,7 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
                 <marker id="inner-offset-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
                   <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--color-op-pocket)" />
                 </marker>
-                <marker id="measure-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                <marker id="measure-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth={px * 10} markerHeight={px * 10} orient="auto-start-reverse">
                   <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--color-info)" />
                 </marker>
               </defs>
@@ -733,10 +753,21 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
                   return <g aria-label={`Medição ${measurementValues.distance.toFixed(3)} milímetros`}>
                     <line x1={a.x - measurementNormal.x * measureUi} y1={a.y + measurementNormal.y * measureUi} x2={a.x + measurementNormal.x * measureUi} y2={a.y - measurementNormal.y * measureUi} stroke="var(--color-info)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
                     <line x1={b.x - measurementNormal.x * measureUi} y1={b.y + measurementNormal.y * measureUi} x2={b.x + measurementNormal.x * measureUi} y2={b.y - measurementNormal.y * measureUi} stroke="var(--color-info)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-                    <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--color-info)" strokeWidth={2} markerStart="url(#measure-arrow)" markerEnd="url(#measure-arrow)" vectorEffect="non-scaling-stroke" />
-                    <circle cx={a.x} cy={a.y} r={measureUi / 3} fill="var(--color-background)" stroke="var(--color-info)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-                    <circle cx={b.x} cy={b.y} r={measureUi / 3} fill="var(--color-background)" stroke="var(--color-info)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-                    <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - measureUi * 0.65} textAnchor="middle" fill="var(--color-info)" stroke="var(--color-background)" strokeWidth={5} paintOrder="stroke" fontSize={measureUi} fontFamily="var(--font-mono)" fontWeight={700}>{measurementValues.distance.toFixed(3)} mm</text>
+                    <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--color-info)" strokeWidth={1.5} markerStart={measurementValues.distance > px * 24 ? "url(#measure-arrow)" : undefined} markerEnd={measurementValues.distance > px * 24 ? "url(#measure-arrow)" : undefined} vectorEffect="non-scaling-stroke" />
+                    <circle cx={a.x} cy={a.y} r={px * 3} fill="var(--color-background)" stroke="var(--color-info)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+                    <circle cx={b.x} cy={b.y} r={px * 3} fill="var(--color-background)" stroke="var(--color-info)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+                    {(() => {
+                      const label = `${measurementValues.distance.toFixed(2)} mm`;
+                      const fs = px * 14;
+                      const w = label.length * fs * 0.62 + px * 12;
+                      const h = fs + px * 8;
+                      const cx = (a.x + b.x) / 2 + measurementNormal.x * px * 22;
+                      const cy = (a.y + b.y) / 2 - measurementNormal.y * px * 22;
+                      return <g>
+                        <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} rx={px * 4} fill="var(--color-background)" stroke="var(--color-info)" strokeWidth={1} vectorEffect="non-scaling-stroke" opacity={0.95} />
+                        <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central" fill="var(--color-info)" fontSize={fs} fontFamily="var(--font-mono)" fontWeight={700}>{label}</text>
+                      </g>;
+                    })()}
                   </g>;
                 })()
               )}
