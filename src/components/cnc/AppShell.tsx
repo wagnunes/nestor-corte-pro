@@ -18,7 +18,7 @@ import {
   ScrollText,
   Sun,
   Tags,
-  Upload,
+  Home,
   Wrench,
 } from "lucide-react";
 import type { ReactNode } from "react";
