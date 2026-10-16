@@ -45,8 +45,9 @@ const FIELDS: { key: keyof PricingRates; label: string; unit: string; step: numb
 ];
 
 function OrcamentoPage() {
-  const { pieces, project } = useCnc();
+  const { pieces, project, nesting } = useCnc();
   const [rates, setRates] = useState<PricingRates>(DEFAULT_RATES);
+  const [tab, setTab] = useState<"precos" | "materiais">("precos");
 
   useEffect(() => {
     try {
