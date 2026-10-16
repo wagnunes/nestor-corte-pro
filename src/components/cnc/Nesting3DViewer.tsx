@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { NestedSheet, Piece, ProjectSettings } from "@/lib/cnc/types";
 import { buildNestingPieceGeometry } from "@/lib/cnc/nesting-3d-geometry";
-import { fetchNestingTextures, materialKey } from "@/lib/cnc/material-textures";
+import { fetchNestingTextures, materialKey, type MaterialTexture } from "@/lib/cnc/material-textures";
+import { applyCalibration, hexRgb, sanitizeCalibrations, NEUTRAL_CALIBRATION } from "@/lib/cnc/scene-appearance";
 import { sheetName } from "@/lib/cnc/sheet-naming";
 import mdfCoreAsset from "@/assets/cru_mdf.jpg.asset.json";
 import { MDF_CORE_COLOR } from "@/lib/cnc/visual-palette";
