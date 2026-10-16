@@ -87,6 +87,17 @@ export async function extractPdfLines(
     onProgress?.("Lendo marcas de fita de borda…");
     await attachEdgeBands(doc, lines, textRows);
 
+    // SketchCut desenha "beige_matt 15 mm" como vetor no topo da página: não
+    // existe na camada de texto. Se o cabeçalho não trouxe material/espessura,
+    // faz OCR só da faixa acima da tabela da 1ª página.
+    const probe = parsePdfPieceList(lines, "probe");
+    if (!probe.environment || probe.sheet.thickness === null) {
+      onProgress?.("Lendo material e espessura do cabeçalho…");
+      const headerRow = textRows.find((r) => r.page === 1 && /Compr\.?.*Largura/i.test(lines[r.index] ?? ""));
+      const extra = await ocrPageTop(doc, headerRow?.y ?? null).catch(() => [] as string[]);
+      if (extra.length > 0) lines.unshift(...extra);
+    }
+
     // Páginas sem nenhuma linha de peça na camada de texto (ex.: 2ª página
     // vetorizada, ou página com poucas linhas) são forçadas via OCR.
     const rowsByPage = new Map<number, number>();
@@ -207,6 +218,33 @@ function document_createCanvas(w: number, h: number): HTMLCanvasElement {
   canvas.width = Math.ceil(w);
   canvas.height = Math.ceil(h);
   return canvas;
+}
+
+/** OCR da faixa superior da 1ª página (acima da linha de títulos da tabela). */
+async function ocrPageTop(doc: unknown, headerPdfY: number | null): Promise<string[]> {
+  const page = (await (doc as PdfDoc).getPage(1)) as unknown as {
+    getViewport: (o: { scale: number }) => { width: number; height: number };
+    render: (o: unknown) => { promise: Promise<void> };
+  };
+  const scale = 4;
+  const viewport = page.getViewport({ scale });
+  const canvas = document_createCanvas(viewport.width, viewport.height);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return [];
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvas, canvasContext: ctx, viewport } as never).promise;
+  const pageH = viewport.height / scale;
+  // Y do PDF cresce para cima; topo da página até um pouco acima dos títulos
+  const bottom = headerPdfY !== null ? (pageH - headerPdfY - 14) * scale : canvas.height * 0.15;
+  const h = Math.max(60, Math.min(canvas.height * 0.3, bottom));
+  const { createWorker } = await import("tesseract.js");
+  const worker = await createWorker("por");
+  try {
+    return await ocrHeaderLines(worker, ctx, { x: 0, y: 0, w: canvas.width, h: Math.floor(h) });
+  } finally {
+    await (worker as { terminate: () => Promise<unknown> }).terminate();
+  }
 }
 
 /** OCR de toda a página, em blocos verticais, sem depender da grade da tabela. */
