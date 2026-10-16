@@ -247,6 +247,116 @@ function OrcamentoPage() {
           </table>
         </div>
       )}
+      </>
+      )}
+    </div>
+  );
+}
+
+const m2 = (v: number) =>
+  v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function MateriaisView({
+  sheets,
+  tapes,
+}: {
+  sheets: ReturnType<typeof summarizeSheets>;
+  tapes: ReturnType<typeof summarizeTapes>;
+}) {
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      <section className="panel overflow-x-auto">
+        <p className="tech-label p-3 pb-0">Chapas por material e espessura</p>
+        {sheets.estimated && (
+          <p className="mx-3 mt-2 rounded border border-warning/40 bg-warning/10 p-2 text-sm text-warning">
+            Nesting não gerado: valores estimados pela área das peças. Gere o nesting para ver a
+            quantidade de chapas.
+          </p>
+        )}
+        {!sheets.groups.length ? (
+          <p className="p-3 text-sm text-muted-foreground">Importe peças para ver as chapas.</p>
+        ) : (
+          <table className="w-full border-collapse text-sm">
+            <thead>
+              <tr className="bg-secondary">
+                {(sheets.estimated
+                  ? ["Material", "Esp. (mm)", "Área das peças (m²)"]
+                  : ["Material", "Esp. (mm)", "Chapas", "Área/chapa (m²)", "Área total (m²)"]
+                ).map((h) => (
+                  <th key={h} className="tech-label border-b border-border p-2 text-left">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="num">
+              {sheets.groups.map((g) => (
+                <tr key={`${g.material}-${g.thickness}`} className="odd:bg-card">
+                  <td className="border-b border-border p-2 font-medium">{g.material}</td>
+                  <td className="border-b border-border p-2">{g.thickness ?? "—"}</td>
+                  {!sheets.estimated && (
+                    <td className="border-b border-border p-2">{g.sheetCount}</td>
+                  )}
+                  {!sheets.estimated && (
+                    <td className="border-b border-border p-2">
+                      {g.areaPerSheetM2 !== null ? m2(g.areaPerSheetM2) : "—"}
+                    </td>
+                  )}
+                  <td className="border-b border-border p-2">{m2(g.totalAreaM2)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="bg-secondary font-semibold">
+                <td className="p-2">Total</td>
+                <td className="p-2" />
+                {!sheets.estimated && <td className="num p-2">{sheets.totalSheets}</td>}
+                {!sheets.estimated && <td className="p-2" />}
+                <td className="num p-2">{m2(sheets.totalAreaM2)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        )}
+      </section>
+
+      <section className="panel overflow-x-auto">
+        <p className="tech-label p-3 pb-0">Fitas de borda por material e espessura</p>
+        {!tapes.groups.length ? (
+          <p className="p-3 text-sm text-muted-foreground">
+            Nenhuma fita de borda marcada nas peças.
+          </p>
+        ) : (
+          <table className="w-full border-collapse text-sm">
+            <thead>
+              <tr className="bg-secondary">
+                {["Fita", "Material da peça", "Esp. (mm)", "Metragem (ml)"].map((h) => (
+                  <th key={h} className="tech-label border-b border-border p-2 text-left">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="num">
+              {tapes.groups.map((g) => (
+                <tr key={`${g.tape}-${g.material}-${g.thickness}`} className="odd:bg-card">
+                  <td className="border-b border-border p-2 font-medium">{g.tape}</td>
+                  <td className="border-b border-border p-2">{g.material}</td>
+                  <td className="border-b border-border p-2">{g.thickness ?? "—"}</td>
+                  <td className="border-b border-border p-2">{m2(g.meters)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="bg-secondary font-semibold">
+                <td className="p-2" colSpan={3}>
+                  Total
+                </td>
+                <td className="num p-2">{m2(tapes.totalMeters)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        )}
+      </section>
     </div>
   );
 }
