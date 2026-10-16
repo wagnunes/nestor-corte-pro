@@ -126,6 +126,31 @@ function OrcamentoPage() {
 
       />
 
+      <div className="mb-5 flex gap-2">
+        {(
+          [
+            ["precos", "Preços"],
+            ["materiais", "Materiais"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setTab(key)}
+            className={`rounded px-4 py-1.5 text-sm font-medium ${
+              tab === key
+                ? "bg-primary text-primary-foreground"
+                : "border border-border bg-card hover:bg-secondary"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "materiais" ? (
+        <MateriaisView sheets={sheets} tapes={tapes} />
+      ) : (
+      <>
       <section className="panel mb-5 p-4">
         <p className="tech-label mb-3">Tabela de preços</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
