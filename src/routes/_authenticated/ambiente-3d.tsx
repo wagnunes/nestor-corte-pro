@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Box, Copy, Eye, EyeOff, Link2, Maximize2, Send, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
@@ -34,6 +35,7 @@ export const Route = createFileRoute("/_authenticated/ambiente-3d")({
 
 function Ambiente3DPage() {
   const { pieces, setPieces, project, setProject } = useCnc();
+  const queryClient = useQueryClient();
   const calibrations = useMemo(() => sanitizeCalibrations(project.settings.textureCalibrations), [project.settings.textureCalibrations]);
   const [calMaterial, setCalMaterial] = useState("");
   const [draft, setDraft] = useState<{ key: string; cal: SceneMaterialCalibration } | null>(null);
@@ -110,6 +112,7 @@ function Ambiente3DPage() {
       if (ex && !window.confirm(`"${ex.name}" já tem textura no catálogo. Substituir?`)) return;
       const id = await uploadMaterialTexture({ name: activeMaterialName, file: texFile, colorHex: texColor, grain: texGrain, existingId: ex?.id, existingPath: ex?.texture_path });
       catalog = await fetchNestingTextures();
+      void queryClient.invalidateQueries({ queryKey: ["nesting-textures"] });
       const textures = { ...(scene.textures ?? {}) }; delete textures[`catalog:${id}`];
       const prepared: Promob3DScene = { ...scene, textures, parts: scene.parts.map((p) => materialKey(p.materialName || "") === activeCalKey ? { ...p, appearanceSource: "catalog" as const } : p) };
       setScene(await resolveSceneAppearance(prepared, catalog));

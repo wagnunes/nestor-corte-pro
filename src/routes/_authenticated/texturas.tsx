@@ -152,6 +152,7 @@ function TexturasPage() {
     onSuccess: () => {
       toast.success("Textura excluída");
       qc.invalidateQueries({ queryKey: ["textures"] });
+      qc.invalidateQueries({ queryKey: ["nesting-textures"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });

@@ -75,24 +75,29 @@ export function Nesting3DViewer(p: Props) {
     return () => { alive = false; texture.dispose(); };
   }, []);
 
+  // Mesmo catálogo/cache do 2D e da tela Texturas: atualiza ao cadastrar ou importar.
+  const { data: catalog = [] } = useQuery({ queryKey: ["nesting-textures"], queryFn: fetchNestingTextures, staleTime: 45 * 60 * 1000 });
+  const catalogByKey = useMemo(() => {
+    const m = new Map<string, MaterialTexture | null>();
+    for (const r of catalog) { const k = materialKey(r.name); m.set(k, m.has(k) ? null : r); } // ambíguo = null
+    return m;
+  }, [catalog]);
   useEffect(() => {
-    let alive = true;
-    fetchNestingTextures().then((rows) => {
-      if (!alive) return;
-      const map = new Map<string, THREE.Texture>();
-      const loader = new THREE.TextureLoader();
-      loader.setCrossOrigin("anonymous");
-      for (const r of rows) {
-        if (!r.url) continue;
-        const t = loader.load(r.url, () => ctx.current?.render());
-        t.colorSpace = THREE.SRGBColorSpace;
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        map.set(materialKey(r.name), t);
-      }
-      setTextures(map);
-    }).catch(() => {});
-    return () => { alive = false; };
-  }, []);
+    const map = new Map<string, THREE.Texture>();
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin("anonymous");
+    for (const [k, r] of catalogByKey) {
+      if (!r?.url) continue;
+      const t = loader.load(r.url, () => setTexVersion((v) => v + 1));
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      map.set(k, t);
+    }
+    setTextures(map);
+    return () => { map.forEach((t) => t.dispose()); };
+  }, [catalogByKey]);
+  const [texVersion, setTexVersion] = useState(0);
+  const calibrations = useMemo(() => sanitizeCalibrations(p.settings.textureCalibrations), [p.settings.textureCalibrations]);
 
   // cena base
   useEffect(() => {
