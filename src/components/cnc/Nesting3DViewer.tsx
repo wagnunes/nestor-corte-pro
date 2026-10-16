@@ -77,6 +77,7 @@ export function Nesting3DViewer(p: Props) {
     return () => { alive = false; texture.dispose(); };
   }, []);
 
+  const [texVersion, setTexVersion] = useState(0);
   // Mesmo catálogo/cache do 2D e da tela Texturas: atualiza ao cadastrar ou importar.
   const { data: catalog = [] } = useQuery({ queryKey: ["nesting-textures"], queryFn: fetchNestingTextures, staleTime: 45 * 60 * 1000 });
   const catalogByKey = useMemo(() => {
@@ -98,7 +99,6 @@ export function Nesting3DViewer(p: Props) {
     setTextures(map);
     return () => { map.forEach((t) => t.dispose()); };
   }, [catalogByKey]);
-  const [texVersion, setTexVersion] = useState(0);
   const calibrations = useMemo(() => sanitizeCalibrations(p.settings.textureCalibrations), [p.settings.textureCalibrations]);
 
   // cena base
