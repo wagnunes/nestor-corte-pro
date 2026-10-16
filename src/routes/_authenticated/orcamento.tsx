@@ -13,6 +13,7 @@ import {
   RATES_STORAGE_KEY,
   type PricingRates,
 } from "@/lib/cnc/pricing";
+import { summarizeSheets, summarizeTapes } from "@/lib/cnc/materials-summary";
 
 export const Route = createFileRoute("/_authenticated/orcamento")({
   head: () => ({
