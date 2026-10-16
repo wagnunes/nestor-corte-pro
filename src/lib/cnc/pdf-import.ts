@@ -809,6 +809,20 @@ export function parsePdfPieceList(lines: string[], fileName: string): PromobResu
   let thickness: number | null = null;
   let order = "";
 
+  // Cabeçalho SketchCut: valores numa linha acima dos rótulos ("beige_matt  15 mm  SketchCut").
+  for (const line of lines) {
+    if (/Compr\.?.*Largura/i.test(line) || parsePieceRow(line)) break;
+    if (/(Material|Espessura|Ordem|Data)\s*:/i.test(line)) continue;
+    const mVal = /^\s*([A-Za-zÀ-ú][\wÀ-ú .\-]*?)\s+(\d{1,2}(?:[.,]\d+)?)\s*mm\b/i.exec(line);
+    if (mVal) {
+      const v = parseNumber(mVal[2]!);
+      const name = mVal[1]!.replace(/\bSketchCut\b/gi, "").trim();
+      if (name && material === NOT_INFORMED) material = name;
+      if (v !== null && v >= 3 && v <= 50 && thickness === null) thickness = v;
+      break;
+    }
+  }
+
   for (const line of lines) {
     if (material === NOT_INFORMED) {
       const mMat =

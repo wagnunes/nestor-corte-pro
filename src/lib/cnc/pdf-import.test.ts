@@ -111,6 +111,23 @@ describe("importação de lista de corte em PDF", () => {
       expect(res.pieces).toHaveLength(3);
     });
   });
+
+  it("lê material e espessura do cabeçalho SketchCut (valores acima dos rótulos)", () => {
+    const res = parsePdfPieceList(
+      [
+        "beige_matt     15 mm          SketchCut",
+        "Ordem:      Data:      Data Conclusão:",
+        "Material:                Espessura:",
+        "#  Compr.  Largura  Quant.  Rotação  Nome",
+        "1.  2480  1300  1  Sim",
+        "2.  2480  800  1  Sim",
+      ],
+      "peças_falta_beige_matt3.pdf",
+    );
+    expect(res.pieces).toHaveLength(2);
+    expect(res.pieces.every((p) => p.material === "beige_matt" && p.thickness === 15)).toBe(true);
+    expect(res.sheet.thickness).toBe(15);
+  });
 });
 
 describe("exportação DXF das peças importadas", () => {
