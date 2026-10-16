@@ -182,20 +182,30 @@ export function Nesting3DViewer(p: Props) {
       if (g) { g.fillStyle = "#f2f2f2"; g.font = "bold 64px sans-serif"; g.fillText(sheetName(sheet), 10, 88); }
       const lbl = new THREE.Mesh(new THREE.PlaneGeometry(1600, 200), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true }));
       lbl.position.set(800, sheet.height + 160, 0); sg.add(lbl);
-      const tex = textures.get(materialKey(sheet.material ?? ""));
+      const key = materialKey(sheet.material ?? "");
+      const tex = textures.get(key);
+      const row = catalogByKey.get(key) ?? null;
+      const cal = calibrations[key] ?? NEUTRAL_CALIBRATION;
+      // Mesma calibração do Ambiente 3D: cor do catálogo calibrada; textura multiplicada pelo tom calibrado.
+      const baseRgb = (row && hexRgb(row.color_hex)) ?? hexRgb("#d8c7a8")!;
+      const solid = applyCalibration(baseRgb, cal);
+      const mul = applyCalibration([255, 255, 255], { ...cal, contrast: 1 });
+      const toColor = (v: [number, number, number]) => new THREE.Color(`rgb(${v[0]},${v[1]},${v[2]})`);
+      const grainRot = (row?.grain_direction === "horizontal" ? 90 : 0) + cal.rotation;
       sheet.items.forEach((item, idx) => {
         const piece = byId.get(item.pieceId); if (!piece) return;
         const thickness = t ?? piece.thickness;
         if (thickness === null || !Number.isFinite(thickness) || thickness <= 0) return;
         const geo = buildNestingPieceGeometry(piece, item, p.settings, thickness);
         let mat: THREE.Material;
-        if (p.style === "textured" && tex) {
+        if (p.style === "textured" && tex && cal.textureMix > 0) {
           const tt = tex.clone(); tt.needsUpdate = true;
-          // veio em Y; textura em escala aproximada de 1 m
-          tt.repeat.set(1 / 1000, 1 / 1000);
-          if (item.rotation === 90 || item.rotation === 270) tt.rotation = Math.PI / 2;
-          mat = new THREE.MeshStandardMaterial({ map: tt, roughness: 0.7 });
-        } else mat = new THREE.MeshStandardMaterial({ color: p.style === "textured" ? "#d8c7a8" : color(idx), roughness: 0.7, wireframe: p.style === "wire" });
+          // veio em Y; escala ~1 m ajustada pela calibração
+          tt.repeat.set(1 / (1000 * cal.scale), 1 / (1000 * cal.scale));
+          const rot = (grainRot + (item.rotation === 90 || item.rotation === 270 ? 90 : 0)) % 180;
+          if (rot) tt.rotation = Math.PI / 2;
+          mat = new THREE.MeshStandardMaterial({ map: tt, color: toColor(mul).lerp(toColor(solid), 1 - cal.textureMix), roughness: 0.7 });
+        } else mat = new THREE.MeshStandardMaterial({ color: p.style === "textured" ? toColor(solid) : color(idx), roughness: 0.7, wireframe: p.style === "wire" });
         const mesh = new THREE.Mesh(geo, [mat, cutMat]);
         mesh.userData["instanceId"] = item.instanceId; sg.add(mesh);
         const isSel = item.instanceId === p.selected;
@@ -206,7 +216,7 @@ export function Nesting3DViewer(p: Props) {
     });
     c.box.setFromObject(c.group);
     c.render();
-  }, [p.sheets, p.activeIndex, p.showAll, p.pieces, p.settings, p.selected, p.style, textures, coreTexture]);
+  }, [p.sheets, p.activeIndex, p.showAll, p.pieces, p.settings, p.selected, p.style, textures, coreTexture, catalogByKey, calibrations, texVersion]);
 
   // câmera: projeção e vistas
   const fitKey = `${p.showAll}|${p.activeIndex}|${p.sheets.length}`;
