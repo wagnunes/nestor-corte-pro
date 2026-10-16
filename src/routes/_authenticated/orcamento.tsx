@@ -71,6 +71,8 @@ function OrcamentoPage() {
   };
 
   const quote = useMemo(() => buildQuote(pieces, rates), [pieces, rates]);
+  const sheets = useMemo(() => summarizeSheets(nesting, pieces), [nesting, pieces]);
+  const tapes = useMemo(() => summarizeTapes(pieces), [pieces]);
   const t = quote.totals;
 
   const exportPdf = (mode: "simple" | "full") => {
