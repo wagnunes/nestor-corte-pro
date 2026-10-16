@@ -150,9 +150,10 @@ async function ocrPages(
         // cabeçalho (Ordem / Material / Espessura) fica acima da tabela e também
         // precisa de OCR: sem camada de texto ele seria perdido
         const headerLines = await ocrHeaderLines(worker, ctx, {
-          x: Math.max(0, grid.tableLeft - 10),
+          // largura total da página: "Espessura" costuma ficar à direita, fora da tabela
+          x: 0,
           y: 0,
-          w: Math.min(canvas.width, grid.tableRight - grid.tableLeft + 20),
+          w: canvas.width,
           h: Math.max(0, grid.tableTop - 6),
         });
         pageLines.push(...headerLines);

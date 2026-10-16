@@ -280,7 +280,11 @@ export function ImportPanel() {
       setPieces(res.pieces, "csv");
       setPromob({ name: file.name, kind: "PDF", res });
       setTable(null);
+      // Material e espessura do cabeçalho do PDF passam para a chapa do projeto.
+      applySheet({ ...res, environment: "" });
       registerFile({ name: file.name, kind: "CSV", size: file.size });
+      const mat = res.pieces[0]?.material;
+      toast.info(`Cabeçalho do PDF: material ${mat && mat !== NOT_INFORMED ? mat : NOT_INFORMED} · espessura ${res.sheet.thickness !== null ? `${res.sheet.thickness} mm` : NOT_INFORMED}.`);
       if (report.blocking) {
         toast.error(
           `Validação pós-OCR reprovada: ${report.counts.CRITICAL} inconformidade(s) crítica(s). Exportação bloqueada.`,
