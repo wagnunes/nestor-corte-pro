@@ -107,6 +107,60 @@ export function rectClearPaths(x0: number, y0: number, x1: number, y1: number, t
   return [{ start: pts[0]!, segs: pts.slice(1).map((p) => ({ kind: "line" as const, x: p.x, y: p.y })), closed: false }];
 }
 
+/**
+ * Esvaziamento Offset: anéis concêntricos do centro para fora, terminando no anel
+ * a r da borda. climb=true → sentido horário (subir, em pocket interno); false → anti-horário.
+ * Retorna null se a ferramenta não cabe.
+ */
+export function offsetClearPaths(points: Pt[], toolD: number, climb = true, stepover = 0.8): CncPath[] | null {
+  let p = points.filter((q, i) => i === 0 || Math.hypot(q.x - points[i - 1]!.x, q.y - points[i - 1]!.y) > 1e-6);
+  if (p.length > 2 && Math.hypot(p[0]!.x - p[p.length - 1]!.x, p[0]!.y - p[p.length - 1]!.y) < 1e-6) p = p.slice(0, -1);
+  if (p.length < 3 || !(toolD > 0)) return null;
+  const r = toolD / 2;
+  const step = toolD * stepover;
+  const src = [p.map((q) => ({ X: Math.round(q.x * CLIP_SCALE), Y: Math.round(q.y * CLIP_SCALE) }))];
+  const rings: Pt[][] = [];
+  for (let d = r, guard = 0; guard < 2000; d += step, guard++) {
+    const co = new Clipper.ClipperOffset(2.0, 0.05 * CLIP_SCALE);
+    co.AddPaths(src, Clipper.JoinType.jtMiter, Clipper.EndType.etClosedPolygon);
+    const sol: { X: number; Y: number }[][] = [];
+    co.Execute(sol, -d * CLIP_SCALE);
+    const valid = sol.filter((s) => s.length >= 3 && Math.abs(Clipper.Clipper.Area(s)) > 1e-4 * CLIP_SCALE * CLIP_SCALE);
+    if (!valid.length) break;
+    for (const s of valid) {
+      let ring = s.map((q) => ({ x: q.X / CLIP_SCALE, y: q.Y / CLIP_SCALE }));
+      const ccw = signedArea(ring) > 0;
+      if (climb === ccw) ring = ring.reverse();
+      rings.push(ring);
+    }
+  }
+  if (!rings.length) {
+    // Fresa cabe só como linha central? Verifica largura mínima.
+    return null;
+  }
+  // de dentro para fora: o último gerado é o mais interno
+  rings.reverse();
+  const out: CncPath[] = [];
+  let cur: Pt[] = [];
+  const flush = () => { if (cur.length > 1) out.push({ start: cur[0]!, segs: cur.slice(1).map((q) => ({ kind: "line" as const, x: q.x, y: q.y })), closed: false }); cur = []; };
+  let prevLen = 0;
+  for (const ring of rings) {
+    // começa no vértice mais próximo do ponto atual
+    const last = cur[cur.length - 1];
+    let k = 0;
+    if (last) {
+      let best = Infinity;
+      ring.forEach((q, i) => { const dd = Math.hypot(q.x - last.x, q.y - last.y); if (dd < best) { best = dd; k = i; } });
+      if (best > step * 1.5 + 1e-6 && prevLen > 0) flush();
+    }
+    const ordered = [...ring.slice(k), ...ring.slice(0, k)];
+    cur.push(...ordered, ordered[0]!);
+    prevLen = ordered.length;
+  }
+  flush();
+  return out.length ? out : null;
+}
+
 export function lineMarkPath(a: Pt, b: Pt): CncPath {
   return { start: a, segs: [{ kind: "line", x: b.x, y: b.y }], closed: false };
 }
