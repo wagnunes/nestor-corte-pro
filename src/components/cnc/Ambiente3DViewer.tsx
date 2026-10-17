@@ -20,6 +20,8 @@ interface Props {
   activeModule: string;
   explode: number; // 0..1
   xray: boolean;
+  /** Sombras projetadas (apenas desktop). */
+  shadows?: boolean;
   colorMode: ColorMode;
   resetKey: number;
   /** muda para centralizar a câmera na peça selecionada */
@@ -35,12 +37,41 @@ const FACES = [
 ];
 const EDGES = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
 
-const VS = `precision mediump float;attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;uniform mat4 m;uniform float flat_;varying vec4 col;varying vec2 texUV;varying float light;
-void main(){gl_Position=m*vec4(p,1.0);vec3 L=normalize(vec3(0.4,-0.6,0.8));light=flat_>0.5?1.0:0.78+0.22*abs(dot(normalize(n),L));col=c;texUV=uv;}`;
-const FS = `precision mediump float;varying vec4 col;varying vec2 texUV;varying float light;uniform sampler2D image;uniform float textured;uniform float flat_;uniform vec4 adj;uniform vec3 tint;uniform vec2 uvT;
+const LIGHT_DIR = (() => { const v = [0.4, -0.6, 0.8], l = Math.hypot(...v); return v.map((x) => x / l); })();
+const PREC = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+`;
+const VS = `${PREC}attribute vec3 p;attribute vec3 n;attribute vec4 c;attribute vec2 uv;uniform mat4 m;uniform mat4 lm;uniform float flat_;varying vec4 col;varying vec2 texUV;varying float light;varying vec4 lp;varying float ndl;
+void main(){gl_Position=m*vec4(p,1.0);vec3 L=normalize(vec3(0.4,-0.6,0.8));float d=dot(normalize(n),L);ndl=abs(d);light=flat_>0.5?1.0:0.78+0.22*abs(d);col=c;texUV=uv;lp=lm*vec4(p,1.0);}`;
+const FS = `${PREC}varying vec4 col;varying vec2 texUV;varying float light;varying vec4 lp;varying float ndl;uniform sampler2D image;uniform sampler2D shadowMap;uniform float shadowOn;uniform float textured;uniform float flat_;uniform vec4 adj;uniform vec3 tint;uniform vec2 uvT;
+float unpack(vec4 c){return dot(c,vec4(1.0,1.0/255.0,1.0/65025.0,1.0/16581375.0));}
+float shadowAt(){vec3 s=lp.xyz/lp.w*0.5+0.5;if(s.x<0.0||s.x>1.0||s.y<0.0||s.y>1.0||s.z>1.0)return 0.0;
+float bias=0.0006+0.0025*(1.0-ndl);float sum=0.0;float px=1.0/2048.0;
+for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){sum+=(s.z-bias>unpack(texture2D(shadowMap,s.xy+vec2(float(i),float(j))*px*1.5)))?1.0:0.0;}
+return sum/9.0;}
 void main(){vec2 t=(uvT.y>0.5?texUV.yx:texUV)/uvT.x;vec3 base=textured>0.5?mix(col.rgb,texture2D(image,fract(t)).rgb,adj.w):col.rgb;
 if(flat_<0.5){base=((base-0.5)*adj.y+0.5)*adj.x;float l=dot(base,vec3(0.2126,0.7152,0.0722));base=clamp(mix(vec3(l),base,adj.z)*tint,0.0,1.0);}
-vec3 shaded=pow(pow(base,vec3(2.2))*light,vec3(1.0/2.2));gl_FragColor=vec4(flat_>0.5?base:shaded,col.a);}`;
+float lit=light;if(shadowOn>0.5&&flat_<0.5)lit*=1.0-0.38*shadowAt();
+vec3 shaded=pow(pow(base,vec3(2.2))*lit,vec3(1.0/2.2));gl_FragColor=vec4(flat_>0.5?base:shaded,col.a);}`;
+const DEPTH_VS = `${PREC}attribute vec3 p;uniform mat4 m;void main(){gl_Position=m*vec4(p,1.0);}`;
+const DEPTH_FS = `${PREC}void main(){float z=gl_FragCoord.z;vec4 e=fract(z*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0/255.0,1.0/255.0,0.0);gl_FragColor=e;}`;
+
+/** Matriz luz (ortográfica) que cobre a cena inteira — coluna-maior. */
+function lightMatrix(center: number[], radius: number) {
+  const r = radius * 1.15, eye = center.map((c, i) => c + LIGHT_DIR[i] * r * 2);
+  const F = LIGHT_DIR.map((x) => -x);
+  let s = [F[1] * 1 - F[2] * 0, F[2] * 0 - F[0] * 1, F[0] * 0 - F[1] * 0];
+  const sl = Math.hypot(...s) || 1; s = s.map((x) => x / sl);
+  const u = [s[1] * F[2] - s[2] * F[1], s[2] * F[0] - s[0] * F[2], s[0] * F[1] - s[1] * F[0]];
+  const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const view = new Float32Array([s[0], u[0], -F[0], 0, s[1], u[1], -F[1], 0, s[2], u[2], -F[2], 0, -dot(s, eye), -dot(u, eye), dot(F, eye), 1]);
+  const near = r * 0.5, far = r * 3.5;
+  const proj = new Float32Array([1 / r, 0, 0, 0, 0, 1 / r, 0, 0, 0, 0, -2 / (far - near), 0, 0, 0, -(far + near) / (far - near), 1]);
+  return mul(proj, view);
+}
 
 export function pieceColor(i: number): [number, number, number] {
   const h = ((i * 137.508) % 360) / 60, c = 0.62, x = c * (1 - Math.abs((h % 2) - 1)), m = 0.24;
@@ -108,6 +139,65 @@ export function Ambiente3DViewer(props: Props) {
     const uAdj = gl.getUniformLocation(pr, "adj"), uTint = gl.getUniformLocation(pr, "tint"), uUvT = gl.getUniformLocation(pr, "uvT");
     const batchCal = new Map<string, SceneMaterialCalibration>();
     gl.uniform1i(gl.getUniformLocation(pr, "image"), 0);
+    gl.uniform1i(gl.getUniformLocation(pr, "shadowMap"), 1);
+    const uLm = gl.getUniformLocation(pr, "lm"), uShadowOn = gl.getUniformLocation(pr, "shadowOn");
+    gl.uniform1f(uShadowOn, 0);
+
+    // Sombras (shadow map com profundidade empacotada em RGBA, compatível com WebGL1). Só visual.
+    const SHADOW_SIZE = 2048;
+    let shadow: { fb: WebGLFramebuffer; tex: WebGLTexture; rb: WebGLRenderbuffer; prog: WebGLProgram; aP: number; uM: WebGLUniformLocation | null } | null = null;
+    const ensureShadow = () => {
+      if (shadow) return shadow;
+      const dv = sh(gl.VERTEX_SHADER, DEPTH_VS), df = sh(gl.FRAGMENT_SHADER, DEPTH_FS);
+      const prog = gl.createProgram();
+      if (!dv || !df || !prog) return null;
+      gl.attachShader(prog, dv); gl.attachShader(prog, df); gl.linkProgram(prog);
+      gl.deleteShader(dv); gl.deleteShader(df);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { gl.deleteProgram(prog); return null; }
+      const tex = gl.createTexture(), fb = gl.createFramebuffer(), rb = gl.createRenderbuffer();
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SHADOW_SIZE, SHADOW_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SHADOW_SIZE, SHADOW_SIZE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+      const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (!ok) { gl.deleteFramebuffer(fb); gl.deleteTexture(tex); gl.deleteRenderbuffer(rb); gl.deleteProgram(prog); return null; }
+      shadow = { fb, tex, rb, prog, aP: gl.getAttribLocation(prog, "p"), uM: gl.getUniformLocation(prog, "m") };
+      return shadow;
+    };
+    /** Renderiza o mapa de sombra a partir da luz; retorna false se indisponível. */
+    const shadowPass = (solid: Map<string, number[]>) => {
+      const s = ensureShadow();
+      if (!s) return false;
+      const lm = lightMatrix(bounds.center, bounds.radius * (1 + propsRef.current.explode * 1.2));
+      gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
+      gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+      gl.clearColor(1, 1, 1, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(s.prog);
+      gl.uniformMatrix4fv(s.uM, false, lm);
+      gl.disableVertexAttribArray(aN); gl.disableVertexAttribArray(aC); gl.disableVertexAttribArray(aUV);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      for (const data of solid.values()) {
+        if (!data.length) continue;
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(s.aP); gl.vertexAttribPointer(s.aP, 3, gl.FLOAT, false, 48, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, data.length / 12);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.useProgram(pr);
+      gl.uniformMatrix4fv(uLm, false, lm);
+      return true;
+    };
     const buf = gl.createBuffer();
     const gpuTextures = new Map<string, WebGLTexture>();
     const images: HTMLImageElement[] = [];
@@ -314,8 +404,15 @@ export function Ambiente3DViewer(props: Props) {
       else { const m = bg.match(/\d+/g); gl!.clearColor(m ? +m[0] / 255 : 0.93, m ? +m[1] / 255 : 0.94, m ? +m[2] / 255 : 0.95, 1); }
       gl!.clear(gl!.COLOR_BUFFER_BIT | gl!.DEPTH_BUFFER_BIT);
       gl!.enable(gl!.DEPTH_TEST);
-      gl!.uniformMatrix4fv(uM, false, matrix());
       const g = geometry(pickMode);
+      const useShadow = !pickMode && !!propsRef.current.shadows && shadowPass(g.solid);
+      if (useShadow) {
+        gl.viewport(0, 0, w, h);
+        gl.useProgram(pr);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadow.tex); gl.activeTexture(gl.TEXTURE0);
+      }
+      gl.uniform1f(uShadowOn, useShadow ? 1 : 0);
+      gl!.uniformMatrix4fv(uM, false, matrix());
       gl!.uniform1f(uF, pickMode ? 1 : 0);
       gl!.disable(gl!.BLEND);
       for (const [key, data] of g.solid) draw(data, gl.TRIANGLES, key);
@@ -413,6 +510,7 @@ export function Ambiente3DViewer(props: Props) {
       for (const img of images) { img.onload = null; img.src = ""; }
       for (const tex of gpuTextures.values()) gl.deleteTexture(tex);
       gl.deleteBuffer(buf); gl.deleteProgram(pr);
+      if (shadow) { gl.deleteFramebuffer(shadow.fb); gl.deleteTexture(shadow.tex); gl.deleteRenderbuffer(shadow.rb); gl.deleteProgram(shadow.prog); }
       ro.disconnect();
       canvas.removeEventListener("pointerdown", down); canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up); canvas.removeEventListener("wheel", wheel); canvas.removeEventListener("contextmenu", ctx);
@@ -442,7 +540,7 @@ export function Ambiente3DViewer(props: Props) {
     renderRef.current();
   }, [props.viewAction?.key]);
 
-  useEffect(() => { renderRef.current(); }, [props.selected, props.hidden, props.activeModule, props.explode, props.xray, props.colorMode, props.parts, props.calibrations]);
+  useEffect(() => { renderRef.current(); }, [props.selected, props.hidden, props.activeModule, props.explode, props.xray, props.shadows, props.colorMode, props.parts, props.calibrations]);
 
   return <canvas ref={canvasRef} className="viewer-3d h-full w-full touch-none cursor-grab" aria-label="Visualização 3D do ambiente" />;
 }
