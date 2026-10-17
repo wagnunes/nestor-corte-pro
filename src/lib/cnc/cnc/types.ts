@@ -87,6 +87,10 @@ export interface CncSettings {
   toolByLayer: Record<string, number | null>;
   /** Furo Ø35: "BORE" = interpolado com fresa; "DRILL" = broca caneco Ø35. */
   hole35Mode: "BORE" | "DRILL";
+  /** Esvaziamento de POCKET: "OFFSET" = anéis concêntricos (padrão); "RASTER" = zigue-zague. */
+  pocketStrategy?: "OFFSET" | "RASTER";
+  /** Direção do corte no pocket offset: true = subir (climb, padrão); false = convencional. */
+  pocketClimb?: boolean;
   /** Ferramenta escolhida para o furo Ø35 (broca Ø35 ou fresa < Ø35, conforme o modo); null = automática. */
   hole35Tool?: number | null;
   /** Fresa de corte (externo/recorte interno) para chapas com espessura ≥ thickCutMinThickness; null = padrão normal. */
