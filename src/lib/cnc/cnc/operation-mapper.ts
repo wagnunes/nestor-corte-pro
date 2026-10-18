@@ -124,12 +124,20 @@ export function mapSheetOperations(
       issues.push({ level: "ERROR", message: `Peça ${placed.code} não encontrada no projeto.` });
       continue;
     }
+    if (piece.thickness === null || !Number.isFinite(piece.thickness) || piece.thickness <= 0) {
+      issues.push({ level: "ERROR", message: `${piece.code}: espessura real da peça não informada ou inválida.`, pieceCode: piece.code });
+      continue;
+    }
+    if (Math.abs(piece.thickness - surfaceZ) > 0.01) {
+      issues.push({ level: "ERROR", message: `${piece.code}: espessura ${piece.thickness} mm difere da chapa ${surfaceZ} mm.`, pieceCode: piece.code });
+      continue;
+    }
     const map = (x: number, y: number) => toSheet(placed, piece, x, y);
 
     for (const op of piece.operations) {
       if (op.type === "OUTER_CUT" && op.metadata?.["contour"] === true) continue;
       if (op.face === "BOTTOM") {
-        issues.push({ level: "WARNING", message: `${piece.code}: operação ${op.type} na face inferior não entra no TAP (exige virar a chapa).`, pieceCode: piece.code, operationId: op.id });
+        issues.push({ level: "ERROR", message: `${piece.code}: operação ${op.type} na face inferior requer programa de usinagem separado (não pode ser omitida do TAP).`, pieceCode: piece.code, operationId: op.id });
         continue;
       }
       let kind = kindOf(op);
