@@ -45,15 +45,18 @@ export function evaluateManufacturingGate(input: ManufacturingGateInput): Manufa
     if (issue.severity === "CRITICAL" || issue.severity === "ERROR") add(issue.code, issue.message);
   }
 
-  // A rotina de recorte para furos > Ø35 converte a usinagem em corte passante.
-  // Até haver uma regra explícita para rebaixos grandes, não permitir perda silenciosa de profundidade.
+  // Regra de furos Ø>35: cegos são pockets; passantes exigem profundidade real.
   for (const piece of pieces) {
-    const full = throughCutDepth(piece, settings);
     for (const op of piece.operations) {
-      if (isLargeHoleCut(op) && op.depth !== null && full !== null && op.depth < full - 0.01) {
-        add("PARTIAL_HOLE_AS_THROUGH_CUT", "Peça " + piece.code + ": furo Ø" + op.diameter +
-          " mm com profundidade " + op.depth + " mm seria convertido em recorte passante.");
+      if (!isLargeHoleCut(op)) continue;
+      if (op.depth === null || !Number.isFinite(op.depth) || op.depth <= 0 ||
+          piece.thickness === null || !Number.isFinite(piece.thickness) || piece.thickness <= 0) {
+        add("LARGE_HOLE_DEPTH_MISSING", "Peça " + piece.code + ": furo grande sem profundidade/espessura confiável.");
+        continue;
       }
+      const through = op.depth >= piece.thickness - 0.01;
+      if (op.type === "THROUGH_HOLE" && !through) add("THROUGH_HOLE_SHALLOW", "Peça " + piece.code + ": furo passante com profundidade insuficiente.");
+      if (op.type === "BLIND_HOLE" && through) add("BLIND_HOLE_THROUGH", "Peça " + piece.code + ": furo cego com profundidade passante.");
     }
   }
 
