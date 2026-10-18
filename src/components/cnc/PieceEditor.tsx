@@ -138,6 +138,7 @@ export function PieceViewer({
 
   const holes = piece.operations.filter((o) => isHole(o.type));
   const grooves = piece.operations.filter((o) => isGroove(o.type));
+  const selectedOperation = piece.operations.find((op) => op.id === highlightId) ?? null;
 
   const outer = localOuterContour(piece);
   const cutouts = localThroughCutouts(piece);
@@ -185,6 +186,9 @@ export function PieceViewer({
           <div className="num flex flex-col items-end gap-0.5 text-[10px] text-muted-foreground">
             <span>{holes.length} furos</span>
             <span>{grooves.length} rasgos</span>
+            {selectedOperation && <span className="font-semibold text-info" role="status">
+              Em destaque: {selectedOperation.type}
+            </span>}
           </div>
         </div>
       </div>
@@ -309,13 +313,14 @@ export function PieceViewer({
             {/* operações */}
             {piece.operations.map((op) => {
               if (op.x === null || op.y === null) return null;
-              const hot = highlightId === op.id;
+              const hot = selectedOperation?.id === op.id;
+              const dimmed = !!selectedOperation && !hot;
               if (isHole(op.type)) {
                 if (!showHoles) return null;
                 const d = op.diameter ?? 5;
                 const r = Math.max((d / 2) * u, 3);
                 return (
-                  <g key={op.id}>
+                  <g key={op.id} data-selected-operation={hot ? op.id : undefined} opacity={dimmed ? 0.3 : 1}>
                     <circle
                       cx={op.x * u}
                       cy={sy(op.y)}
@@ -326,7 +331,14 @@ export function PieceViewer({
                     >
                       <title>{`${op.type} Ø${fmt(op.diameter)} @ X${fmt(op.x)} Y${fmt(op.y)}`}</title>
                     </circle>
-                    {hot && <circle cx={op.x * u} cy={sy(op.y)} r={r + 8} fill="none" stroke="var(--color-op-hole)" strokeWidth={1.5} strokeDasharray="6 6" />}
+                    {hot && <>
+                      <circle cx={op.x * u} cy={sy(op.y)} r={r + 12} fill="none"
+                        stroke="var(--color-info)" strokeWidth={5} strokeDasharray="10 5"
+                        pointerEvents="none" />
+                      <circle cx={op.x * u} cy={sy(op.y)} r={r + 19} fill="none"
+                        stroke="var(--color-info)" strokeWidth={1.5}
+                        pointerEvents="none" />
+                    </>}
                   </g>
                 );
               }
@@ -343,6 +355,9 @@ export function PieceViewer({
                   stroke: hot ? "var(--color-info)" : "var(--color-op-slot)",
                   strokeWidth: sw,
                   strokeLinecap: "round" as const,
+                  opacity: dimmed ? 0.3 : 1,
+                  style: hot ? { filter: "drop-shadow(0 0 8px var(--color-info))" } : undefined,
+                  "data-selected-operation": hot ? op.id : undefined,
                 };
                 return horizontal ? (
                   <line key={op.id} x1={x1} y1={y1 + gh / 2} x2={x1 + gw} y2={y1 + gh / 2} {...common}>
@@ -354,8 +369,35 @@ export function PieceViewer({
                   </line>
                 );
               }
+              // Outras operações com posição (marcações, referências etc.) ganham
+              // um marcador visual ao serem escolhidas, sem alterar a geometria.
+              if (hot && op.type !== "OUTER_CUT") {
+                const px = op.x * u;
+                const py = sy(op.y);
+                return (
+                  <g key={op.id} data-selected-operation={op.id} pointerEvents="none"
+                    stroke="var(--color-info)" fill="none">
+                    <circle cx={px} cy={py} r={18} strokeWidth={4} />
+                    <path d={`M${px - 28} ${py}H${px + 28} M${px} ${py - 28}V${py + 28}`}
+                      strokeWidth={2.5} />
+                  </g>
+                );
+              }
               return null;
             })}
+            {/* OUTER_CUT é o contorno da peça, não um furo ou rasgo.
+                Selecioná-lo destaca o perímetro já existente no desenho. */}
+            {selectedOperation?.type === "OUTER_CUT" && (
+              <g data-selected-operation={selectedOperation.id} pointerEvents="none">
+                {outer ? (
+                  <path d={toPath(outer)} fill="none" stroke="var(--color-info)"
+                    strokeWidth={10} strokeLinejoin="round" strokeDasharray="24 10" />
+                ) : (
+                  <rect x={0} y={0} width={cw} height={ch} fill="none"
+                    stroke="var(--color-info)" strokeWidth={10} strokeDasharray="24 10" />
+                )}
+              </g>
+            )}
           </svg>
           </div>
         </div>
@@ -507,12 +549,16 @@ export function HingePanel({
 export function OperationsPanel({
   piece,
   pieces,
+  selectedOperationId,
+  onSelectOperation,
   onUpdate,
   onAdd,
   onRemove,
 }: {
   piece: Piece;
   pieces: Piece[];
+  selectedOperationId: string | null;
+  onSelectOperation: (opId: string) => void;
   onUpdate: (opId: string, patch: Partial<CNCOperation>) => void;
   onAdd: (op: CNCOperation, scope: OperationApplyScope) => void;
   onRemove: (opId: string) => void;
@@ -689,12 +735,20 @@ export function OperationsPanel({
 
       <div className="space-y-2">
         {piece.operations.map((op) => (
-          <div key={op.id} className="rounded border border-border bg-card p-2">
+          <div key={op.id}
+            className={`rounded border p-2 transition-colors ${selectedOperationId === op.id
+              ? "border-info bg-info/10 ring-2 ring-info/30"
+              : "border-border bg-card"}`}
+            data-active-operation={selectedOperationId === op.id ? op.id : undefined}>
             <div className="mb-1 flex items-center justify-between gap-2">
-              <span className="num text-xs font-medium">
-                {isHole(op.type) ? "⌀ " : "▬ "}
-                {op.type}
-              </span>
+              <button type="button" aria-pressed={selectedOperationId === op.id}
+                aria-label={`Destacar operação ${op.type} no visualizador`}
+                title={selectedOperationId === op.id ? "Remover destaque do desenho" : "Destacar no desenho"}
+                onClick={() => onSelectOperation(op.id)}
+                className={`num min-w-0 rounded px-1 py-0.5 text-left text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-info ${selectedOperationId === op.id
+                  ? "text-info" : "text-foreground hover:bg-secondary hover:text-info"}`}>
+                {isHole(op.type) ? "⌀ " : "▬ "}{op.type}
+              </button>
               <div className="flex items-center gap-2">
                 <span className="tech-label">{op.face}</span>
                 <button
