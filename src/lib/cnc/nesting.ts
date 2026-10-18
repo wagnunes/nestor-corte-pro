@@ -9,7 +9,7 @@ import type { NestedSheet, NestingResult, Piece, PlacedPiece, ProjectSettings, R
 import { offcutKey, type Offcut } from "./offcuts";
 import type { SheetOrigin } from "./coordinates";
 import { specForThickness } from "./import-sheet";
-import { actualArea, outerContour, shapesClear, shapeWithinSheet } from "./nesting-shapes";
+import { actualArea, outerContour, shapesClear, shapeWithinSheet, throughCutouts } from "./nesting-shapes";
 
 interface Instance {
   pieceId: string;
@@ -609,9 +609,13 @@ function runNestingGroup(
   // Cache da área de material, incluindo recortes internos passantes:
   // dezenas de milhares de layouts de busca usam este valor.
   const pieceAreas = new Map(pieces.map((p) => [p.id, actualArea(p, settings)]));
+  // Um recorte passante (inclusive furo grande) também pode abrigar peças:
+  // não ativa a busca cara para rebaixos cegos ou operações da Face B.
   const hasContours = pieces.some((p) => (p.contour?.length ?? 0) >= 3 ||
-    p.operations.some((op) => op.face !== "BOTTOM" && (op.type === "INNER_CUT" || op.type === "RECESS") &&
-      op.depth !== null && p.thickness !== null && op.depth >= p.thickness - 0.01));
+    (p.operations.some((op) => op.face !== "BOTTOM" &&
+      (op.type === "INNER_CUT" || op.type === "RECESS" ||
+        (op.diameter !== null && op.diameter > 35.05))) &&
+      throughCutouts(p, settings).length > 0));
   const origin = settings.cnc?.sheetOrigin ?? "bl";
 
   // Peças que não caberiam em nenhuma chapa (nem rotacionadas) → registradas antes.
