@@ -33,6 +33,12 @@ function PieceEditorPage() {
   const piece = pieces.find((p) => p.id === pieceId) ?? null;
 
   const [waiting, setWaiting] = useState(true);
+  // Seleção apenas visual; não altera a operação nem seus dados de fabricação.
+  const [selectedOperationId, setSelectedOperationId] = useState<string | null>(null);
+  const highlightedOperationId = piece?.operations.some((op) => op.id === selectedOperationId)
+    ? selectedOperationId : null;
+
+  useEffect(() => setSelectedOperationId(null), [pieceId]);
   useEffect(() => {
     const t = setTimeout(() => setWaiting(false), 5500);
     return () => clearTimeout(t);
@@ -83,7 +89,7 @@ function PieceEditorPage() {
       <div className="piece-editor-workspace grid min-w-0 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] xl:grid-cols-[minmax(0,1fr)_420px]">
         {/* À esquerda, a visualização ocupa toda a altura útil da janela. */}
         <main className="piece-editor-drawing h-[65dvh] min-w-0 lg:h-full lg:min-h-0">
-          <PieceViewer piece={piece} emphasis fillHeight />
+          <PieceViewer piece={piece} highlightId={highlightedOperationId} emphasis fillHeight />
         </main>
 
         {/* À direita, os ajustes têm rolagem própria, sem reduzir o desenho. */}
@@ -92,9 +98,14 @@ function PieceEditorPage() {
           <OperationsPanel
             piece={piece}
             pieces={pieces}
+            selectedOperationId={highlightedOperationId}
+            onSelectOperation={(opId) => setSelectedOperationId((current) => current === opId ? null : opId)}
             onUpdate={(opId, patch) => updateOperation(piece.id, opId, patch)}
             onAdd={(op, scope) => addOperationToMatchingPieces(piece.id, op, scope)}
-            onRemove={(opId) => removeOperation(piece.id, opId)}
+            onRemove={(opId) => {
+              if (selectedOperationId === opId) setSelectedOperationId(null);
+              removeOperation(piece.id, opId);
+            }}
           />
           <BandingRotationPanel piece={piece} onChange={(patch) => updatePiece(piece.id, patch)} />
           <HingePanel piece={piece} onUpdate={(opId, patch) => updateOperation(piece.id, opId, patch)} />
