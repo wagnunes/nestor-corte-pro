@@ -416,8 +416,8 @@ function contourCandidates(
   return { orderedX: merge(exactX, gx, right), orderedY: merge(exactY, gy, top) };
 }
 
-function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin): PlacedPiece[] {
-  const deadline = Date.now() + 4000;
+function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin, budgetMs = 4000): PlacedPiece[] {
+  const deadline = Date.now() + budgetMs;
   const out = [...placed];
   const gap = settings.sheet.gap;
   for (let i = 0; i < remaining.length && out.length <= 120;) {
@@ -466,6 +466,51 @@ function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rec
     else i++;
   }
   return out;
+}
+
+
+/**
+ * Reavalia o conteúdo das últimas chapas pela geometria real. No modo com
+ * contornos, o consolidador retangular era pulado inteiramente; agora tenta
+ * realocar peças em recortes e reentrâncias nas chapas anteriores.
+ *
+ * Transação local: as posições anteriores não são modificadas enquanto a
+ * candidata não passar por shapeWithinSheet/shapesClear dentro de fillByContour.
+ * Mesmo uma consolidação parcial aumenta a sobra contígua da última chapa.
+ */
+function consolidateContourSheets(
+  sheets: MaxRectsSheet[],
+  byId: Map<string, Piece>,
+  usable: Rect,
+  settings: ProjectSettings,
+  origin: SheetOrigin,
+): void {
+  if (sheets.length < 2) return;
+  for (let pass = 0; pass < 2 && sheets.length > 1; pass++) {
+    const last = sheets[sheets.length - 1]!;
+    const remaining: Instance[] = last.placed.map((item) => {
+      const p = byId.get(item.pieceId)!;
+      return {
+        pieceId: item.pieceId, code: item.code, copyIndex: item.copyIndex,
+        width: p.width ?? item.width, height: p.height ?? item.height,
+        allowRotation: allowedRotations(p, settings).some((rot) => rot === 90 || rot === 270),
+      };
+    }).filter((inst) => byId.has(inst.pieceId));
+    if (remaining.length !== last.placed.length || !remaining.length) break;
+    const earlier = sheets.slice(0, -1).map((sheet) => [...sheet.placed]);
+    const maxCandidates = Math.min(earlier.length, 6);
+    // Orçamento explícito para não congelar o navegador em projetos grandes.
+    for (let i = 0; i < maxCandidates && remaining.length; i++) {
+      if (earlier[i]!.length > 120) continue;
+      earlier[i] = fillByContour(remaining, earlier[i]!, usable, settings, byId, origin, 450);
+    }
+    const leftovers = new Set(remaining.map((inst) => `${inst.pieceId}#${inst.copyIndex}`));
+    const moved = last.placed.filter((p) => !leftovers.has(p.instanceId));
+    if (!moved.length) break;
+    for (let i = 0; i < earlier.length; i++) sheets[i]!.placed = earlier[i]!;
+    last.placed = last.placed.filter((p) => leftovers.has(p.instanceId));
+    if (!last.placed.length) sheets.pop();
+  }
 }
 
 export interface NestingOptions {
@@ -700,6 +745,7 @@ function runNestingGroup(
     if (!trial.length && contourSheets.length && (contourSheets.length < sheetsOut.length || (contourSheets.length === sheetsOut.length && contourSheets[contourSheets.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0) < sheetsOut[sheetsOut.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0)))) {
       sheetsOut.splice(0, sheetsOut.length, ...contourSheets);
     }
+    consolidateContourSheets(sheetsOut, byId, usable, settings, origin);
   }
   const placedIds = new Set([
     ...sheetsOut.flatMap((s) => s.placed.map((p) => p.instanceId)),
