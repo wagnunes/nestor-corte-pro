@@ -80,6 +80,7 @@ describe("regressão geométrica de usinagem CNC", () => {
       piece.operations = [hole(piece, 60, 18, "THROUGH_HOLE")];
       settings.cnc = { ...TEST_CNC_SETTINGS,
         tools: TEST_CNC_SETTINGS.tools.map((t) => t.number === 3 ? { ...t, diameter: toolD } : t),
+        toolByLayer: { "05_RECORTES": 3 }, // a ferramenta de teste Ø6/Ø10 deve ser a selecionada
         innerCutOffset: 3, // campo antigo não pode alterar a compensação
         innerCutStockAllowance: allowance,
       };
