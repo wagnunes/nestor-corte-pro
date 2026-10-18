@@ -1,7 +1,7 @@
 /** CNCExporter: orquestra dados da otimização → operações → ferramentas → pós → TAP validado. */
 import JSZip from "jszip";
 import { evaluateSheetManufacturingGate } from "../manufacturing-gate";
-import { approvedSheetFace, faceSheetKey, filterActiveFacePieces, summarizeSheetFaces } from "../face-policy";
+import { approvedSheetFace, createFaceMachiningAudit, filterActiveFacePieces, summarizeSheetFaces, type FaceMachiningAudit } from "../face-policy";
 import type { NestedSheet, Piece, ProjectSettings } from "../types";
 import { sheetFileBase } from "../sheet-naming";
 import { toMachineXY, type SheetOrigin } from "../coordinates";
@@ -25,6 +25,8 @@ export interface SheetTapResult {
   ops: CncOperation[];
   moves: CncMove[];
   issues: CncIssue[];
+  /** Relatório separado do TAP, com operações que ficaram pendentes/dispensadas. */
+  faceAudit?: FaceMachiningAudit | null;
   counts: Record<CncOpKind, number>;
   smallPieces: number;
   /** Distância em vazio (G00, mm) e de corte (G1/G2/G3, mm). */
@@ -163,12 +165,15 @@ export function exportSheetTap(
     if (m.g === "G00") travel.rapid += d; else travel.cut += d;
     px = x; py = y;
   }
-  return { filename, sheet, sheetOrigin: cnc.sheetOrigin ?? "bl", negativeCoords: negative, text, ops: ordered, moves, issues, counts, smallPieces: ordered.filter((o) => o.small).length, travel, moveCounts, toolsUsed };
+  return { filename, sheet, sheetOrigin: cnc.sheetOrigin ?? "bl", negativeCoords: negative, text, ops: ordered, moves, issues, counts, smallPieces: ordered.filter((o) => o.small).length, travel, moveCounts, toolsUsed, faceAudit: createFaceMachiningAudit(sheet, pieces, settings) };
 }
 
 export async function buildAllTapsZip(results: SheetTapResult[]): Promise<Blob | null> {
   if (results.some((r) => r.text === null)) return null;
   const zip = new JSZip();
-  for (const r of results) zip.file(r.filename, r.text!);
+  for (const r of results) {
+    zip.file(r.filename, r.text!);
+    if (r.faceAudit) zip.file(r.filename.replace(/\.[^.]+$/, ".faces.json"), JSON.stringify(r.faceAudit, null, 2));
+  }
   return zip.generateAsync({ type: "blob" });
 }
