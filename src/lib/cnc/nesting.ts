@@ -621,14 +621,29 @@ function runNestingGroup(
       height: offcut.height - 2 * sheet.margin,
     };
     if (ou.width <= 0 || ou.height <= 0) continue;
-    let best: { s: MaxRectsSheet; rest: Instance[]; used: number } | null = null;
+    // Não repetir apenas o encaixe global: a ordenação da fila influencia
+    // os layouts ordenados, sobretudo quando há retalhos estreitos.
+    let best: { s: MaxRectsSheet; rest: Instance[]; used: number; count: number } | null = null;
     for (const sorter of SORTERS) {
       for (const h of HEURISTICS) {
-        const rest = [...feasible].sort(sorter);
-        const s = packSheet(rest, ou, sheet.gap, h);
-        const used = s.placed.reduce((a, p) => a + p.width * p.height, 0);
-        if (s.placed.length && (!best || used > best.used)) best = { s, rest, used };
+        for (const ordered of [false, true]) {
+          const rest = [...feasible].sort(sorter);
+          const s = ordered
+            ? packSheetOrdered(rest, ou, sheet.gap, h)
+            : packSheet(rest, ou, sheet.gap, h);
+          const used = s.placed.reduce((a, p) => a + p.width * p.height, 0);
+          if (s.placed.length && (!best || used > best.used + 1e-6 ||
+              (Math.abs(used - best.used) <= 1e-6 && s.placed.length > best.count)))
+            best = { s, rest, used, count: s.placed.length };
+        }
       }
+      // Heurística de contato só existe no empacotador ordenado.
+      const rest = [...feasible].sort(sorter);
+      const s = packSheetOrdered(rest, ou, sheet.gap, "CP");
+      const used = s.placed.reduce((a, p) => a + p.width * p.height, 0);
+      if (s.placed.length && (!best || used > best.used + 1e-6 ||
+          (Math.abs(used - best.used) <= 1e-6 && s.placed.length > best.count)))
+        best = { s, rest, used, count: s.placed.length };
     }
     if (best) {
       if (hasContours) best.s.placed = fillByContour(best.rest, orientSheetItems(best.s.placed, offcut.width, offcut.height, origin, pieces), ou, settings, byId, origin);
