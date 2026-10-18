@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { decodePoints, fmt, type Point } from "@/lib/cnc/geometry";
 import type { CNCOperation, Face, GrainDirection, OperationType, Piece } from "@/lib/cnc/types";
 import { buildTapeRegistry, distinctTapes, pieceTapes, EDGE_LABEL, DEFAULT_TAPE_COLOR } from "@/lib/cnc/tapes";
+import { matchingPieces, previewOperationApplication, type OperationApplyScope } from "@/lib/cnc/apply-operation-equal-pieces";
 
 const GROOVE_TYPES: OperationType[] = ["SLOT", "CHANNEL", "RECESS", "POCKET"];
 const HOLE_TYPES: OperationType[] = ["HOLE", "THROUGH_HOLE", "BLIND_HOLE", "DRILLING", "HINGE", "MINIFIX", "DOWEL"];
@@ -498,13 +499,15 @@ export function HingePanel({
 
 export function OperationsPanel({
   piece,
+  pieces,
   onUpdate,
   onAdd,
   onRemove,
 }: {
   piece: Piece;
+  pieces: Piece[];
   onUpdate: (opId: string, patch: Partial<CNCOperation>) => void;
-  onAdd: (op: CNCOperation) => void;
+  onAdd: (op: CNCOperation, scope: OperationApplyScope) => void;
   onRemove: (opId: string) => void;
 }) {
   const [mode, setMode] = useState<"none" | "hole" | "groove">("none");
@@ -517,37 +520,52 @@ export function OperationsPanel({
   const [face, setFace] = useState<Face>("TOP");
   const [type, setType] = useState<OperationType>("HOLE");
   const [error, setError] = useState<string | null>(null);
+  const [scope, setScope] = useState<OperationApplyScope>("selected");
+  const equalPieces = matchingPieces(pieces, piece.id);
+  const canApplyAll = equalPieces.length > 1 && face === "TOP";
+  const effectiveScope: OperationApplyScope = canApplyAll && scope === "equal" ? "equal" : "selected";
+  const draft: CNCOperation = {
+    id: "preview", pieceId: piece.id, type, x, y,
+    width: mode === "groove" ? gw : null,
+    height: mode === "groove" ? gh : null,
+    diameter: mode === "hole" ? diameter : null,
+    depth, angle: null, face, tool: null,
+    metadata: { origem: "entrada manual" },
+  };
+  const preview = previewOperationApplication(pieces, piece.id, draft, effectiveScope);
 
   const open = (m: "hole" | "groove") => {
     setMode((cur) => (cur === m ? "none" : m));
     setError(null);
+    setScope("selected");
     setType(m === "hole" ? "HOLE" : "SLOT");
   };
 
   const submit = () => {
-    if (x === null || y === null) return setError("Informe X e Y (mm, origem inferior-esquerda).");
-    if (mode === "hole" && (!diameter || diameter <= 0)) return setError("Informe o diâmetro do furo.");
-    if (mode === "groove" && ((!gw || gw <= 0) || (!gh || gh <= 0)))
+    if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y))
+      return setError("Informe X e Y válidos (mm, origem inferior-esquerda).");
+    if (depth === null || !Number.isFinite(depth) || depth <= 0)
+      return setError("Informe uma profundidade positiva para a usinagem.");
+    if (mode === "hole" && (!diameter || !Number.isFinite(diameter) || diameter <= 0))
+      return setError("Informe o diâmetro do furo.");
+    if (mode === "groove" && ((!gw || !Number.isFinite(gw) || gw <= 0) || (!gh || !Number.isFinite(gh) || gh <= 0)))
       return setError("Informe comprimento e largura do rasgo.");
-    const op: CNCOperation = {
-      id: `manual_op_${Date.now()}`,
-      pieceId: piece.id,
-      type,
-      x,
-      y,
-      width: mode === "groove" ? gw : null,
-      height: mode === "groove" ? gh : null,
-      diameter: mode === "hole" ? diameter : null,
-      depth,
-      angle: null,
-      face,
-      tool: null,
-      metadata: { origem: "entrada manual" },
-    };
-    onAdd(op);
+    if (effectiveScope === "equal") {
+      const codes = preview.targets.map((p) => p.code).join(", ");
+      if (!window.confirm(`Aplicar esta operação às ${preview.targets.length} peças iguais?\\nCódigos: ${codes}\\nSerão incluídas: ${preview.pending.length}. Já existentes: ${preview.skipped.length}.\\nConfirma?`))
+        return;
+    }
+    if (preview.pending.length === 0) {
+      setError("Esta mesma operação já existe na(s) peça(s) escolhida(s).");
+      return;
+    }
+    onAdd({ ...draft, id: `manual_op_${Date.now()}` }, effectiveScope);
     setMode("none");
+    setScope("selected");
     setError(null);
-    toast.success(mode === "hole" ? "Furo adicionado." : "Rasgo adicionado.");
+    toast.success(effectiveScope === "equal"
+      ? `Operação aplicada a ${preview.pending.length} peça(s).${preview.skipped.length ? ` ${preview.skipped.length} já possuía(m) esta usinagem.` : ""}`
+      : "Operação adicionada à peça selecionada.");
   };
 
   return (
@@ -606,7 +624,7 @@ export function OperationsPanel({
               <span className="tech-label">Face</span>
               <select
                 value={face}
-                onChange={(e) => setFace(e.target.value as Face)}
+                onChange={(e) => { setFace(e.target.value as Face); setScope("selected"); }}
                 className="mt-1 w-full rounded border border-input bg-card px-2 py-1 text-sm"
               >
                 {["TOP", "BOTTOM", "unknown"].map((f) => (
@@ -617,6 +635,33 @@ export function OperationsPanel({
               </select>
             </label>
           </div>
+          <fieldset className="mt-3 rounded border border-border p-3">
+            <legend className="px-1 text-xs font-semibold">Onde aplicar esta operação?</legend>
+            <label className="flex items-center gap-2 text-xs">
+              <input type="radio" name="apply-operation-scope" checked={effectiveScope === "selected"}
+                onChange={() => setScope("selected")} />
+              Somente na peça selecionada
+            </label>
+            <label className="mt-2 flex items-center gap-2 text-xs">
+              <input type="radio" name="apply-operation-scope" checked={effectiveScope === "equal"}
+                disabled={!canApplyAll} onChange={() => setScope("equal")} />
+              Em todas as peças iguais
+            </label>
+            {equalPieces.length > 1 && <p className="mt-2 text-[11px] text-muted-foreground">
+              {equalPieces.length} peças com mesmas dimensões, espessura e material (códigos podem ser diferentes).
+            </p>}
+            {face !== "TOP" && <p className="mt-1 text-[11px] text-warning">
+              Aplicação em lote disponível apenas para a Face A (TOP). A Face B não é usinada no CNC.
+            </p>}
+            {effectiveScope === "equal" && <details className="mt-2 text-xs">
+              <summary className="cursor-pointer font-medium">
+                Conferir peças: {preview.pending.length} receberão a operação; {preview.skipped.length} já possuem
+              </summary>
+              <p className="mt-1 break-words text-muted-foreground">
+                {preview.targets.map((p) => p.code).join(", ")}
+              </p>
+            </details>}
+          </fieldset>
           {error && <p className="mt-2 text-xs text-error">{error}</p>}
           <div className="mt-3 flex gap-2">
             <button
