@@ -271,7 +271,7 @@ function scoreFor(h: Heuristic, f: Rect, w: number, h2: number) {
 function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristic): MaxRectsSheet {
   const s = new MaxRectsSheet(usable, gap);
   for (;;) {
-    let best: { idx: number; rotated: boolean; key: number[] } | null = null;
+    let best: { idx: number; rotated: boolean; x: number; y: number; key: number[] } | null = null;
     for (let i = 0; i < remaining.length; i++) {
       const inst = remaining[i]!;
       for (const rotated of inst.allowRotation ? [false, true] : [false]) {
@@ -280,22 +280,16 @@ function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristi
         for (const f of s.free) {
           if (w > f.width + 1e-9 || hh > f.height + 1e-9) continue;
           const key = scoreFor(h, f, w, hh);
-          if (!best || lex(key, best.key) < 0) best = { idx: i, rotated, key };
+          if (!best || lex(key, best.key) < 0) best = { idx: i, rotated, x: f.x, y: f.y, key };
         }
       }
     }
     if (!best) break;
     const inst = remaining[best.idx]!;
-    const placedInst: Instance = best.rotated
-      ? { ...inst, width: inst.height, height: inst.width, allowRotation: false }
-      : { ...inst, allowRotation: false };
-    const placed = s.tryPlace(placedInst);
+    // Respeita a posição e a rotação selecionadas por CADA heurística.
+    // Antes tryPlace() recalculava a posição por BSSF, anulando BLSF/BAF/BL.
+    const placed = s.placeAt(inst, best.x, best.y, best.rotated);
     if (!placed) break;
-    if (best.rotated) {
-      placed.rotation = 90;
-      placed.width = placedInst.width;
-      placed.height = placedInst.height;
-    }
     remaining.splice(best.idx, 1);
   }
   return s;
