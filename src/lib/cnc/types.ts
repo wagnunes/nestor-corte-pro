@@ -148,6 +148,8 @@ export interface ProjectSettings {
   operatorCutDepth?: number | null;
   /** Configuração da exportação CNC (.TAP / pós Raizen). Ausente = padrões. */
   cnc?: import("./cnc/types").CncSettings;
+  /** Política de faces CNC por projeto e confirmações por chapa (sempre vinculadas ao fingerprint). */
+  faceMachining?: import("./face-policy").FaceMachiningSettings;
   /** Marcação com caneta na CNC. Ausente = padrões. */
   penMarking?: Partial<import("../penMarking").PenMarkingSettings>;
   /** Qualidade do nesting: rápido (20 combinações) ou avançado (com busca local). Ausente = avançado. */
