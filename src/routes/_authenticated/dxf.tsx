@@ -5,6 +5,8 @@ import { PageHeader } from "@/components/cnc/AppShell";
 import { CoordinateAxes } from "@/components/cnc/CoordinateAxes";
 import { sheetPointToSvg, svgPointToSheet } from "@/lib/cnc/coordinates";
 import { generateSheetDxf } from "@/lib/cnc/dxf";
+import { isMachiningFaceA } from "@/lib/cnc/active-face";
+import { isSourceContourOperation } from "@/lib/cnc/contour-operations";
 import { parseDxf, type DxfDocument } from "@/lib/cnc/dxf-parse";
 import { round } from "@/lib/cnc/geometry";
 import { useCnc } from "@/lib/cnc/store";
@@ -54,10 +56,39 @@ function DxfPage() {
     toast.success(`DXF de ${sheetName(sheet)} carregado no visualizador.`);
   };
 
+  // DXF do nesting é uma prévia DERIVADA do projeto. Quando a janela do
+  // editor altera uma operação, atualizar a chapa visualizada automaticamente.
+  // Um DXF externo aberto pelo usuário (loadedSheet === null) NÃO é sobrescrito.
   useEffect(() => {
-    if (!doc && nesting?.sheets.length) loadFromNesting(0);
+    if (loadedSheet !== null) {
+      const sheet = nesting?.sheets[loadedSheet];
+      if (sheet) setDoc(parseDxf(generateSheetDxf(sheet, pieces, project.settings)));
+    } else if (!doc && nesting?.sheets.length) {
+      setLoadedSheet(0);
+      setDoc(parseDxf(generateSheetDxf(nesting.sheets[0]!, pieces, project.settings)));
+    }
+    // doc é omitido para não reabrir o DXF externo no estado manual.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nesting]);
+  }, [nesting, pieces, project.settings, loadedSheet]);
+
+  const machiningSummary = useMemo(() => {
+    if (loadedSheet === null) return null;
+    const sheet = nesting?.sheets[loadedSheet];
+    if (!sheet) return null;
+    const byId = new Map(pieces.map((p) => [p.id, p]));
+    let faceA = 0, faceB = 0, channelsA = 0;
+    for (const item of sheet.items) {
+      const piece = byId.get(item.pieceId);
+      for (const op of piece?.operations ?? []) {
+        if (isSourceContourOperation(op) || op.type === "REFERENCE") continue;
+        if (isMachiningFaceA(op)) {
+          faceA++;
+          if (op.type === "CHANNEL" || op.type === "SLOT") channelsA++;
+        } else faceB++;
+      }
+    }
+    return { faceA, faceB, channelsA };
+  }, [nesting, pieces, loadedSheet]);
 
   const fit = () => {
     const el = wrapRef.current;
@@ -131,7 +162,17 @@ function DxfPage() {
             </Button>
           ))}</div> : <p className="text-sm text-muted-foreground">Nenhuma chapa gerada.</p>}
           </section>
-          {doc && <section className="num space-y-1 text-xs text-muted-foreground"><h2 className="tech-label mb-2">Arquivo carregado</h2><p>{doc.entities.length} entidades · {layers.length} layers</p><p>{round(doc.bounds.maxX - doc.bounds.minX, 1)} × {round(doc.bounds.maxY - doc.bounds.minY, 1)} mm</p></section>}
+          {doc && <section className="num space-y-1 text-xs text-muted-foreground"><h2 className="tech-label mb-2">Arquivo carregado</h2><p>{doc.entities.length} entidades · {layers.length} layers</p><p>{round(doc.bounds.maxX - doc.bounds.minX, 1)} × {round(doc.bounds.maxY - doc.bounds.minY, 1)} mm</p>
+            {machiningSummary && <>
+              <p>Face A: {machiningSummary.faceA} operações (canais/rasgos: {machiningSummary.channelsA})</p>
+              <p>Face B descartadas: {machiningSummary.faceB}</p>
+              <p>Entidades DXF de canais/rasgos: {doc.entities.filter((e) =>
+                e.layer === "04_CANAIS" || e.layer === "03_RASGOS").length}</p>
+              {machiningSummary.channelsA > 0 && !doc.entities.some((e) =>
+                e.layer === "04_CANAIS" || e.layer === "03_RASGOS") &&
+                <p role="alert" className="font-semibold text-critical">Divergência: há canais na Face A do projeto, mas nenhum percurso correspondente neste DXF.</p>}
+            </>}
+          </section>}
         </aside>
         <section className="sheet-workspace-center flex min-h-0 min-w-0 flex-col" aria-label="Visualização do DXF">
         {!doc ? <div className="technical-viewer flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">Nenhum DXF carregado. Gere o nesting ou abra um arquivo DXF existente.</div> : (
