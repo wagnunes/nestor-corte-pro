@@ -344,40 +344,76 @@ function orientSheetItems(items: PlacedPiece[], width: number, height: number, o
 /** Candidate corners from real contour vertices (with GAP offsets so parts can
  *  nest into concave L/U notches and along curves), complemented by a bounded
  *  grid for openings whose walls do not align with bounding rectangles. */
-function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usable: Rect, inst: Instance, origin: SheetOrigin, gap: number) {
+function contourCandidates(
+  items: PlacedPiece[],
+  byId: Map<string, Piece>,
+  usable: Rect,
+  inst: Instance,
+  origin: SheetOrigin,
+  gap: number,
+  rotation: Rotation,
+) {
   const right = origin === "br" || origin === "tr";
   const top = origin === "tl" || origin === "tr";
   const baseX = right ? usable.x + usable.width - inst.width : usable.x;
   const baseY = top ? usable.y + usable.height - inst.height : usable.y;
   const xs = new Set<number>([baseX]);
   const ys = new Set<number>([baseY]);
-  const r = (v: number) => Math.round(v * 1000) / 1000;
+  const round = (v: number) => Math.round(v * 1000) / 1000;
+  const sample = (pts: { x: number; y: number }[], max = 16) =>
+    pts.filter((_, i) => i % Math.max(1, Math.ceil(pts.length / max)) === 0).slice(0, max);
+
+  const moving = byId.get(inst.pieceId);
+  const movingPoints = moving ? sample(outerContour(moving, {
+    instanceId: "contact-template", pieceId: inst.pieceId, code: inst.code,
+    x: 0, y: 0, rotation, width: inst.width, height: inst.height, copyIndex: inst.copyIndex,
+  })) : [];
+
   for (const item of items) {
     const piece = byId.get(item.pieceId);
     if (!piece) continue;
     const pts = outerContour(piece, item);
-    // Arcos discretizados geram centenas de vértices: amostra no máx. ~32.
-    const step = Math.max(1, Math.ceil(pts.length / 32));
-    for (let k = 0; k < pts.length; k += step) {
-      const p = pts[k]!;
-      for (const x of [p.x, p.x + gap, p.x - inst.width, p.x - inst.width - gap]) xs.add(r(x));
-      for (const y of [p.y, p.y + gap, p.y - inst.height, p.y - inst.height - gap]) ys.add(r(y));
+    // Referências originais pelos limites da caixa, necessárias ao encaixe de retângulos.
+    for (const p of sample(pts, 32)) {
+      for (const x of [p.x, p.x + gap, p.x - inst.width, p.x - inst.width - gap]) xs.add(round(x));
+      for (const y of [p.y, p.y + gap, p.y - inst.height, p.y - inst.height - gap]) ys.add(round(y));
+    }
+    // Candidatos por contato de VÉRTICES REAIS (inspirado em NFP):
+    // alinha quinas das peças, inclusive reentrâncias L/U e perfis curvos.
+    // O Clipper/shapesClear segue sendo a autoridade para a folga real.
+    // Mantém a geometria original e TODAS as rotações permitidas.
+    for (const p of sample(pts, 16)) {
+      for (const q of movingPoints) {
+        for (const distance of [-gap, gap]) {
+          xs.add(round(p.x - q.x + distance));
+          ys.add(round(p.y - q.y + distance));
+        }
+      }
     }
   }
   const inX = (x: number) => x >= usable.x - 1e-6 && x + inst.width <= usable.x + usable.width + 1e-6;
   const inY = (y: number) => y >= usable.y - 1e-6 && y + inst.height <= usable.y + usable.height + 1e-6;
-  const cx = [...xs].filter(inX), cy = [...ys].filter(inY);
+  const exactX = [...xs].filter(inX), exactY = [...ys].filter(inY);
   const grid = Math.max(30, Math.min(inst.width, inst.height) / 3);
   const gx: number[] = [], gy: number[] = [];
   if (items.length) {
-    for (let x = usable.x; x <= usable.x + usable.width - inst.width; x += grid) gx.push(x);
-    for (let y = usable.y; y <= usable.y + usable.height - inst.height; y += grid) gy.push(y);
+    for (let x = usable.x; x <= usable.x + usable.width - inst.width; x += grid) gx.push(round(x));
+    for (let y = usable.y; y <= usable.y + usable.height - inst.height; y += grid) gy.push(round(y));
   }
-  const merge = (exact: number[], g: number[], desc: boolean, cap: number) => {
-    const keep = exact.length >= cap ? exact : [...exact, ...g.filter((_, i) => i % Math.max(1, Math.ceil(g.length / (cap - exact.length))) === 0)];
-    return [...new Set(keep)].sort((a, b) => desc ? b - a : a - b).slice(0, Math.max(cap, exact.length));
+  // Os vértices de curvas podem gerar milhares de contatos. Limite real de
+  // candidatos, combinando proximidade à origem com distribuição na chapa.
+  const merge = (exact: number[], fallback: number[], desc: boolean) => {
+    const sort = (a: number, b: number) => desc ? b - a : a - b;
+    const preferred = [...new Set(exact)].sort(sort);
+    if (preferred.length <= 80) {
+      return [...new Set([...preferred, ...fallback])].sort(sort).slice(0, 80);
+    }
+    const near = preferred.slice(0, 40);
+    const spread: number[] = [];
+    for (let i = 0; i < 40; i++) spread.push(preferred[Math.round(i * (preferred.length - 1) / 39)]!);
+    return [...new Set([...near, ...spread])].sort(sort).slice(0, 80);
   };
-  return { orderedX: merge(cx, gx, right, 40).slice(0, 80), orderedY: merge(cy, gy, top, 40).slice(0, 80) };
+  return { orderedX: merge(exactX, gx, right), orderedY: merge(exactY, gy, top) };
 }
 
 function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin): PlacedPiece[] {
@@ -399,7 +435,7 @@ function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rec
       const turn = rotation === 90 || rotation === 270;
       const w = turn ? inst.height : inst.width, h = turn ? inst.width : inst.height;
       const candidateInst = { ...inst, width: w, height: h };
-      const { orderedX, orderedY } = contourCandidates(out, byId, usable, candidateInst, origin, gap);
+      const { orderedX, orderedY } = contourCandidates(out, byId, usable, candidateInst, origin, gap, rotation);
       let hit: PlacedPiece | null = null;
       for (const y of orderedY) {
         if (Date.now() > deadline) break;
