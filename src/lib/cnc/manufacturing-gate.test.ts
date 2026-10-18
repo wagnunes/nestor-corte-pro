@@ -40,13 +40,21 @@ describe("manufacturing gate", () => {
     data.nesting.totalPieces = 2;
     expect(evaluateManufacturingGate(data).blockers.some((b) => b.code === "INSTANCE_DUPLICATED")).toBe(true);
   });
-  it("bloqueia furo Ø36 parcial que viraria recorte passante", () => {
+  it("libera furo grande cego com profundidade válida, sem corte passante", () => {
+    const data = make();
+    data.pieces[0]!.operations.push({
+      id: "f36", pieceId: "p1", type: "BLIND_HOLE", x: 50, y: 50, width: null, height: null,
+      diameter: 36, depth: 10, angle: null, face: "TOP", tool: null, metadata: {},
+    });
+    expect(evaluateManufacturingGate(data).canExport).toBe(true);
+  });
+  it("bloqueia furo grande sem profundidade", () => {
     const data = make();
     data.pieces[0]!.operations.push({
       id: "f36", pieceId: "p1", type: "HOLE", x: 50, y: 50, width: null, height: null,
-      diameter: 36, depth: 10, angle: null, face: "TOP", tool: null, metadata: {},
+      diameter: 36, depth: null, angle: null, face: "TOP", tool: null, metadata: {},
     });
-    expect(evaluateManufacturingGate(data).blockers.some((b) => b.code === "PARTIAL_HOLE_AS_THROUGH_CUT")).toBe(true);
+    expect(evaluateManufacturingGate(data).blockers.some((b) => b.code === "LARGE_HOLE_DEPTH_MISSING")).toBe(true);
   });
   it("bloqueia peça não encontrada na folha", () => {
     const data = make();
