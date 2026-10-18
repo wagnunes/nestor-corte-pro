@@ -132,6 +132,38 @@ describe("métricas físicas e segurança do nesting otimizado", () => {
     expect(validateNestingClearances(result, s.sheet, [a, b, c], s).issues).toHaveLength(0);
   });
 
+  it("permite peça até a margem física, sem exigir GAP no lado exterior da chapa", () => {
+    const s = settings();
+    s.sheet = { ...s.sheet, width: 430, height: 430, margin: 15, gap: 12 };
+    const p = piece("full"); p.width = 400; p.height = 400;
+    const result = runNesting([p], s);
+    expect(result.unplaced).toHaveLength(0);
+    expect(result.sheets).toHaveLength(1);
+    expect(result.sheets[0]?.items[0]).toMatchObject({ x: 15, y: 15, width: 400, height: 400 });
+    expect(validateNestingClearances(result, s.sheet, [p], s).issues).toHaveLength(0);
+  });
+
+  it("mantém instâncias únicas e folgas após realocação de peças em L entre chapas", () => {
+    const lshape = [{ x: 0, y: 0 }, { x: 500, y: 0 }, { x: 500, y: 170 },
+      { x: 170, y: 170 }, { x: 170, y: 500 }, { x: 0, y: 500 }];
+    const parts = [
+      ...Array.from({ length: 3 }, (_, i) => {
+        const p = piece(`L${i}`, lshape);
+        p.width = 500; p.height = 500;
+        return p;
+      }),
+      ...Array.from({ length: 4 }, (_, i) => {
+        const p = piece(`R${i}`); p.width = 140; p.height = 140; return p;
+      }),
+    ];
+    const s = settings(); s.sheet = { ...s.sheet, width: 700, height: 950, margin: 15, gap: 12 };
+    const result = runNesting(parts, s, undefined, [], { advanced: false });
+    const got = result.sheets.flatMap((sheet) => sheet.items);
+    expect(got.length + result.unplaced.length).toBe(parts.length);
+    expect(new Set(got.map((it) => it.instanceId)).size).toBe(got.length);
+    expect(validateNestingClearances(result, s.sheet, parts, s).issues).toHaveLength(0);
+  });
+
   it("testa ordenação de sobras sem alterar geometria ou duplicar peças", () => {
     const parts = [piece("P1"), piece("P2"), piece("P3")];
     parts[0]!.width = 320; parts[0]!.height = 180;
