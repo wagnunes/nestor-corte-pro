@@ -96,6 +96,24 @@ describe("política de face por chapa — segurança de fabricação E1", () => 
     expect(filterActiveFacePieces([piece], "TOP")[0]!.operations).toHaveLength(1);
     expect(summarizeSheetFaces(sheet, [piece], settings.faceMachining).secondary[0]?.status).toBe("PENDENTE_SEGUNDA_USINAGEM");
   });
+  it("relatório de faces contém operações pendentes por instância e não expõe dados da ferramenta", () => {
+    const { settings, sheet, piece } = make();
+    configure(settings, sheet);
+    approve(settings, sheet, [piece]);
+    const result = exportSheetTap(sheet, [piece], settings);
+    expect(result.faceAudit).toMatchObject({
+      approved: true,
+      operator: "Operador responsável",
+      activeFace: "TOP",
+      secondaryPolicy: "FABRICAR_POSTERIORMENTE",
+      counts: { top: 1, bottom: 1, unknown: 0, active: 1, secondary: 1 },
+    });
+    expect(result.faceAudit?.secondaryOperations).toEqual([expect.objectContaining({
+      pieceCode: "6622", instanceId: "6622#1", operationId: "b",
+      status: "PENDENTE_SEGUNDA_USINAGEM",
+    })]);
+    expect(result.faceAudit?.contextReference).toMatch(/^fnv32-/);
+  });
   it("nova posição de peça ou ferramenta invalida aprovação anterior", () => {
     const { settings, sheet, piece } = make();
     configure(settings, sheet);
