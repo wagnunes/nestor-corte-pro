@@ -1,6 +1,6 @@
 import * as Clipper from "clipper-lib";
-import { decodePoints, type Point } from "./geometry";
-import { isLargeHoleCut, toSheet, throughCutDepth } from "./dxf";
+import { decodePoints, hasSelfIntersection, type Point } from "./geometry";
+import { isLargeHoleCut, toSheet } from "./dxf";
 import type { Piece, PlacedPiece, ProjectSettings } from "./types";
 
 const SCALE = 1000;
@@ -12,20 +12,39 @@ const rect = (x: number, y: number, w: number, h: number): Point[] => [
 const finite = (points: Point[]) => points.length >= 3 && points.length <= 2000 && points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
 
 function validPolygon(points: Point[]): boolean {
-  if (!finite(points)) return false;
+  if (!finite(points) || hasSelfIntersection({ kind: "polyline", points, closed: true })) return false;
   const p = path(points);
   if (Math.abs(Clipper.Clipper.Area(p)) < SCALE * SCALE) return false;
   const simple = Clipper.Clipper.SimplifyPolygon(p, Clipper.PolyFillType.pftNonZero);
   return simple.length === 1 && Math.abs(area(simple) - Math.abs(Clipper.Clipper.Area(p))) < SCALE * SCALE;
 }
 
+/** Validação do próprio contorno real; nunca substitui geometria inválida por retângulo para fabricação. */
+export function pieceContourProblem(piece: Piece): { code: string; message: string } | null {
+  if (piece.contour == null) return null; // ausência explícita significa peça retangular
+  const points = piece.contour;
+  if (!finite(points))
+    return { code: "CONTOUR_INVALID_POINTS", message: "Contorno real com menos de três vértices, coordenadas não finitas ou pontos demais." };
+  if (hasSelfIntersection({ kind: "polyline", points, closed: true }))
+    return { code: "CONTOUR_SELF_INTERSECT", message: "Contorno real apresenta auto-interseção." };
+  if (!validPolygon(points))
+    return { code: "CONTOUR_INVALID_AREA", message: "Contorno real degenerado, sobreposto ou com área inválida." };
+  if (piece.width === null || piece.height === null ||
+      points.some((p) => p.x < -0.01 || p.y < -0.01 || p.x > piece.width! + 0.01 || p.y > piece.height! + 0.01))
+    return { code: "CONTOUR_OUT_OF_BOUNDS", message: "Contorno real ultrapassa os limites dimensionais da peça." };
+  return null;
+}
+
 /** A valid full-depth, fully enclosed cutout is the only place another part may occupy. */
 export function throughCutouts(piece: Piece, settings: ProjectSettings): Point[][] {
-  const depth = throughCutDepth(piece, settings);
+  // Vazio físico depende da espessura da peça, não do Z escolhido para o corte externo.
+  const depth = piece.thickness;
   if (!depth || depth <= 0) return [];
   return piece.operations.flatMap((op) => {
     let points: Point[] = [];
     if (isLargeHoleCut(op) && op.x !== null && op.y !== null && op.diameter !== null) {
+      // Um furo cego nunca produz um vazio disponível para encaixar outra peça.
+      if (op.depth === null || !Number.isFinite(op.depth) || op.depth < depth - 0.01) return [];
       const r = op.diameter / 2, cx = op.x, cy = op.y;
       points = Array.from({ length: 48 }, (_, i) => ({ x: cx + r * Math.cos((i / 48) * 2 * Math.PI), y: cy + r * Math.sin((i / 48) * 2 * Math.PI) }));
     } else {
@@ -45,7 +64,7 @@ export function throughCutouts(piece: Piece, settings: ProjectSettings): Point[]
 export function outerContour(piece: Piece, item: PlacedPiece): Point[] {
   const points = piece.contour;
   const w = piece.width ?? item.width, h = piece.height ?? item.height;
-  const valid = points && validPolygon(points) && points.every((p) => p.x >= -0.01 && p.y >= -0.01 && p.x <= w + 0.01 && p.y <= h + 0.01);
+  const valid = points && !pieceContourProblem(piece) && validPolygon(points) && points.every((p) => p.x >= -0.01 && p.y >= -0.01 && p.x <= w + 0.01 && p.y <= h + 0.01);
   return (valid ? points : rect(0, 0, w, h)).map((p) => toSheet(item, piece, p.x, p.y));
 }
 
