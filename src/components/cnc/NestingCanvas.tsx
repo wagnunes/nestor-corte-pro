@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { layoutSheetsByMaterial, GROUP_LABEL_HEIGHT } from "@/lib/cnc/sheet-layout";
 import { useQuery } from "@tanstack/react-query";
 import { CoordinateAxes } from "@/components/cnc/CoordinateAxes";
 import { sheetRectToSvg, svgPointToSheet, transformForOrigin, type SheetOrigin } from "@/lib/cnc/coordinates";
@@ -42,23 +43,7 @@ const PAD = 60;
 const MIN_SCALE = 0.001;
 const SNAP_MM = 15;
 
-function layoutSheets(sheets: NestedSheet[], width: number, height: number) {
-  if (!sheets.length) return { slots: [] as Slot[], width: 0, height: 0 };
-  let best: { slots: Slot[]; width: number; height: number; fit: number } | null = null;
-  for (let columns = 1; columns <= Math.min(sheets.length, 6); columns++) {
-    const rows = Math.ceil(sheets.length / columns);
-    const colWidths = Array.from({ length: columns }, (_, c) => Math.max(...sheets.filter((_, i) => i % columns === c).map((s) => s.width)));
-    const rowHeights = Array.from({ length: rows }, (_, r) => Math.max(...sheets.filter((_, i) => Math.floor(i / columns) === r).map((s) => s.height + LABEL_HEIGHT)));
-    const w = colWidths.reduce((a, b) => a + b, 0) + GAP * (columns - 1) + PAD * 2;
-    const h = rowHeights.reduce((a, b) => a + b, 0) + GAP * (rows - 1) + PAD * 2;
-    const xOffsets = colWidths.map((_, c) => PAD + colWidths.slice(0, c).reduce((a, b) => a + b, 0) + GAP * c);
-    const yOffsets = rowHeights.map((_, r) => PAD + rowHeights.slice(0, r).reduce((a, b) => a + b, 0) + GAP * r);
-    const slots = sheets.map((sheet, index) => ({ sheet, index, x: (xOffsets[index % columns] ?? PAD) + ((colWidths[index % columns] ?? sheet.width) - sheet.width) / 2, y: (yOffsets[Math.floor(index / columns)] ?? PAD) + LABEL_HEIGHT }));
-    const fit = Math.min((width - 24) / w, (height - 24) / h);
-    if (!best || fit > best.fit) best = { slots, width: w, height: h, fit };
-  }
-  return best ?? { slots: [], width: 0, height: 0 };
-}
+const layoutSheets = layoutSheetsByMaterial;
 
 function overlappingIds(items: PlacedPiece[], pieces: Map<string, Piece>, settings: ProjectSettings, gap: number): Set<string> {
   const out = new Set<string>();
@@ -295,6 +280,9 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
       <div ref={wrapRef} className="technical-viewer__canvas min-h-0 flex-1 touch-none select-none" onPointerDown={(e) => onPointerDown(e)} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => setDrag(null)}>
         <CoordinateAxes className="bottom-3 left-3" origin={sheetOrigin} />
         <div className="absolute left-0 top-0" style={{ width: layout.width, height: layout.height, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`, transformOrigin: "0 0" }}>
+          {layout.groups.length > 1 && layout.groups.map((g) => (
+            <div key={g.key} className="absolute flex items-end border-b-4 border-primary/60 font-semibold text-foreground" style={{ left: g.x, top: g.y, width: g.width, height: GROUP_LABEL_HEIGHT - 40, fontSize: 80 }}>{g.title}</div>
+          ))}
           {layout.slots.map((slot) => {
             const sheet = slot.sheet;
             const overlaps = overlappingIds(sheet.items, byId, settings, gapForSheet(settings.sheet, sheet.thickness));
