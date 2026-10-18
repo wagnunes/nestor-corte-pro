@@ -217,3 +217,29 @@ describe("exportação com Felder F4Integrate.pp real", () => {
     expect(r.issues.some((i) => i.level === "ERROR" && i.message.includes("ZLENGTH"))).toBe(true);
   });
 });
+
+describe("proteção: broca nunca fresa", () => {
+  it("bloqueia broca atribuída manualmente ao corte", () => {
+    const cnc = { ...TEST_CNC_SETTINGS, toolByLayer: { "01_CORTE": 4 } };
+    const r = exportSheetTap(sheet, [piece()], { ...defaultProject().settings, cnc });
+    expect(r.text).toBeNull();
+    expect(r.issues.some((i) => /é broca e não pode fazer/.test(i.message))).toBe(true);
+  });
+  it("guarda final detecta broca com movimento lateral no material", async () => {
+    const { drillLateralMoveIssues } = await import("./cnc-exporter");
+    const issues = drillLateralMoveIssues([
+      { g: "G00", x: 0, y: 0, z: 20, tool: 4 },
+      { g: "G1", x: 0, y: 0, z: 5, f: 600, tool: 4 },
+      { g: "G1", x: 50, y: 0, z: 5, f: 600, tool: 4 },
+    ], TEST_CNC_SETTINGS, 15);
+    expect(issues).toHaveLength(1);
+  });
+  it("broca de furo pontual continua liberada", async () => {
+    const { drillLateralMoveIssues } = await import("./cnc-exporter");
+    expect(drillLateralMoveIssues([
+      { g: "G00", x: 10, y: 10, z: 20, tool: 4 },
+      { g: "G1", x: 10, y: 10, z: 5, f: 600, tool: 4 },
+      { g: "G00", x: 10, y: 10, z: 20, tool: 4 },
+    ], TEST_CNC_SETTINGS, 15)).toHaveLength(0);
+  });
+});
