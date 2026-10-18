@@ -146,20 +146,19 @@ describe("regressão geométrica de usinagem CNC", () => {
     expect(result.issues.some((i) => i.level === "ERROR" && i.message.includes("difere da chapa"))).toBe(true);
   });
 
-  it("não omite silenciosamente operação usinada na face inferior", () => {
+  it("peça 6622: descarta furos da Face B sem bloquear CNC e conserva os dados originais", () => {
     const { settings, piece, sheet } = fixture();
-    piece.operations = [{ ...hole(piece, 8, 10), face: "BOTTOM" }];
+    piece.code = "6622";
+    piece.operations = [
+      { ...hole(piece, 8, 10), id: "face-a", face: "TOP" },
+      { ...hole(piece, 8, 10), id: "face-b", x: 140, face: "BOTTOM" },
+    ];
     const result = exportSheetTap(sheet, [piece], settings);
-    expect(result.text).toBeNull();
-    expect(result.issues.some((i) => i.level === "ERROR" && i.message.includes("face inferior"))).toBe(true);
-    // Apenas se o desenho original confirmar que o cadastro estava errado:
-    // alterar a face não modifica XY/diâmetro/profundidade da operação.
-    const before = { x: piece.operations[0]!.x, y: piece.operations[0]!.y, depth: piece.operations[0]!.depth };
-    piece.operations[0] = { ...piece.operations[0]!, face: "TOP" };
-    const reviewed = exportSheetTap(sheet, [piece], settings);
-    expect(reviewed.text).not.toBeNull();
-    expect(reviewed.ops.find((o) => o.operationId === "furo")?.depth).toBe(10);
-    expect(piece.operations[0]).toMatchObject(before);
+    expect(result.text).not.toBeNull();
+    expect(result.issues.some((i) => i.level === "ERROR")).toBe(false);
+    expect(result.ops.some((o) => o.operationId === "face-a")).toBe(true);
+    expect(result.ops.some((o) => o.operationId === "face-b")).toBe(false);
+    expect(piece.operations.find((o) => o.id === "face-b")?.face).toBe("BOTTOM");
   });
 
   it("peça 14635: percurso L reproduz as coordenadas do TAP fornecido sem duplicar o perfil", () => {
