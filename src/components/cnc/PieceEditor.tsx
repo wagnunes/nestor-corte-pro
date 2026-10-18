@@ -5,6 +5,7 @@ import type { CNCOperation, Face, GrainDirection, OperationType, Piece } from "@
 import { buildTapeRegistry, distinctTapes, pieceTapes, EDGE_LABEL, DEFAULT_TAPE_COLOR } from "@/lib/cnc/tapes";
 import { matchingPieces, previewOperationApplication, type OperationApplyScope } from "@/lib/cnc/apply-operation-equal-pieces";
 import { createPieceViewerTransform, grooveCenterline } from "@/lib/cnc/piece-viewer-geometry";
+import { isMachiningFaceA } from "@/lib/cnc/active-face";
 export { localOuterContour } from "@/lib/cnc/piece-viewer-geometry";
 
 const GROOVE_TYPES: OperationType[] = ["SLOT", "CHANNEL", "RECESS", "POCKET"];
@@ -31,6 +32,7 @@ function localThroughCutouts(piece: Piece): Point[][] {
   const w = piece.width, h = piece.height;
   if (!w || !h) return [];
   return piece.operations.flatMap((op) => {
+    if (!isMachiningFaceA(op)) return []; // mesmo filtro usado no DXF/TAP da Face A
     if (op.type !== "INNER_CUT" && op.type !== "RECESS") return [];
     if (op.depth === null || op.depth < depth - 0.01) return [];
     let points = decodePoints(op.metadata?.["points"]);
@@ -125,8 +127,13 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
   const gridLinesX = Array.from({ length: Math.floor(w / gridStep) }, (_, i) => (i + 1) * gridStep);
   const gridLinesY = Array.from({ length: Math.floor(h / gridStep) }, (_, i) => (i + 1) * gridStep);
 
-  const holes = piece.operations.filter((o) => isHole(o.type));
-  const grooves = piece.operations.filter((o) => isGroove(o.type));
+  // O editor é uma prévia de FABRICAÇÃO: a Face B continua guardada
+  // no cadastro, mas não entra no TAP/DXF e não deve aparecer como usinada.
+  const activeOperations = piece.operations.filter(isMachiningFaceA);
+  const ignoredFaceB = piece.operations.filter((op) =>
+    op.face === "BOTTOM" && (isHole(op.type) || isGroove(op.type)));
+  const holes = activeOperations.filter((o) => isHole(o.type));
+  const grooves = activeOperations.filter((o) => isGroove(o.type));
 
   const outer = geometry.realContour ? geometry.contour : null;
   const cutouts = localThroughCutouts(piece);
@@ -170,8 +177,11 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
             </button>
           </div>
           <div className="num flex flex-col items-end gap-0.5 text-[10px] text-muted-foreground">
-            <span>{holes.length} furos</span>
-            <span>{grooves.length} rasgos</span>
+            <span>{holes.length} furos · Face A</span>
+            <span>{grooves.length} rasgos · Face A</span>
+            {ignoredFaceB.length > 0 && <span title="Operações preservadas no cadastro, mas descartadas do TAP/DXF">
+              {ignoredFaceB.length} operações Face B ignoradas
+            </span>}
           </div>
         </div>
       </div>
@@ -295,7 +305,7 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
             )}
 
             {/* operações */}
-            {piece.operations.map((op) => {
+            {activeOperations.map((op) => {
               if (op.x === null || op.y === null) return null;
               const hot = highlightId === op.id;
               if (isHole(op.type)) {
@@ -676,7 +686,7 @@ export function OperationsPanel({
                 {op.type}
               </span>
               <div className="flex items-center gap-2">
-                <span className="tech-label">{op.face}</span>
+                <span className="tech-label">{op.face}{op.face === "BOTTOM" ? " · não fabricada" : ""}</span>
                 <button
                   onClick={() => {
                     onRemove(op.id);
