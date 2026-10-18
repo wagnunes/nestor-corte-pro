@@ -17,7 +17,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createOffcuts, deleteOffcut, listAllOffcuts } from "@/lib/offcuts.functions";
-import { OFFCUT_MIN } from "@/lib/cnc/offcuts";
+import { OFFCUT_MIN, isOffcutSizeValid, offcutMinArea } from "@/lib/cnc/offcuts";
+import { useCnc } from "@/lib/cnc/store";
 import { fmt } from "@/lib/cnc/geometry";
 import { cn } from "@/lib/utils";
 
@@ -138,6 +139,7 @@ function EstoquePage() {
     }
   }
 
+  const minArea = offcutMinArea(useCnc().project.settings.sheet);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ material: "", thickness: "", width: "", height: "", notes: "" });
@@ -159,8 +161,8 @@ function EstoquePage() {
       toast.error("Informe uma espessura válida (mm).");
       return;
     }
-    if (w === null || h === null || w < OFFCUT_MIN || h < OFFCUT_MIN) {
-      toast.error(`As medidas devem ser de pelo menos ${OFFCUT_MIN} × ${OFFCUT_MIN} mm.`);
+    if (w === null || h === null || !isOffcutSizeValid(w, h, minArea)) {
+      toast.error(`A sobra deve ter pelo menos ${minArea.toLocaleString("pt-BR")} mm².`);
       return;
     }
     setSaving(true);
@@ -231,7 +233,7 @@ function EstoquePage() {
           <DialogHeader>
             <DialogTitle>Cadastrar sobra</DialogTitle>
             <DialogDescription>
-              Medidas mínimas de {OFFCUT_MIN} × {OFFCUT_MIN} mm. A sobra ficará disponível para o nesting.
+              Área mínima de {minArea.toLocaleString("pt-BR")} mm² (lados ≥ 100 mm). A sobra ficará disponível para o nesting.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
@@ -261,7 +263,7 @@ function EstoquePage() {
                 <Input
                   id="oc-width"
                   inputMode="decimal"
-                  placeholder={`≥ ${OFFCUT_MIN}`}
+                  placeholder="≥ 100"
                   value={form.width}
                   onChange={(e) => setForm((f) => ({ ...f, width: e.target.value }))}
                 />
@@ -271,7 +273,7 @@ function EstoquePage() {
                 <Input
                   id="oc-height"
                   inputMode="decimal"
-                  placeholder={`≥ ${OFFCUT_MIN}`}
+                  placeholder="≥ 100"
                   value={form.height}
                   onChange={(e) => setForm((f) => ({ ...f, height: e.target.value }))}
                 />

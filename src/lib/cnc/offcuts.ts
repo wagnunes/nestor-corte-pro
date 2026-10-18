@@ -6,6 +6,15 @@ import type { NestedSheet, SheetSpec } from "./types";
 
 /** Menor sobra que vale guardar (X × Y, mm). */
 export const OFFCUT_MIN = 500;
+/** Área mínima padrão de sobra (mm²) = 500 × 500. */
+export const DEFAULT_OFFCUT_MIN_AREA = 250_000;
+/** Menor lado aceito, evita filetes compridos sem uso (mm). */
+export const OFFCUT_MIN_SIDE = 100;
+
+export function offcutMinArea(spec?: { offcutMinArea?: number } | null): number {
+  const v = spec?.offcutMinArea;
+  return typeof v === "number" && v > 0 ? v : DEFAULT_OFFCUT_MIN_AREA;
+}
 
 export interface Offcut {
   id: string;
@@ -39,8 +48,8 @@ export function offcutKey(material: string | null | undefined, thickness: number
   return `${thickness === null || thickness === undefined ? "NA" : Number(thickness).toFixed(2)}|${(material ?? "").trim().toUpperCase()}`;
 }
 
-export function isOffcutSizeValid(width: number, height: number): boolean {
-  return width >= OFFCUT_MIN && height >= OFFCUT_MIN;
+export function isOffcutSizeValid(width: number, height: number, minArea: number = DEFAULT_OFFCUT_MIN_AREA): boolean {
+  return width >= OFFCUT_MIN_SIDE && height >= OFFCUT_MIN_SIDE && width * height >= minArea;
 }
 
 const inter = (a: R, b: R) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
@@ -84,7 +93,7 @@ export function detectOffcuts(sheets: NestedSheet[], spec: SheetSpec): DetectedO
   for (const sheet of sheets) {
     const candidates = freeRects(sheet, spec)
       .map((r) => ({ ...r, width: Math.floor(r.width), height: Math.floor(r.height) }))
-      .filter((r) => isOffcutSizeValid(r.width, r.height))
+      .filter((r) => isOffcutSizeValid(r.width, r.height, offcutMinArea(spec)))
       .sort((a, b) => b.width * b.height - a.width * a.height);
     const chosen: R[] = [];
     for (const c of candidates) {

@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createOffcuts, deleteOffcut, listOffcuts } from "@/lib/offcuts.functions";
-import { detectOffcuts, isOffcutSizeValid, OFFCUT_MIN, type Offcut } from "@/lib/cnc/offcuts";
+import { detectOffcuts, isOffcutSizeValid, offcutMinArea, type Offcut } from "@/lib/cnc/offcuts";
 import { useCnc } from "@/lib/cnc/store";
 import { fmt } from "@/lib/cnc/geometry";
 
@@ -54,7 +54,7 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
     const thickness = Number(form.thickness.replace(",", "."));
     if (!form.material.trim()) { toast.error("Informe o material."); return; }
     if (!(thickness > 0)) { toast.error("Informe a espessura."); return; }
-    if (!isOffcutSizeValid(width, height)) { toast.error(`A sobra precisa ter pelo menos ${OFFCUT_MIN} × ${OFFCUT_MIN} mm.`); return; }
+    if (!isOffcutSizeValid(width, height, offcutMinArea(project.settings.sheet))) { toast.error(`A sobra precisa ter pelo menos ${offcutMinArea(project.settings.sheet).toLocaleString("pt-BR")} mm² (lados ≥ 100 mm).`); return; }
     setBusy(true);
     try {
       await create({
@@ -127,7 +127,7 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
         <div>
           <h2 className="tech-label">Sobras em estoque</h2>
           <p className="text-xs text-muted-foreground">
-            Mínimo {OFFCUT_MIN} × {OFFCUT_MIN} mm. Sobras compatíveis são usadas antes das chapas inteiras e saem do estoque ao salvar o projeto.
+            Mínimo {offcutMinArea(project.settings.sheet).toLocaleString("pt-BR")} mm². Sobras compatíveis são usadas antes das chapas inteiras e saem do estoque ao salvar o projeto.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -248,7 +248,7 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
               <Input id="oc-n" value={form.notes} maxLength={500} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">Veio no eixo Y. Mínimo {OFFCUT_MIN} × {OFFCUT_MIN} mm.</p>
+          <p className="text-xs text-muted-foreground">Veio no eixo Y. Mínimo {offcutMinArea(project.settings.sheet).toLocaleString("pt-BR")} mm².</p>
           <Button onClick={saveManual} disabled={busy}>Salvar sobra</Button>
         </DialogContent>
       </Dialog>
