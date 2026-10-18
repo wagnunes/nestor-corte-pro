@@ -20,11 +20,11 @@
 - Sobras: runNesting usa antes de chapas inteiras, com baixa ao salvar.
 - Conjuntos de ferramentas por máquina ficam em `tool_presets`, separados dos perfis locais.
 - Pós embutidos: Raizen e TURBO_DUO_DNA_ASPIRE (`builtin-posts.ts`, id fixo, não excluível); perfis da marca Mach Duo ativam o TURBO_DUO, salvo pós próprio cadastrado em Máquinas.
-- Furos com Ø > 35 mm (`isLargeHoleCut`) são recortes circulares passantes: camada 05_RECORTES, INNER_CUT compensado para dentro antes do corte externo e vazio válido no encaixe; Ø35 exato segue `hole35Mode`.
+- Furos com Ø > 35 mm (`isLargeHoleCut`) preservam Z original: se depth < espessura são POCKETs cegos e não criam vazios de nesting; com profundidade realmente passante são INNER_CUT de círculo compensado pela fresa na camada 05_RECORTES; profundidade ausente e tipo declarado contraditório bloqueiam TAP. Ø35 exato segue `hole35Mode`.
 - Perfis de máquina sincronizam por empresa em `machine_profile_sets` (jsonb único): localStorage é cache, a nuvem prevalece ao abrir e cada gravação local é enviada — mesmos perfis no escritório e na máquina.
 - Tempo estimado e checklist pré-voo (`preflight.ts`) derivam só de `SheetTapResult.moves/ops/issues` e da validação de folgas, sem alterar o .TAP.
 - Importação DXF (`dxf-import.ts`): bulge vira arco discretizado no `contour`; camada externa configurável; material/espessura do código 39 → nome do arquivo → manual — mantém o DXF de saída idêntico à forma importada.
-- Compensação de raio (`polygonOffsetPath`) usa Clipper jtMiter/etClosedPolygon, maior área, CCW — offset analítico invadia o contorno nominal em quinas agudas/côncavas.
+- Compensação de raio (`polygonOffsetPath`) usa Clipper jtMiter/etClosedPolygon, maior área, CCW — offset analítico invadia o contorno nominal em quinas agudas/côncavas. Para recortes internos o raio da ferramenta efetivamente escolhida é obrigatório; sobremetal opcional fica em `innerCutStockAllowance` (padrão 0), e `innerCutOffset` é legado ignorado. Contornos reais inválidos bloqueiam fabricação, mesmo que o visual de nesting use fallback retangular.
 - Ambiente 3D (`promob-3d.ts` + `Ambiente3DViewer`): .promob lido no navegador (ZIP via DecompressionStream, sem dependência) e desenhado em WebGL puro portado do Sofistkato; painéis viram peças pela menor dimensão = espessura — evita bibliotecas 3D pesadas.
 - Link HTTPS público do Ambiente 3D (`shared_scenes` + RPC `get_shared_scene` por token): o montador abre /montagem/$token sem login e lê o QR já existente da etiqueta — etiquetas não mudam.
 - Visualizador 3D público usa Pointer Events com um dedo para órbita, dois para pinça/pan e limites de distância; controles visíveis repetem zoom/enquadramento — mantém o uso móvel acessível sem biblioteca 3D.
