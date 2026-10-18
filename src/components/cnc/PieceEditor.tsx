@@ -552,7 +552,7 @@ export function OperationsPanel({
       return setError("Informe comprimento e largura do rasgo.");
     if (effectiveScope === "equal") {
       const codes = preview.targets.map((p) => p.code).join(", ");
-      if (!window.confirm(`Aplicar esta operação às ${preview.targets.length} peças iguais?\\nCódigos: ${codes}\\nSerão incluídas: ${preview.pending.length}. Já existentes: ${preview.skipped.length}.\\nConfirma?`))
+      if (!window.confirm(`Aplicar esta operação às ${preview.targets.length} peças iguais?\nCódigos: ${codes}\nSerão incluídas: ${preview.pending.length}. Já existentes: ${preview.skipped.length}.\nConfirma?`))
         return;
     }
     if (preview.pending.length === 0) {
