@@ -171,6 +171,60 @@ export function hasMixedFaceOperations(sheet: NestedSheet, pieces: Piece[]): boo
   return s.bottomCount > 0 || s.unknownCount > 0;
 }
 
+export interface FaceMachiningAudit {
+  version: 1;
+  sheetKey: string;
+  sheetIndex: number;
+  activeFace: MachiningFace | null;
+  secondaryPolicy: SecondaryFacePolicy;
+  operator: string | null;
+  approvedAt: string | null;
+  reason: string;
+  approved: boolean;
+  counts: { top: number; bottom: number; unknown: number; active: number; secondary: number };
+  activeOperations: FaceOperationRecord[];
+  secondaryOperations: FaceOperationRecord[];
+  unknownOperations: FaceOperationRecord[];
+  /** Referência visual abreviada, não substitui a assinatura exata para segurança. */
+  contextReference: string;
+}
+
+function diagnosticReference(snapshot: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < snapshot.length; i++) {
+    hash = Math.imul(hash ^ snapshot.charCodeAt(i), 16777619);
+  }
+  return `fnv32-${(hash >>> 0).toString(16).padStart(8, "0")}-${snapshot.length}`;
+}
+
+export function createFaceMachiningAudit(
+  sheet: NestedSheet, pieces: Piece[], settings: ProjectSettings,
+): FaceMachiningAudit | null {
+  const policy = settings.faceMachining;
+  if (!policy) return null;
+  const summary = summarizeSheetFaces(sheet, pieces, policy);
+  const approval = approvedSheetFace(sheet, pieces, settings);
+  return {
+    version: 1,
+    sheetKey: faceSheetKey(sheet),
+    sheetIndex: sheet.index,
+    activeFace: summary.selectedFace,
+    secondaryPolicy: policy.secondaryPolicy,
+    operator: approval?.operator ?? null,
+    approvedAt: approval?.approvedAt ?? null,
+    reason: approval?.reason ?? "",
+    approved: !!approval,
+    counts: {
+      top: summary.topCount, bottom: summary.bottomCount, unknown: summary.unknownCount,
+      active: summary.active.length, secondary: summary.secondary.length,
+    },
+    activeOperations: summary.active,
+    secondaryOperations: summary.secondary,
+    unknownOperations: summary.unknown,
+    contextReference: diagnosticReference(faceApprovalFingerprint(sheet, pieces, settings)),
+  };
+}
+
 /** Aplica a lista de operações da face ativa sem modificar nem excluir a origem. */
 export function filterActiveFacePieces(pieces: Piece[], face: MachiningFace): Piece[] {
   return pieces.map((piece) => ({
