@@ -17,7 +17,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createOffcuts, deleteOffcut, listAllOffcuts } from "@/lib/offcuts.functions";
-import { OFFCUT_MIN } from "@/lib/cnc/offcuts";
+import { OFFCUT_MIN, isOffcutSizeValid, offcutMinArea } from "@/lib/cnc/offcuts";
+import { useCnc } from "@/lib/cnc/store";
 import { fmt } from "@/lib/cnc/geometry";
 import { cn } from "@/lib/utils";
 
@@ -159,8 +160,8 @@ function EstoquePage() {
       toast.error("Informe uma espessura válida (mm).");
       return;
     }
-    if (w === null || h === null || w < OFFCUT_MIN || h < OFFCUT_MIN) {
-      toast.error(`As medidas devem ser de pelo menos ${OFFCUT_MIN} × ${OFFCUT_MIN} mm.`);
+    if (w === null || h === null || !isOffcutSizeValid(w, h, offcutMinArea(useCnc.getState?.()?.project?.settings?.sheet))) {
+      toast.error(`A sobra deve ter pelo menos ${offcutMinArea(null).toLocaleString("pt-BR")} mm².`);
       return;
     }
     setSaving(true);

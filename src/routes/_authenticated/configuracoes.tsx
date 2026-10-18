@@ -55,6 +55,15 @@ function ConfiguracoesPage() {
               value={s.sheet.thickGapMinThickness ?? 25}
               onChange={(v) => patch({ sheet: { ...s.sheet, thickGapMinThickness: v } })}
             />
+            <NumField
+              label="Área mínima de sobras (mm²)"
+              step="1000"
+              value={s.sheet.offcutMinArea ?? 250000}
+              onChange={(v) => patch({ sheet: { ...s.sheet, offcutMinArea: v } })}
+            />
+            <p className="self-end text-xs text-muted-foreground">
+              = {((s.sheet.offcutMinArea ?? 250000) / 1e6).toLocaleString("pt-BR")} m² · lados ≥ 100 mm
+            </p>
             <label className="block text-xs sm:col-span-2">
               <span className="tech-label">Materiais com veio (separe por vírgula)</span>
               <input
