@@ -76,8 +76,15 @@ class MaxRectsSheet {
   }
 
   private score(inst: Instance, rotated: boolean, f: Rect) {
-    const w = (rotated ? inst.height : inst.width) + this.gap;
-    const h = (rotated ? inst.width : inst.height) + this.gap;
+    const pw = rotated ? inst.height : inst.width;
+    const ph = rotated ? inst.width : inst.height;
+    // O GAP separa peças entre si; não é exigido além da margem da chapa.
+    const w = pw + this.gap > f.width + 1e-9 &&
+      Math.abs(f.x + f.width - (this.usable.x + this.usable.width)) < 1e-6
+      ? pw : pw + this.gap;
+    const h = ph + this.gap > f.height + 1e-9 &&
+      Math.abs(f.y + f.height - (this.usable.y + this.usable.height)) < 1e-6
+      ? ph : ph + this.gap;
     if (w > f.width + 1e-9 || h > f.height + 1e-9) return null;
     const leftoverH = Math.abs(f.width - w);
     const leftoverV = Math.abs(f.height - h);
@@ -227,12 +234,12 @@ function packSheetOrdered(remaining: Instance[], usable: Rect, gap: number, h: O
     for (const rotated of inst.allowRotation ? [false, true] : [false]) {
       const pw = rotated ? inst.height : inst.width;
       const ph = rotated ? inst.width : inst.height;
-      const w = pw + gap;
-      const hh = ph + gap;
       for (const f of s.free) {
-        const fitsW = w <= f.width + 1e-9 || (pw <= f.width + 1e-9 && Math.abs(f.x + f.width - (usable.x + usable.width)) < 1e-6);
-        const fitsH = hh <= f.height + 1e-9 || (ph <= f.height + 1e-9 && Math.abs(f.y + f.height - (usable.y + usable.height)) < 1e-6);
-        if (!fitsW || !fitsH) continue;
+        const w = pw + gap > f.width + 1e-9 &&
+          Math.abs(f.x + f.width - (usable.x + usable.width)) < 1e-6 ? pw : pw + gap;
+        const hh = ph + gap > f.height + 1e-9 &&
+          Math.abs(f.y + f.height - (usable.y + usable.height)) < 1e-6 ? ph : ph + gap;
+        if (w > f.width + 1e-9 || hh > f.height + 1e-9) continue;
         const key = h === "CP"
           ? [-s.contact(f.x, f.y, pw, ph), Math.min(f.width - w, f.height - hh), f.y, f.x]
           : scoreFor(h, f, w, hh);
@@ -275,9 +282,13 @@ function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristi
     for (let i = 0; i < remaining.length; i++) {
       const inst = remaining[i]!;
       for (const rotated of inst.allowRotation ? [false, true] : [false]) {
-        const w = (rotated ? inst.height : inst.width) + gap;
-        const hh = (rotated ? inst.width : inst.height) + gap;
+        const pw = rotated ? inst.height : inst.width;
+        const ph = rotated ? inst.width : inst.height;
         for (const f of s.free) {
+          const w = pw + gap > f.width + 1e-9 &&
+            Math.abs(f.x + f.width - (usable.x + usable.width)) < 1e-6 ? pw : pw + gap;
+          const hh = ph + gap > f.height + 1e-9 &&
+            Math.abs(f.y + f.height - (usable.y + usable.height)) < 1e-6 ? ph : ph + gap;
           if (w > f.width + 1e-9 || hh > f.height + 1e-9) continue;
           const key = scoreFor(h, f, w, hh);
           if (!best || lex(key, best.key) < 0) best = { idx: i, rotated, x: f.x, y: f.y, key };
