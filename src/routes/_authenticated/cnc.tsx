@@ -10,6 +10,7 @@ import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { estimateMachining, formatDuration, preflightChecks, preflightStatus } from "@/lib/cnc/cnc/preflight";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
+import { evaluateManufacturingGate } from "@/lib/cnc/manufacturing-gate";
 import { buildAllTapsZip, cncSettingsOf, exportSheetTap, postUsesNegativeCoords, type SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
 import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/lib/cnc/cnc/types";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
@@ -54,7 +55,7 @@ const profileLogo = (profile: MachineProfile, brands: MachineBrand[] = []) => {
 };
 
 function CncPage() {
-  const { nesting, nestingStale, pieces, project, setProject, currentProjectId } = useCnc();
+  const { nesting, nestingStale, pieces, project, setProject, currentProjectId, validation, audit, ocrReport } = useCnc();
   const createOffcutsFn = useServerFn(createOffcuts);
   const queryClient = useQueryClient();
   const savedOffcutsFor = useRef<unknown>(null);
@@ -323,6 +324,7 @@ function CncPage() {
     [nesting, pieces, project.settings],
   );
   const r = results[Math.min(idx, results.length - 1)];
+  const manufacturingGate = useMemo(() => evaluateManufacturingGate({ pieces, settings: project.settings, nesting, nestingStale, audit, ocrBlocked: ocrReport?.blocking }), [pieces, project.settings, nesting, nestingStale, audit, ocrReport]);
   const conflictIds = useMemo(
     () => validateNestingClearances(nesting, project.settings.sheet, pieces, project.settings).conflictingInstanceIds,
     [nesting, pieces, project.settings],
@@ -916,6 +918,7 @@ function CncPage() {
               <AlertTriangle className="size-4" /> NESTING DESATUALIZADO — reprocesse o nesting antes de exportar os arquivos .TAP.
             </p>
           )}
+          {!manufacturingGate.canExport && <p role="alert" className="border-b border-critical/40 bg-critical/10 px-4 py-2 text-xs text-critical">EXPORTAÇÃO BLOQUEADA: {manufacturingGate.blockers.length} pendência(s). {manufacturingGate.blockers.slice(0, 3).map((b) => b.message).join(" • ")}</p>}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
               <span className={cn("size-2.5 shrink-0 rounded-full", r.text ? "bg-success" : "bg-critical")} />
@@ -930,11 +933,11 @@ function CncPage() {
                 <option key={i} value={i}>{x.filename.replace(".tap", "")} {x.text ? "✓" : "✗"}</option>
               ))}
               </select>
-              <button type="button" disabled={!r.text || nestingStale} onClick={() => { if (!r.text || nestingStale) return; downloadBlob(r.text, r.filename); toast.success(`${r.filename} exportado`); }} className="flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40">
+              <button type="button" disabled={!r.text || !manufacturingGate.canExport} onClick={() => { if (!r.text || !manufacturingGate.canExport) return; downloadBlob(r.text, r.filename); toast.success(`${r.filename} exportado`); }} className="flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40">
               <Download className="size-4" /> EXPORTAR TAP
               </button>
               {results.length > 1 && (
-              <button type="button" disabled={nestingStale || results.some((x) => !x.text)} onClick={async () => { if (nestingStale) return; const z = await buildAllTapsZip(results); if (z) downloadBlob(z, "CHAPAS_TAP.zip"); }} className="flex h-8 items-center gap-1.5 rounded border border-border bg-card px-3 text-sm font-medium hover:bg-secondary disabled:opacity-40">
+              <button type="button" disabled={!manufacturingGate.canExport || results.some((x) => !x.text)} onClick={async () => { if (!manufacturingGate.canExport) return; const z = await buildAllTapsZip(results); if (z) downloadBlob(z, "CHAPAS_TAP.zip"); }} className="flex h-8 items-center gap-1.5 rounded border border-border bg-card px-3 text-sm font-medium hover:bg-secondary disabled:opacity-40">
                 <Download className="size-4" /> Exportar todas (ZIP)
               </button>)}
             </div>
