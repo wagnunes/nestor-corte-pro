@@ -22,6 +22,7 @@ import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
 import { BUILTIN_POSTS, TURBO_DUO_POST_ID, builtinPost } from "@/lib/cnc/cnc/builtin-posts";
 import { cn } from "@/lib/utils";
 import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
+import { FaceMachiningPanel } from "@/components/cnc/FaceMachiningPanel";
 import { ToolPresetsPanel } from "@/components/cnc/ToolPresetsPanel";
 import raizenLogo from "@/assets/logo-raizen.png.asset.json";
 import machLogo from "@/assets/logo-mach.png.asset.json";
@@ -920,6 +921,7 @@ function CncPage() {
             </p>
           )}
           {!manufacturingGate.canExport && <p role="alert" className="border-b border-critical/40 bg-critical/10 px-4 py-2 text-xs text-critical">EXPORTAÇÃO BLOQUEADA: {manufacturingGate.blockers.length} pendência(s). {manufacturingGate.blockers.slice(0, 3).map((b) => b.message).join(" • ")}</p>}
+          <FaceMachiningPanel key={r.sheet.index} sheet={r.sheet} pieces={pieces} settings={project.settings} onUpdate={(faceMachining) => setProject({ ...project, settings: { ...project.settings, faceMachining } })} />
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
               <span className={cn("size-2.5 shrink-0 rounded-full", r.text ? "bg-success" : "bg-critical")} />
