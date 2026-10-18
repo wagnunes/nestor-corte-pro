@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   approvedSheetFace, DEFAULT_FACE_MACHINING, faceApprovalFingerprint,
@@ -25,6 +25,17 @@ export function FaceMachiningPanel({ sheet, pieces, settings, onUpdate }: Props)
   const [fixationConfirmed, setFixationConfirmed] = useState(false);
   const [ackDiscard, setAckDiscard] = useState(false);
 
+  // Uma alteração nas peças, na ferramenta, no nesting ou na política exige
+  // conferência física nova, mesmo quando o índice da chapa permanece igual.
+  const fingerprint = faceApprovalFingerprint(sheet, pieces, settings);
+  useEffect(() => {
+    setOperator("");
+    setReason("");
+    setPhysicalConfirmed(false);
+    setFixationConfirmed(false);
+    setAckDiscard(false);
+  }, [fingerprint]);
+
   const updatePolicy = (next: FaceMachiningSettings) => {
     // Sempre invalidar confirmações anteriores após decisão de configuração.
     onUpdate({ ...next, approvals: {} });
@@ -35,7 +46,6 @@ export function FaceMachiningPanel({ sheet, pieces, settings, onUpdate }: Props)
   const chooseFace = (face: MachiningFace) => {
     updatePolicy({
       ...selectedPolicy,
-      selectionMode: "MANUAL_POR_CHAPA",
       selectedFaceBySheet: { ...selectedPolicy.selectedFaceBySheet, [key]: face },
     });
   };
