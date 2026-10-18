@@ -1,6 +1,7 @@
 /** CNCExporter: orquestra dados da otimização → operações → ferramentas → pós → TAP validado. */
 import JSZip from "jszip";
 import { evaluateSheetManufacturingGate } from "../manufacturing-gate";
+import { approvedSheetFace, faceSheetKey, filterActiveFacePieces, summarizeSheetFaces } from "../face-policy";
 import type { NestedSheet, Piece, ProjectSettings } from "../types";
 import { sheetFileBase } from "../sheet-naming";
 import { toMachineXY, type SheetOrigin } from "../coordinates";
@@ -98,11 +99,37 @@ export function exportSheetTap(
     ? { post: postOverride, isRaizen: postOverride === RaizenPostProcessor }
     : resolved0!;
   const gate = evaluateSheetManufacturingGate(sheet, pieces, settings);
-  const mapped = mapSheetOperations(sheet, pieces, settings, cnc);
+  const policy = settings.faceMachining;
+  const faceSummary = summarizeSheetFaces(sheet, pieces, policy);
+  const approval = approvedSheetFace(sheet, pieces, settings);
+  // Somente operações da face TOP podem ser emitidas nesta etapa.
+  // Face BOTTOM exige transformação física validada e continua bloqueada.
+  const scoped = policy && faceSummary.selectedFace === "TOP"
+    ? filterActiveFacePieces(pieces, "TOP") : pieces;
+  const mapped = mapSheetOperations(sheet, scoped, settings, cnc);
   const ordered = orderOperations(mapped.ops);
   const counts = { DRILL: 0, BORE: 0, SLOT: 0, CHANNEL: 0, POCKET: 0, MARK: 0, INNER_CUT: 0, OUTER_CUT: 0 };
   for (const o of ordered) counts[o.kind]++;
   const issues = [...mapped.issues, ...gate.blockers.map((blocker) => ({ level: "ERROR" as const, message: `[${blocker.code}] ${blocker.message}` }))];
+  if (faceSummary.unknownCount > 0) {
+    issues.push({ level: "ERROR", message: `[FACE_UNKNOWN] ${faceSummary.unknownCount} operação(ões) sem face definida. Revise a importação.` });
+  }
+  if (faceSummary.bottomCount > 0 && !policy) {
+    issues.push({ level: "ERROR", message: "[FACE_POLICY_REQUIRED] Configure a política de faces do projeto e confirme a orientação da chapa." });
+  }
+  if (policy) {
+    if (!faceSummary.selectedFace) {
+      issues.push({ level: "ERROR", message: "[FACE_TIE] Escolha explicitamente a face ativa da chapa." });
+    } else if (!approval) {
+      issues.push({ level: "ERROR", message: "[FACE_APPROVAL_REQUIRED] Confirme face exposta, fixação e política do projeto. Alterações invalidam a autorização anterior." });
+    }
+    if (faceSummary.selectedFace === "BOTTOM") {
+      issues.push({ level: "ERROR", message: "[BOTTOM_FLIP_UNAVAILABLE] Face inferior selecionada: TAP bloqueado até a homologação da virada física e do pós-processador (etapa E2)." });
+    }
+    if (policy.secondaryPolicy === "DESCARTAR_DA_FABRICACAO" && faceSummary.secondary.length > 0 && !approval) {
+      issues.push({ level: "ERROR", message: `[DISCARD_CONFIRMATION] ${faceSummary.secondary.length} usinagem(ns) secundária(s) só podem ser dispensadas mediante responsável e justificativa.` });
+    }
+  }
   let filename = sheetTapName(sheet);
   let text: string | null = null;
   let moves: CncMove[] = [];
@@ -111,7 +138,9 @@ export function exportSheetTap(
     issues.push({ level: "ERROR", message: resolved.error });
   } else if (ordered.length) {
     const post = resolved.post;
-    filename = sheetTapName(sheet, post.extension);
+    filename = policy && faceSummary.selectedFace
+      ? sheetTapName(sheet, post.extension).replace(/\\.[^.]+$/, `_FACE_${faceSummary.selectedFace}.${post.extension}`)
+      : sheetTapName(sheet, post.extension);
     try {
       post.setContext?.({ filename, tools: cnc.tools, safeZ: cnc.safeZ, sheet: { width: sheet.width, height: sheet.height, thickness: sheet.thickness }, bounds: boundsOf(ordered, cnc, sheet) });
       const g = generateTap(ordered, cnc, post, { width: sheet.width, height: sheet.height });
