@@ -4,6 +4,7 @@
  * Não gera toolpath: apenas geometria nominal em layers separadas.
  */
 import { createSlot, decodePoints, type Geometry } from "./geometry";
+import { isSourceContourOperation } from "./contour-operations";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings, Rotation } from "./types";
 import { detectOffcuts } from "./offcuts";
 
@@ -438,7 +439,7 @@ function emitOperation(b: DxfBuilder, op: CNCOperation, placed: PlacedPiece, pie
   const faceZ = faceLayer ? machiningZ(faceLayer, op) : 0;
 
   // Usinagem de contorno da própria peça: já emitida como perfil de corte da chapa.
-  if (op.type === "OUTER_CUT" && op.metadata?.["contour"] === true) return;
+  if (isSourceContourOperation(op)) return;
 
   // Recorte com polígono explícito (metadata.points)
   const poly = decodePoints(op.metadata?.["points"]);
