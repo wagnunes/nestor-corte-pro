@@ -117,6 +117,7 @@ export function exportSheetTap(
       const g = generateTap(ordered, cnc, post, { width: sheet.width, height: sheet.height });
       moves = g.moves;
       toolsUsed = g.toolsUsed;
+      issues.push(...drillLateralMoveIssues(g.moves, cnc, sheet.thickness));
       issues.push(...validateTap(g.lines, cnc, resolved.isRaizen));
       text = g.text;
     } catch (error) {
