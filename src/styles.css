@@ -464,6 +464,52 @@
   height: clamp(240px, 38vh, 380px);
 }
 
+/* Visualizador do editor: área gráfica preenche a janela; controles rolam
+   separadamente à direita. Não altera as prévias menores usadas em outras telas. */
+.piece-editor-drawing {
+  display: flex;
+  min-height: 0;
+}
+
+.technical-viewer--fullscreen {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.technical-viewer--fullscreen .technical-viewer__bar,
+.technical-viewer--fullscreen .technical-viewer__legend {
+  flex: 0 0 auto;
+}
+
+.technical-viewer--fullscreen .technical-viewer__canvas {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.technical-viewer--fullscreen .piece-viewer__frame {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  width: 100%;
+}
+
+@media (min-width: 1024px) {
+  .piece-editor-workspace {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .piece-editor-sidebar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+  }
+}
+
+
 .technical-viewer__legend {
   display: flex;
   flex-wrap: wrap;
