@@ -87,7 +87,7 @@ describe("Peça 14633 — contorno real e operações em uma mesma projeção", 
     expect(markup).toContain("Croqui da peça 14633");
     expect(markup).toContain("CHANNEL");
     expect(markup).toContain("clipPath"); // grade recortada ao contorno real
-    expect(markup).toContain("canal-horizontal").toBe(false); // IDs internos não dependem da UI
+    expect(markup).not.toContain("canal-horizontal"); // IDs internos não dependem da UI
     expect(markup).toContain(`x1="${channel.from.x}"`);
     expect(markup).toContain(`y1="${channel.from.y}"`);
   });
@@ -96,7 +96,7 @@ describe("Peça 14633 — contorno real e operações em uma mesma projeção", 
     const view = createPieceViewerTransform({ ...piece14633, contour: null })!;
     expect(view.realContour).toBe(false);
     expect(view.edgeSegments("top")).toHaveLength(1);
-    const [[a, b]] = [view.edgeSegments("top")];
+    const [a, b] = view.edgeSegments("top")[0]!;
     expect(Math.min(a.x, b.x)).toBeCloseTo(0);
     expect(Math.max(a.x, b.x)).toBeCloseTo(1000);
   });
