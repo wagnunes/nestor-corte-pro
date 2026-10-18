@@ -7,7 +7,7 @@ import fixture from "../src/lib/cnc/__fixtures__/smart-gourmet.rhex.json";
 import { defaultProject } from "../src/lib/cnc/demo";
 import { applyImportedSheet } from "../src/lib/cnc/import-sheet";
 import { parseRhex } from "../src/lib/cnc/rhex";
-import { anonymizedRealCutlist } from "../src/lib/cnc/__fixtures__/nesting-real-anonymized";
+import { anonymizedRealCutlist, anonymizedOriginalOrderCutlist } from "../src/lib/cnc/__fixtures__/nesting-real-anonymized";
 import { validateNestingClearances } from "../src/lib/cnc/nesting-validation";
 import { actualArea } from "../src/lib/cnc/nesting-shapes";
 import { detectOffcuts } from "../src/lib/cnc/offcuts";
@@ -69,6 +69,15 @@ interface Scenario {
 }
 const imported = parseRhex(fixture, "benchmark-smart-gourmet.rhex");
 const scenarios: Scenario[] = [
+  {
+    name: "LOTE REAL ORDEM ORIGINAL — 244 pecas, rapido",
+    pieces: anonymizedOriginalOrderCutlist(), settings: settings(1840, 2740),
+  },
+  {
+    name: "LOTE REAL ORDEM ORIGINAL — 244 pecas, avancado",
+    pieces: anonymizedOriginalOrderCutlist(), settings: { ...settings(1840, 2740), nestingQuality: "advanced" },
+    advanced: true,
+  },
   {
     name: "LOTE ANONIMIZADO REAL — 244 pecas, 7 grupos, rapido",
     pieces: anonymizedRealCutlist(), settings: settings(1840, 2740),
