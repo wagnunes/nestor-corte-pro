@@ -565,7 +565,12 @@ export function runNesting(
     sheets: namedSheets,
     unplaced: partials.flatMap((r) => r.unplaced),
     totalPieces: namedSheets.reduce((a, s) => a + s.items.length, 0),
-    averageUtilization: namedSheets.length ? namedSheets.reduce((a, s) => a + s.utilization, 0) / namedSheets.length : 0,
+    // Média ponderada pela área útil: uma sobra pequena não tem o mesmo
+    // peso de uma chapa inteira de 1840×2740 mm.
+    averageUtilization: namedSheets.length
+      ? namedSheets.reduce((sum, s) => sum + s.usedArea, 0) /
+        Math.max(1, namedSheets.reduce((sum, s) => sum + s.usableArea, 0)) * 100
+      : 0,
     createdAt: new Date().toISOString(),
   };
 }
@@ -590,7 +595,12 @@ function runNestingGroup(
   };
   const { list, skipped } = expandInstances(pieces, settings);
   const byId = new Map(pieces.map((p) => [p.id, p]));
-  const hasContours = pieces.some((p) => (p.contour?.length ?? 0) >= 3 || p.operations.some((op) => op.type === "INNER_CUT" || op.type === "RECESS"));
+  // Cache da área de material, incluindo recortes internos passantes:
+  // dezenas de milhares de layouts de busca usam este valor.
+  const pieceAreas = new Map(pieces.map((p) => [p.id, actualArea(p, settings)]));
+  const hasContours = pieces.some((p) => (p.contour?.length ?? 0) >= 3 ||
+    p.operations.some((op) => op.face !== "BOTTOM" && (op.type === "INNER_CUT" || op.type === "RECESS") &&
+      op.depth !== null && p.thickness !== null && op.depth >= p.thickness - 0.01));
   const origin = settings.cnc?.sheetOrigin ?? "bl";
 
   // Peças que não caberiam em nenhuma chapa (nem rotacionadas) → registradas antes.
@@ -670,7 +680,8 @@ function runNestingGroup(
       if (!s.placed.length) break;
       sheets.push(s);
     }
-    const area = (s: MaxRectsSheet) => s.placed.reduce((b, p) => b + p.width * p.height, 0);
+    const area = (s: MaxRectsSheet) => s.placed.reduce((b, p) =>
+      b + (pieceAreas.get(p.pieceId) ?? p.width * p.height), 0);
     const totalUsed = sheets.reduce((a, s) => a + area(s), 0);
     const placedCount = sheets.reduce((a, s) => a + s.placed.length, 0);
     const last = sheets[sheets.length - 1];
@@ -776,7 +787,7 @@ function runNestingGroup(
   onProgress?.(100);
 
   const toSheet = (s: MaxRectsSheet, width: number, height: number, offcutId?: string): NestedSheet => {
-    const usedArea = s.placed.reduce((a, p) => a + (byId.has(p.pieceId) ? actualArea(byId.get(p.pieceId) as Piece) : p.width * p.height), 0);
+    const usedArea = s.placed.reduce((a, p) => a + (pieceAreas.get(p.pieceId) ?? p.width * p.height), 0);
     return {
       index: 0,
       materialIndex: 0,
@@ -800,7 +811,10 @@ function runNestingGroup(
     sheets: nested,
     unplaced,
     totalPieces: nested.reduce((a, s) => a + s.items.length, 0),
-    averageUtilization: nested.length ? nested.reduce((a, s) => a + s.utilization, 0) / nested.length : 0,
+    averageUtilization: nested.length
+      ? nested.reduce((sum, s) => sum + s.usedArea, 0) /
+        Math.max(1, nested.reduce((sum, s) => sum + s.usableArea, 0)) * 100
+      : 0,
     createdAt: new Date().toISOString(),
   };
 }
