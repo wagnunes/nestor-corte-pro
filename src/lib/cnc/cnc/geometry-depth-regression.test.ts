@@ -138,6 +138,22 @@ describe("regressão geométrica de usinagem CNC", () => {
     expect(exportSheetTap(sheet, [piece], settings).text).toBeNull();
   });
 
+  it("bloqueia TAP se a espessura da chapa difere da peça", () => {
+    const { settings, piece, sheet } = fixture();
+    sheet.thickness = 25;
+    const result = exportSheetTap(sheet, [piece], settings);
+    expect(result.text).toBeNull();
+    expect(result.issues.some((i) => i.level === "ERROR" && i.message.includes("difere da chapa"))).toBe(true);
+  });
+
+  it("não omite silenciosamente operação usinada na face inferior", () => {
+    const { settings, piece, sheet } = fixture();
+    piece.operations = [{ ...hole(piece, 8, 10), face: "BOTTOM" }];
+    const result = exportSheetTap(sheet, [piece], settings);
+    expect(result.text).toBeNull();
+    expect(result.issues.some((i) => i.level === "ERROR" && i.message.includes("face inferior"))).toBe(true);
+  });
+
   it("contorno real fora das dimensões é bloqueado sem correção automática", () => {
     const { settings, piece, sheet } = fixture();
     piece.contour = [
