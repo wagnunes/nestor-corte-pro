@@ -102,6 +102,13 @@ export function mapSheetOperations(
       issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem ferramenta configurada válida.`, ...ref });
       return;
     }
+    if (kind !== "DRILL" && isDrillTool(tool)) {
+      issues.push({ level: "ERROR", message: `${piece.code}: T${tool.number} ${tool.description} é broca e não pode fazer ${kind} (${layer}). Escolha uma fresa.`, ...ref });
+      return;
+    }
+    if (kind === "DRILL" && !isDrillTool(tool)) {
+      // Fresa fazendo furo pontual é aceitável (mergulho), sem restrição.
+    }
     if (depth === null || !Number.isFinite(depth) || !(depth > 0)) {
       issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem profundidade definida.`, ...ref });
       return;
