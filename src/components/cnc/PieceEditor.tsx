@@ -687,7 +687,7 @@ export function OperationsPanel({
         </div>
       )}
 
-      <div className="max-h-96 space-y-2 overflow-y-auto">
+      <div className="space-y-2">
         {piece.operations.map((op) => (
           <div key={op.id} className="rounded border border-border bg-card p-2">
             <div className="mb-1 flex items-center justify-between gap-2">
