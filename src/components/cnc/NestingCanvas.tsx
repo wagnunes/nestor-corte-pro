@@ -419,7 +419,7 @@ function PieceOperations({
   const map = (lx: number, ly: number) => toSheet(item, piece, lx, ly);
   return (
     <g pointerEvents="none">
-      {visiblePieceOperations(piece.operations).map((op) => {
+      {visiblePieceOperations(piece.operations).filter((op) => op.face !== "BOTTOM").map((op) => {
         const stroke = colorFor(colors, layerForOperation(op.type));
         const poly = decodePoints(op.metadata?.["points"]);
         if (poly.length >= 3) return <polygon key={op.id} points={poly.map((p) => { const m = map(p.x, p.y); return `${px(m.x)},${flipY(m.y, 0)}`; }).join(" ")} fill="none" stroke={stroke} strokeWidth={2} />;
