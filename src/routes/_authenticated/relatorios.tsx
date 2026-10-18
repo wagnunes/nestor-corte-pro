@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { analyzeFullPlanDxfDepth, generateFullPlanDxf } from "@/lib/cnc/dxf";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
+import { evaluateManufacturingGate } from "@/lib/cnc/manufacturing-gate";
 import {
   buildProjectZip,
   downloadBlob,
@@ -39,6 +40,7 @@ function RelatoriosPage() {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const ocrBlocked = ocrReport?.blocking ?? false;
+  const manufacturingGate = evaluateManufacturingGate({ pieces, settings: project.settings, nesting, nestingStale, audit, ocrBlocked, requireDxfDepths: true });
   const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet, pieces, project.settings);
   const depthPreview = nesting ? analyzeFullPlanDxfDepth(nesting.sheets, pieces, project.settings) : null;
   const cutMode = project.settings.cutDepthMode ?? "PIECE_THICKNESS";
@@ -52,7 +54,7 @@ function RelatoriosPage() {
   const dxfBlocked = (critical || missingDepthCount > 0) && !exportUnlocked;
 
   const guard = (fn: () => void | Promise<void>, requiresDxf = false) => {
-    if (nestingStale) { toast.error("Plano desatualizado. Reprocesse o Nesting antes de exportar."); return; }
+    if (!manufacturingGate.canExport) { toast.error("Exportação de fabricação bloqueada: " + manufacturingGate.blockers[0]?.message); return; }
     if (blocked || (requiresDxf && dxfBlocked)) {
       if (requiresDxf && missingDepthCount > 0)
         toast.error(`DXF BLOQUEADO — ${missingDepthCount} operação(ões) de usinagem sem profundidade definida.`);
