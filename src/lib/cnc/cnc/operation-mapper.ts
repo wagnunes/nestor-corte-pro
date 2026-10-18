@@ -229,7 +229,7 @@ export function mapSheetOperations(
       if (poly.length >= 3) {
         const pts = poly.map((p) => map(p.x, p.y));
         const outward = kind === "OUTER_CUT";
-        if (kind === "POCKET" && (cnc.pocketStrategy ?? "OFFSET") === "OFFSET") {
+        if (kind === "POCKET" && ((cnc.pocketStrategy ?? "OFFSET") === "OFFSET" || op.type === "RECESS" || op.type === "INNER_CUT")) {
           push(kind, placed, piece, op, op.depth, (toolD) => {
             const paths = offsetClearPaths(pts, toolD, cnc.pocketClimb ?? true);
             return paths ? { diameter: null, paths } : `pocket mais estreito que a ferramenta Ø${toolD}.`;
