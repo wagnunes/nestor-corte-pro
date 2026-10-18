@@ -4,7 +4,7 @@ import { detectOffcuts } from "../offcuts";
 import { decodePoints } from "../geometry";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
 import { sheetName } from "../sheet-naming";
-import { circlePath, lineMarkPath, polygonOffsetPath, rectClearPaths, rectOutsidePath } from "./geometry-parser";
+import { circlePath, lineMarkPath, offsetClearPaths, polygonOffsetPath, rectClearPaths, rectOutsidePath } from "./geometry-parser";
 import { ToolManager, autoToolForLayer, resolveHole35Tool } from "./tool-manager";
 import type { CncIssue, CncOpKind, CncOperation, CncSettings, Pt } from "./types";
 
@@ -197,6 +197,13 @@ export function mapSheetOperations(
       if (poly.length >= 3) {
         const pts = poly.map((p) => map(p.x, p.y));
         const outward = kind === "OUTER_CUT";
+        if (kind === "POCKET" && (cnc.pocketStrategy ?? "OFFSET") === "OFFSET") {
+          push(kind, placed, piece, op, op.depth, (toolD) => {
+            const paths = offsetClearPaths(pts, toolD, cnc.pocketClimb ?? true);
+            return paths ? { diameter: null, paths } : `pocket mais estreito que a ferramenta Ø${toolD}.`;
+          });
+          continue;
+        }
         push(kind, placed, piece, op, op.depth, (toolD) => {
           const off = kind === "INNER_CUT" ? innerOffset : toolD / 2;
           const path = polygonOffsetPath(pts, off, outward);
@@ -233,7 +240,10 @@ export function mapSheetOperations(
         continue;
       }
       push(kind, placed, piece, op, op.depth, (toolD) => {
-        const paths = rectClearPaths(x0, y0, x1, y1, toolD);
+        const offset = kind === "POCKET" && (cnc.pocketStrategy ?? "OFFSET") === "OFFSET";
+        const paths = offset
+          ? offsetClearPaths([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], toolD, cnc.pocketClimb ?? true)
+          : rectClearPaths(x0, y0, x1, y1, toolD);
         return paths ? { diameter: null, paths } : `${op.type} de ${(x1 - x0).toFixed(1)}×${(y1 - y0).toFixed(1)} mm mais estreito que a ferramenta Ø${toolD}.`;
       });
     }

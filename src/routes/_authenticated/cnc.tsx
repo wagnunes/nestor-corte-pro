@@ -808,6 +808,26 @@ function CncPage() {
             const drill = cnc.hole35Mode === "DRILL";
             return (
               <div className="mt-3 grid max-w-2xl gap-3 sm:grid-cols-2">
+                <Field label="Percurso do pocket">
+                  <select
+                    className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
+                    value={cnc.pocketStrategy ?? "OFFSET"}
+                    onChange={(e) => save({ pocketStrategy: e.target.value as "OFFSET" | "RASTER" })}
+                  >
+                    <option value="OFFSET">Offset (anéis concêntricos)</option>
+                    <option value="RASTER">Raster (zigue-zague)</option>
+                  </select>
+                </Field>
+                <Field label="Direção do corte (pocket)">
+                  <select
+                    className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
+                    value={(cnc.pocketClimb ?? true) ? "climb" : "conv"}
+                    onChange={(e) => save({ pocketClimb: e.target.value === "climb" })}
+                  >
+                    <option value="climb">Subir (climb)</option>
+                    <option value="conv">Convencional</option>
+                  </select>
+                </Field>
                 <Field label="Furo Ø35 mm (dobradiça)">
                   <select
                     className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
