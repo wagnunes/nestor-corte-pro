@@ -20,7 +20,7 @@ export function drillLateralMoveIssues(moves: CncMove[], cnc: CncSettings, surfa
   let px: number | undefined, py: number | undefined;
   for (const m of moves) {
     const x = m.x ?? px, y = m.y ?? py;
-    if (m.g !== "G00" && drills.has(m.tool) && m.z !== undefined && m.z < surfaceZ - 0.01 &&
+    if (m.g !== "G00" && drills.has(m.tool) && "z" in m && m.z !== undefined && m.z < surfaceZ - 0.01 &&
         px !== undefined && py !== undefined && x !== undefined && y !== undefined &&
         Math.hypot(x - px, y - py) > 0.001) bad.add(m.tool);
     px = x; py = y;
@@ -133,7 +133,7 @@ export function exportSheetTap(
       const g = generateTap(ordered, cnc, post, { width: sheet.width, height: sheet.height });
       moves = g.moves;
       toolsUsed = g.toolsUsed;
-      issues.push(...drillLateralMoveIssues(g.moves, cnc, sheet.thickness));
+      issues.push(...drillLateralMoveIssues(g.moves, cnc, sheet.thickness ?? 0));
       issues.push(...validateTap(g.lines, cnc, resolved.isRaizen));
       text = g.text;
     } catch (error) {

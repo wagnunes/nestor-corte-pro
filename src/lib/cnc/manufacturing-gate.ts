@@ -20,7 +20,7 @@ export interface ManufacturingGateInput {
   nesting: NestingResult | null;
   nestingStale?: boolean;
   audit?: AuditReport | null;
-  ocrBlocked?: boolean;
+  ocrBlocked?: boolean | undefined;
   requireDxfDepths?: boolean;
   /** Uma chapa contém apenas parte das cópias de uma peça; não exige quantidade do projeto completo. */
   verifyQuantities?: boolean;
