@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PieceViewer } from "@/components/cnc/PieceEditor";
+import { generatePieceDxf, generateSheetDxf } from "./dxf";
+import { defaultProject } from "./demo";
 import { createPieceViewerTransform, grooveCenterline } from "./piece-viewer-geometry";
-import type { CNCOperation, Piece } from "./types";
+import type { CNCOperation, NestedSheet, Piece } from "./types";
 
 /**
  * Peça 14633 a partir do DXF fornecido pelo usuário:
@@ -100,4 +102,51 @@ describe("Peça 14633 — contorno real e operações em uma mesma projeção", 
     expect(Math.min(a.x, b.x)).toBeCloseTo(0);
     expect(Math.max(a.x, b.x)).toBeCloseTo(1000);
   });
+  it("DXF da chapa descarta Face B exatamente como a visualização, sem excluir dados de origem", () => {
+    const pieces = { ...piece14633, operations: [
+      { ...upper, face: "BOTTOM" as const }, { ...right, face: "BOTTOM" as const },
+    ] };
+    const sheet: NestedSheet = {
+      index: 1, width: 1840, height: 2740, thickness: 25, material: pieces.material,
+      items: [{ instanceId: "i-14633", pieceId: pieces.id, code: pieces.code,
+        x: 15, y: 15, width: 1530, height: 1570, rotation: 0, copyIndex: 0 }],
+      usedArea: 0, usableArea: 0, utilization: 0,
+    };
+    const settings = { ...defaultProject().settings, sheet: {
+      ...defaultProject().settings.sheet, width: 1840, height: 2740,
+      thickness: 25, material: pieces.material,
+    } };
+    const full = generateSheetDxf(sheet, [pieces], settings);
+    const alone = generatePieceDxf(pieces);
+    // As camadas existem na tabela de definição, mas não têm ENTIDADES CNC.
+    expect(full).not.toMatch(/\n0\n(?:POLYLINE|ARC)\n8\n04_CANAIS\n/);
+    expect(alone).not.toMatch(/\n0\n(?:POLYLINE|ARC)\n8\n04_CANAIS\n/);
+    const markup = renderToStaticMarkup(createElement(PieceViewer, { piece: pieces, emphasis: true }));
+    expect(markup).toContain("0 rasgos · Face A");
+    expect(markup).toContain("2 operações Face B ignoradas");
+    expect(markup).not.toContain("CHANNEL 1522");
+    expect(pieces.operations).toHaveLength(2);
+  });
+
+  it("canais de Face A são emitidos tanto no DXF individual como no DXF da chapa", () => {
+    const pieces = { ...piece14633, operations: [upper, right] };
+    const sheet: NestedSheet = {
+      index: 1, width: 1840, height: 2740, thickness: 25, material: pieces.material,
+      items: [{ instanceId: "i-14633", pieceId: pieces.id, code: pieces.code,
+        x: 15, y: 15, width: 1530, height: 1570, rotation: 0, copyIndex: 0 }],
+      usedArea: 0, usableArea: 0, utilization: 0,
+    };
+    const settings = { ...defaultProject().settings, sheet: {
+      ...defaultProject().settings.sheet, width: 1840, height: 2740,
+      thickness: 25, material: pieces.material,
+    } };
+    for (const dxf of [generatePieceDxf(pieces), generateSheetDxf(sheet, [pieces], settings)]) {
+      expect((dxf.match(/\n0\nPOLYLINE\n8\n04_CANAIS\n/g) ?? []).length).toBe(4);
+      expect((dxf.match(/\n0\nARC\n8\n04_CANAIS\n/g) ?? []).length).toBe(4);
+    }
+    const markup = renderToStaticMarkup(createElement(PieceViewer, { piece: pieces, emphasis: true }));
+    expect(markup).toContain("2 rasgos · Face A");
+    expect(markup).toContain("CHANNEL 1522");
+  });
+
 });
