@@ -81,6 +81,7 @@ export function validateProject(
 
     const outer = { x: 0, y: 0, width: p.width, height: p.height };
     for (const op of p.operations) {
+      if (op.face === "BOTTOM") continue; // Face B descartada: não exibir erros das usinagens ignoradas.
       const r = opRect(p.width, p.height, op);
       if (!r) {
         add("ERROR", "OP_COORD_MISSING", `Operação ${op.type} sem coordenadas suficientes.`, p, op.id);
