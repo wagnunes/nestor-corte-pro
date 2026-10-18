@@ -11,6 +11,22 @@ import { validateTap } from "./tap-validator";
 import { DEFAULT_CNC_SETTINGS, type CncIssue, type CncMove, type CncOperation, type CncOpKind, type CncSettings } from "./types";
 import { parseVectricPp, vectricPostProcessor } from "./vectric-pp";
 import { builtinPost } from "./builtin-posts";
+import { isDrillTool } from "./tool-manager";
+
+/** Guarda final: broca nunca pode se deslocar em X/Y dentro do material. */
+export function drillLateralMoveIssues(moves: CncMove[], cnc: CncSettings, surfaceZ: number): CncIssue[] {
+  const drills = new Set(cnc.tools.filter(isDrillTool).map((t) => t.number));
+  const bad = new Set<number>();
+  let px: number | undefined, py: number | undefined;
+  for (const m of moves) {
+    const x = m.x ?? px, y = m.y ?? py;
+    if (m.g !== "G00" && drills.has(m.tool) && "z" in m && m.z != null && m.z < surfaceZ - 0.01 &&
+        px !== undefined && py !== undefined && x !== undefined && y !== undefined &&
+        Math.hypot(x - px, y - py) > 0.001) bad.add(m.tool);
+    px = x; py = y;
+  }
+  return [...bad].map((n) => ({ level: "ERROR" as const, message: `Bloqueado: a broca T${n} teria movimento lateral dentro do material (broca não pode fresar).` }));
+}
 
 export interface SheetTapResult {
   filename: string;
@@ -117,6 +133,7 @@ export function exportSheetTap(
       const g = generateTap(ordered, cnc, post, { width: sheet.width, height: sheet.height });
       moves = g.moves;
       toolsUsed = g.toolsUsed;
+      issues.push(...drillLateralMoveIssues(g.moves, cnc, sheet.thickness ?? 0));
       issues.push(...validateTap(g.lines, cnc, resolved.isRaizen));
       text = g.text;
     } catch (error) {

@@ -1,5 +1,15 @@
 import type { CncOpKind, CncSettings, CncTool } from "./types";
 
+/** Broca: só fura na vertical — nunca pode cortar, fresar ou interpolar. */
+export function isDrillTool(t: CncTool | null | undefined): boolean {
+  return !!t && /BROCA/i.test(t.description);
+}
+
+/** Ferramenta que pode se deslocar lateralmente no material. */
+export function canMill(t: CncTool | null | undefined): boolean {
+  return !!t && !isDrillTool(t);
+}
+
 /** Diâmetro declarado no nome da camada de furo (ex.: "05_FUROS_D8_P11" → 8). */
 export function layerHoleDiameter(layer: string): number | null {
   const m = /_FUROS_D([\d.,]+)_P/i.exec(layer);
@@ -81,7 +91,12 @@ export class ToolManager {
 
   /** Ferramenta da camada (ex.: "02_FUROS_D15_P13"); cai no padrão por tipo quando não definida. */
   toolNumberForLayer(layer: string, kind: CncOpKind): number | null {
-    return this.settings.toolByLayer[layer] ?? autoToolForLayer(layer, this.settings)?.number ?? this.toolNumberFor(kind);
+    const manual = this.settings.toolByLayer[layer];
+    if (manual != null) return manual;
+    const auto = autoToolForLayer(layer, this.settings);
+    // Automático nunca entrega broca para operação de fresagem.
+    if (auto && (kind === "DRILL" || canMill(auto))) return auto.number;
+    return this.toolNumberFor(kind);
   }
 
   get(number: number | null): CncTool | null {

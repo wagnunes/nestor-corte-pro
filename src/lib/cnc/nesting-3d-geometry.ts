@@ -74,11 +74,11 @@ export function buildNestingPieceGeometry(piece: Piece, item: PlacedPiece, setti
     if (isLargeHoleCut(op) && piece.thickness !== null &&
         op.depth !== null && op.depth >= piece.thickness - 0.01) continue;
     if (op.depth === null || !Number.isFinite(op.depth) || op.depth <= 0) continue;
-    if (op.face !== "TOP" && op.face !== "BOTTOM") continue;
+    if (op.face !== "TOP") continue;
     const points = machiningProfile(op).map((q) => toSheet(item, piece, q.x, q.y));
     if (points.length < 3 || points.some((q) => !Number.isFinite(q.x) || !Number.isFinite(q.y))) continue;
     const depth = Math.min(op.depth, thickness);
-    cavities.push({ points, bottom: op.face === "BOTTOM" ? 0 : thickness - depth, top: op.face === "BOTTOM" ? depth : thickness });
+    cavities.push({ points, bottom: thickness - depth, top: thickness });
   }
   const levels = [...new Set([0, thickness, ...cavities.flatMap((c) => [c.bottom, c.top])])].sort((a, b) => a - b);
   const sections = levels.slice(0, -1).map((z, i) => {
