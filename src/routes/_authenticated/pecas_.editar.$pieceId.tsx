@@ -56,8 +56,8 @@ function PieceEditorPage() {
   }
 
   return (
-    <div className="app-workbench min-h-screen bg-background p-4">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
+    <div className="app-workbench piece-editor-page min-h-screen bg-background p-3 lg:flex lg:h-dvh lg:min-h-0 lg:flex-col lg:overflow-hidden lg:p-4">
+      <header className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2 lg:mb-4">
         <div>
           <p className="tech-label">Editor de peça</p>
           <h1 className="text-lg font-semibold">
@@ -80,9 +80,15 @@ function PieceEditorPage() {
           </button>
         </div>
       </header>
-      <div className="grid gap-4 lg:grid-cols-[1fr_420px]">
-        <div className="space-y-4">
-          <PieceViewer piece={piece} emphasis />
+      <div className="piece-editor-workspace grid min-w-0 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] xl:grid-cols-[minmax(0,1fr)_420px]">
+        {/* À esquerda, a visualização ocupa toda a altura útil da janela. */}
+        <main className="piece-editor-drawing h-[65dvh] min-w-0 lg:h-full lg:min-h-0">
+          <PieceViewer piece={piece} emphasis fillHeight />
+        </main>
+
+        {/* À direita, os ajustes têm rolagem própria, sem reduzir o desenho. */}
+        <aside aria-label="Comandos de ajuste da peça"
+          className="piece-editor-sidebar min-w-0 space-y-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
           <OperationsPanel
             piece={piece}
             pieces={pieces}
@@ -90,8 +96,6 @@ function PieceEditorPage() {
             onAdd={(op, scope) => addOperationToMatchingPieces(piece.id, op, scope)}
             onRemove={(opId) => removeOperation(piece.id, opId)}
           />
-        </div>
-        <div className="space-y-4">
           <BandingRotationPanel piece={piece} onChange={(patch) => updatePiece(piece.id, patch)} />
           <HingePanel piece={piece} onUpdate={(opId, patch) => updateOperation(piece.id, opId, patch)} />
           <Inspector
@@ -103,7 +107,7 @@ function PieceEditorPage() {
               setTimeout(() => window.close(), 800);
             }}
           />
-        </div>
+        </aside>
       </div>
     </div>
   );
