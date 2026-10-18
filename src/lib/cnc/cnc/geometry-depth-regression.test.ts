@@ -192,6 +192,7 @@ describe("regressão geométrica de usinagem CNC", () => {
       tools: [...TEST_CNC_SETTINGS.tools.filter((t) => t.number !== 4), tool],
       toolByLayer: { "01_CORTE": 4 },
       thickCutTool: null,
+      safeZ: 30, // chapa de 25 mm: altura de segurança acima da superfície
     };
     settings.cutDepthMode = "PIECE_THICKNESS";
     const result = mapSheetOperations(sheet, [piece], settings, settings.cnc);
