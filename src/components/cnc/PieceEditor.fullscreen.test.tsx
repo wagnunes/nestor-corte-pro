@@ -42,7 +42,8 @@ describe("visualização fullscreen do editor de peça", () => {
 
   it("operações e botões de inclusão continuam disponíveis na lateral", () => {
     const html = renderToStaticMarkup(createElement(OperationsPanel, {
-      piece, pieces: [piece], onUpdate: () => {}, onAdd: () => {}, onRemove: () => {},
+      piece, pieces: [piece], selectedOperationId: null, onSelectOperation: () => {},
+      onUpdate: () => {}, onAdd: () => {}, onRemove: () => {},
     }));
     expect(html).toContain("Operações (1)");
     expect(html).toContain("+ Furo");
@@ -50,4 +51,65 @@ describe("visualização fullscreen do editor de peça", () => {
     expect(html).toContain("1540");
     expect(html).not.toContain("max-h-96");
   });
+  it("seleciona a descrição do canal e destaca o mesmo ID no SVG sem alterar coordenadas", () => {
+    const selected = renderToStaticMarkup(createElement(OperationsPanel, {
+      piece, pieces: [piece], selectedOperationId: "ch-1", onSelectOperation: () => {},
+      onUpdate: () => {}, onAdd: () => {}, onRemove: () => {},
+    }));
+    expect(selected).toContain('aria-pressed="true"');
+    expect(selected).toContain('data-active-operation="ch-1"');
+    expect(selected).toContain("Destacar operação CHANNEL no visualizador");
+    const html = renderToStaticMarkup(createElement(PieceViewer, {
+      piece, emphasis: true, fillHeight: true, highlightId: "ch-1",
+    }));
+    expect(html).toContain('data-selected-operation="ch-1"');
+    expect(html).toContain("Em destaque: CHANNEL");
+    expect(html).toContain("CHANNEL");
+    expect(operation).toMatchObject({ x: -4, y: 1540, width: 1538, height: 16 });
+  });
+
+  it("destaca o contorno OUTER_CUT, independentemente das coordenadas x/y", () => {
+    const contourOperation: CNCOperation = {
+      ...operation, id: "perimetro-1", type: "OUTER_CUT",
+      x: null, y: null, width: null, height: null, depth: 25,
+    };
+    const testPiece = { ...piece, operations: [contourOperation] };
+    const html = renderToStaticMarkup(createElement(PieceViewer, {
+      piece: testPiece, emphasis: true, highlightId: "perimetro-1",
+    }));
+    expect(html).toContain('data-selected-operation="perimetro-1"');
+    expect(html).toContain("Em destaque: OUTER_CUT");
+    expect(html).toContain("stroke-dasharray");
+  });
+
+  it("um furo selecionado recebe halo e operações não selecionadas são atenuadas", () => {
+    const hole: CNCOperation = {
+      ...operation, id: "hole-1", type: "HOLE", x: 100, y: 100,
+      width: null, height: null, diameter: 8,
+    };
+    const testPiece = { ...piece, operations: [hole, operation] };
+    const html = renderToStaticMarkup(createElement(PieceViewer, {
+      piece: testPiece, highlightId: "hole-1",
+    }));
+    expect(html).toContain('data-selected-operation="hole-1"');
+    expect(html).toContain("Em destaque: HOLE");
+    expect(html).toContain("stroke-dasharray");
+    expect(html).toContain('opacity="0.3"');
+  });
+
+  it("descrição na lateral não altera automaticamente operações ou o DXF", () => {
+    const panel = renderToStaticMarkup(createElement(OperationsPanel, {
+      piece, pieces: [piece], selectedOperationId: null,
+      onSelectOperation: () => {}, onUpdate: () => {}, onAdd: () => {},
+      onRemove: () => {},
+    }));
+    expect(panel).toContain('aria-pressed="false"');
+    expect(panel).not.toContain('data-active-operation="ch-1"');
+    const before = JSON.stringify(piece.operations);
+    renderToStaticMarkup(createElement(PieceViewer, {
+      piece, highlightId: "ch-1",
+    }));
+    expect(JSON.stringify(piece.operations)).toBe(before);
+  });
+
 });
