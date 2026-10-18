@@ -55,7 +55,7 @@ const profileLogo = (profile: MachineProfile, brands: MachineBrand[] = []) => {
 };
 
 function CncPage() {
-  const { nesting, nestingStale, pieces, project, setProject, currentProjectId, validation, audit, ocrReport } = useCnc();
+  const { nesting, nestingStale, pieces, project, setProject, currentProjectId, audit, ocrReport } = useCnc();
   const createOffcutsFn = useServerFn(createOffcuts);
   const queryClient = useQueryClient();
   const savedOffcutsFor = useRef<unknown>(null);
