@@ -7,6 +7,7 @@ import fixture from "../src/lib/cnc/__fixtures__/smart-gourmet.rhex.json";
 import { defaultProject } from "../src/lib/cnc/demo";
 import { applyImportedSheet } from "../src/lib/cnc/import-sheet";
 import { parseRhex } from "../src/lib/cnc/rhex";
+import { anonymizedRealCutlist } from "../src/lib/cnc/__fixtures__/nesting-real-anonymized";
 import { validateNestingClearances } from "../src/lib/cnc/nesting-validation";
 import { actualArea } from "../src/lib/cnc/nesting-shapes";
 import { detectOffcuts } from "../src/lib/cnc/offcuts";
@@ -69,6 +70,15 @@ interface Scenario {
 const imported = parseRhex(fixture, "benchmark-smart-gourmet.rhex");
 const scenarios: Scenario[] = [
   {
+    name: "LOTE ANONIMIZADO REAL — 244 pecas, 7 grupos, rapido",
+    pieces: anonymizedRealCutlist(), settings: settings(1840, 2740),
+  },
+  {
+    name: "LOTE ANONIMIZADO REAL — 244 pecas, avancado",
+    pieces: anonymizedRealCutlist(), settings: { ...settings(1840, 2740), nestingQuality: "advanced" },
+    advanced: true,
+  },
+  {
     name: "SMART real — 56 tipos/importados, varios materiais",
     pieces: imported.pieces,
     settings: { ...applyImportedSheet(defaultProject().settings, imported.sheet, "Branco TX 15mm"),
@@ -129,6 +139,14 @@ function metrics(result: NestingResult, pieces: Piece[], s: ProjectSettings, ms:
     layoutFingerprint,
     gapOrMarginViolations: issues.length,
     elapsedMs: Math.round(ms),
+    perGroup: Object.fromEntries(Array.from(new Set(result.sheets.map((sh) => sh.material ?? ""))).sort().map((g) => {
+      const groupSheets = result.sheets.filter((sh) => (sh.material ?? "") === g);
+      return [g, { sheets: groupSheets.length, fullSheets: groupSheets.filter((sh) => !sh.offcutId).length,
+        pieces: groupSheets.reduce((n, sh) => n + sh.items.length, 0),
+        utilization: +(100 * groupSheets.reduce((a, sh) => a + sh.usedArea, 0) /
+          Math.max(1, groupSheets.reduce((a, sh) => a + sh.usableArea, 0))).toFixed(2),
+      }];
+    })),
   };
 }
 let better = 0, same = 0, worse = 0;
