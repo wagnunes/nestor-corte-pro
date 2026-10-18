@@ -9,6 +9,7 @@ import { applyImportedSheet } from "../src/lib/cnc/import-sheet";
 import { parseRhex } from "../src/lib/cnc/rhex";
 import { validateNestingClearances } from "../src/lib/cnc/nesting-validation";
 import { actualArea } from "../src/lib/cnc/nesting-shapes";
+import { detectOffcuts } from "../src/lib/cnc/offcuts";
 import type { NestingResult, Piece, ProjectSettings } from "../src/lib/cnc/types";
 import type { Offcut } from "../src/lib/cnc/offcuts";
 
@@ -109,6 +110,10 @@ function metrics(result: NestingResult, pieces: Piece[], s: ProjectSettings, ms:
     Math.max(0, (sh.width - 2 * s.sheet.margin) * (sh.height - 2 * s.sheet.margin)), 0);
   const rawStockArea = result.sheets.reduce((sum, sh) => sum + sh.width * sh.height, 0);
   const issues = validateNestingClearances(result, s.sheet, pieces, s).issues;
+  const offcuts = detectOffcuts(result.sheets, s.sheet);
+  const last = [...result.sheets].reverse().find((sh) => !sh.offcutId);
+  const layoutFingerprint = result.sheets.flatMap((sh, index) => sh.items.map((it) =>
+    [index, it.instanceId, it.x.toFixed(1), it.y.toFixed(1), it.rotation].join(":"))).sort().join("|");
   return {
     sheets: result.sheets.length,
     fullSheets: result.sheets.filter((sh) => !sh.offcutId).length,
@@ -117,6 +122,11 @@ function metrics(result: NestingResult, pieces: Piece[], s: ProjectSettings, ms:
     unplaced: result.unplaced.length,
     realAreaPercent: usableArea > 0 ? +(100 * physicalArea / usableArea).toFixed(2) : 0,
     rawStockAreaM2: +(rawStockArea / 1e6).toFixed(3),
+    lastFullSheetPieces: last?.items.length ?? 0,
+    lastFullSheetUsedPercent: last ? +(100 * last.usedArea / last.usableArea).toFixed(2) : 0,
+    largestReusableOffcutM2: +(Math.max(0, ...offcuts.map((o) => o.width * o.height)) / 1e6).toFixed(3),
+    totalReusableOffcutsM2: +(offcuts.reduce((sum, o) => sum + o.width * o.height, 0) / 1e6).toFixed(3),
+    layoutFingerprint,
     gapOrMarginViolations: issues.length,
     elapsedMs: Math.round(ms),
   };
@@ -139,7 +149,40 @@ for (const scenario of scenarios) {
   if (verdict === "BETTER") better++;
   else if (verdict === "SAME_SHEETS") same++;
   else worse++;
-  console.log(JSON.stringify({ scenario: scenario.name, previous, experimental: newResult,
-    deltaFullSheets: diff, verdict }));
+  const layoutChanged = previous.layoutFingerprint !== newResult.layoutFingerprint;
+  const { layoutFingerprint: _pLayout, ...previousMetrics } = previous;
+  const { layoutFingerprint: _eLayout, ...experimentalMetrics } = newResult;
+  console.log(JSON.stringify({ scenario: scenario.name, previous: previousMetrics,
+    experimental: experimentalMetrics, deltaFullSheets: diff, layoutChanged, verdict }));
 }
 console.log(JSON.stringify({ summary: { better, same, worse, total: scenarios.length } }));
+
+console.log("\n=== AMOSTRA EXPLORATORIA — 40 LOTES RETANGULARES DETERMINISTICOS ===");
+let improved = 0, worsened = 0, equal = 0;
+let lessTime = 0, moreTime = 0;
+const examples: { seed: number; baseSheets: number; newSheets: number;
+  baseOffcutM2: number; newOffcutM2: number; baseMs: number; newMs: number }[] = [];
+for (let seed = 1; seed <= 40; seed++) {
+  const parts = rectangles(16 + seed % 18, seed * 17891);
+  const s = settings(1250, 1950, 7);
+  s.allowRotation = seed % 3 !== 0;
+  const t0 = performance.now();
+  const old = base.runNesting(parts, s, undefined, [], { advanced: false });
+  const t1 = performance.now();
+  const next = experimental.runNesting(parts, s, undefined, [], { advanced: false });
+  const t2 = performance.now();
+  const oldM = metrics(old, parts, s, t1 - t0);
+  const newM = metrics(next, parts, s, t2 - t1);
+  const delta = newM.fullSheets - oldM.fullSheets;
+  if (delta < 0) improved++; else if (delta > 0) worsened++; else equal++;
+  if (newM.elapsedMs < oldM.elapsedMs) lessTime++; else if (newM.elapsedMs > oldM.elapsedMs) moreTime++;
+  if (delta !== 0 || Math.abs(newM.totalReusableOffcutsM2 - oldM.totalReusableOffcutsM2) > 0.2) {
+    examples.push({ seed, baseSheets: oldM.fullSheets, newSheets: newM.fullSheets,
+      baseOffcutM2: oldM.totalReusableOffcutsM2,
+      newOffcutM2: newM.totalReusableOffcutsM2,
+      baseMs: oldM.elapsedMs, newMs: newM.elapsedMs });
+  }
+}
+console.log(JSON.stringify({ exploration: { improved, worsened, equal,
+  experimentalFaster: lessTime, experimentalSlower: moreTime, total: 40,
+  notableExamples: examples.slice(0, 12) } }));
