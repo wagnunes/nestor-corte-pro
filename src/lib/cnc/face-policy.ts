@@ -159,6 +159,7 @@ export function approvedSheetFace(
       approval.selectedFace !== summary.selectedFace ||
       approval.policy !== policy.secondaryPolicy ||
       !approval.operator.trim() ||
+      (summary.suggestedFace !== null && summary.selectedFace !== summary.suggestedFace && approval.reason.trim().length < 8) ||
       (policy.secondaryPolicy === "DESCARTAR_DA_FABRICACAO" && summary.secondary.length > 0 &&
         approval.reason.trim().length < 8) ||
       approval.fingerprint !== faceApprovalFingerprint(sheet, pieces, settings)) return null;
