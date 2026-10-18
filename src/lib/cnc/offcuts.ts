@@ -60,11 +60,9 @@ const cont = (a: R, b: R) => a.x <= b.x && a.y <= b.y && a.x + a.width >= b.x + 
  * normal entre cortes mais um GAP padrão de segurança para o corte da sobra,
  * para que a fresa da sobra nunca encoste no corte das peças vizinhas.
  */
-function freeRects(sheet: NestedSheet, spec: SheetSpec): R[] {
+function freeRects(sheet: NestedSheet, obstacles: R[]): R[] {
   let free: R[] = [{ x: 0, y: 0, width: sheet.width, height: sheet.height }];
-  const g = 2 * spec.gap;
-  for (const p of sheet.items) {
-    const used: R = { x: p.x - g, y: p.y - g, width: p.width + 2 * g, height: p.height + 2 * g };
+  for (const used of obstacles) {
     const next: R[] = [];
     for (const f of free) {
       if (!inter(f, used)) {
@@ -84,30 +82,38 @@ function freeRects(sheet: NestedSheet, spec: SheetSpec): R[] {
   return free;
 }
 
+const MAX_OFFCUTS_PER_SHEET = 20;
+
+/** Pontuação: área, penalizando faixas finas (menor lado / maior lado). */
+const score = (r: R) => r.width * r.height * (0.5 + 0.5 * Math.min(r.width, r.height) / Math.max(r.width, r.height));
+
 /**
- * Sobras aproveitáveis (≥ OFFCUT_MIN × OFFCUT_MIN mm) de cada chapa, sem sobreposição entre si.
- * Maiores primeiro; dimensões arredondadas para baixo em mm inteiros.
+ * Sobras aproveitáveis de cada chapa, várias por chapa e sem sobreposição.
+ * Laço guloso: escolhe a melhor área livre, reserva-a (com GAP para o corte) e
+ * procura de novo no espaço restante. Dimensões arredondadas para baixo em mm.
  */
 export function detectOffcuts(sheets: NestedSheet[], spec: SheetSpec): DetectedOffcut[] {
   const out: DetectedOffcut[] = [];
+  const minArea = offcutMinArea(spec);
   for (const sheet of sheets) {
-    const candidates = freeRects(sheet, spec)
-      .map((r) => ({ ...r, width: Math.floor(r.width), height: Math.floor(r.height) }))
-      .filter((r) => isOffcutSizeValid(r.width, r.height, offcutMinArea(spec)))
-      .sort((a, b) => b.width * b.height - a.width * a.height);
-    const chosen: R[] = [];
-    for (const c of candidates) {
-      if (chosen.some((o) => inter(o, c))) continue;
-      chosen.push(c);
+    const g = 2 * spec.gap;
+    const obstacles: R[] = sheet.items.map((p) => ({ x: p.x - g, y: p.y - g, width: p.width + 2 * g, height: p.height + 2 * g }));
+    for (let n = 0; n < MAX_OFFCUTS_PER_SHEET; n++) {
+      const best = freeRects(sheet, obstacles)
+        .map((r) => ({ ...r, width: Math.floor(r.width), height: Math.floor(r.height) }))
+        .filter((r) => isOffcutSizeValid(r.width, r.height, minArea))
+        .sort((a, b) => score(b) - score(a))[0];
+      if (!best) break;
+      obstacles.push({ x: best.x - spec.gap, y: best.y - spec.gap, width: best.width + 2 * spec.gap, height: best.height + 2 * spec.gap });
       out.push({
-        key: `${sheet.index}:${c.x}:${c.y}`,
+        key: `${sheet.index}:${best.x}:${best.y}`,
         sheetIndex: sheet.index,
         material: sheet.material,
         thickness: sheet.thickness,
-        x: c.x,
-        y: c.y,
-        width: c.width,
-        height: c.height,
+        x: best.x,
+        y: best.y,
+        width: best.width,
+        height: best.height,
       });
     }
   }
