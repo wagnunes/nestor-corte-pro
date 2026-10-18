@@ -1,5 +1,6 @@
 /** CNCExporter: orquestra dados da otimização → operações → ferramentas → pós → TAP validado. */
 import JSZip from "jszip";
+import { evaluateSheetManufacturingGate } from "../manufacturing-gate";
 import type { NestedSheet, Piece, ProjectSettings } from "../types";
 import { sheetFileBase } from "../sheet-naming";
 import { toMachineXY, type SheetOrigin } from "../coordinates";
@@ -96,11 +97,12 @@ export function exportSheetTap(
   const resolved = postOverride
     ? { post: postOverride, isRaizen: postOverride === RaizenPostProcessor }
     : resolved0!;
+  const gate = evaluateSheetManufacturingGate(sheet, pieces, settings);
   const mapped = mapSheetOperations(sheet, pieces, settings, cnc);
   const ordered = orderOperations(mapped.ops);
   const counts = { DRILL: 0, BORE: 0, SLOT: 0, CHANNEL: 0, POCKET: 0, MARK: 0, INNER_CUT: 0, OUTER_CUT: 0 };
   for (const o of ordered) counts[o.kind]++;
-  const issues = [...mapped.issues];
+  const issues = [...mapped.issues, ...gate.blockers.map((blocker) => ({ level: "ERROR" as const, message: `[${blocker.code}] ${blocker.message}` }))];
   let filename = sheetTapName(sheet);
   let text: string | null = null;
   let moves: CncMove[] = [];
