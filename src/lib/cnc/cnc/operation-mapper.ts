@@ -137,10 +137,8 @@ export function mapSheetOperations(
 
     for (const op of piece.operations) {
       if (isSourceContourOperation(op)) continue;
-      if (op.face === "BOTTOM") {
-        issues.push({ level: "ERROR", message: `${piece.code}: operação ${op.type} na face inferior requer programa de usinagem separado (não pode ser omitida do TAP).`, pieceCode: piece.code, operationId: op.id });
-        continue;
-      }
+      // Face B é descartada da fabricação; não bloqueia o TAP da Face A.
+      if (op.face === "BOTTOM") continue;
       let kind = kindOf(op);
       if (!kind) continue;
       const thickness = piece.thickness;
