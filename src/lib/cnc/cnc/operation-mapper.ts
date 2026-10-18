@@ -2,6 +2,7 @@
 import { buildHoleLayerMap, isLargeHoleCut, layerNameForOperation, OFFCUT_LAYER, throughCutDepth, toSheet } from "../dxf";
 import { detectOffcuts } from "../offcuts";
 import { decodePoints } from "../geometry";
+import { isSourceContourOperation } from "../contour-operations";
 import { pieceContourProblem } from "../nesting-shapes";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
 import { sheetName } from "../sheet-naming";
@@ -135,7 +136,7 @@ export function mapSheetOperations(
     const map = (x: number, y: number) => toSheet(placed, piece, x, y);
 
     for (const op of piece.operations) {
-      if (op.type === "OUTER_CUT" && op.metadata?.["contour"] === true) continue;
+      if (isSourceContourOperation(op)) continue;
       if (op.face === "BOTTOM") {
         issues.push({ level: "ERROR", message: `${piece.code}: operação ${op.type} na face inferior requer programa de usinagem separado (não pode ser omitida do TAP).`, pieceCode: piece.code, operationId: op.id });
         continue;
