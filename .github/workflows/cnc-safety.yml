@@ -1,7 +1,7 @@
 name: CNC Manufacturing Safety
 on:
   pull_request:
-    branches: [main]
+    branches: [main, fix/cnc-depth-tool-radius-real-contours]
   workflow_dispatch:
 jobs:
   validate:
