@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { decodePoints, fmt, type Point } from "@/lib/cnc/geometry";
 import type { CNCOperation, Face, GrainDirection, OperationType, Piece } from "@/lib/cnc/types";
 import { buildTapeRegistry, distinctTapes, pieceTapes, EDGE_LABEL, DEFAULT_TAPE_COLOR } from "@/lib/cnc/tapes";
+import { matchingPieces, previewOperationApplication, type OperationApplyScope } from "@/lib/cnc/apply-operation-equal-pieces";
 
 const GROOVE_TYPES: OperationType[] = ["SLOT", "CHANNEL", "RECESS", "POCKET"];
 const HOLE_TYPES: OperationType[] = ["HOLE", "THROUGH_HOLE", "BLIND_HOLE", "DRILLING", "HINGE", "MINIFIX", "DOWEL"];
@@ -57,7 +58,9 @@ export function localOuterContour(piece: Piece): Point[] | null {
 type ViewState = { k: number; x: number; y: number };
 const FIT: ViewState = { k: 1, x: 0, y: 0 };
 
-export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: Piece; highlightId?: string | null; emphasis?: boolean }) {
+export function PieceViewer({
+  piece, highlightId, emphasis = false, fillHeight = false,
+}: { piece: Piece; highlightId?: string | null; emphasis?: boolean; fillHeight?: boolean }) {
   const [showBanding, setShowBanding] = useState(true);
   const [showHoles, setShowHoles] = useState(true);
   const [showGrooves, setShowGrooves] = useState(true);
@@ -90,6 +93,9 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
+
+  // Outra peça na mesma janela sempre abre enquadrada, sem herdar zoom anterior.
+  useEffect(() => setView(FIT), [piece.id]);
 
   const zoomBy = (factor: number) => {
     const el = frameRef.current;
@@ -132,6 +138,7 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
 
   const holes = piece.operations.filter((o) => isHole(o.type));
   const grooves = piece.operations.filter((o) => isGroove(o.type));
+  const selectedOperation = piece.operations.find((op) => op.id === highlightId) ?? null;
 
   const outer = localOuterContour(piece);
   const cutouts = localThroughCutouts(piece);
@@ -140,7 +147,7 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
   const bodyFill = emphasis ? "color-mix(in oklab, var(--color-foreground) 9%, var(--color-card))" : "var(--color-secondary)";
 
   return (
-    <section className="technical-viewer">
+    <section className={fillHeight ? "technical-viewer technical-viewer--fullscreen" : "technical-viewer"}>
       <div className="technical-viewer__bar px-4">
         <div>
           <h2 className="tech-label">Visualização</h2>
@@ -162,6 +169,7 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
             <button
               type="button"
               onClick={() => setView(FIT)}
+              aria-label="Ajustar a peça inteira na visualização"
               className="rounded border border-border bg-card px-2 py-0.5 text-[10px] hover:bg-secondary"
             >
               Ajustar
@@ -178,6 +186,9 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
           <div className="num flex flex-col items-end gap-0.5 text-[10px] text-muted-foreground">
             <span>{holes.length} furos</span>
             <span>{grooves.length} rasgos</span>
+            {selectedOperation && <span className="font-semibold text-info" role="status">
+              Em destaque: {selectedOperation.type}
+            </span>}
           </div>
         </div>
       </div>
@@ -203,6 +214,7 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
           onPointerCancel={() => (dragRef.current = null)}
         >
           <div
+            className="h-full w-full"
             style={{
               transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`,
               transformOrigin: "0 0",
@@ -301,13 +313,14 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
             {/* operações */}
             {piece.operations.map((op) => {
               if (op.x === null || op.y === null) return null;
-              const hot = highlightId === op.id;
+              const hot = selectedOperation?.id === op.id;
+              const dimmed = !!selectedOperation && !hot;
               if (isHole(op.type)) {
                 if (!showHoles) return null;
                 const d = op.diameter ?? 5;
                 const r = Math.max((d / 2) * u, 3);
                 return (
-                  <g key={op.id}>
+                  <g key={op.id} data-selected-operation={hot ? op.id : undefined} opacity={dimmed ? 0.3 : 1}>
                     <circle
                       cx={op.x * u}
                       cy={sy(op.y)}
@@ -318,7 +331,14 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
                     >
                       <title>{`${op.type} Ø${fmt(op.diameter)} @ X${fmt(op.x)} Y${fmt(op.y)}`}</title>
                     </circle>
-                    {hot && <circle cx={op.x * u} cy={sy(op.y)} r={r + 8} fill="none" stroke="var(--color-op-hole)" strokeWidth={1.5} strokeDasharray="6 6" />}
+                    {hot && <>
+                      <circle cx={op.x * u} cy={sy(op.y)} r={r + 12} fill="none"
+                        stroke="var(--color-info)" strokeWidth={5} strokeDasharray="10 5"
+                        pointerEvents="none" />
+                      <circle cx={op.x * u} cy={sy(op.y)} r={r + 19} fill="none"
+                        stroke="var(--color-info)" strokeWidth={1.5}
+                        pointerEvents="none" />
+                    </>}
                   </g>
                 );
               }
@@ -335,6 +355,9 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
                   stroke: hot ? "var(--color-info)" : "var(--color-op-slot)",
                   strokeWidth: sw,
                   strokeLinecap: "round" as const,
+                  opacity: dimmed ? 0.3 : 1,
+                  style: hot ? { filter: "drop-shadow(0 0 8px var(--color-info))" } : undefined,
+                  "data-selected-operation": hot ? op.id : undefined,
                 };
                 return horizontal ? (
                   <line key={op.id} x1={x1} y1={y1 + gh / 2} x2={x1 + gw} y2={y1 + gh / 2} {...common}>
@@ -346,8 +369,35 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
                   </line>
                 );
               }
+              // Outras operações com posição (marcações, referências etc.) ganham
+              // um marcador visual ao serem escolhidas, sem alterar a geometria.
+              if (hot && op.type !== "OUTER_CUT") {
+                const px = op.x * u;
+                const py = sy(op.y);
+                return (
+                  <g key={op.id} data-selected-operation={op.id} pointerEvents="none"
+                    stroke="var(--color-info)" fill="none">
+                    <circle cx={px} cy={py} r={18} strokeWidth={4} />
+                    <path d={`M${px - 28} ${py}H${px + 28} M${px} ${py - 28}V${py + 28}`}
+                      strokeWidth={2.5} />
+                  </g>
+                );
+              }
               return null;
             })}
+            {/* OUTER_CUT é o contorno da peça, não um furo ou rasgo.
+                Selecioná-lo destaca o perímetro já existente no desenho. */}
+            {selectedOperation?.type === "OUTER_CUT" && (
+              <g data-selected-operation={selectedOperation.id} pointerEvents="none">
+                {outer ? (
+                  <path d={toPath(outer)} fill="none" stroke="var(--color-info)"
+                    strokeWidth={10} strokeLinejoin="round" strokeDasharray="24 10" />
+                ) : (
+                  <rect x={0} y={0} width={cw} height={ch} fill="none"
+                    stroke="var(--color-info)" strokeWidth={10} strokeDasharray="24 10" />
+                )}
+              </g>
+            )}
           </svg>
           </div>
         </div>
@@ -498,13 +548,19 @@ export function HingePanel({
 
 export function OperationsPanel({
   piece,
+  pieces,
+  selectedOperationId,
+  onSelectOperation,
   onUpdate,
   onAdd,
   onRemove,
 }: {
   piece: Piece;
+  pieces: Piece[];
+  selectedOperationId: string | null;
+  onSelectOperation: (opId: string) => void;
   onUpdate: (opId: string, patch: Partial<CNCOperation>) => void;
-  onAdd: (op: CNCOperation) => void;
+  onAdd: (op: CNCOperation, scope: OperationApplyScope) => void;
   onRemove: (opId: string) => void;
 }) {
   const [mode, setMode] = useState<"none" | "hole" | "groove">("none");
@@ -517,37 +573,52 @@ export function OperationsPanel({
   const [face, setFace] = useState<Face>("TOP");
   const [type, setType] = useState<OperationType>("HOLE");
   const [error, setError] = useState<string | null>(null);
+  const [scope, setScope] = useState<OperationApplyScope>("selected");
+  const equalPieces = matchingPieces(pieces, piece.id);
+  const canApplyAll = equalPieces.length > 1 && face === "TOP";
+  const effectiveScope: OperationApplyScope = canApplyAll && scope === "equal" ? "equal" : "selected";
+  const draft: CNCOperation = {
+    id: "preview", pieceId: piece.id, type, x, y,
+    width: mode === "groove" ? gw : null,
+    height: mode === "groove" ? gh : null,
+    diameter: mode === "hole" ? diameter : null,
+    depth, angle: null, face, tool: null,
+    metadata: { origem: "entrada manual" },
+  };
+  const preview = previewOperationApplication(pieces, piece.id, draft, effectiveScope);
 
   const open = (m: "hole" | "groove") => {
     setMode((cur) => (cur === m ? "none" : m));
     setError(null);
+    setScope("selected");
     setType(m === "hole" ? "HOLE" : "SLOT");
   };
 
   const submit = () => {
-    if (x === null || y === null) return setError("Informe X e Y (mm, origem inferior-esquerda).");
-    if (mode === "hole" && (!diameter || diameter <= 0)) return setError("Informe o diâmetro do furo.");
-    if (mode === "groove" && ((!gw || gw <= 0) || (!gh || gh <= 0)))
+    if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y))
+      return setError("Informe X e Y válidos (mm, origem inferior-esquerda).");
+    if (depth === null || !Number.isFinite(depth) || depth <= 0)
+      return setError("Informe uma profundidade positiva para a usinagem.");
+    if (mode === "hole" && (!diameter || !Number.isFinite(diameter) || diameter <= 0))
+      return setError("Informe o diâmetro do furo.");
+    if (mode === "groove" && ((!gw || !Number.isFinite(gw) || gw <= 0) || (!gh || !Number.isFinite(gh) || gh <= 0)))
       return setError("Informe comprimento e largura do rasgo.");
-    const op: CNCOperation = {
-      id: `manual_op_${Date.now()}`,
-      pieceId: piece.id,
-      type,
-      x,
-      y,
-      width: mode === "groove" ? gw : null,
-      height: mode === "groove" ? gh : null,
-      diameter: mode === "hole" ? diameter : null,
-      depth,
-      angle: null,
-      face,
-      tool: null,
-      metadata: { origem: "entrada manual" },
-    };
-    onAdd(op);
+    if (effectiveScope === "equal") {
+      const codes = preview.targets.map((p) => p.code).join(", ");
+      if (!window.confirm(`Aplicar esta operação às ${preview.targets.length} peças iguais?\nCódigos: ${codes}\nSerão incluídas: ${preview.pending.length}. Já existentes: ${preview.skipped.length}.\nConfirma?`))
+        return;
+    }
+    if (preview.pending.length === 0) {
+      setError("Esta mesma operação já existe na(s) peça(s) escolhida(s).");
+      return;
+    }
+    onAdd({ ...draft, id: `manual_op_${Date.now()}` }, effectiveScope);
     setMode("none");
+    setScope("selected");
     setError(null);
-    toast.success(mode === "hole" ? "Furo adicionado." : "Rasgo adicionado.");
+    toast.success(effectiveScope === "equal"
+      ? `Operação aplicada a ${preview.pending.length} peça(s).${preview.skipped.length ? ` ${preview.skipped.length} já possuía(m) esta usinagem.` : ""}`
+      : "Operação adicionada à peça selecionada.");
   };
 
   return (
@@ -606,7 +677,7 @@ export function OperationsPanel({
               <span className="tech-label">Face</span>
               <select
                 value={face}
-                onChange={(e) => setFace(e.target.value as Face)}
+                onChange={(e) => { setFace(e.target.value as Face); setScope("selected"); }}
                 className="mt-1 w-full rounded border border-input bg-card px-2 py-1 text-sm"
               >
                 {["TOP", "BOTTOM", "unknown"].map((f) => (
@@ -617,6 +688,33 @@ export function OperationsPanel({
               </select>
             </label>
           </div>
+          <fieldset className="mt-3 rounded border border-border p-3">
+            <legend className="px-1 text-xs font-semibold">Onde aplicar esta operação?</legend>
+            <label className="flex items-center gap-2 text-xs">
+              <input type="radio" name="apply-operation-scope" checked={effectiveScope === "selected"}
+                onChange={() => setScope("selected")} />
+              Somente na peça selecionada
+            </label>
+            <label className="mt-2 flex items-center gap-2 text-xs">
+              <input type="radio" name="apply-operation-scope" checked={effectiveScope === "equal"}
+                disabled={!canApplyAll} onChange={() => setScope("equal")} />
+              Em todas as peças iguais
+            </label>
+            {equalPieces.length > 1 && <p className="mt-2 text-[11px] text-muted-foreground">
+              {equalPieces.length} peças com mesmas dimensões, espessura e material (códigos podem ser diferentes).
+            </p>}
+            {face !== "TOP" && <p className="mt-1 text-[11px] text-warning">
+              Aplicação em lote disponível apenas para a Face A (TOP). A Face B não é usinada no CNC.
+            </p>}
+            {effectiveScope === "equal" && <details className="mt-2 text-xs">
+              <summary className="cursor-pointer font-medium">
+                Conferir peças: {preview.pending.length} receberão a operação; {preview.skipped.length} já possuem
+              </summary>
+              <p className="mt-1 break-words text-muted-foreground">
+                {preview.targets.map((p) => p.code).join(", ")}
+              </p>
+            </details>}
+          </fieldset>
           {error && <p className="mt-2 text-xs text-error">{error}</p>}
           <div className="mt-3 flex gap-2">
             <button
@@ -635,14 +733,22 @@ export function OperationsPanel({
         </div>
       )}
 
-      <div className="max-h-96 space-y-2 overflow-y-auto">
+      <div className="space-y-2">
         {piece.operations.map((op) => (
-          <div key={op.id} className="rounded border border-border bg-card p-2">
+          <div key={op.id}
+            className={`rounded border p-2 transition-colors ${selectedOperationId === op.id
+              ? "border-info bg-info/10 ring-2 ring-info/30"
+              : "border-border bg-card"}`}
+            data-active-operation={selectedOperationId === op.id ? op.id : undefined}>
             <div className="mb-1 flex items-center justify-between gap-2">
-              <span className="num text-xs font-medium">
-                {isHole(op.type) ? "⌀ " : "▬ "}
-                {op.type}
-              </span>
+              <button type="button" aria-pressed={selectedOperationId === op.id}
+                aria-label={`Destacar operação ${op.type} no visualizador`}
+                title={selectedOperationId === op.id ? "Remover destaque do desenho" : "Destacar no desenho"}
+                onClick={() => onSelectOperation(op.id)}
+                className={`num min-w-0 rounded px-1 py-0.5 text-left text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-info ${selectedOperationId === op.id
+                  ? "text-info" : "text-foreground hover:bg-secondary hover:text-info"}`}>
+                {isHole(op.type) ? "⌀ " : "▬ "}{op.type}
+              </button>
               <div className="flex items-center gap-2">
                 <span className="tech-label">{op.face}</span>
                 <button
