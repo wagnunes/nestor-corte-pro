@@ -43,8 +43,8 @@ describe("real machining depth in nesting 3D", () => {
   it("opens a through hole without a false floor", () => {
     expect(hit([operation({ type: "THROUGH_HOLE", depth: 18 })], 50, 50)).toBeUndefined();
   });
-  it("cuts the bottom face upward to its real depth without opening the top", () => {
-    expect(hit([operation({ face: "BOTTOM", depth: 6 })], 50, 50, true)).toBeCloseTo(6);
+  it("ignora completamente a face B descartada na visualização 3D", () => {
+    expect(hit([operation({ face: "BOTTOM", depth: 6 })], 50, 50, true)).toBeCloseTo(0);
     expect(hit([operation({ face: "BOTTOM", depth: 6 })], 50, 50)).toBeCloseTo(18);
   });
   it("cuts rounded slots and channels with a floor at Z14", () => {
