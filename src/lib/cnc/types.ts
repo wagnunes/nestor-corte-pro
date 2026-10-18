@@ -126,6 +126,8 @@ export interface SheetSpec {
   thickGap?: number;
   /** Espessura mínima (mm) para usar thickGap; ausente = 25. */
   thickGapMinThickness?: number;
+  /** Área mínima (mm²) para guardar sobra; ausente = 250000. */
+  offcutMinArea?: number;
   material: string;
   thickness: number | null;
 }
