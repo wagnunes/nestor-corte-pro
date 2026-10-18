@@ -152,6 +152,14 @@ describe("regressão geométrica de usinagem CNC", () => {
     const result = exportSheetTap(sheet, [piece], settings);
     expect(result.text).toBeNull();
     expect(result.issues.some((i) => i.level === "ERROR" && i.message.includes("face inferior"))).toBe(true);
+    // Apenas se o desenho original confirmar que o cadastro estava errado:
+    // alterar a face não modifica XY/diâmetro/profundidade da operação.
+    const before = { x: piece.operations[0]!.x, y: piece.operations[0]!.y, depth: piece.operations[0]!.depth };
+    piece.operations[0] = { ...piece.operations[0]!, face: "TOP" };
+    const reviewed = exportSheetTap(sheet, [piece], settings);
+    expect(reviewed.text).not.toBeNull();
+    expect(reviewed.ops.find((o) => o.operationId === "furo")?.depth).toBe(10);
+    expect(piece.operations[0]).toMatchObject(before);
   });
 
   it("peça 14635: percurso L reproduz as coordenadas do TAP fornecido sem duplicar o perfil", () => {
