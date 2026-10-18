@@ -1,7 +1,7 @@
 name: CNC Manufacturing Safety
 on:
   pull_request:
-    branches: [main, fix/cnc-depth-tool-radius-real-contours]
+    branches: [main, fix/cnc-depth-tool-radius-real-contours, feat/editor-apply-operation-equal-pieces]
   workflow_dispatch:
 jobs:
   validate:
@@ -13,4 +13,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bunx vitest run --testTimeout=45000
+      - name: Comparar aproveitamento da branch base e do nesting experimental
+        if: github.event_name == 'pull_request' && github.base_ref == 'feat/editor-apply-operation-equal-pieces'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+          git show "${{ github.event.pull_request.base.sha }}:src/lib/cnc/nesting.ts" > src/lib/cnc/nesting-baseline-ci.ts
+          bun scripts/benchmark-nesting.ts
+          rm src/lib/cnc/nesting-baseline-ci.ts
       - run: bun run build

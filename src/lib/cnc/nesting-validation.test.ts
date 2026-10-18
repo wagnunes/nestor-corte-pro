@@ -41,4 +41,31 @@ describe("validateNestingClearances", () => {
     if (first) first.x = 14.99;
     expect(validateNestingClearances(nesting, spec).issues.some((issue) => issue.code === "SHEET_MARGIN_CONFLICT")).toBe(true);
   });
+  it("respeita GAP maior configurado pelo operador, não apenas o mínimo de 7 mm", () => {
+    const custom = { ...spec, gap: 12 };
+    const validation = validateNestingClearances(result(122), custom);
+    expect(validation.issues.some((issue) =>
+      issue.code === "PIECE_GAP_CONFLICT" && issue.message.includes("12 mm"),
+    )).toBe(true);
+    expect(validateNestingClearances(result(127), custom).issues).toHaveLength(0);
+  });
+
+  it("usa GAP de chapa grossa (thickGap) conforme a espessura efetiva", () => {
+    const thick = { ...spec, gap: 7, thickGap: 10, thickGapMinThickness: 25 };
+    const nested = result(122);
+    nested.sheets[0]!.thickness = 25;
+    expect(validateNestingClearances(nested, thick).issues.some((issue) =>
+      issue.code === "PIECE_GAP_CONFLICT" && issue.message.includes("10 mm"),
+    )).toBe(true);
+    nested.sheets[0]!.thickness = 18;
+    expect(validateNestingClearances(nested, thick).issues).toHaveLength(0);
+  });
+
+  it("respeita margem configurada maior que o mínimo fixo", () => {
+    const custom = { ...spec, margin: 25 };
+    expect(validateNestingClearances(result(), custom).issues.some((issue) =>
+      issue.code === "SHEET_MARGIN_CONFLICT" && issue.message.includes("25 mm"),
+    )).toBe(true);
+  });
+
 });

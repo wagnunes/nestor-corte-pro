@@ -9,7 +9,7 @@ import type { NestedSheet, NestingResult, Piece, PlacedPiece, ProjectSettings, R
 import { offcutKey, type Offcut } from "./offcuts";
 import type { SheetOrigin } from "./coordinates";
 import { specForThickness } from "./import-sheet";
-import { actualArea, outerContour, shapesClear, shapeWithinSheet } from "./nesting-shapes";
+import { actualArea, outerContour, shapesClear, shapeWithinSheet, throughCutouts } from "./nesting-shapes";
 
 interface Instance {
   pieceId: string;
@@ -76,8 +76,15 @@ class MaxRectsSheet {
   }
 
   private score(inst: Instance, rotated: boolean, f: Rect) {
-    const w = (rotated ? inst.height : inst.width) + this.gap;
-    const h = (rotated ? inst.width : inst.height) + this.gap;
+    const pw = rotated ? inst.height : inst.width;
+    const ph = rotated ? inst.width : inst.height;
+    // O GAP separa peças entre si; não é exigido além da margem da chapa.
+    const w = pw + this.gap > f.width + 1e-9 &&
+      Math.abs(f.x + f.width - (this.usable.x + this.usable.width)) < 1e-6
+      ? pw : pw + this.gap;
+    const h = ph + this.gap > f.height + 1e-9 &&
+      Math.abs(f.y + f.height - (this.usable.y + this.usable.height)) < 1e-6
+      ? ph : ph + this.gap;
     if (w > f.width + 1e-9 || h > f.height + 1e-9) return null;
     const leftoverH = Math.abs(f.width - w);
     const leftoverV = Math.abs(f.height - h);
@@ -227,12 +234,12 @@ function packSheetOrdered(remaining: Instance[], usable: Rect, gap: number, h: O
     for (const rotated of inst.allowRotation ? [false, true] : [false]) {
       const pw = rotated ? inst.height : inst.width;
       const ph = rotated ? inst.width : inst.height;
-      const w = pw + gap;
-      const hh = ph + gap;
       for (const f of s.free) {
-        const fitsW = w <= f.width + 1e-9 || (pw <= f.width + 1e-9 && Math.abs(f.x + f.width - (usable.x + usable.width)) < 1e-6);
-        const fitsH = hh <= f.height + 1e-9 || (ph <= f.height + 1e-9 && Math.abs(f.y + f.height - (usable.y + usable.height)) < 1e-6);
-        if (!fitsW || !fitsH) continue;
+        const w = pw + gap > f.width + 1e-9 &&
+          Math.abs(f.x + f.width - (usable.x + usable.width)) < 1e-6 ? pw : pw + gap;
+        const hh = ph + gap > f.height + 1e-9 &&
+          Math.abs(f.y + f.height - (usable.y + usable.height)) < 1e-6 ? ph : ph + gap;
+        if (w > f.width + 1e-9 || hh > f.height + 1e-9) continue;
         const key = h === "CP"
           ? [-s.contact(f.x, f.y, pw, ph), Math.min(f.width - w, f.height - hh), f.y, f.x]
           : scoreFor(h, f, w, hh);
@@ -271,31 +278,29 @@ function scoreFor(h: Heuristic, f: Rect, w: number, h2: number) {
 function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristic): MaxRectsSheet {
   const s = new MaxRectsSheet(usable, gap);
   for (;;) {
-    let best: { idx: number; rotated: boolean; key: number[] } | null = null;
+    let best: { idx: number; rotated: boolean; x: number; y: number; key: number[] } | null = null;
     for (let i = 0; i < remaining.length; i++) {
       const inst = remaining[i]!;
       for (const rotated of inst.allowRotation ? [false, true] : [false]) {
-        const w = (rotated ? inst.height : inst.width) + gap;
-        const hh = (rotated ? inst.width : inst.height) + gap;
+        const pw = rotated ? inst.height : inst.width;
+        const ph = rotated ? inst.width : inst.height;
         for (const f of s.free) {
+          const w = pw + gap > f.width + 1e-9 &&
+            Math.abs(f.x + f.width - (usable.x + usable.width)) < 1e-6 ? pw : pw + gap;
+          const hh = ph + gap > f.height + 1e-9 &&
+            Math.abs(f.y + f.height - (usable.y + usable.height)) < 1e-6 ? ph : ph + gap;
           if (w > f.width + 1e-9 || hh > f.height + 1e-9) continue;
           const key = scoreFor(h, f, w, hh);
-          if (!best || lex(key, best.key) < 0) best = { idx: i, rotated, key };
+          if (!best || lex(key, best.key) < 0) best = { idx: i, rotated, x: f.x, y: f.y, key };
         }
       }
     }
     if (!best) break;
     const inst = remaining[best.idx]!;
-    const placedInst: Instance = best.rotated
-      ? { ...inst, width: inst.height, height: inst.width, allowRotation: false }
-      : { ...inst, allowRotation: false };
-    const placed = s.tryPlace(placedInst);
+    // Respeita a posição e a rotação selecionadas por CADA heurística.
+    // Antes tryPlace() recalculava a posição por BSSF, anulando BLSF/BAF/BL.
+    const placed = s.placeAt(inst, best.x, best.y, best.rotated);
     if (!placed) break;
-    if (best.rotated) {
-      placed.rotation = 90;
-      placed.width = placedInst.width;
-      placed.height = placedInst.height;
-    }
     remaining.splice(best.idx, 1);
   }
   return s;
@@ -350,44 +355,80 @@ function orientSheetItems(items: PlacedPiece[], width: number, height: number, o
 /** Candidate corners from real contour vertices (with GAP offsets so parts can
  *  nest into concave L/U notches and along curves), complemented by a bounded
  *  grid for openings whose walls do not align with bounding rectangles. */
-function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usable: Rect, inst: Instance, origin: SheetOrigin, gap: number) {
+function contourCandidates(
+  items: PlacedPiece[],
+  byId: Map<string, Piece>,
+  usable: Rect,
+  inst: Instance,
+  origin: SheetOrigin,
+  gap: number,
+  rotation: Rotation,
+) {
   const right = origin === "br" || origin === "tr";
   const top = origin === "tl" || origin === "tr";
   const baseX = right ? usable.x + usable.width - inst.width : usable.x;
   const baseY = top ? usable.y + usable.height - inst.height : usable.y;
   const xs = new Set<number>([baseX]);
   const ys = new Set<number>([baseY]);
-  const r = (v: number) => Math.round(v * 1000) / 1000;
+  const round = (v: number) => Math.round(v * 1000) / 1000;
+  const sample = (pts: { x: number; y: number }[], max = 16) =>
+    pts.filter((_, i) => i % Math.max(1, Math.ceil(pts.length / max)) === 0).slice(0, max);
+
+  const moving = byId.get(inst.pieceId);
+  const movingPoints = moving ? sample(outerContour(moving, {
+    instanceId: "contact-template", pieceId: inst.pieceId, code: inst.code,
+    x: 0, y: 0, rotation, width: inst.width, height: inst.height, copyIndex: inst.copyIndex,
+  })) : [];
+
   for (const item of items) {
     const piece = byId.get(item.pieceId);
     if (!piece) continue;
     const pts = outerContour(piece, item);
-    // Arcos discretizados geram centenas de vértices: amostra no máx. ~32.
-    const step = Math.max(1, Math.ceil(pts.length / 32));
-    for (let k = 0; k < pts.length; k += step) {
-      const p = pts[k]!;
-      for (const x of [p.x, p.x + gap, p.x - inst.width, p.x - inst.width - gap]) xs.add(r(x));
-      for (const y of [p.y, p.y + gap, p.y - inst.height, p.y - inst.height - gap]) ys.add(r(y));
+    // Referências originais pelos limites da caixa, necessárias ao encaixe de retângulos.
+    for (const p of sample(pts, 32)) {
+      for (const x of [p.x, p.x + gap, p.x - inst.width, p.x - inst.width - gap]) xs.add(round(x));
+      for (const y of [p.y, p.y + gap, p.y - inst.height, p.y - inst.height - gap]) ys.add(round(y));
+    }
+    // Candidatos por contato de VÉRTICES REAIS (inspirado em NFP):
+    // alinha quinas das peças, inclusive reentrâncias L/U e perfis curvos.
+    // O Clipper/shapesClear segue sendo a autoridade para a folga real.
+    // Mantém a geometria original e TODAS as rotações permitidas.
+    for (const p of sample(pts, 16)) {
+      for (const q of movingPoints) {
+        for (const distance of [-gap, gap]) {
+          xs.add(round(p.x - q.x + distance));
+          ys.add(round(p.y - q.y + distance));
+        }
+      }
     }
   }
   const inX = (x: number) => x >= usable.x - 1e-6 && x + inst.width <= usable.x + usable.width + 1e-6;
   const inY = (y: number) => y >= usable.y - 1e-6 && y + inst.height <= usable.y + usable.height + 1e-6;
-  const cx = [...xs].filter(inX), cy = [...ys].filter(inY);
+  const exactX = [...xs].filter(inX), exactY = [...ys].filter(inY);
   const grid = Math.max(30, Math.min(inst.width, inst.height) / 3);
   const gx: number[] = [], gy: number[] = [];
   if (items.length) {
-    for (let x = usable.x; x <= usable.x + usable.width - inst.width; x += grid) gx.push(x);
-    for (let y = usable.y; y <= usable.y + usable.height - inst.height; y += grid) gy.push(y);
+    for (let x = usable.x; x <= usable.x + usable.width - inst.width; x += grid) gx.push(round(x));
+    for (let y = usable.y; y <= usable.y + usable.height - inst.height; y += grid) gy.push(round(y));
   }
-  const merge = (exact: number[], g: number[], desc: boolean, cap: number) => {
-    const keep = exact.length >= cap ? exact : [...exact, ...g.filter((_, i) => i % Math.max(1, Math.ceil(g.length / (cap - exact.length))) === 0)];
-    return [...new Set(keep)].sort((a, b) => desc ? b - a : a - b).slice(0, Math.max(cap, exact.length));
+  // Os vértices de curvas podem gerar milhares de contatos. Limite real de
+  // candidatos, combinando proximidade à origem com distribuição na chapa.
+  const merge = (exact: number[], fallback: number[], desc: boolean) => {
+    const sort = (a: number, b: number) => desc ? b - a : a - b;
+    const preferred = [...new Set(exact)].sort(sort);
+    if (preferred.length <= 80) {
+      return [...new Set([...preferred, ...fallback])].sort(sort).slice(0, 80);
+    }
+    const near = preferred.slice(0, 40);
+    const spread: number[] = [];
+    for (let i = 0; i < 40; i++) spread.push(preferred[Math.round(i * (preferred.length - 1) / 39)]!);
+    return [...new Set([...near, ...spread])].sort(sort).slice(0, 80);
   };
-  return { orderedX: merge(cx, gx, right, 40).slice(0, 80), orderedY: merge(cy, gy, top, 40).slice(0, 80) };
+  return { orderedX: merge(exactX, gx, right), orderedY: merge(exactY, gy, top) };
 }
 
-function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin): PlacedPiece[] {
-  const deadline = Date.now() + 4000;
+function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin, budgetMs = 4000): PlacedPiece[] {
+  const deadline = Date.now() + budgetMs;
   const out = [...placed];
   const gap = settings.sheet.gap;
   for (let i = 0; i < remaining.length && out.length <= 120;) {
@@ -405,7 +446,7 @@ function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rec
       const turn = rotation === 90 || rotation === 270;
       const w = turn ? inst.height : inst.width, h = turn ? inst.width : inst.height;
       const candidateInst = { ...inst, width: w, height: h };
-      const { orderedX, orderedY } = contourCandidates(out, byId, usable, candidateInst, origin, gap);
+      const { orderedX, orderedY } = contourCandidates(out, byId, usable, candidateInst, origin, gap, rotation);
       let hit: PlacedPiece | null = null;
       for (const y of orderedY) {
         if (Date.now() > deadline) break;
@@ -436,6 +477,51 @@ function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rec
     else i++;
   }
   return out;
+}
+
+
+/**
+ * Reavalia o conteúdo das últimas chapas pela geometria real. No modo com
+ * contornos, o consolidador retangular era pulado inteiramente; agora tenta
+ * realocar peças em recortes e reentrâncias nas chapas anteriores.
+ *
+ * Transação local: as posições anteriores não são modificadas enquanto a
+ * candidata não passar por shapeWithinSheet/shapesClear dentro de fillByContour.
+ * Mesmo uma consolidação parcial aumenta a sobra contígua da última chapa.
+ */
+function consolidateContourSheets(
+  sheets: MaxRectsSheet[],
+  byId: Map<string, Piece>,
+  usable: Rect,
+  settings: ProjectSettings,
+  origin: SheetOrigin,
+): void {
+  if (sheets.length < 2) return;
+  for (let pass = 0; pass < 2 && sheets.length > 1; pass++) {
+    const last = sheets[sheets.length - 1]!;
+    const remaining: Instance[] = last.placed.map((item) => {
+      const p = byId.get(item.pieceId)!;
+      return {
+        pieceId: item.pieceId, code: item.code, copyIndex: item.copyIndex,
+        width: p.width ?? item.width, height: p.height ?? item.height,
+        allowRotation: allowedRotations(p, settings).some((rot) => rot === 90 || rot === 270),
+      };
+    }).filter((inst) => byId.has(inst.pieceId));
+    if (remaining.length !== last.placed.length || !remaining.length) break;
+    const earlier = sheets.slice(0, -1).map((sheet) => [...sheet.placed]);
+    const maxCandidates = Math.min(earlier.length, 6);
+    // Orçamento explícito para não congelar o navegador em projetos grandes.
+    for (let i = 0; i < maxCandidates && remaining.length; i++) {
+      if (earlier[i]!.length > 120) continue;
+      earlier[i] = fillByContour(remaining, earlier[i]!, usable, settings, byId, origin, 450);
+    }
+    const leftovers = new Set(remaining.map((inst) => `${inst.pieceId}#${inst.copyIndex}`));
+    const moved = last.placed.filter((p) => !leftovers.has(p.instanceId));
+    if (!moved.length) break;
+    for (let i = 0; i < earlier.length; i++) sheets[i]!.placed = earlier[i]!;
+    last.placed = last.placed.filter((p) => leftovers.has(p.instanceId));
+    if (!last.placed.length) sheets.pop();
+  }
 }
 
 export interface NestingOptions {
@@ -490,7 +576,12 @@ export function runNesting(
     sheets: namedSheets,
     unplaced: partials.flatMap((r) => r.unplaced),
     totalPieces: namedSheets.reduce((a, s) => a + s.items.length, 0),
-    averageUtilization: namedSheets.length ? namedSheets.reduce((a, s) => a + s.utilization, 0) / namedSheets.length : 0,
+    // Média ponderada pela área útil: uma sobra pequena não tem o mesmo
+    // peso de uma chapa inteira de 1840×2740 mm.
+    averageUtilization: namedSheets.length
+      ? namedSheets.reduce((sum, s) => sum + s.usedArea, 0) /
+        Math.max(1, namedSheets.reduce((sum, s) => sum + s.usableArea, 0)) * 100
+      : 0,
     createdAt: new Date().toISOString(),
   };
 }
@@ -515,7 +606,16 @@ function runNestingGroup(
   };
   const { list, skipped } = expandInstances(pieces, settings);
   const byId = new Map(pieces.map((p) => [p.id, p]));
-  const hasContours = pieces.some((p) => (p.contour?.length ?? 0) >= 3 || p.operations.some((op) => op.type === "INNER_CUT" || op.type === "RECESS"));
+  // Cache da área de material, incluindo recortes internos passantes:
+  // dezenas de milhares de layouts de busca usam este valor.
+  const pieceAreas = new Map(pieces.map((p) => [p.id, actualArea(p, settings)]));
+  // Um recorte passante (inclusive furo grande) também pode abrigar peças:
+  // não ativa a busca cara para rebaixos cegos ou operações da Face B.
+  const hasContours = pieces.some((p) => (p.contour?.length ?? 0) >= 3 ||
+    (p.operations.some((op) => op.face !== "BOTTOM" &&
+      (op.type === "INNER_CUT" || op.type === "RECESS" ||
+        (op.diameter !== null && op.diameter > 35.05))) &&
+      throughCutouts(p, settings).length > 0));
   const origin = settings.cnc?.sheetOrigin ?? "bl";
 
   // Peças que não caberiam em nenhuma chapa (nem rotacionadas) → registradas antes.
@@ -546,14 +646,29 @@ function runNestingGroup(
       height: offcut.height - 2 * sheet.margin,
     };
     if (ou.width <= 0 || ou.height <= 0) continue;
-    let best: { s: MaxRectsSheet; rest: Instance[]; used: number } | null = null;
+    // Não repetir apenas o encaixe global: a ordenação da fila influencia
+    // os layouts ordenados, sobretudo quando há retalhos estreitos.
+    let best: { s: MaxRectsSheet; rest: Instance[]; used: number; count: number } | null = null;
     for (const sorter of SORTERS) {
       for (const h of HEURISTICS) {
-        const rest = [...feasible].sort(sorter);
-        const s = packSheet(rest, ou, sheet.gap, h);
-        const used = s.placed.reduce((a, p) => a + p.width * p.height, 0);
-        if (s.placed.length && (!best || used > best.used)) best = { s, rest, used };
+        for (const ordered of [false, true]) {
+          const rest = [...feasible].sort(sorter);
+          const s = ordered
+            ? packSheetOrdered(rest, ou, sheet.gap, h)
+            : packSheet(rest, ou, sheet.gap, h);
+          const used = s.placed.reduce((a, p) => a + p.width * p.height, 0);
+          if (s.placed.length && (!best || used > best.used + 1e-6 ||
+              (Math.abs(used - best.used) <= 1e-6 && s.placed.length > best.count)))
+            best = { s, rest, used, count: s.placed.length };
+        }
       }
+      // Heurística de contato só existe no empacotador ordenado.
+      const rest = [...feasible].sort(sorter);
+      const s = packSheetOrdered(rest, ou, sheet.gap, "CP");
+      const used = s.placed.reduce((a, p) => a + p.width * p.height, 0);
+      if (s.placed.length && (!best || used > best.used + 1e-6 ||
+          (Math.abs(used - best.used) <= 1e-6 && s.placed.length > best.count)))
+        best = { s, rest, used, count: s.placed.length };
     }
     if (best) {
       if (hasContours) best.s.placed = fillByContour(best.rest, orientSheetItems(best.s.placed, offcut.width, offcut.height, origin, pieces), ou, settings, byId, origin);
@@ -580,7 +695,8 @@ function runNestingGroup(
       if (!s.placed.length) break;
       sheets.push(s);
     }
-    const area = (s: MaxRectsSheet) => s.placed.reduce((b, p) => b + p.width * p.height, 0);
+    const area = (s: MaxRectsSheet) => s.placed.reduce((b, p) =>
+      b + (pieceAreas.get(p.pieceId) ?? p.width * p.height), 0);
     const totalUsed = sheets.reduce((a, s) => a + area(s), 0);
     const placedCount = sheets.reduce((a, s) => a + s.placed.length, 0);
     const last = sheets[sheets.length - 1];
@@ -670,6 +786,7 @@ function runNestingGroup(
     if (!trial.length && contourSheets.length && (contourSheets.length < sheetsOut.length || (contourSheets.length === sheetsOut.length && contourSheets[contourSheets.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0) < sheetsOut[sheetsOut.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0)))) {
       sheetsOut.splice(0, sheetsOut.length, ...contourSheets);
     }
+    consolidateContourSheets(sheetsOut, byId, usable, settings, origin);
   }
   const placedIds = new Set([
     ...sheetsOut.flatMap((s) => s.placed.map((p) => p.instanceId)),
@@ -685,7 +802,7 @@ function runNestingGroup(
   onProgress?.(100);
 
   const toSheet = (s: MaxRectsSheet, width: number, height: number, offcutId?: string): NestedSheet => {
-    const usedArea = s.placed.reduce((a, p) => a + (byId.has(p.pieceId) ? actualArea(byId.get(p.pieceId) as Piece) : p.width * p.height), 0);
+    const usedArea = s.placed.reduce((a, p) => a + (pieceAreas.get(p.pieceId) ?? p.width * p.height), 0);
     return {
       index: 0,
       materialIndex: 0,
@@ -709,7 +826,10 @@ function runNestingGroup(
     sheets: nested,
     unplaced,
     totalPieces: nested.reduce((a, s) => a + s.items.length, 0),
-    averageUtilization: nested.length ? nested.reduce((a, s) => a + s.utilization, 0) / nested.length : 0,
+    averageUtilization: nested.length
+      ? nested.reduce((sum, s) => sum + s.usedArea, 0) /
+        Math.max(1, nested.reduce((sum, s) => sum + s.usableArea, 0)) * 100
+      : 0,
     createdAt: new Date().toISOString(),
   };
 }
