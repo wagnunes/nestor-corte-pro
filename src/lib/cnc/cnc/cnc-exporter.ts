@@ -104,8 +104,8 @@ export function exportSheetTap(
   const approval = approvedSheetFace(sheet, pieces, settings);
   // Somente operações da face TOP podem ser emitidas nesta etapa.
   // Face BOTTOM exige transformação física validada e continua bloqueada.
-  const scoped = policy && faceSummary.selectedFace === "TOP"
-    ? filterActiveFacePieces(pieces, "TOP") : pieces;
+  const scoped = policy && faceSummary.selectedFace
+    ? filterActiveFacePieces(pieces, faceSummary.selectedFace) : pieces;
   const mapped = mapSheetOperations(sheet, scoped, settings, cnc);
   const ordered = orderOperations(mapped.ops);
   const counts = { DRILL: 0, BORE: 0, SLOT: 0, CHANNEL: 0, POCKET: 0, MARK: 0, INNER_CUT: 0, OUTER_CUT: 0 };
@@ -139,7 +139,7 @@ export function exportSheetTap(
   } else if (ordered.length) {
     const post = resolved.post;
     filename = policy && faceSummary.selectedFace
-      ? sheetTapName(sheet, post.extension).replace(/\\.[^.]+$/, `_FACE_${faceSummary.selectedFace}.${post.extension}`)
+      ? sheetTapName(sheet, post.extension).replace(/\.[^.]+$/, `_FACE_${faceSummary.selectedFace}.${post.extension}`)
       : sheetTapName(sheet, post.extension);
     try {
       post.setContext?.({ filename, tools: cnc.tools, safeZ: cnc.safeZ, sheet: { width: sheet.width, height: sheet.height, thickness: sheet.thickness }, bounds: boundsOf(ordered, cnc, sheet) });
