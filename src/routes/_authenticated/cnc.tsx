@@ -796,7 +796,7 @@ function CncPage() {
                     onChange={(e) => save({ toolByLayer: { ...cnc.toolByLayer, [layer]: e.target.value === "" ? null : Number(e.target.value) } })}
                   >
                     <option value="">{auto ? `Automático (T${auto.number} · ${auto.description} Ø${auto.diameter})` : d !== null && !(Math.abs(d - 35) <= 0.05 && cnc.hole35Mode !== "DRILL") ? `Sem broca Ø${d} no banco — padrão` : "— padrão por tipo —"}</option>
-                    {cnc.tools.map((t) => <option key={t.number} value={t.number}>T{t.number} · {t.description} Ø{t.diameter}</option>)}
+                    {cnc.tools.filter((t) => d !== null || !/BROCA/i.test(t.description) || cnc.toolByLayer[layer] === t.number).map((t) => <option key={t.number} value={t.number}>T{t.number} · {t.description} Ø{t.diameter}</option>)}
                   </select>
                 </Field>
                 );
@@ -899,7 +899,7 @@ function CncPage() {
               <Field key={k} label={CNC_OP_LABELS[k]}>
                 <select className="w-full rounded border border-input bg-card px-2 py-1 text-sm" value={cnc.toolFor[k] ?? ""} onChange={(e) => save({ toolFor: { ...cnc.toolFor, [k]: e.target.value === "" ? null : Number(e.target.value) } })}>
                   <option value="">— não definida —</option>
-                  {cnc.tools.map((t) => <option key={t.number} value={t.number}>T{t.number} · {t.description} Ø{t.diameter}</option>)}
+                  {cnc.tools.filter((t) => k === "DRILL" || !/BROCA/i.test(t.description) || cnc.toolFor[k] === t.number).map((t) => <option key={t.number} value={t.number}>T{t.number} · {t.description} Ø{t.diameter}</option>)}
                 </select>
               </Field>
             ))}

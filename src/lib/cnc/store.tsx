@@ -10,6 +10,7 @@ import type { Offcut } from "./offcuts";
 import { canPlaceAt, nextAllowedRotation, runNesting } from "./nesting";
 import { orientPieceToGrainY } from "./parser";
 import { actualArea } from "./nesting-shapes";
+import { applyOperationToPieces, type OperationApplyScope } from "./apply-operation-equal-pieces";
 import { specForThickness } from "./import-sheet";
 
 import type { OcrValidationReport } from "./ocr-validation";
@@ -92,6 +93,8 @@ interface Ctx extends State {
   updatePiece: (id: string, patch: Partial<Piece>) => void;
   updateOperation: (pieceId: string, opId: string, patch: Partial<CNCOperation>) => void;
   addOperation: (pieceId: string, op: CNCOperation) => void;
+  /** Adiciona uma operação a uma peça ou a todas as iguais em uma única ação de Desfazer. */
+  addOperationToMatchingPieces: (pieceId: string, op: CNCOperation, scope: OperationApplyScope) => void;
   removeOperation: (pieceId: string, opId: string) => void;
   addPiece: (piece: Piece) => void;
   removePiece: (id: string) => void;
@@ -524,6 +527,19 @@ export function CncProvider({ children }: { children: ReactNode }) {
           ...s,
           pieces: s.pieces.map((p) => (p.id === pieceId ? { ...p, operations: [...p.operations, op] } : p)),
           nestingStale: s.nesting !== null,
+        };
+      }),
+    addOperationToMatchingPieces: (pieceId, op, scope) =>
+      setState((s) => {
+        const result = applyOperationToPieces(s.pieces, pieceId, op, scope, () => `manual_op_${crypto.randomUUID()}`);
+        if (result.added === 0) return s;
+        pushUndo(s); // uma transação para todas as peças iguais
+        return {
+          ...s,
+          pieces: result.pieces,
+          nestingStale: s.nesting !== null,
+          exportUnlocked: false,
+          exportUnlockReason: "",
         };
       }),
     removeOperation: (pieceId, opId) =>

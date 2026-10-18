@@ -7,7 +7,7 @@ import { pieceContourProblem } from "../nesting-shapes";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
 import { sheetName } from "../sheet-naming";
 import { circlePath, lineMarkPath, offsetClearPaths, polygonOffsetPath, rectClearPaths, rectOutsidePath } from "./geometry-parser";
-import { ToolManager, autoToolForLayer, resolveHole35Tool } from "./tool-manager";
+import { ToolManager, autoToolForLayer, isDrillTool, resolveHole35Tool } from "./tool-manager";
 import type { CncIssue, CncOpKind, CncOperation, CncSettings, Pt } from "./types";
 
 export interface MapResult {
@@ -102,6 +102,10 @@ export function mapSheetOperations(
       issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem ferramenta configurada válida.`, ...ref });
       return;
     }
+    if (kind !== "DRILL" && isDrillTool(tool)) {
+      issues.push({ level: "ERROR", message: `${piece.code}: T${tool.number} ${tool.description} é broca e não pode fazer ${kind} (${layer}). Escolha uma fresa.`, ...ref });
+      return;
+    }
     if (depth === null || !Number.isFinite(depth) || !(depth > 0)) {
       issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem profundidade definida.`, ...ref });
       return;
@@ -114,6 +118,10 @@ export function mapSheetOperations(
     const g = build(tool.diameter);
     if (typeof g === "string") {
       issues.push({ level: "ERROR", message: `${piece.code}: ${g}`, ...ref });
+      return;
+    }
+    if (kind === "DRILL" && isDrillTool(tool) && g.diameter != null && Math.abs(g.diameter - tool.diameter) > 0.05) {
+      issues.push({ level: "ERROR", message: `${piece.code}: broca T${tool.number} Ø${tool.diameter} não corresponde ao furo Ø${g.diameter} (${layer}).`, ...ref });
       return;
     }
     ops.push({ id: `op${++seq}`, instanceId: placed.instanceId, kind, layer, tool: tool.number, depth, zCut, ...ref, ...g });

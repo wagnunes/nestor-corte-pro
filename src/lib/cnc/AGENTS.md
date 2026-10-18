@@ -37,3 +37,4 @@
 - Importação F4G (`f4g-import.ts`): G2.3/G3.3 = arco por 3 pontos (U/V passagem, sentido pelo ponto); G100 passante que envolve a caixa l×h (±2 mm) vira `piece.contour`, não INNER_CUT — nunca inventa forma.
 
 - Política simplificada de faces: Face A = TOP, Face B = BOTTOM. Somente operações A entram em CNC TAP/DXF/nesting 2D, plano e representação 3D; B é descartada da fabricação sem eliminar os dados originais importados. Não há seleção, virada de chapa nem segunda programação. Operações sem face (unknown) mantêm comportamento legado, requerendo conferência humana. Gate valida apenas operações ativas da face A; contorno exterior e cortes de sobra permanecem obrigatórios.
+- Brocas (descrição com BROCA) só fazem DRILL; o mapper bloqueia qualquer outra operação e o exportador rejeita movimento XY de broca dentro do material — impede quebra de broca na máquina.

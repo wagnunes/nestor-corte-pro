@@ -29,7 +29,7 @@ export const Route = createFileRoute("/_authenticated/pecas_/editar/$pieceId")({
 
 function PieceEditorPage() {
   const { pieceId } = Route.useParams();
-  const { pieces, updatePiece, updateOperation, addOperation, removeOperation, removePiece } = useCnc();
+  const { pieces, updatePiece, updateOperation, addOperationToMatchingPieces, removeOperation, removePiece, canUndo, undo } = useCnc();
   const piece = pieces.find((p) => p.id === pieceId) ?? null;
 
   const [waiting, setWaiting] = useState(true);
@@ -67,20 +67,27 @@ function PieceEditorPage() {
             {fmt(piece.width)} × {fmt(piece.height)} mm · {piece.material}
           </p>
         </div>
-        <button
-          onClick={() => downloadBlob(generatePieceDxf(piece), `PECA_${piece.code}.dxf`, "application/dxf")}
-          className="rounded border border-border bg-card px-3 py-1.5 text-xs hover:bg-secondary"
-        >
-          Exportar DXF da peça
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={!canUndo} onClick={undo}
+            className="rounded border border-border bg-card px-3 py-1.5 text-xs hover:bg-secondary disabled:opacity-40">
+            Desfazer última edição
+          </button>
+          <button
+            onClick={() => downloadBlob(generatePieceDxf(piece), `PECA_${piece.code}.dxf`, "application/dxf")}
+            className="rounded border border-border bg-card px-3 py-1.5 text-xs hover:bg-secondary"
+          >
+            Exportar DXF da peça
+          </button>
+        </div>
       </header>
       <div className="grid gap-4 lg:grid-cols-[1fr_420px]">
         <div className="space-y-4">
           <PieceViewer piece={piece} emphasis />
           <OperationsPanel
             piece={piece}
+            pieces={pieces}
             onUpdate={(opId, patch) => updateOperation(piece.id, opId, patch)}
-            onAdd={(op) => addOperation(piece.id, op)}
+            onAdd={(op, scope) => addOperationToMatchingPieces(piece.id, op, scope)}
             onRemove={(opId) => removeOperation(piece.id, opId)}
           />
         </div>
