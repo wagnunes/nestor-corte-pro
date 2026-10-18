@@ -5,6 +5,7 @@ import { exportSheetTap } from "./cnc-exporter";
 import { mapSheetOperations } from "./operation-mapper";
 import { pieceContourProblem, throughCutouts } from "../nesting-shapes";
 import { validateProject } from "../validation";
+import { generatePieceDxf, analyzeFullPlanDxfDepth } from "../dxf";
 import type { CNCOperation, NestedSheet, Piece, ProjectSettings } from "../types";
 
 function fixture() {
@@ -159,6 +160,24 @@ describe("regressão geométrica de usinagem CNC", () => {
     expect(result.ops.some((o) => o.operationId === "face-a")).toBe(true);
     expect(result.ops.some((o) => o.operationId === "face-b")).toBe(false);
     expect(piece.operations.find((o) => o.id === "face-b")?.face).toBe("BOTTOM");
+  });
+
+  it("não desenha nem valida operação B descartada em DXF, nesting ou relatórios", () => {
+    const { settings, piece, sheet } = fixture();
+    piece.operations = [
+      { ...hole(piece, 8, 10), id: "A", face: "TOP", x: 80 },
+      { ...hole(piece, 60, null), id: "B", face: "BOTTOM", x: 120 },
+    ];
+    const isolated = generatePieceDxf(piece);
+    const onlyA = generatePieceDxf({ ...piece, operations: piece.operations.filter((o) => o.face === "TOP") });
+    expect(isolated).toBe(onlyA);
+    expect(throughCutouts({ ...piece, operations: [{ ...hole(piece, 60, 18, "THROUGH_HOLE"), face: "BOTTOM" }] }, settings)).toEqual([]);
+    const report = analyzeFullPlanDxfDepth([sheet], [piece], settings);
+    expect(report.missingDepthOperations.find((o) => o.operationId === "B")).toBeUndefined();
+    expect(validateProject([piece], settings, [], null).issues.some((i) => i.operationId === "B")).toBe(false);
+    const result = exportSheetTap(sheet, [piece], settings);
+    expect(result.text).not.toBeNull();
+    expect(result.ops.some((op) => op.operationId === "B")).toBe(false);
   });
 
   it("peça 14635: percurso L reproduz as coordenadas do TAP fornecido sem duplicar o perfil", () => {
