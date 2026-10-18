@@ -119,8 +119,8 @@ describe("Peça 14633 — contorno real e operações em uma mesma projeção", 
     const full = generateSheetDxf(sheet, [pieces], settings);
     const alone = generatePieceDxf(pieces);
     // As camadas existem na tabela de definição, mas não têm ENTIDADES CNC.
-    expect(full).not.toMatch(/\n0\n(?:POLYLINE|ARC)\n8\n04_CANAIS\n/);
-    expect(alone).not.toMatch(/\n0\n(?:POLYLINE|ARC)\n8\n04_CANAIS\n/);
+    expect(full).not.toMatch(/\r?\n0\r?\n(?:POLYLINE|ARC)\r?\n8\r?\n04_CANAIS\r?\n/);
+    expect(alone).not.toMatch(/\r?\n0\r?\n(?:POLYLINE|ARC)\r?\n8\r?\n04_CANAIS\r?\n/);
     const markup = renderToStaticMarkup(createElement(PieceViewer, { piece: pieces, emphasis: true }));
     expect(markup).toContain("0 rasgos · Face A");
     expect(markup).toContain("2 operações Face B ignoradas");
@@ -141,8 +141,8 @@ describe("Peça 14633 — contorno real e operações em uma mesma projeção", 
       thickness: 25, material: pieces.material,
     } };
     for (const dxf of [generatePieceDxf(pieces), generateSheetDxf(sheet, [pieces], settings)]) {
-      expect((dxf.match(/\n0\nPOLYLINE\n8\n04_CANAIS\n/g) ?? []).length).toBe(4);
-      expect((dxf.match(/\n0\nARC\n8\n04_CANAIS\n/g) ?? []).length).toBe(4);
+      expect((dxf.match(/\r?\n0\r?\nPOLYLINE\r?\n8\r?\n04_CANAIS\r?\n/g) ?? []).length).toBe(4);
+      expect((dxf.match(/\r?\n0\r?\nARC\r?\n8\r?\n04_CANAIS\r?\n/g) ?? []).length).toBe(4);
     }
     const markup = renderToStaticMarkup(createElement(PieceViewer, { piece: pieces, emphasis: true }));
     expect(markup).toContain("2 rasgos · Face A");
