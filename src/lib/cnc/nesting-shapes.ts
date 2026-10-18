@@ -73,10 +73,30 @@ export function cutoutContours(piece: Piece, item: PlacedPiece, settings: Projec
   return throughCutouts(piece, settings).map((points) => points.map((p) => toSheet(item, piece, p.x, p.y)));
 }
 
-export function actualArea(piece: Piece): number {
+/**
+ * Área física real: contorno externo menos vazios passantes válidos.
+ * Sem settings preserva o cálculo legado (área do contorno), para chamadas
+ * que ainda não possuem os parâmetros de fabricação.
+ * Não desconta cavidades cegas nem operações da Face B.
+ */
+export function actualArea(piece: Piece, settings?: ProjectSettings): number {
   const w = piece.width ?? 0, h = piece.height ?? 0;
-  const outer = piece.contour && validPolygon(piece.contour) ? Math.abs(Clipper.Clipper.Area(path(piece.contour))) / (SCALE * SCALE) : w * h;
-  return Math.min(w * h, outer);
+  if (!(w > 0 && h > 0)) return 0;
+  const outer = piece.contour && validPolygon(piece.contour)
+    ? piece.contour : rect(0, 0, w, h);
+  const exteriorArea = Math.abs(Clipper.Clipper.Area(path(outer))) / (SCALE * SCALE);
+  if (!settings) return Math.min(w * h, exteriorArea);
+  const holes = throughCutouts(piece, settings);
+  if (!holes.length) return Math.min(w * h, exteriorArea);
+  const c = new Clipper.Clipper();
+  c.AddPath(path(outer), Clipper.PolyType.ptSubject, true);
+  c.AddPaths(holes.map(path), Clipper.PolyType.ptClip, true);
+  const result: Clipper.Paths = [];
+  c.Execute(Clipper.ClipType.ctDifference, result, Clipper.PolyFillType.pftNonZero, Clipper.PolyFillType.pftNonZero);
+  // Área assinada: polígonos internos possuem orientação oposta. Somar
+  // valores absolutos individualmente contabilizaria os furos como material!
+  const solidArea = Math.abs(result.reduce((sum, p) => sum + Clipper.Clipper.Area(p), 0)) / (SCALE * SCALE);
+  return Math.max(0, Math.min(w * h, solidArea));
 }
 
 type Shape = { outer: Clipper.Path; holes: Clipper.Paths };
