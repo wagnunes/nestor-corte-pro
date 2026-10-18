@@ -41,6 +41,7 @@ export function throughCutouts(piece: Piece, settings: ProjectSettings): Point[]
   const depth = piece.thickness;
   if (!depth || depth <= 0) return [];
   return piece.operations.flatMap((op) => {
+    if (op.face === "BOTTOM") return []; // Face B descartada não cria vazio físico para nesting.
     let points: Point[] = [];
     if (isLargeHoleCut(op) && op.x !== null && op.y !== null && op.diameter !== null) {
       // Um furo cego nunca produz um vazio disponível para encaixar outra peça.
