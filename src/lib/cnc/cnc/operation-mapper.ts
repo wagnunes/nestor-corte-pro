@@ -2,6 +2,7 @@
 import { buildHoleLayerMap, isLargeHoleCut, layerNameForOperation, OFFCUT_LAYER, throughCutDepth, toSheet } from "../dxf";
 import { detectOffcuts } from "../offcuts";
 import { decodePoints } from "../geometry";
+import { pieceContourProblem } from "../nesting-shapes";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
 import { sheetName } from "../sheet-naming";
 import { circlePath, lineMarkPath, offsetClearPaths, polygonOffsetPath, rectClearPaths, rectOutsidePath } from "./geometry-parser";
@@ -68,8 +69,11 @@ export function mapSheetOperations(
   if (!(sheet.width > 0 && sheet.height > 0)) issues.push({ level: "ERROR", message: "Dimensões da chapa inválidas." });
   if (!(cnc.safeZ > surfaceZ)) issues.push({ level: "ERROR", message: `Altura de segurança Z${cnc.safeZ} não está acima da chapa (${surfaceZ} mm).` });
 
-  // Compensação para dentro no recorte interno (padrão 3 mm), independente do raio da fresa.
-  const innerOffset = Number.isFinite(cnc.innerCutOffset) && cnc.innerCutOffset > 0 ? cnc.innerCutOffset : 3;
+  // Centro da fresa = raio real da ferramenta + sobremetal opcional (legado de 3 mm é ignorado).
+  const allowance = cnc.innerCutStockAllowance ?? 0;
+  if (!Number.isFinite(allowance) || allowance < 0)
+    issues.push({ level: "ERROR", message: "Sobremetal de recorte interno inválido (deve ser ≥ 0 mm)." });
+  const innerRadius = (toolD: number) => toolD / 2 + allowance;
 
   let seq = 0;
 
@@ -97,7 +101,7 @@ export function mapSheetOperations(
       issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem ferramenta configurada válida.`, ...ref });
       return;
     }
-    if (depth === null || !(depth > 0)) {
+    if (depth === null || !Number.isFinite(depth) || !(depth > 0)) {
       issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem profundidade definida.`, ...ref });
       return;
     }
@@ -130,20 +134,48 @@ export function mapSheetOperations(
       }
       let kind = kindOf(op);
       if (!kind) continue;
+      const thickness = piece.thickness;
+      // Recortes internos parciais são bolsões, jamais percursos de corte passante.
+      if (kind === "INNER_CUT" && op.depth !== null && thickness !== null && op.depth < thickness - 0.01)
+        kind = "POCKET";
       const poly = decodePoints(op.metadata?.["points"]);
 
-      // Furo maior que Ø35 = recorte circular passante, antes do corte externo.
+      // Furos Ø>35: cegos esvaziam o pocket somente até seu Z; passantes viram INNER_CUT.
+      // A profundidade declarada NUNCA é substituída automaticamente pela espessura.
       if (kind === "DRILL" && isLargeHoleCut(op) && op.diameter !== null && op.x !== null && op.y !== null) {
         const c = map(op.x, op.y);
         const d = op.diameter;
-        const full = throughCutDepth(piece, settings);
-        if (op.depth !== null && full !== null && op.depth < full - 0.01)
-          issues.push({ level: "WARNING", message: `${piece.code}: furo Ø${d} com profundidade ${op.depth} mm será cortado como recorte passante (furos acima de Ø35).`, pieceCode: piece.code, operationId: op.id });
-        push("INNER_CUT", placed, piece, op, full, () => {
-          const r = d / 2 - innerOffset;
-          if (r < 0.05) return `furo Ø${d} pequeno demais para a folga do recorte.`;
-          return { diameter: null, paths: [circlePath(c.x, c.y, r)], nominalPaths: [circlePath(c.x, c.y, d / 2)] };
-        }, true);
+        const depth = op.depth;
+        const thickness = piece.thickness;
+        if (depth === null || !Number.isFinite(depth) || depth <= 0 ||
+            thickness === null || !Number.isFinite(thickness) || thickness <= 0) {
+          issues.push({ level: "ERROR", message: `${piece.code}: furo Ø${d} exige profundidade e espessura reais válidas.`, pieceCode: piece.code, operationId: op.id });
+          continue;
+        }
+        const through = depth >= thickness - 0.01;
+        if ((op.type === "THROUGH_HOLE" && !through) || (op.type === "BLIND_HOLE" && through)) {
+          issues.push({ level: "ERROR", message: `${piece.code}: tipo de furo incompatível com profundidade ${depth} mm e espessura ${thickness} mm.`, pieceCode: piece.code, operationId: op.id });
+          continue;
+        }
+        if (through) {
+          push("INNER_CUT", placed, piece, op, depth, (toolD) => {
+            const r = d / 2 - innerRadius(toolD);
+            if (r <= 0.05) return `furo Ø${d} não comporta fresa Ø${toolD} com sobremetal ${allowance} mm.`;
+            return { diameter: null, paths: [circlePath(c.x, c.y, r)], nominalPaths: [circlePath(c.x, c.y, d / 2)] };
+          }, depth <= thickness + 0.01);
+        } else {
+          push("POCKET", placed, piece, op, depth, (toolD) => {
+            const radius = d / 2 - allowance;
+            const pts = Array.from({ length: 128 }, (_, i) => ({
+              x: c.x + radius * Math.cos((i / 128) * 2 * Math.PI),
+              y: c.y + radius * Math.sin((i / 128) * 2 * Math.PI),
+            }));
+            const paths = radius > toolD / 2 ? offsetClearPaths(pts, toolD, cnc.pocketClimb ?? true) : null;
+            return paths
+              ? { diameter: null, paths, nominalPaths: [circlePath(c.x, c.y, d / 2)] }
+              : `furo cego Ø${d} não comporta pocket com fresa Ø${toolD}.`;
+          });
+        }
         continue;
       }
       if (kind === "DRILL" && op.diameter !== null && op.x !== null && op.y !== null) {
@@ -205,10 +237,10 @@ export function mapSheetOperations(
           continue;
         }
         push(kind, placed, piece, op, op.depth, (toolD) => {
-          const off = kind === "INNER_CUT" ? innerOffset : toolD / 2;
+          const off = kind === "INNER_CUT" ? innerRadius(toolD) : toolD / 2;
           const path = polygonOffsetPath(pts, off, outward);
           return path ? { diameter: null, paths: [path], ...(kind === "INNER_CUT" ? { nominalPaths: [polygonPath(pts)] } : {}) } : "polígono inválido.";
-        }, kind === "OUTER_CUT" || kind === "INNER_CUT");
+        }, (kind === "OUTER_CUT" || kind === "INNER_CUT") && op.depth !== null && piece.thickness !== null && op.depth <= piece.thickness + 0.01 && op.depth >= piece.thickness - 0.01);
         continue;
       }
 
@@ -228,15 +260,15 @@ export function mapSheetOperations(
       }
       if (kind === "INNER_CUT") {
         const pts: Pt[] = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
-        push("INNER_CUT", placed, piece, op, op.depth, () => {
-          const path = polygonOffsetPath(pts, innerOffset, false);
+        push("INNER_CUT", placed, piece, op, op.depth, (toolD) => {
+          const path = polygonOffsetPath(pts, innerRadius(toolD), false);
           return path ? { diameter: null, paths: [path], nominalPaths: [polygonPath(pts)] } : "recorte inválido.";
-        }, true);
+        }, op.depth !== null && piece.thickness !== null && Math.abs(op.depth - piece.thickness) <= 0.01);
         continue;
       }
 
       if (kind === "OUTER_CUT") {
-        push("OUTER_CUT", placed, piece, op, op.depth, (toolD) => ({ diameter: null, paths: [rectOutsidePath(x0, y0, x1, y1, toolD / 2)] }), true);
+        push("OUTER_CUT", placed, piece, op, op.depth, (toolD) => ({ diameter: null, paths: [rectOutsidePath(x0, y0, x1, y1, toolD / 2)] }), op.depth !== null && piece.thickness !== null && Math.abs(op.depth - piece.thickness) <= 0.01);
         continue;
       }
       push(kind, placed, piece, op, op.depth, (toolD) => {
@@ -251,8 +283,13 @@ export function mapSheetOperations(
     // Corte total da peça (01_CORTE)
     const cutDepth = throughCutDepth(piece, settings);
     const contour = piece.contour;
+    const contourProblem = pieceContourProblem(piece);
+    if (contourProblem) {
+      issues.push({ level: "ERROR", message: `${piece.code}: ${contourProblem.message}`, pieceCode: piece.code });
+      continue;
+    }
     push("OUTER_CUT", placed, piece, null, cutDepth, (toolD) => {
-      if (contour && contour.length >= 3) {
+      if (contour != null) {
         const path = polygonOffsetPath(contour.map((p) => map(p.x, p.y)), toolD / 2, true);
         return path ? { diameter: null, paths: [path] } : "contorno inválido.";
       }
