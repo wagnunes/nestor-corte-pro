@@ -67,6 +67,7 @@ export function buildNestingPieceGeometry(piece: Piece, item: PlacedPiece, setti
   const through = cutoutContours(piece, item, settings).map(path);
   const cavities: { points: Point[]; bottom: number; top: number }[] = [];
   for (const op of piece.operations) {
+    if (op.face === "BOTTOM") continue; // Face B descartada da fabricação.
     // Furos grandes só são vazios no nesting quando atravessam a espessura real.
     // Furos grandes cegos devem gerar uma cavidade com piso, como seu TAP POCKET.
     if (!["02_FUROS", "03_RASGOS", "04_CANAIS", "10_POCKETS", "05_RECORTES"].includes(layerForOperation(op.type))) continue;
