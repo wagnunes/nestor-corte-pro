@@ -49,7 +49,8 @@ describe("regressão geométrica de usinagem CNC", () => {
     expect(op?.kind).toBe("POCKET");
     expect(op?.depth).toBe(10);
     expect(op?.zCut).toBe(8);
-    expect(op?.paths.length).toBeGreaterThan(1);
+    expect(op?.paths.length).toBeGreaterThan(0);
+    expect(op?.paths[0]?.segs.length).toBeGreaterThan(30);
     expect(throughCutouts(piece, settings)).toEqual([]);
   });
 
