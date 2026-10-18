@@ -20,7 +20,7 @@ export function drillLateralMoveIssues(moves: CncMove[], cnc: CncSettings, surfa
   let px: number | undefined, py: number | undefined;
   for (const m of moves) {
     const x = m.x ?? px, y = m.y ?? py;
-    if (m.g !== "G00" && drills.has(m.tool) && "z" in m && m.z !== undefined && m.z < surfaceZ - 0.01 &&
+    if (m.g !== "G00" && drills.has(m.tool) && "z" in m && m.z != null && m.z < surfaceZ - 0.01 &&
         px !== undefined && py !== undefined && x !== undefined && y !== undefined &&
         Math.hypot(x - px, y - py) > 0.001) bad.add(m.tool);
     px = x; py = y;
