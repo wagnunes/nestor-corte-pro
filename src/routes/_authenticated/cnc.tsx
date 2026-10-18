@@ -6,7 +6,7 @@ import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineB
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, Printer, Ruler, Save, Settings2, TextCursorInput, Trash2, TrendingUp, Upload, Wrench } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
-import { openPieceEditor, useCnc } from "@/lib/cnc/store";
+import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { estimateMachining, formatDuration, preflightChecks, preflightStatus } from "@/lib/cnc/cnc/preflight";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
@@ -1011,14 +1011,7 @@ function CncPage() {
                     {r.text ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0" />}
                     {r.text ? "Aprovado para exportação" : "Exportação bloqueada"}
                   </p>
-                  {r.issues.length > 0 && <ul className="mt-2 space-y-1 break-words text-xs">{r.issues.map((i, k) => {
-                    const affected = i.pieceCode ? pieces.find((p) => p.code === i.pieceCode) : null;
-                    const bottomFace = i.level === "ERROR" && i.message.includes("face inferior");
-                    return <li key={k}>
-                      {i.level === "ERROR" ? "ERRO" : "AVISO"}: {i.message}
-                      {bottomFace && affected && <button type="button" onClick={() => openPieceEditor(affected.id)} className="ml-2 rounded border border-warning/50 px-2 py-0.5 font-semibold text-warning hover:bg-warning/10">Revisar face da peça {affected.code}</button>}
-                    </li>;
-                  })}</ul>}
+                  {r.issues.length > 0 && <ul className="mt-2 space-y-1 break-words text-xs">{r.issues.map((i, k) => <li key={k}>{i.level === "ERROR" ? "ERRO" : "AVISO"}: {i.message}</li>)}</ul>}
                 </div>
               </div>
             } />
