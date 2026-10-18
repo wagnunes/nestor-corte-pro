@@ -5,6 +5,7 @@
  */
 import { analyzeFullPlanDxfDepth, isLargeHoleCut, throughCutDepth } from "./dxf";
 import { validateProject } from "./validation";
+import { machiningFaceAPieces } from "./active-face";
 import type { AuditReport, NestedSheet, NestingResult, Piece, ProjectSettings, Tool } from "./types";
 
 export interface ManufacturingBlocker {
@@ -40,13 +41,15 @@ export function evaluateManufacturingGate(input: ManufacturingGateInput): Manufa
   if (input.ocrBlocked) add("OCR_BLOCKED", "A conferência de dimensões após OCR identificou inconsistências críticas.");
   if (input.audit?.critical) add("AUDIT_LOSS", "A auditoria identificou perda de peças ou operações entre importação e processamento.");
 
-  const validation = validateProject(pieces, settings, input.tools ?? [], nesting);
+  // Validar operações da Face A sem deixar problemas exclusivos da Face B bloquear a fabricação.
+  const faceAPieces = machiningFaceAPieces(pieces);
+  const validation = validateProject(faceAPieces, settings, input.tools ?? [], nesting);
   for (const issue of validation.issues) {
     if (issue.severity === "CRITICAL" || issue.severity === "ERROR") add(issue.code, issue.message);
   }
 
   // Regra de furos Ø>35: cegos são pockets; passantes exigem profundidade real.
-  for (const piece of pieces) {
+  for (const piece of faceAPieces) {
     for (const op of piece.operations) {
       if (!isLargeHoleCut(op)) continue;
       if (op.depth === null || !Number.isFinite(op.depth) || op.depth <= 0 ||
@@ -97,7 +100,7 @@ export function evaluateManufacturingGate(input: ManufacturingGateInput): Manufa
           Number.isFinite(settings.operatorCutDepth) && settings.operatorCutDepth > 0)) {
         add("CUT_DEPTH_MISSING", "Profundidade de corte total não informada pelo operador.");
       }
-      const preview = analyzeFullPlanDxfDepth(nesting.sheets, pieces, settings);
+      const preview = analyzeFullPlanDxfDepth(nesting.sheets, faceAPieces, settings);
       for (const op of preview.missingDepthOperations) {
         add("OP_DEPTH_MISSING", "Peça " + op.pieceCode + ": operação " + op.operationId + " sem profundidade no DXF.");
       }
