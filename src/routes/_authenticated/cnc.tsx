@@ -939,6 +939,12 @@ function CncPage() {
               <button type="button" disabled={!r.text || !manufacturingGate.canExport} onClick={() => { if (!r.text || !manufacturingGate.canExport) return; downloadBlob(r.text, r.filename); toast.success(`${r.filename} exportado`); }} className="flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40">
               <Download className="size-4" /> EXPORTAR TAP
               </button>
+              {r.faceAudit && r.text && (
+                <button type="button" onClick={() => downloadBlob(JSON.stringify(r.faceAudit, null, 2), r.filename.replace(/\.[^.]+$/, ".faces.json"), "application/json")}
+                  className="flex h-8 items-center gap-1.5 rounded border border-input px-3 text-xs font-semibold" title="Operações incluídas, pendentes ou dispensadas">
+                  <Download className="size-3.5" /> Relatório de faces
+                </button>
+              )}
               {results.length > 1 && (
               <button type="button" disabled={!manufacturingGate.canExport || results.some((x) => !x.text)} onClick={async () => { if (!manufacturingGate.canExport) return; const z = await buildAllTapsZip(results); if (z) downloadBlob(z, "CHAPAS_TAP.zip"); }} className="flex h-8 items-center gap-1.5 rounded border border-border bg-card px-3 text-sm font-medium hover:bg-secondary disabled:opacity-40">
                 <Download className="size-4" /> Exportar todas (ZIP)
