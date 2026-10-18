@@ -3,6 +3,7 @@ import { sheetName } from "./sheet-naming";
 import type { Issue, NestingResult, PlacedPiece, Severity, SheetSpec, ValidationStatus } from "./types";
 import type { Piece, ProjectSettings } from "./types";
 import { shapesClear, shapeWithinSheet } from "./nesting-shapes";
+import { gapForSheet } from "./import-sheet";
 
 export const REQUIRED_GAP_MM = 7;
 export const REQUIRED_MARGIN_MM = 15;
@@ -51,6 +52,10 @@ export function validateNestingClearances(
 
   if (nesting) {
     for (const sheet of nesting.sheets) {
+      // Compara com a folga REAL desta espessura, não só com o mínimo fixo.
+      // O usuário pode configurar um GAP > 7 e chapas grossas podem usar thickGap.
+      const requiredGap = Math.max(REQUIRED_GAP_MM, gapForSheet(sheetSpec, sheet.thickness));
+      const requiredMargin = Math.max(REQUIRED_MARGIN_MM, sheetSpec.margin);
       for (const item of sheet.items) {
         const left = item.x;
         const bottom = item.y;
@@ -58,15 +63,15 @@ export function validateNestingClearances(
         const top = sheet.height - (item.y + item.height);
         const minimum = Math.min(left, bottom, right, top);
         const piece = byId.get(item.pieceId);
-        if (piece && !shapeWithinSheet(item, piece, sheet.width, sheet.height, REQUIRED_MARGIN_MM)) {
+        if (piece && !shapeWithinSheet(item, piece, sheet.width, sheet.height, requiredMargin)) {
           add("SHEET_MARGIN_CONFLICT", `${sheetName(sheet)}: peça ${item.code} ultrapassa a margem mínima.`, [item.instanceId]);
           continue;
         }
         if (piece) continue;
-        if (minimum < REQUIRED_MARGIN_MM - EPS) {
+        if (minimum < requiredMargin - EPS) {
           add(
             "SHEET_MARGIN_CONFLICT",
-            `${sheetName(sheet)}: peça ${item.code} (${item.copyIndex}) está a ${Math.max(0, minimum).toFixed(2)} mm da borda; mínimo ${REQUIRED_MARGIN_MM} mm.`,
+            `${sheetName(sheet)}: peça ${item.code} (${item.copyIndex}) está a ${Math.max(0, minimum).toFixed(2)} mm da borda; mínimo ${requiredMargin} mm.`,
             [item.instanceId],
           );
         }
@@ -79,14 +84,14 @@ export function validateNestingClearances(
           if (!a || !b) continue;
           const pa = byId.get(a.pieceId), pb = byId.get(b.pieceId);
           if (pa && pb && settings
-            ? shapesClear(a, pa, b, pb, settings, REQUIRED_GAP_MM - EPS)
-            : !piecesViolateGap(a, b, REQUIRED_GAP_MM)) continue;
+            ? shapesClear(a, pa, b, pb, settings, requiredGap - EPS)
+            : !piecesViolateGap(a, b, requiredGap)) continue;
           const gapX = axisGap(a.x, a.width, b.x, b.width);
           const gapY = axisGap(a.y, a.height, b.y, b.height);
           const measured = Math.max(gapX, gapY);
           add(
             "PIECE_GAP_CONFLICT",
-            `${sheetName(sheet)}: GAP entre ${a.code} (${a.copyIndex}) e ${b.code} (${b.copyIndex}) é ${measured.toFixed(2)} mm; mínimo ${REQUIRED_GAP_MM} mm.`,
+            `${sheetName(sheet)}: GAP entre ${a.code} (${a.copyIndex}) e ${b.code} (${b.copyIndex}) é ${measured.toFixed(2)} mm; mínimo ${requiredGap} mm.`,
             [a.instanceId, b.instanceId],
           );
         }
