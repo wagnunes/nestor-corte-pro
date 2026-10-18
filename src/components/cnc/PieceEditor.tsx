@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { decodePoints, fmt, type Point } from "@/lib/cnc/geometry";
 import type { CNCOperation, Face, GrainDirection, OperationType, Piece } from "@/lib/cnc/types";
 import { buildTapeRegistry, distinctTapes, pieceTapes, EDGE_LABEL, DEFAULT_TAPE_COLOR } from "@/lib/cnc/tapes";
 import { matchingPieces, previewOperationApplication, type OperationApplyScope } from "@/lib/cnc/apply-operation-equal-pieces";
+import { createPieceViewerTransform, grooveCenterline } from "@/lib/cnc/piece-viewer-geometry";
+export { localOuterContour } from "@/lib/cnc/piece-viewer-geometry";
 
 const GROOVE_TYPES: OperationType[] = ["SLOT", "CHANNEL", "RECESS", "POCKET"];
 const HOLE_TYPES: OperationType[] = ["HOLE", "THROUGH_HOLE", "BLIND_HOLE", "DRILLING", "HINGE", "MINIFIX", "DOWEL"];
@@ -45,16 +47,6 @@ function localThroughCutouts(piece: Piece): Point[][] {
   });
 }
 
-/** Contorno externo real da peça (coordenadas locais); null = usar retângulo. */
-export function localOuterContour(piece: Piece): Point[] | null {
-  const points = piece.contour;
-  const w = piece.width, h = piece.height;
-  if (!points || points.length < 3 || points.length > 2000 || !w || !h) return null;
-  if (!points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))) return null;
-  if (points.some((p) => p.x < -0.01 || p.y < -0.01 || p.x > w + 0.01 || p.y > h + 0.01)) return null;
-  return points;
-}
-
 type ViewState = { k: number; x: number; y: number };
 const FIT: ViewState = { k: 1, x: 0, y: 0 };
 
@@ -63,6 +55,7 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
   const [showHoles, setShowHoles] = useState(true);
   const [showGrooves, setShowGrooves] = useState(true);
   const [showGrid, setShowGrid] = useState(true);
+  const gridClipId = useId();
   const [view, setView] = useState<ViewState>(FIT);
   const frameRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef(view);
@@ -105,7 +98,8 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
     });
   };
 
-  if (!w || !h || w <= 0 || h <= 0) {
+  const geometry = createPieceViewerTransform(piece);
+  if (!geometry) {
     return (
       <section className="panel p-4">
         <h2 className="tech-label mb-2">Visualização — {piece.code}</h2>
@@ -114,12 +108,12 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
     );
   }
 
-  // canvas interno: largura fixa 1000 unidades, altura proporcional + moldura de cotas
-  const cw = 1000;
-  const ch = Math.max(80, Math.round((h / w) * cw));
+  // Todas as geometrias usam a MESMA projeção do contorno real (mm -> SVG).
+  // Canais fora da região física seguem VISÍVEIS: não aplicamos o filtro do item 4.
+  const cw = geometry.width;
+  const ch = geometry.height;
   const pad = 56;
-  const u = cw / w; // unidades por mm
-  const sy = (y: number) => ch - y * u; // origem inferior-esquerda -> SVG
+  const u = geometry.scale;
   const edges = piece.edgeBanding;
   const tapes = pieceTapes(piece);
   const tapeReg = buildTapeRegistry([piece]);
@@ -134,10 +128,9 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
   const holes = piece.operations.filter((o) => isHole(o.type));
   const grooves = piece.operations.filter((o) => isGroove(o.type));
 
-  const outer = localOuterContour(piece);
+  const outer = geometry.realContour ? geometry.contour : null;
   const cutouts = localThroughCutouts(piece);
-  const toPath = (points: Point[]) =>
-    points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x * u} ${sy(p.y)}`).join(" ") + " Z";
+  const toPath = geometry.path;
   const bodyFill = emphasis ? "color-mix(in oklab, var(--color-foreground) 9%, var(--color-card))" : "var(--color-secondary)";
 
   return (
@@ -216,6 +209,9 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
             role="img"
             aria-label={`Croqui da peça ${piece.code}`}
           >
+            <defs>
+              <clipPath id={gridClipId}><path d={toPath(geometry.contour)} /></clipPath>
+            </defs>
             {/* corpo da peça: contorno real do DXF ou retângulo (fallback) */}
             {outer ? (
               <path d={toPath(outer)} fill={bodyFill} opacity={emphasis ? 1 : 0.65} />
@@ -234,13 +230,15 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
               <path key={`cut${i}`} d={toPath(points)} fill="var(--color-card)" stroke="currentColor" strokeWidth={1.5} strokeDasharray="8 5" opacity={0.95} />
             ))}
             {showGrid && (
-              <g stroke="currentColor" strokeWidth={0.8} opacity={emphasis ? 0.32 : 0.18}>
-                {gridLinesX.map((v) => (
-                  <line key={`gx${v}`} x1={v * u} y1={0} x2={v * u} y2={ch} />
-                ))}
-                {gridLinesY.map((v) => (
-                  <line key={`gy${v}`} x1={0} y1={sy(v)} x2={cw} y2={sy(v)} />
-                ))}
+              <g clipPath={`url(#${gridClipId})`} stroke="currentColor" strokeWidth={0.8} opacity={emphasis ? 0.32 : 0.18}>
+                {gridLinesX.map((v) => {
+                  const x = geometry.point({ x: v, y: geometry.minY }).x;
+                  return <line key={`gx${v}`} x1={x} y1={0} x2={x} y2={ch} />;
+                })}
+                {gridLinesY.map((v) => {
+                  const y = geometry.point({ x: geometry.minX, y: v }).y;
+                  return <line key={`gy${v}`} x1={0} y1={y} x2={cw} y2={y} />;
+                })}
               </g>
             )}
             {/* contorno */}
@@ -288,13 +286,10 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
                 strokeDasharray={`${Math.min(6 * u, 24)} ${Math.min(4 * u, 16)}`}
                 fill="none"
               >
-                {edges.top && <line stroke={tapeColor("top")} x1={0} y1={bandInset} x2={cw} y2={bandInset} />}
-                {edges.bottom && (
-                  <line stroke={tapeColor("bottom")} x1={0} y1={ch - bandInset} x2={cw} y2={ch - bandInset} />
-                )}
-                {edges.left && <line stroke={tapeColor("left")} x1={bandInset} y1={0} x2={bandInset} y2={ch} />}
-                {edges.right && (
-                  <line stroke={tapeColor("right")} x1={cw - bandInset} y1={0} x2={cw - bandInset} y2={ch} />
+                {(["top", "bottom", "left", "right"] as const).flatMap((side) =>
+                  edges[side] ? geometry.edgeSegments(side, bandInset).map(([a, b], i) =>
+                    <line key={`${side}-${i}`} stroke={tapeColor(side)} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+                  ) : []
                 )}
               </g>
             )}
@@ -307,11 +302,12 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
                 if (!showHoles) return null;
                 const d = op.diameter ?? 5;
                 const r = Math.max((d / 2) * u, 3);
+                const center = geometry.point({ x: op.x, y: op.y });
                 return (
                   <g key={op.id}>
                     <circle
-                      cx={op.x * u}
-                      cy={sy(op.y)}
+                      cx={center.x}
+                      cy={center.y}
                       r={r}
                       fill={hot ? "color-mix(in oklab, var(--color-op-hole) 20%, transparent)" : "none"}
                       stroke="var(--color-op-hole)"
@@ -319,30 +315,21 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
                     >
                       <title>{`${op.type} Ø${fmt(op.diameter)} @ X${fmt(op.x)} Y${fmt(op.y)}`}</title>
                     </circle>
-                    {hot && <circle cx={op.x * u} cy={sy(op.y)} r={r + 8} fill="none" stroke="var(--color-op-hole)" strokeWidth={1.5} strokeDasharray="6 6" />}
+                    {hot && <circle cx={center.x} cy={center.y} r={r + 8} fill="none" stroke="var(--color-op-hole)" strokeWidth={1.5} strokeDasharray="6 6" />}
                   </g>
                 );
               }
               if (isGroove(op.type)) {
                 if (!showGrooves) return null;
-                const gw = (op.width ?? 0) * u;
-                const gh = (op.height ?? 0) * u;
-                if (gw <= 0 && gh <= 0) return null;
-                const horizontal = gw >= gh;
-                const sw = Math.max(horizontal ? gh : gw, 2.5);
-                const x1 = op.x * u;
-                const y1 = sy(op.y + (op.height ?? 0));
-                const common = {
-                  stroke: hot ? "var(--color-info)" : "var(--color-op-slot)",
-                  strokeWidth: sw,
-                  strokeLinecap: "round" as const,
-                };
-                return horizontal ? (
-                  <line key={op.id} x1={x1} y1={y1 + gh / 2} x2={x1 + gw} y2={y1 + gh / 2} {...common}>
-                    <title>{`${op.type} ${fmt(op.width)}×${fmt(op.height)} @ X${fmt(op.x)} Y${fmt(op.y)}`}</title>
-                  </line>
-                ) : (
-                  <line key={op.id} x1={x1 + gw / 2} y1={y1} x2={x1 + gw / 2} y2={y1 + gh} {...common}>
+                const channel = grooveCenterline(op, geometry);
+                if (!channel) return null;
+                return (
+                  <line key={op.id}
+                    x1={channel.from.x} y1={channel.from.y}
+                    x2={channel.to.x} y2={channel.to.y}
+                    stroke={hot ? "var(--color-info)" : "var(--color-op-slot)"}
+                    strokeWidth={channel.strokeWidth} strokeLinecap="round"
+                  >
                     <title>{`${op.type} ${fmt(op.width)}×${fmt(op.height)} @ X${fmt(op.x)} Y${fmt(op.y)}`}</title>
                   </line>
                 );
