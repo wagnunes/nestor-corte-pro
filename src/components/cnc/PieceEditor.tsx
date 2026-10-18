@@ -58,7 +58,9 @@ export function localOuterContour(piece: Piece): Point[] | null {
 type ViewState = { k: number; x: number; y: number };
 const FIT: ViewState = { k: 1, x: 0, y: 0 };
 
-export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: Piece; highlightId?: string | null; emphasis?: boolean }) {
+export function PieceViewer({
+  piece, highlightId, emphasis = false, fillHeight = false,
+}: { piece: Piece; highlightId?: string | null; emphasis?: boolean; fillHeight?: boolean }) {
   const [showBanding, setShowBanding] = useState(true);
   const [showHoles, setShowHoles] = useState(true);
   const [showGrooves, setShowGrooves] = useState(true);
@@ -91,6 +93,9 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
+
+  // Outra peça na mesma janela sempre abre enquadrada, sem herdar zoom anterior.
+  useEffect(() => setView(FIT), [piece.id]);
 
   const zoomBy = (factor: number) => {
     const el = frameRef.current;
@@ -141,7 +146,7 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
   const bodyFill = emphasis ? "color-mix(in oklab, var(--color-foreground) 9%, var(--color-card))" : "var(--color-secondary)";
 
   return (
-    <section className="technical-viewer">
+    <section className={fillHeight ? "technical-viewer technical-viewer--fullscreen" : "technical-viewer"}>
       <div className="technical-viewer__bar px-4">
         <div>
           <h2 className="tech-label">Visualização</h2>
@@ -163,6 +168,7 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
             <button
               type="button"
               onClick={() => setView(FIT)}
+              aria-label="Ajustar a peça inteira na visualização"
               className="rounded border border-border bg-card px-2 py-0.5 text-[10px] hover:bg-secondary"
             >
               Ajustar
@@ -204,6 +210,7 @@ export function PieceViewer({ piece, highlightId, emphasis = false }: { piece: P
           onPointerCancel={() => (dragRef.current = null)}
         >
           <div
+            className="h-full w-full"
             style={{
               transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`,
               transformOrigin: "0 0",
