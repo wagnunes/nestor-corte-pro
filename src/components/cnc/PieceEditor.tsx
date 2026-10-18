@@ -644,7 +644,28 @@ export function OperationsPanel({
                 {op.type}
               </span>
               <div className="flex items-center gap-2">
-                <span className="tech-label">{op.face}</span>
+                <label className="flex items-center gap-1.5">
+                  <span className="tech-label">Face</span>
+                  <select
+                    aria-label={`Face da operação ${op.type} ${op.id}`}
+                    value={op.face}
+                    onChange={(e) => {
+                      const next = e.target.value as Face;
+                      if (next === op.face) return;
+                      // Alterar a face é corrigir um cadastro, NÃO virar uma peça.
+                      // A transformação das coordenadas ao virar depende da fixação física.
+                      if (op.face === "BOTTOM" && next === "TOP" &&
+                          !window.confirm("Confirma que este furo realmente pertence à face SUPERIOR? A mudança NÃO espelha X/Y e não substitui a usinagem da face inferior. Confira o desenho original antes de continuar.")) return;
+                      onUpdate(op.id, { face: next });
+                      toast.success("Face da operação atualizada. Reprocesse o nesting antes de exportar.");
+                    }}
+                    className="rounded border border-input bg-background px-1.5 py-0.5 text-xs"
+                  >
+                    <option value="TOP">Superior (TOP)</option>
+                    <option value="BOTTOM">Inferior (BOTTOM)</option>
+                    <option value="unknown">Não informada</option>
+                  </select>
+                </label>
                 <button
                   onClick={() => {
                     onRemove(op.id);
@@ -656,6 +677,17 @@ export function OperationsPanel({
                 </button>
               </div>
             </div>
+            {op.face === "BOTTOM" && (
+              <p role="status" className="mb-2 rounded border border-warning/40 bg-warning/10 p-2 text-xs text-warning">
+                Face inferior: exige programa de usinagem separado e posicionamento físico confirmado.
+                Se o arquivo de origem estiver incorreto, selecione Superior; essa edição não inverte as coordenadas.
+              </p>
+            )}
+            {op.face === "unknown" && (
+              <p role="status" className="mb-2 text-xs text-muted-foreground">
+                Face não informada: confirme a orientação real antes de liberar o programa CNC.
+              </p>
+            )}
             <div className="grid grid-cols-3 gap-1.5">
               {(["x", "y", "width", "height", "diameter", "depth"] as const).map((f) => (
                 <label key={f} className="block">
