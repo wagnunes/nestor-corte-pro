@@ -154,6 +154,62 @@ describe("regressão geométrica de usinagem CNC", () => {
     expect(result.issues.some((i) => i.level === "ERROR" && i.message.includes("face inferior"))).toBe(true);
   });
 
+  it("peça 14635: percurso L reproduz as coordenadas do TAP fornecido sem duplicar o perfil", () => {
+    // Derivado das coordenadas geométricas do TAP enviado, sem armazenar o programa de máquina.
+    // T4 trabalha com compensação aparente de raio 4 mm (confirmar ferramenta física Ø8).
+    const { settings, piece, sheet } = fixture();
+    piece.id = "14635";
+    piece.code = "14635";
+    piece.material = "Jequitiba Trend";
+    piece.thickness = 25;
+    piece.width = 1570;
+    piece.height = 1530;
+    piece.contour = [
+      { x: 0, y: 960 }, { x: 0, y: 1530 }, { x: 1570, y: 1530 },
+      { x: 1570, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 960 },
+    ];
+    const importedProfile: CNCOperation = {
+      id: "contour-source", pieceId: piece.id, type: "OUTER_CUT",
+      x: 0, y: 0, width: 1570, height: 1530,
+      diameter: null, depth: 25, angle: null, face: "TOP", tool: null,
+      metadata: { contour: true },
+    };
+    piece.operations = [importedProfile];
+    sheet.width = 1840;
+    sheet.height = 2740;
+    sheet.thickness = 25;
+    sheet.material = piece.material;
+    sheet.items = [{
+      ...sheet.items[0]!, pieceId: piece.id, code: piece.code,
+      x: 15, y: 15, width: 1570, height: 1530,
+    }];
+    const tool = {
+      number: 4, description: "FRESA 8MM CORTE",
+      diameter: 8, spindle: 21000, feed: 6000, plungeFeed: 2000, passDepth: 0,
+    };
+    settings.cnc = {
+      ...TEST_CNC_SETTINGS,
+      tools: [...TEST_CNC_SETTINGS.tools.filter((t) => t.number !== 4), tool],
+      toolByLayer: { "01_CORTE": 4 },
+      thickCutTool: null,
+    };
+    settings.cutDepthMode = "PIECE_THICKNESS";
+    const result = mapSheetOperations(sheet, [piece], settings, settings.cnc);
+    expect(result.issues.filter((i) => i.level === "ERROR")).toEqual([]);
+    const profile = result.ops.filter((op) => op.pieceCode === "14635" && op.kind === "OUTER_CUT");
+    expect(profile).toHaveLength(1);
+    expect(profile[0]!.tool).toBe(4);
+    expect(profile[0]!.depth).toBe(25);
+    expect(profile[0]!.zCut).toBeCloseTo(-0.2);
+    const path = profile[0]!.paths[0]!;
+    const vertices = [path.start, ...path.segs];
+    expect(Math.min(...vertices.map((p) => p.x))).toBeCloseTo(11, 2);
+    expect(Math.max(...vertices.map((p) => p.x))).toBeCloseTo(1589, 2);
+    expect(Math.min(...vertices.map((p) => p.y))).toBeCloseTo(11, 2);
+    expect(Math.max(...vertices.map((p) => p.y))).toBeCloseTo(1549, 2);
+    expect(vertices.some((p) => Math.abs(p.x - 1011) < 0.02 && Math.abs(p.y - 971) < 0.02)).toBe(true);
+  });
+
   it("contorno real fora das dimensões é bloqueado sem correção automática", () => {
     const { settings, piece, sheet } = fixture();
     piece.contour = [
