@@ -43,3 +43,16 @@ export function anonymizedRealCutlist(): Piece[] {
     };
   });
 }
+
+/** Reconstitui a ordem de importação original sem qualquer identificador do cliente. */
+const arrivalOrder = `5,11,14,10,10,14,8,13,3,9,19,30,20,41,4,4,21,42,55,37,37,18,32,32,37,37,18,32,32,37,37,18,32,32,37,37,18,32,32,37,37,18,32,32,37,37,18,32,32,37,37,18,32,32,37,37,18,32,32,37,37,18,32,32,37,37,18,32,32,6,7,12,63,64,61,62,7,2,57,54,54,54,54,36,36,17,33,33,36,36,17,33,33,36,36,17,33,33,36,36,17,33,33,36,36,17,33,33,36,36,17,33,33,36,36,17,33,33,36,36,17,33,33,36,36,17,33,33,36,36,17,33,33,36,36,17,33,33,45,45,45,45,45,45,45,45,45,45,47,47,47,47,47,47,47,47,47,47,47,47,47,52,1,1,44,43,43,15,15,22,28,24,24,38,38,40,39,53,23,50,50,60,60,46,46,49,49,49,49,49,59,35,35,16,27,27,35,35,16,27,27,0,25,26,26,25,25,51,48,48,15,31,29,29,34,65,65,65,67,67,65,65,58,65,65,65,65,66,66,65,65,56,65,65,65,66,66,65,65,56`;
+export function anonymizedOriginalOrderCutlist(): Piece[] {
+  const classes = anonymizedRealCutlist();
+  const indexes = arrivalOrder.split(",").map(Number);
+  if (indexes.length !== 244 || indexes.some((i) => !classes[i])) throw new Error("Ordem do lote anonimo incompleta");
+  return indexes.map((idx, i) => ({
+    ...classes[idx]!,
+    id: `anon-instance-${i}`, code: `P${i + 1}`,
+    name: `Parte ${i + 1}`, quantity: 1,
+  }));
+}
