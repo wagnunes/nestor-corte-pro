@@ -324,7 +324,7 @@ function CncPage() {
     [nesting, pieces, project.settings],
   );
   const r = results[Math.min(idx, results.length - 1)];
-  const manufacturingGate = useMemo(() => evaluateManufacturingGate({ pieces, settings: project.settings, nesting, nestingStale, audit, ocrBlocked: ocrReport?.blocking }), [pieces, project.settings, nesting, nestingStale, audit, ocrReport]);
+  const manufacturingGate = useMemo(() => evaluateManufacturingGate({ pieces, settings: project.settings, nesting, nestingStale, audit, ocrBlocked: ocrReport?.blocking ?? false }), [pieces, project.settings, nesting, nestingStale, audit, ocrReport]);
   const conflictIds = useMemo(
     () => validateNestingClearances(nesting, project.settings.sheet, pieces, project.settings).conflictingInstanceIds,
     [nesting, pieces, project.settings],
