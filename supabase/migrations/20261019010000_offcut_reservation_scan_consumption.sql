@@ -13,7 +13,7 @@ CREATE TABLE public.offcut_stock_events (
   organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
   offcut_id uuid NOT NULL REFERENCES public.offcuts(id) ON DELETE CASCADE,
   project_id uuid REFERENCES public.projects(id) ON DELETE SET NULL,
-  actor_id uuid NOT NULL REFERENCES auth.users(id),
+  actor_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   action text NOT NULL CHECK (action IN ('RESERVED', 'RELEASED', 'CONSUMED')),
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -159,3 +159,26 @@ REVOKE ALL ON FUNCTION public.release_reserved_offcut(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.reserve_project_offcuts(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.consume_reserved_offcut(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.release_reserved_offcut(uuid) TO authenticated;
+
+-- Defesas para clientes web autenticados: status de reserva/consumo só muda
+-- através das RPCs acima (SECURITY DEFINER, validação por organização).
+REVOKE INSERT, UPDATE ON TABLE public.offcuts FROM authenticated;
+GRANT INSERT (user_id, material, thickness, width, height, source, notes, origin_project_id)
+  ON TABLE public.offcuts TO authenticated;
+GRANT UPDATE (material, thickness, width, height, source, notes, origin_project_id)
+  ON TABLE public.offcuts TO authenticated;
+
+-- Mesmo que um cliente tente o DELETE REST direto, não pode apagar uma
+-- reserva/baixa e eliminar a trilha de auditoria.
+CREATE OR REPLACE FUNCTION public.prevent_deleting_used_offcut()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF OLD.consumed_at IS NOT NULL OR OLD.reserved_project_id IS NOT NULL THEN
+    RAISE EXCEPTION 'Sobra reservada ou consumida não pode ser excluída';
+  END IF;
+  RETURN OLD;
+END;
+$$;
+CREATE TRIGGER trg_prevent_offcut_delete BEFORE DELETE ON public.offcuts
+  FOR EACH ROW EXECUTE FUNCTION public.prevent_deleting_used_offcut();
+REVOKE ALL ON FUNCTION public.prevent_deleting_used_offcut() FROM PUBLIC, anon, authenticated;
