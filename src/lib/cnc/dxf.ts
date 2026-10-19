@@ -17,7 +17,6 @@ export const DXF_LAYERS = [
   "06_MARCACOES",
   "09_VEIO",
   "10_POCKETS",
-  "05_RECORTES",
   "12_FACE_BOTTOM",
   "13_SOBRA",
 ] as const;
@@ -355,6 +354,7 @@ const MACHINING_LAYERS: ReadonlySet<DxfLayer> = new Set<DxfLayer>([
   "02_FUROS",
   "03_RASGOS",
   "04_CANAIS",
+  "05_RECORTES",
   "10_POCKETS",
   "12_FACE_BOTTOM",
 ]);
