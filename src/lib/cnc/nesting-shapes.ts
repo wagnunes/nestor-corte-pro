@@ -1,6 +1,6 @@
 import * as Clipper from "clipper-lib";
 import { decodePoints, type Point } from "./geometry";
-import { isLargeHoleCut, toSheet, throughCutDepth } from "./dxf";
+import { isLargeHoleCut, toSheet } from "./dxf";
 import type { Piece, PlacedPiece, ProjectSettings } from "./types";
 
 const SCALE = 1000;
@@ -21,11 +21,14 @@ function validPolygon(points: Point[]): boolean {
 
 /** A valid full-depth, fully enclosed cutout is the only place another part may occupy. */
 export function throughCutouts(piece: Piece, settings: ProjectSettings): Point[][] {
-  const depth = throughCutDepth(piece, settings);
+  // Um vazio físico no nesting só existe quando a usinagem atravessa
+  // a ESPESSURA REAL. O override da profundidade de corte externo não pode
+  // transformar um pocket raso em abertura passante na visualização.
+  const depth = piece.thickness ?? settings.sheet.thickness;
   if (!depth || depth <= 0) return [];
   return piece.operations.flatMap((op) => {
     let points: Point[] = [];
-    if (isLargeHoleCut(op) && op.x !== null && op.y !== null && op.diameter !== null) {
+    if (isLargeHoleCut(op, piece.thickness ?? settings.sheet.thickness) && op.x !== null && op.y !== null && op.diameter !== null) {
       const r = op.diameter / 2, cx = op.x, cy = op.y;
       points = Array.from({ length: 48 }, (_, i) => ({ x: cx + r * Math.cos((i / 48) * 2 * Math.PI), y: cy + r * Math.sin((i / 48) * 2 * Math.PI) }));
     } else {

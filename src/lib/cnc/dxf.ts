@@ -354,6 +354,7 @@ const MACHINING_LAYERS: ReadonlySet<DxfLayer> = new Set<DxfLayer>([
   "02_FUROS",
   "03_RASGOS",
   "04_CANAIS",
+  "05_RECORTES",
   "10_POCKETS",
   "12_FACE_BOTTOM",
 ]);
@@ -391,17 +392,27 @@ function holeKey(op: CNCOperation): string {
  * Numera as camadas de furo em sequência a partir de 02, ordenadas por
  * diâmetro e depois profundidade (valores ausentes — "SEM" — por último).
  */
-/** Regra: furo com diâmetro maior que Ø35 comporta-se como recorte circular passante (05_RECORTES). */
+/** Ø >35 só vira recorte passante se a PROFUNDIDADE atravessar a espessura.
+ * Um furo cego grande precisa manter o fundo de material e não pode
+ * desaparecer do volume 3D nem receber corte atravessando a mesa.
+ * Sem espessura conhecida, não inventar uma passagem (falha segura).
+ */
 export const LARGE_HOLE_MIN_DIAMETER = 35;
-export function isLargeHoleCut(op: CNCOperation): boolean {
-  return layerForOperation(op.type) === "02_FUROS" && op.diameter !== null && op.diameter > LARGE_HOLE_MIN_DIAMETER + 0.05;
+export function isLargeHoleCut(op: CNCOperation, pieceThickness?: number | null): boolean {
+  if (layerForOperation(op.type) !== "02_FUROS" || op.diameter === null ||
+      op.diameter <= LARGE_HOLE_MIN_DIAMETER + 0.05) return false;
+  if (op.type === "BLIND_HOLE") return false;
+  if (pieceThickness === null || pieceThickness === undefined || !(pieceThickness > 0) ||
+      op.depth === null || !Number.isFinite(op.depth)) return false;
+  return op.depth >= pieceThickness - 0.01;
 }
 
 export function buildHoleLayerMap(pieces: Piece[]): HoleLayerMap {
   const keys = new Set<string>();
   for (const piece of pieces)
     for (const op of piece.operations)
-      if (layerForOperation(op.type) === "02_FUROS" && !isLargeHoleCut(op)) keys.add(holeKey(op));
+      if (layerForOperation(op.type) === "02_FUROS" &&
+          (op.diameter === null || op.diameter <= LARGE_HOLE_MIN_DIAMETER + 0.05)) keys.add(holeKey(op));
   const sorted = Array.from(keys).sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
   const map = new Map<string, number>();
   sorted.forEach((key, i) => map.set(key, i + 2));
@@ -414,10 +425,11 @@ export function buildHoleLayerMap(pieces: Piece[]): HoleLayerMap {
  * chapa: "02_FUROS_D15_P13", "03_FUROS_D35_P13", etc. Sem mapa (uso isolado),
  * o primeiro par usa 02. Valores ausentes aparecem como "SEM".
  */
-export function layerNameForOperation(op: CNCOperation, holeMap?: HoleLayerMap): string {
+export function layerNameForOperation(op: CNCOperation, holeMap?: HoleLayerMap, pieceThickness?: number | null): string {
   const base = layerForOperation(op.type);
   if (base !== "02_FUROS") return base;
-  if (isLargeHoleCut(op)) return "05_RECORTES";
+  if (op.diameter !== null && op.diameter > LARGE_HOLE_MIN_DIAMETER + 0.05)
+    return isLargeHoleCut(op, pieceThickness) ? "05_RECORTES" : "10_POCKETS";
   const key = holeKey(op);
   const seq = holeMap?.get(key) ?? 2;
   return `${String(seq).padStart(2, "0")}_FUROS_${key}`;
@@ -431,7 +443,7 @@ function machiningZ(layer: string, op: CNCOperation): number {
 }
 
 function emitOperation(b: DxfBuilder, op: CNCOperation, placed: PlacedPiece, piece: Piece) {
-  const layer = layerNameForOperation(op, b.holeMap);
+  const layer = layerNameForOperation(op, b.holeMap, piece.thickness);
   const map = (x: number, y: number) => toSheet(placed, piece, x, y);
   const faceLayer: DxfLayer | null = op.face === "BOTTOM" ? "12_FACE_BOTTOM" : null;
   const z = machiningZ(layer, op);

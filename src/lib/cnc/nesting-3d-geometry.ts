@@ -67,7 +67,7 @@ export function buildNestingPieceGeometry(piece: Piece, item: PlacedPiece, setti
   const through = cutoutContours(piece, item, settings).map(path);
   const cavities: { points: Point[]; bottom: number; top: number }[] = [];
   for (const op of piece.operations) {
-    if (isLargeHoleCut(op) || !["02_FUROS", "03_RASGOS", "04_CANAIS", "10_POCKETS", "05_RECORTES"].includes(layerForOperation(op.type))) continue;
+    if (isLargeHoleCut(op, thickness) || !["02_FUROS", "03_RASGOS", "04_CANAIS", "10_POCKETS", "05_RECORTES"].includes(layerForOperation(op.type))) continue;
     if (op.depth === null || !Number.isFinite(op.depth) || op.depth <= 0) continue;
     if (op.face !== "TOP" && op.face !== "BOTTOM") continue;
     const points = machiningProfile(op).map((q) => toSheet(item, piece, q.x, q.y));
