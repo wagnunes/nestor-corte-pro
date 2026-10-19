@@ -156,12 +156,13 @@ export function mapSheetOperations(
       if (kind === "DRILL" && isLargeHoleCut(op, surfaceZ) && op.diameter !== null && op.x !== null && op.y !== null) {
         const c = map(op.x, op.y);
         const d = op.diameter;
-        const full = throughCutDepth(piece, settings);
-        if (full === null || full < surfaceZ - 0.01) {
+        // Um override de profundidade do CONTORNO EXTERNO jamais pode
+        // alterar a profundidade do furo. Usa exatamente o op.depth.
+        if (op.depth === null || op.depth < surfaceZ - 0.01) {
           issues.push({ level: "ERROR", message: `${piece.code}: recorte Ø${d} precisa de profundidade >= ${surfaceZ} mm para ser passante.`, pieceCode: piece.code, operationId: op.id });
           continue;
         }
-        push("INNER_CUT", placed, piece, op, full, () => {
+        push("INNER_CUT", placed, piece, op, op.depth, () => {
           const r = d / 2 - innerOffset;
           if (r < 0.05) return `furo Ø${d} pequeno demais para a folga do recorte.`;
           return { diameter: null, paths: [circlePath(c.x, c.y, r)], nominalPaths: [circlePath(c.x, c.y, d / 2)] };
