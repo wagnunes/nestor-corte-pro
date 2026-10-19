@@ -263,8 +263,6 @@ export type Database = {
         Row: {
           consumed_at: string | null
           consumed_project_id: string | null
-          reserved_project_id: string | null
-          reserved_at: string | null
           created_at: string
           height: number
           id: string
@@ -281,8 +279,6 @@ export type Database = {
         Insert: {
           consumed_at?: string | null
           consumed_project_id?: string | null
-          reserved_project_id?: string | null
-          reserved_at?: string | null
           created_at?: string
           height: number
           id?: string
@@ -299,8 +295,6 @@ export type Database = {
         Update: {
           consumed_at?: string | null
           consumed_project_id?: string | null
-          reserved_project_id?: string | null
-          reserved_at?: string | null
           created_at?: string
           height?: number
           id?: string
@@ -327,13 +321,6 @@ export type Database = {
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "offcuts_reserved_project_id_fkey"
-            columns: ["reserved_project_id"]
-            isOneToOne: false
-            referencedRelation: "projects"
             referencedColumns: ["id"]
           },
           {
@@ -920,9 +907,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      reserve_project_offcuts: { Args: { p_project_id: string }; Returns: number }
-      consume_reserved_offcut: { Args: { p_offcut_id: string }; Returns: Json }
-      release_reserved_offcut: { Args: { p_offcut_id: string }; Returns: boolean }
       can_write_org: { Args: { _org: string }; Returns: boolean }
       effective_subscription_status: {
         Args: { _org: string }
