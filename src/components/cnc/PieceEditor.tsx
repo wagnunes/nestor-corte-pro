@@ -9,6 +9,17 @@ const GROOVE_TYPES: OperationType[] = ["SLOT", "CHANNEL", "RECESS", "POCKET"];
 const HOLE_TYPES: OperationType[] = ["HOLE", "THROUGH_HOLE", "BLIND_HOLE", "DRILLING", "HINGE", "MINIFIX", "DOWEL"];
 const isGroove = (t: string) => (GROOVE_TYPES as string[]).includes(t);
 const isHole = (t: string) => (HOLE_TYPES as string[]).includes(t);
+
+/** Indicação do editor baseada em dados físicos — sem adivinhar profundidade. */
+export function holeDepthStatus(op: CNCOperation, thickness: number | null): "cego" | "passante" | "inconsistente" | "indefinido" {
+  if (!isHole(op.type) || thickness === null || !Number.isFinite(thickness) ||
+      thickness <= 0 || op.depth === null || !Number.isFinite(op.depth) || op.depth <= 0) return "indefinido";
+  const through = op.depth >= thickness - 0.01;
+  if ((op.type === "BLIND_HOLE" && through) ||
+      (op.type === "THROUGH_HOLE" && !through) ||
+      op.depth > thickness + 0.01) return "inconsistente";
+  return through ? "passante" : "cego";
+}
 export function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
@@ -319,17 +330,20 @@ export function PieceViewer({
                 if (!showHoles) return null;
                 const d = op.diameter ?? 5;
                 const r = Math.max((d / 2) * u, 3);
+                const holeStatus = holeDepthStatus(op, piece.thickness);
                 return (
                   <g key={op.id} data-selected-operation={hot ? op.id : undefined} opacity={dimmed ? 0.3 : 1}>
                     <circle
                       cx={op.x * u}
                       cy={sy(op.y)}
                       r={r}
-                      fill={hot ? "color-mix(in oklab, var(--color-op-hole) 20%, transparent)" : "none"}
+                      fill={holeStatus === "cego" ? "color-mix(in oklab, var(--color-op-hole) 16%, transparent)"
+                        : hot ? "color-mix(in oklab, var(--color-op-hole) 20%, transparent)" : "none"}
                       stroke="var(--color-op-hole)"
+                      strokeDasharray={holeStatus === "inconsistente" || holeStatus === "indefinido" ? "6 4" : undefined}
                       strokeWidth={hot ? 4 : 2}
                     >
-                      <title>{`${op.type} Ø${fmt(op.diameter)} @ X${fmt(op.x)} Y${fmt(op.y)}`}</title>
+                      <title>{`${holeStatus.toUpperCase()} — ${op.type} Ø${fmt(op.diameter)} — profundidade ${fmt(op.depth)} mm / espessura ${fmt(piece.thickness)} mm @ X${fmt(op.x)} Y${fmt(op.y)}`}</title>
                     </circle>
                     {hot && <>
                       <circle cx={op.x * u} cy={sy(op.y)} r={r + 12} fill="none"
@@ -749,6 +763,13 @@ export function OperationsPanel({
                   ? "text-info" : "text-foreground hover:bg-secondary hover:text-info"}`}>
                 {isHole(op.type) ? "⌀ " : "▬ "}{op.type}
               </button>
+              {isHole(op.type) && (
+                <span data-hole-status={holeDepthStatus(op, piece.thickness)}
+                  title={`Espessura ${fmt(piece.thickness)} mm · profundidade ${fmt(op.depth)} mm`}
+                  className={`text-[10px] font-semibold uppercase ${holeDepthStatus(op, piece.thickness) === "inconsistente" ? "text-destructive" : "text-muted-foreground"}`}>
+                  {holeDepthStatus(op, piece.thickness)}
+                </span>
+              )}
               <div className="flex items-center gap-2">
                 <span className="tech-label">{op.face}</span>
                 <button
