@@ -398,14 +398,12 @@ export function CncProvider({ children }: { children: ReactNode }) {
         nesting: s.nesting ? { data: s.nesting, stale: s.nestingStale } : null,
       },
     });
+    // SALVAR NÃO SIGNIFICA CORTAR: sincroniza reservas a partir do nesting
+    // gravado e só então sinaliza salvamento completo.
     setCurrentProjectId(res.id);
+    const { reserveProjectOffcuts } = await import("@/lib/offcuts.functions");
+    await reserveProjectOffcuts({ data: { projectId: res.id } });
     setDirty(false);
-    // Baixa imediata das sobras usadas neste plano.
-    const usedOffcuts = [...new Set((s.nesting?.sheets ?? []).map((sh) => sh.offcutId).filter((v): v is string => !!v))];
-    if (usedOffcuts.length) {
-      const { consumeOffcuts } = await import("@/lib/offcuts.functions");
-      await consumeOffcuts({ data: { ids: usedOffcuts, projectId: res.id } });
-    }
   }, [currentProjectId]);
 
   const loadFromCloud = useCallback(async (id: string) => {
