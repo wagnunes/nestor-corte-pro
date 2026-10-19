@@ -10,7 +10,7 @@ import type { PromobResult } from "./promob";
 import { DEFAULT_GRAIN_MATERIALS } from "./rhex";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Rec = Record<string, any>;
+type Rec = { [k: string]: any } & { c?: any; l?: any; c1?: any; c2?: any; l1?: any; l2?: any; function?: any; material?: any; machining?: any; quantity?: any; complement?: any; parts?: any; z?: any; verticalDrills?: any; furrowMachining?: any; startSide?: any; depth?: any; face?: any; x?: any; y?: any; diameter?: any; corner?: any; bolthole?: any; width?: any; distance?: any };
 const isObj = (v: unknown): v is Rec => !!v && typeof v === "object" && !Array.isArray(v);
 const num = (v: unknown): number | null => {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
