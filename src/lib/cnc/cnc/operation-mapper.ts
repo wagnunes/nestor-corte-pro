@@ -175,6 +175,15 @@ export function mapSheetOperations(
           op.diameter > 35.05 && !isLargeHoleCut(op, surfaceZ) &&
           op.x !== null && op.y !== null) {
         const c = map(op.x, op.y), r = op.diameter / 2;
+        // POCKET circular precisa de ferramenta capaz de corte lateral;
+        // uma BROCA comum jamais pode fresar os offsets concêntricos.
+        const pocketTool = tm.get(tm.toolNumberForLayer("10_POCKETS", "POCKET"));
+        if (pocketTool && /broca|drill/i.test(pocketTool.description)) {
+          issues.push({ level: "ERROR",
+            message: `${piece.code}: furo cego Ø${op.diameter} requer FRESA para esvaziamento, mas a ferramenta T${pocketTool.number} é uma broca.`,
+            pieceCode: piece.code, operationId: op.id });
+          continue;
+        }
         const boundary = Array.from({ length: 64 }, (_, i) => {
           const a = 2 * Math.PI * i / 64;
           return { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) };
