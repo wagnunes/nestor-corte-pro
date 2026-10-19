@@ -921,7 +921,7 @@ export type Database = {
     }
     Functions: {
       reserve_project_offcuts: { Args: { p_project_id: string }; Returns: number }
-      consume_reserved_offcut: { Args: { p_offcut_id: string }; Returns: string }
+      consume_reserved_offcut: { Args: { p_offcut_id: string }; Returns: Json }
       release_reserved_offcut: { Args: { p_offcut_id: string }; Returns: boolean }
       can_write_org: { Args: { _org: string }; Returns: boolean }
       effective_subscription_status: {
