@@ -151,7 +151,7 @@ export const releaseOffcutReservation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { data: released, error } = await (context.supabase.rpc as unknown as (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>)("release_reserved_offcut", { p_offcut_id: data.id });
+    const { data: released, error } = await context.supabase.rpc("release_reserved_offcut", { p_offcut_id: data.id });
     if (error) throw new Error(error.message);
     return { released: !!released };
   });
