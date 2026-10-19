@@ -32,6 +32,8 @@ interface Props {
   /** Soltar a peça em outra chapa do lote. */
   onDropToSheet?: (instanceId: string, sheetIndex: number) => void;
   collisionEnabled?: boolean;
+  /** Agrupa somente na visão 2D "Todas as chapas". */
+  showAll?: boolean;
 }
 
 type Slot = { sheet: NestedSheet; index: number; x: number; y: number };
@@ -59,6 +61,63 @@ function layoutSheets(sheets: NestedSheet[], width: number, height: number) {
   return best ?? { slots: [], width: 0, height: 0 };
 }
 
+type GroupHeader = { title: string; x: number; y: number; width: number };
+
+/** Mantém índices e coordenadas das chapas; modifica somente posições do painel 2D. */
+function layoutSheetsByMaterial(sheets: NestedSheet[], width: number, height: number) {
+  const groups = new Map<string, { material: string; thickness: number | null; sheets: { sheet: NestedSheet; index: number }[] }>();
+  sheets.forEach((sheet, index) => {
+    const material = sheet.material?.trim() || "NÃO INFORMADO";
+    const thickness = typeof sheet.thickness === "number" && Number.isFinite(sheet.thickness) && sheet.thickness > 0 ? sheet.thickness : null;
+    const key = JSON.stringify([material.toLocaleLowerCase("pt-BR"), thickness]);
+    const group = groups.get(key) ?? { material, thickness, sheets: [] };
+    group.sheets.push({ sheet, index });
+    groups.set(key, group);
+  });
+  if (groups.size <= 1) return { ...layoutSheets(sheets, width, height), headers: [] as GroupHeader[] };
+  const ordered = [...groups.values()].sort((a, b) =>
+    a.material.localeCompare(b.material, "pt-BR", { sensitivity: "base" }) ||
+    (a.thickness === null ? 1 : b.thickness === null ? -1 : a.thickness - b.thickness),
+  );
+  // Colunas por grupo, nunca compartilhando a mesma linha com outro material.
+  // A melhor quantidade de colunas é escolhida para aproveitar a área disponível.
+  let best: { slots: Slot[]; headers: GroupHeader[]; width: number; height: number; fit: number } | null = null;
+  const HEADER_HEIGHT = 110;
+  for (let columns = 1; columns <= Math.min(Math.max(...ordered.map((g) => g.sheets.length)), 6); columns++) {
+    const slots: Slot[] = [];
+    const headers: GroupHeader[] = [];
+    let y = PAD;
+    let maxWidth = 0;
+    for (const group of ordered) {
+      const rows = Math.ceil(group.sheets.length / columns);
+      const colWidths = Array.from({ length: columns }, (_, col) =>
+        Math.max(0, ...group.sheets.filter((_, i) => i % columns === col).map(({ sheet }) => sheet.width)));
+      const rowHeights = Array.from({ length: rows }, (_, row) =>
+        Math.max(...group.sheets.filter((_, i) => Math.floor(i / columns) === row).map(({ sheet }) => sheet.height + LABEL_HEIGHT)));
+      const groupWidth = colWidths.reduce((a, b) => a + b, 0) + GAP * (columns - 1);
+      maxWidth = Math.max(maxWidth, groupWidth);
+      headers.push({
+        title: `${group.material} · ${group.thickness === null ? "NÃO INFORMADO" : `${group.thickness} mm`} — ${group.sheets.length} chapa(s)`,
+        x: PAD, y, width: groupWidth,
+      });
+      y += HEADER_HEIGHT;
+      const colOffsets = colWidths.map((_, col) => PAD + colWidths.slice(0, col).reduce((a, b) => a + b, 0) + GAP * col);
+      const rowOffsets = rowHeights.map((_, row) => y + rowHeights.slice(0, row).reduce((a, b) => a + b, 0) + GAP * row);
+      for (const [i, { sheet, index }] of group.sheets.entries()) {
+        const col = i % columns;
+        const row = Math.floor(i / columns);
+        slots.push({ sheet, index, x: colOffsets[col]! + (colWidths[col]! - sheet.width) / 2, y: rowOffsets[row]! + LABEL_HEIGHT });
+      }
+      y += rowHeights.reduce((a, b) => a + b, 0) + GAP * (rows - 1) + GAP;
+    }
+    const totalWidth = maxWidth + PAD * 2;
+    const totalHeight = y - GAP + PAD;
+    const fit = Math.min((width - 24) / totalWidth, (height - 24) / totalHeight);
+    if (!best || fit > best.fit) best = { slots, headers, width: totalWidth, height: totalHeight, fit };
+  }
+  return best ?? { ...layoutSheets(sheets, width, height), headers: [] as GroupHeader[] };
+}
+
 function overlappingIds(items: PlacedPiece[], pieces: Map<string, Piece>, settings: ProjectSettings, gap: number): Set<string> {
   const out = new Set<string>();
   for (let i = 0; i < items.length; i++) {
@@ -84,7 +143,7 @@ function colorFor(colors: OperationColors, layer: string): string {
 }
 
 /** Um único plano visual para o lote; cada peça mantém as coordenadas locais da sua chapa. */
-export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndexChange, pieces, settings, colors, selected, onSelect, onMove, onDragStart, onEditPiece, onDropToSheet, collisionEnabled = true }: Props) {
+export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndexChange, pieces, settings, colors, selected, onSelect, onMove, onDragStart, onEditPiece, onDropToSheet, collisionEnabled = true, showAll = false }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [showTextures, setShowTextures] = useState(true);
   const { data: textures = [], isError: texturesError } = useQuery({
@@ -106,7 +165,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
     return matches;
   }, [textures]);
   const [viewport, setViewport] = useState({ width: 800, height: 560 });
-  const layout = useMemo(() => layoutSheets(sheets, viewport.width, viewport.height), [sheets, viewport.width, viewport.height]);
+  const layout = useMemo(() => showAll ? layoutSheetsByMaterial(sheets, viewport.width, viewport.height) : { ...layoutSheets(sheets, viewport.width, viewport.height), headers: [] as GroupHeader[] }, [sheets, viewport.width, viewport.height, showAll]);
   const [view, setView] = useState({ scale: 0.28, tx: 20, ty: 20 });
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -294,6 +353,11 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
       <div ref={wrapRef} className="technical-viewer__canvas min-h-0 flex-1 touch-none select-none" onPointerDown={(e) => onPointerDown(e)} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => setDrag(null)}>
         <CoordinateAxes className="bottom-3 left-3" origin={sheetOrigin} />
         <div className="absolute left-0 top-0" style={{ width: layout.width, height: layout.height, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`, transformOrigin: "0 0" }}>
+          {layout.headers.map((header) => (
+            <div key={header.title} className="absolute font-semibold text-foreground" style={{ left: header.x, top: header.y, width: header.width, fontSize: 52, lineHeight: 1.3 }}>
+              {header.title}
+            </div>
+          ))}
           {layout.slots.map((slot) => {
             const sheet = slot.sheet;
             const overlaps = overlappingIds(sheet.items, byId, settings, gapForSheet(settings.sheet, sheet.thickness));
