@@ -11,7 +11,7 @@ CREATE INDEX offcuts_available_for_nesting_idx ON public.offcuts(organization_id
 CREATE TABLE public.offcut_stock_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
-  offcut_id uuid NOT NULL REFERENCES public.offcuts(id) ON DELETE CASCADE,
+  offcut_id uuid NOT NULL REFERENCES public.offcuts(id) ON DELETE RESTRICT,
   project_id uuid REFERENCES public.projects(id) ON DELETE SET NULL,
   actor_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   action text NOT NULL CHECK (action IN ('RESERVED', 'RELEASED', 'CONSUMED')),
@@ -204,6 +204,9 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
   IF OLD.consumed_at IS NOT NULL OR OLD.reserved_project_id IS NOT NULL THEN
     RAISE EXCEPTION 'Sobra reservada ou consumida não pode ser excluída';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.offcut_stock_events evt WHERE evt.offcut_id = OLD.id) THEN
+    RAISE EXCEPTION 'Sobra com histórico de movimentações não pode ser excluída';
   END IF;
   RETURN OLD;
 END;
