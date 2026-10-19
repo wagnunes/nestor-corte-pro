@@ -23,3 +23,23 @@ export function assignSheetMaterialIndexes(sheets: NestedSheet[]): NestedSheet[]
     return { ...sheet, materialIndex };
   });
 }
+
+/** Agrupamento de apresentação; mantém os índices e a geometria de produção. */
+export function groupSheetsByMaterial(sheets: NestedSheet[]) {
+  const groups = new Map<string, { material: string; thickness: number | null; sheets: NestedSheet[] }>();
+  for (const sheet of sheets) {
+    const material = sheet.material?.trim() || NOT_INFORMED;
+    const thickness = sheet.thickness ?? null;
+    const key = JSON.stringify([material, thickness]);
+    let group = groups.get(key);
+    if (!group) {
+      group = { material, thickness, sheets: [] };
+      groups.set(key, group);
+    }
+    group.sheets.push(sheet);
+  }
+  return [...groups.values()].sort((a, b) =>
+    a.material.localeCompare(b.material, "pt-BR") ||
+    (a.thickness ?? Infinity) - (b.thickness ?? Infinity),
+  );
+}
