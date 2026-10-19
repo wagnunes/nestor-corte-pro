@@ -103,11 +103,13 @@ $$;
 -- Baixa definitiva EXCLUSIVAMENTE pelo identificador UUID da etiqueta
 -- registrada e já reservada ao projeto. Segundo scan é idempotente.
 CREATE OR REPLACE FUNCTION public.consume_reserved_offcut(p_offcut_id uuid)
-RETURNS text
+RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
-AS $$
+AS $
 DECLARE
   v_row public.offcuts%ROWTYPE;
+  v_consumed_at timestamptz;
+  v_status text := 'consumed';
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Sessão não autenticada'; END IF;
   SELECT * INTO v_row FROM public.offcuts WHERE id = p_offcut_id
@@ -115,22 +117,32 @@ BEGIN
   IF NOT FOUND OR NOT public.can_write_org(v_row.organization_id) THEN
     RAISE EXCEPTION 'Sobra não encontrada ou não autorizada';
   END IF;
-  IF v_row.consumed_at IS NOT NULL THEN
-    RETURN 'already_consumed';
-  END IF;
-  IF v_row.reserved_project_id IS NULL THEN
-    RAISE EXCEPTION 'Sobra disponível: deve ser reservada por um nesting salvo antes da bipagem';
-  END IF;
 
-  UPDATE public.offcuts
-    SET consumed_at = now(), consumed_project_id = v_row.reserved_project_id,
-        reserved_project_id = NULL, reserved_at = NULL
-    WHERE id = p_offcut_id AND consumed_at IS NULL;
-  INSERT INTO public.offcut_stock_events (organization_id, offcut_id, project_id, actor_id, action)
-    VALUES (v_row.organization_id, p_offcut_id, v_row.reserved_project_id, auth.uid(), 'CONSUMED');
-  RETURN 'consumed';
+  -- Todos os dados são devolvidos na MESMA transação da baixa.
+  -- Não existe segunda consulta que possa falhar após o consumo.
+  IF v_row.consumed_at IS NOT NULL THEN
+    v_status := 'already_consumed';
+    v_consumed_at := v_row.consumed_at;
+  ELSE
+    IF v_row.reserved_project_id IS NULL THEN
+      RAISE EXCEPTION 'Sobra disponível: deve ser reservada por um nesting salvo antes da bipagem';
+    END IF;
+    v_consumed_at := now();
+    UPDATE public.offcuts
+      SET consumed_at = v_consumed_at, consumed_project_id = v_row.reserved_project_id,
+          reserved_project_id = NULL, reserved_at = NULL
+      WHERE id = p_offcut_id AND consumed_at IS NULL;
+    INSERT INTO public.offcut_stock_events (organization_id, offcut_id, project_id, actor_id, action)
+      VALUES (v_row.organization_id, p_offcut_id, v_row.reserved_project_id, auth.uid(), 'CONSUMED');
+  END IF;
+  RETURN jsonb_build_object(
+    'status', v_status, 'id', v_row.id, 'material', v_row.material,
+    'width', v_row.width, 'height', v_row.height, 'thickness', v_row.thickness,
+    'consumed_at', v_consumed_at,
+    'project_id', CASE WHEN v_status = 'consumed' THEN v_row.reserved_project_id ELSE v_row.consumed_project_id END
+  );
 END;
-$$;
+$;
 
 -- Liberação consciente após cancelamento de produção, com trilha de auditoria.
 CREATE OR REPLACE FUNCTION public.release_reserved_offcut(p_offcut_id uuid)
@@ -147,6 +159,10 @@ BEGIN
   END IF;
   IF v_row.consumed_at IS NOT NULL THEN RAISE EXCEPTION 'Sobra já consumida; baixa não pode ser desfeita por liberar reserva'; END IF;
   IF v_row.reserved_project_id IS NULL THEN RETURN false; END IF;
+  -- A liberação torna inválido o nesting salvo que ainda referenciava
+  -- esta sobra. O projeto precisa ser reprocessado antes de novo uso/exportação.
+  UPDATE public.nesting_results SET stale = true
+    WHERE project_id = v_row.reserved_project_id;
   UPDATE public.offcuts SET reserved_project_id = NULL, reserved_at = NULL WHERE id = p_offcut_id;
   INSERT INTO public.offcut_stock_events (organization_id, offcut_id, project_id, actor_id, action)
     VALUES (v_row.organization_id, p_offcut_id, v_row.reserved_project_id, auth.uid(), 'RELEASED');
