@@ -78,9 +78,9 @@ export function parseCorteCloud(data: unknown, fileName: string) {
         }
         ops.push({
           id: uid("op"), pieceId: id, type: "CHANNEL",
-          x: 0, y: Math.max(0, height - dist - w), width, height: w,
+          x: 0, y: dist, width, height: w,
           diameter: null, depth: num(f["depth"]), angle: null, face: "TOP", tool: null,
-          metadata: { source: "cortecloud", ccFace: s(f["face"]), distanceFromTop: dist },
+          metadata: { source: "cortecloud", ccFace: s(f["face"]), distanceFromBottom: dist },
         });
         channels++;
       }
