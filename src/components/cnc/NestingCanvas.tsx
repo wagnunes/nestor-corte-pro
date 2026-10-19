@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Images, Maximize2, Minus, Plus } from "lucide-react";
 import { cutoutContours, outerContour, shapesClear } from "@/lib/cnc/nesting-shapes";
 import { gapForSheet } from "@/lib/cnc/import-sheet";
+import { effectiveGrainAxis } from "@/lib/cnc/material-grain";
 import { toSheet } from "@/lib/cnc/dxf";
 import { decodePoints } from "@/lib/cnc/geometry";
 
@@ -384,6 +385,12 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
                     ))}
                   </defs>}
                   <rect x={0} y={0} width={sheet.width} height={sheet.height} fill="var(--color-card)" stroke={slot.index === activeIndex ? "var(--color-primary)" : "var(--color-foreground)"} strokeWidth={slot.index === activeIndex ? 9 : 3} />
+                  {sheet.items.some((item) => { const piece = byId.get(item.pieceId); return piece && effectiveGrainAxis(piece, settings) !== null; }) && (
+                    <g pointerEvents="none" opacity={0.75}>
+                      <line x1={sheet.width - 70} y1={sheet.height - 130} x2={sheet.width - 70} y2={sheet.height - 45} stroke={colors.VEIO} strokeWidth={7}/>
+                      <path d={`M ${sheet.width - 95} ${sheet.height - 105} L ${sheet.width - 70} ${sheet.height - 135} L ${sheet.width - 45} ${sheet.height - 105}`} fill="none" stroke={colors.VEIO} strokeWidth={7}/>
+                    </g>
+                  )}
                   <rect x={settings.sheet.margin} y={settings.sheet.margin} width={Math.max(0, sheet.width - 2 * settings.sheet.margin)} height={Math.max(0, sheet.height - 2 * settings.sheet.margin)} fill="none" stroke="var(--color-muted-foreground)" strokeDasharray="24 24" strokeWidth={3} />
                   <circle cx={sheetOrigin === "br" || sheetOrigin === "tr" ? sheet.width : 0} cy={sheetOrigin === "tl" || sheetOrigin === "tr" ? 0 : sheet.height} r={18} fill="var(--color-primary)" stroke="var(--color-card)" strokeWidth={4} pointerEvents="none" />
                   {sheet.items.map((item) => {
@@ -409,7 +416,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
                         {texture && (over || isSel) && <polygon {...form} fill={over ? "var(--color-critical)" : "var(--color-accent)"} opacity="0.22" pointerEvents="none" />}
                         {holes.map((points, idx) => <polygon key={idx} points={points} fill="var(--color-card)" stroke={colors.POCKET} strokeWidth={2} pointerEvents="none" />)}
                         {piece && <PieceOperations piece={piece} item={item} px={(mm) => mm} flipY={flipY} colors={colors} />}
-                        {piece && (piece.grainDirection === "horizontal" || piece.grainDirection === "vertical") && <GrainArrow x={x} y={y} w={w} h={h} horizontal={(piece.grainDirection === "horizontal") !== rotated} color={colors.VEIO} />}
+                        {piece && effectiveGrainAxis(piece, settings) !== null && <GrainArrow x={x} y={y} w={w} h={h} horizontal={(effectiveGrainAxis(piece, settings) === "COMP") !== rotated} color={colors.VEIO} />}
                         {w > 130 && h > 70 && <text x={x + 14} y={y + 40} transform={inscriptionRotation} fontSize={32} fill="var(--color-foreground)" stroke={texture ? "var(--color-card)" : undefined} strokeWidth={texture ? 8 : undefined} paintOrder={texture ? "stroke" : undefined} className="num pointer-events-none">{item.code}</text>}
                         {w > 220 && h > 125 && <text x={x + 14} y={y + 80} transform={inscriptionRotation} fontSize={26} fill="var(--color-muted-foreground)" stroke={texture ? "var(--color-card)" : undefined} strokeWidth={texture ? 7 : undefined} paintOrder={texture ? "stroke" : undefined} className="num pointer-events-none">{round(w, 0)}×{round(h, 0)} {item.rotation}°</text>}
                       </g>
