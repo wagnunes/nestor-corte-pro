@@ -179,7 +179,7 @@ function EstoquePage() {
     try {
       const result = await releaseReserved({ data: { id: row.id } });
       await qc.invalidateQueries({ queryKey: ["offcuts"] });
-      toast.success(result.released ? "Reserva liberada. Sobra novamente disponível." : "Esta sobra já estava disponível.");
+      toast.success(result.released ? "Reserva liberada. O nesting do projeto foi invalidado e precisa ser reprocessado." : "Esta sobra já estava disponível.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Falha ao liberar reserva.");
     }
