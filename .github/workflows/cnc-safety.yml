@@ -13,4 +13,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bunx vitest run --testTimeout=45000
+      - name: Typecheck (reserva e bipagem)
+        run: bunx tsc --noEmit
       - run: bun run build
