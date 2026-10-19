@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- tipos gerados do banco ainda não incluem a migração de reservas de sobras */
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -8,7 +9,7 @@ export const listOffcuts = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ projectId: z.string().uuid().nullable() }).parse(d))
   .handler(async ({ data: input, context }) => {
     // A reserva só reaparece no nesting do MESMO projeto.
-    const query = context.supabase.from("offcuts")
+    const query = (context.supabase as any).from("offcuts")
       .select("id, material, thickness, width, height, source, notes, created_at, reserved_project_id")
       .is("consumed_at", null);
     const { data, error } = await (
@@ -29,7 +30,7 @@ export const listOffcuts = createServerFn({ method: "POST" })
 export const listAllOffcuts = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase
+    const { data, error } = await (context.supabase as any)
       .from("offcuts")
       .select(
         "id, material, thickness, width, height, source, notes, origin_project_id, consumed_at, consumed_project_id, reserved_project_id, reserved_at, created_at",
@@ -68,7 +69,7 @@ export const createOffcuts = createServerFn({ method: "POST" })
       notes: i.notes,
       origin_project_id: i.originProjectId,
     }));
-    const { error } = await context.supabase.from("offcuts").insert(rows);
+    const { error } = await (context.supabase as any).from("offcuts").insert(rows);
     if (error) throw new Error(error.message);
     return { count: rows.length };
   });
@@ -79,7 +80,7 @@ export const deleteOffcut = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     // Não apagar uma sobra já consumida ou reservada: preserva o histórico
     // de estoque e impede apagar fisicamente uma reserva ativa por engano.
-    const { data: deleted, error } = await context.supabase.from("offcuts")
+    const { data: deleted, error } = await (context.supabase as any).from("offcuts")
       .delete().eq("id", data.id)
       .is("consumed_at", null).is("reserved_project_id", null)
       .select("id");
@@ -95,12 +96,12 @@ export const reserveProjectOffcuts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ projectId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const result = await context.supabase.rpc("reserve_project_offcuts", { p_project_id: data.projectId });
+    const result = await (context.supabase as any).rpc("reserve_project_offcuts", { p_project_id: data.projectId });
     if (result.error) {
       // O saveProject roda em outra transação. Se a reserva falhar (por exemplo,
       // outra ordem já reservou a sobra), nunca deixar um nesting salvo como
       // válido para exportação após esse erro.
-      const invalidation = await context.supabase.from("nesting_results")
+      const invalidation = await (context.supabase as any).from("nesting_results")
         .update({ stale: true }).eq("project_id", data.projectId);
       if (invalidation.error) {
         throw new Error(`Reserva falhou: ${result.error.message}. Atenção: não foi possível invalidar o plano remoto: ${invalidation.error.message}`);
@@ -119,7 +120,7 @@ export const consumeOffcutByScan = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const id = parseStoredOffcutId(data.barcode);
     if (!id) throw new Error("Etiqueta sem ID único. Imprima a etiqueta cadastrada na tela Estoque.");
-    const { data: state, error } = await context.supabase.rpc("consume_reserved_offcut", { p_offcut_id: id });
+    const { data: state, error } = await (context.supabase as any).rpc("consume_reserved_offcut", { p_offcut_id: id });
     if (error) throw new Error(error.message);
     // O resumo vem da MESMA transação da baixa. Não consulta outra vez:
     // eventual falha da segunda consulta poderia aparentar erro após consumo.
@@ -151,7 +152,7 @@ export const releaseOffcutReservation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { data: released, error } = await context.supabase.rpc("release_reserved_offcut", { p_offcut_id: data.id });
+    const { data: released, error } = await (context.supabase as any).rpc("release_reserved_offcut", { p_offcut_id: data.id });
     if (error) throw new Error(error.message);
     return { released: !!released };
   });
