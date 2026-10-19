@@ -124,6 +124,20 @@ export function validateProject(
       }
       if ((op.type === "HOLE" || op.type === "THROUGH_HOLE" || op.type === "DRILLING") && op.diameter === null)
         add("ERROR", "DIA_MISSING", `Furo sem diâmetro informado.`, p, op.id);
+      // Esta validação é compartilhada por TAP e DXF, antes de exportar.
+      // Sem ela, um THROUGH_HOLE de 10 mm em chapa de 18 mm pode sair como
+      // operação cega, e um furo genérico com depth>thickness corta a mesa.
+      const isHole = ["HOLE", "THROUGH_HOLE", "BLIND_HOLE", "DRILLING", "HINGE", "MINIFIX", "DOWEL"].includes(op.type);
+      if (isHole) {
+        if (op.depth === null || !Number.isFinite(op.depth) || op.depth <= 0) {
+          if (op.type !== "BLIND_HOLE") add("ERROR", "HOLE_DEPTH_MISSING", `Furo ${op.type} sem profundidade positiva.`, p, op.id);
+        } else if (p.thickness !== null && Number.isFinite(p.thickness) && p.thickness > 0) {
+          if (op.type === "THROUGH_HOLE" && op.depth < p.thickness - 0.01)
+            add("ERROR", "THROUGH_HOLE_TOO_SHALLOW", `Furo passante Ø${op.diameter ?? "?"} tem profundidade ${op.depth} mm menor que a espessura ${p.thickness} mm.`, p, op.id);
+          if (op.type !== "BLIND_HOLE" && op.depth > p.thickness + 0.01)
+            add("ERROR", "HOLE_TOO_DEEP", `Furo Ø${op.diameter ?? "?"} com ${op.depth} mm ultrapassa a espessura ${p.thickness} mm; revise antes de usinar.`, p, op.id);
+        }
+      }
 
       // Validação de ferramenta
       const tool = op.tool ? tools.find((t) => t.name === op.tool) : null;
