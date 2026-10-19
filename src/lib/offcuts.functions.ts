@@ -23,7 +23,7 @@ export const listOffcuts = createServerFn({ method: "POST" })
         : query.is("reserved_project_id", null)
     ).order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
-    type Row = { id: string; material: string; thickness: number | string; width: number | string; height: number | string; source: string | null; notes: string | null; origin_project_id: string | null; consumed_at: string | null; consumed_project_id: string | null; reserved_project_id: string | null; reserved_at: string | null; created_at: string };
+    type Row = { id: string; material: string; thickness: number | string; width: number | string; height: number | string; source: string; notes: string | null; origin_project_id: string | null; consumed_at: string | null; consumed_project_id: string | null; reserved_project_id: string | null; reserved_at: string | null; created_at: string };
     return ((data ?? []) as unknown as Row[]).map((r) => ({
       ...r,
       thickness: Number(r.thickness),
@@ -43,7 +43,7 @@ export const listAllOffcuts = createServerFn({ method: "GET" })
       )
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
-    type Row = { id: string; material: string; thickness: number | string; width: number | string; height: number | string; source: string | null; notes: string | null; origin_project_id: string | null; consumed_at: string | null; consumed_project_id: string | null; reserved_project_id: string | null; reserved_at: string | null; created_at: string };
+    type Row = { id: string; material: string; thickness: number | string; width: number | string; height: number | string; source: string; notes: string | null; origin_project_id: string | null; consumed_at: string | null; consumed_project_id: string | null; reserved_project_id: string | null; reserved_at: string | null; created_at: string };
     return ((data ?? []) as unknown as Row[]).map((r) => ({
       ...r,
       thickness: Number(r.thickness),
