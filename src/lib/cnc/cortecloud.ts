@@ -102,5 +102,6 @@ export function parseCorteCloud(data: unknown, fileName: string) {
   });
   if (holes || channels) warnings.push(`${fileName}: usinagens da face "i" foram colocadas na face de cima da CNC — confira a primeira peça.`);
   if (horiz) warnings.push(`${fileName}: ${horiz} furo(s) horizontal(is) não entram no .TAP (CNC só fura na vertical).`);
+  if (pieces.length) warnings.push(`${fileName}: sentido do veio NÃO INFORMADO no CorteCloud. A textura é apenas visual; confira o veio na tela Peças antes de gerar o nesting.`);
   return { pieces, warnings, structure: [`peças (${pieces.length})`, `furos (${holes})`, `rasgos (${channels})`] };
 }

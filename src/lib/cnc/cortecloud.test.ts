@@ -6,6 +6,11 @@ import { isCorteCloudData, parseCorteCloud } from "./cortecloud";
 const data = JSON.parse(fs.readFileSync(path.join(__dirname, "__fixtures__/cortecloud-beno.json"), "utf8"));
 
 describe("CorteCloud JSON", () => {
+  it("não inventa veio a partir do nome do material quando o arquivo não o informa", () => {
+    const r = parseCorteCloud({ parts: [{ c: 400, l: 800, function: "A(X", material: "Freijo Puro 18mm" }] }, "freijo.json");
+    expect(r.pieces[0]).toMatchObject({ grainDirection: "unknown", width: 400, height: 800 });
+    expect(r.warnings.some((warning) => warning.includes("sentido do veio NÃO INFORMADO"))).toBe(true);
+  });
   it("detecta e lê peças, furos e rasgos na face de cima", () => {
     expect(isCorteCloudData(data)).toBe(true);
     const r = parseCorteCloud(data, "beno.json");
