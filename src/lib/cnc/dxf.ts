@@ -411,8 +411,8 @@ export function buildHoleLayerMap(pieces: Piece[]): HoleLayerMap {
   const keys = new Set<string>();
   for (const piece of pieces)
     for (const op of piece.operations)
-      if (layerForOperation(op.type) === "02_FUROS" && op.diameter !== null &&
-          op.diameter <= LARGE_HOLE_MIN_DIAMETER + 0.05) keys.add(holeKey(op));
+      if (layerForOperation(op.type) === "02_FUROS" &&
+          (op.diameter === null || op.diameter <= LARGE_HOLE_MIN_DIAMETER + 0.05)) keys.add(holeKey(op));
   const sorted = Array.from(keys).sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
   const map = new Map<string, number>();
   sorted.forEach((key, i) => map.set(key, i + 2));
