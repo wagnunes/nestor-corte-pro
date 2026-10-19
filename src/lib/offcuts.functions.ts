@@ -1,15 +1,21 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { parseStoredOffcutId } from "@/lib/cnc/offcut-id-barcode";
 
-export const listOffcuts = createServerFn({ method: "GET" })
+export const listOffcuts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    const { data, error } = await context.supabase
-      .from("offcuts")
-      .select("id, material, thickness, width, height, source, notes, created_at")
-      .is("consumed_at", null)
-      .order("created_at", { ascending: false });
+  .inputValidator((d) => z.object({ projectId: z.string().uuid().nullable() }).parse(d))
+  .handler(async ({ data: input, context }) => {
+    // A reserva só reaparece no nesting do MESMO projeto.
+    const query = context.supabase.from("offcuts")
+      .select("id, material, thickness, width, height, source, notes, created_at, reserved_project_id")
+      .is("consumed_at", null);
+    const { data, error } = await (
+      input.projectId
+        ? query.or(`reserved_project_id.is.null,reserved_project_id.eq.${input.projectId}`)
+        : query.is("reserved_project_id", null)
+    ).order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
     return (data ?? []).map((r) => ({
       ...r,
@@ -26,7 +32,7 @@ export const listAllOffcuts = createServerFn({ method: "GET" })
     const { data, error } = await context.supabase
       .from("offcuts")
       .select(
-        "id, material, thickness, width, height, source, notes, origin_project_id, consumed_at, consumed_project_id, created_at",
+        "id, material, thickness, width, height, source, notes, origin_project_id, consumed_at, consumed_project_id, reserved_project_id, reserved_at, created_at",
       )
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
@@ -76,17 +82,41 @@ export const deleteOffcut = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-export const consumeOffcuts = createServerFn({ method: "POST" })
+/** Reserva exclusivamente as sobras referenciadas no nesting salvo no banco.
+ * As reservas NÃO são baixas de estoque e são atualizadas quando o plano muda.
+ */
+export const reserveProjectOffcuts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
-    z.object({ ids: z.array(z.string().uuid()).min(1).max(500), projectId: z.string().uuid() }).parse(d),
-  )
+  .inputValidator((d) => z.object({ projectId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
-      .from("offcuts")
-      .update({ consumed_at: new Date().toISOString(), consumed_project_id: data.projectId })
-      .in("id", data.ids)
-      .is("consumed_at", null);
+    const result = await context.supabase.rpc("reserve_project_offcuts", { p_project_id: data.projectId });
+    if (result.error) throw new Error(result.error.message);
+    return { reserved: Number(result.data ?? 0) };
+  });
+
+/** Uma única leitura do ID já reservado dispara a baixa definitiva no servidor.
+ * Bipagem repetida é idempotente e não registra uma segunda movimentação.
+ */
+export const consumeOffcutByScan = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ barcode: z.string().min(1).max(128) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const id = parseStoredOffcutId(data.barcode);
+    if (!id) throw new Error("Etiqueta sem ID único. Imprima a etiqueta cadastrada na tela Estoque.");
+    const { data: state, error } = await context.supabase.rpc("consume_reserved_offcut", { p_offcut_id: id });
     if (error) throw new Error(error.message);
-    return { ok: true };
+    const row = await context.supabase.from("offcuts")
+      .select("id, material, thickness, width, height, consumed_at, consumed_project_id")
+      .eq("id", id).single();
+    if (row.error) throw new Error(row.error.message);
+    return { status: state, offcut: row.data };
+  });
+
+export const releaseOffcutReservation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: released, error } = await context.supabase.rpc("release_reserved_offcut", { p_offcut_id: data.id });
+    if (error) throw new Error(error.message);
+    return { released: !!released };
   });
