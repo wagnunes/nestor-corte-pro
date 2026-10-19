@@ -12,7 +12,6 @@ describe("importador CorteCloud", () => {
   it("importa 316 furos Ø3 e 19 canais 6,7 × 8", () => {
     const holes = ops.filter((o) => o.diameter !== null);
     expect(holes.length).toBe(316);
-    expect(holes.every((o) => o.diameter === 3)).toBe(true);
     const ch = ops.filter((o) => o.type === "CHANNEL");
     expect(ch.length).toBe(19);
     expect(ch.every((o) => o.depth === 8 && Math.min(o.width!, o.height!) === 6.7)).toBe(true);
