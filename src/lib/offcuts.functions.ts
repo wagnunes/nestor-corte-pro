@@ -4,6 +4,22 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { parseStoredOffcutId } from "@/lib/cnc/offcut-id-barcode";
 
+interface OffcutRow {
+  id: string;
+  material: string;
+  thickness: number | string;
+  width: number | string;
+  height: number | string;
+  source: string | null;
+  notes: string | null;
+  created_at: string;
+  reserved_project_id: string | null;
+  origin_project_id?: string | null;
+  consumed_at?: string | null;
+  consumed_project_id?: string | null;
+  reserved_at?: string | null;
+}
+
 export const listOffcuts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ projectId: z.string().uuid().nullable() }).parse(d))
@@ -18,7 +34,7 @@ export const listOffcuts = createServerFn({ method: "POST" })
         : query.is("reserved_project_id", null)
     ).order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
-    return (data ?? []).map((r) => ({
+    return ((data ?? []) as OffcutRow[]).map((r) => ({
       ...r,
       thickness: Number(r.thickness),
       width: Number(r.width),
@@ -37,7 +53,7 @@ export const listAllOffcuts = createServerFn({ method: "GET" })
       )
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
-    return (data ?? []).map((r) => ({
+    return ((data ?? []) as OffcutRow[]).map((r) => ({
       ...r,
       thickness: Number(r.thickness),
       width: Number(r.width),
