@@ -130,7 +130,10 @@ export function validateProject(
       const isHole = ["HOLE", "THROUGH_HOLE", "BLIND_HOLE", "DRILLING", "HINGE", "MINIFIX", "DOWEL"].includes(op.type);
       if (isHole) {
         if (op.depth === null || !Number.isFinite(op.depth) || op.depth <= 0) {
-          if (op.type !== "BLIND_HOLE") add("ERROR", "HOLE_DEPTH_MISSING", `Furo ${op.type} sem profundidade positiva.`, p, op.id);
+          // BLIND_HOLE nulo já é sinalizado em DEPTH_MISSING acima.
+          // Zero/negativo/NaN também precisam ser impedidos no DXF.
+          if (op.type !== "BLIND_HOLE" || op.depth !== null)
+            add("ERROR", "HOLE_DEPTH_MISSING", `Furo ${op.type} sem profundidade positiva.`, p, op.id);
         } else if (p.thickness !== null && Number.isFinite(p.thickness) && p.thickness > 0) {
           if (op.type === "THROUGH_HOLE" && op.depth < p.thickness - 0.01)
             add("ERROR", "THROUGH_HOLE_TOO_SHALLOW", `Furo passante Ø${op.diameter ?? "?"} tem profundidade ${op.depth} mm menor que a espessura ${p.thickness} mm.`, p, op.id);
