@@ -77,8 +77,14 @@ export const deleteOffcut = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.from("offcuts").delete().eq("id", data.id);
+    // Não apagar uma sobra já consumida ou reservada: preserva o histórico
+    // de estoque e impede apagar fisicamente uma reserva ativa por engano.
+    const { data: deleted, error } = await context.supabase.from("offcuts")
+      .delete().eq("id", data.id)
+      .is("consumed_at", null).is("reserved_project_id", null)
+      .select("id");
     if (error) throw new Error(error.message);
+    if (!deleted?.length) throw new Error("Sobra reservada, consumida ou inexistente. Não é possível excluí-la.");
     return { ok: true };
   });
 
