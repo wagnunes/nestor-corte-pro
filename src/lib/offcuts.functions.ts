@@ -96,7 +96,17 @@ export const reserveProjectOffcuts = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ projectId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const result = await context.supabase.rpc("reserve_project_offcuts", { p_project_id: data.projectId });
-    if (result.error) throw new Error(result.error.message);
+    if (result.error) {
+      // O saveProject roda em outra transação. Se a reserva falhar (por exemplo,
+      // outra ordem já reservou a sobra), nunca deixar um nesting salvo como
+      // válido para exportação após esse erro.
+      const invalidation = await context.supabase.from("nesting_results")
+        .update({ stale: true }).eq("project_id", data.projectId);
+      if (invalidation.error) {
+        throw new Error(`Reserva falhou: ${result.error.message}. Atenção: não foi possível invalidar o plano remoto: ${invalidation.error.message}`);
+      }
+      throw new Error(`Reserva não efetuada: ${result.error.message}. O plano foi marcado como desatualizado; reprocesse o nesting.`);
+    }
     return { reserved: Number(result.data ?? 0) };
   });
 
