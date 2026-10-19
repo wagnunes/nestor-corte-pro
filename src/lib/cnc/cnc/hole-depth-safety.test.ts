@@ -87,6 +87,19 @@ describe("CNC: profundidade física dos furos cegos e passantes", () => {
     }
   });
 
+  it("impede usar BROCA em movimento lateral de esvaziamento do furo Ø40", () => {
+    const cfg = {
+      ...settings,
+      cnc: {
+        ...TEST_CNC_SETTINGS,
+        toolByLayer: { ...TEST_CNC_SETTINGS.toolByLayer, "10_POCKETS": 1 },
+      },
+    };
+    const result = exportSheetTap(sheet, [piece({ ...base })], cfg);
+    expect(result.text).toBeNull();
+    expect(result.issues.some((x) => x.operationId === "h1" && /requer FRESA/.test(x.message))).toBe(true);
+  });
+
   it("recusa furo grande com profundidade desconhecida em vez de cortar passante", () => {
     const r = run({ type: "HOLE", depth: null, diameter: 45 });
     expect(errors(r).some((x) => x.operationId === "h1")).toBe(true);
