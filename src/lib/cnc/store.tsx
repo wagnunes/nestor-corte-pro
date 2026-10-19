@@ -402,8 +402,21 @@ export function CncProvider({ children }: { children: ReactNode }) {
     // gravado e só então sinaliza salvamento completo.
     setCurrentProjectId(res.id);
     const { reserveProjectOffcuts } = await import("@/lib/offcuts.functions");
-    await reserveProjectOffcuts({ data: { projectId: res.id } });
-    setDirty(false);
+    try {
+      await reserveProjectOffcuts({ data: { projectId: res.id } });
+      setDirty(false);
+    } catch (error) {
+      // O projeto foi gravado, mas a reserva não: invalida também o estado
+      // local para impedir exportar o plano antes de solucionar o conflito.
+      setState((current) => ({
+        ...current,
+        nestingStale: true,
+        exportUnlocked: false,
+        exportUnlockReason: "",
+      }));
+      setDirty(true);
+      throw error;
+    }
   }, [currentProjectId]);
 
   const loadFromCloud = useCallback(async (id: string) => {
