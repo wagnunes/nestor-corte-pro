@@ -70,7 +70,7 @@ function NestingPage() {
   const materialOptions = [...new Map(pieces.filter((piece) => piece.material.trim() && piece.material !== "NÃO INFORMADO").map((piece) => [
     grainMaterialKey(piece.material, piece.thickness),
     { key: grainMaterialKey(piece.material, piece.thickness), material: piece.material, thickness: piece.thickness },
-  ])).values()].sort((a, b) => a.material.localeCompare(b.material, "pt-BR") || (a.thickness ?? 0) - (b.thickness ?? 0));
+  ] as const)).values()].sort((a, b) => a.material.localeCompare(b.material, "pt-BR") || (a.thickness ?? 0) - (b.thickness ?? 0));
   const updateMaterialGrain = (key: string, enabled: boolean, axis: "COMP" | "PROF") => {
     const current = project.settings.materialGrainRules ?? {};
     setProject({ ...project, settings: { ...project.settings, materialGrainRules: { ...current, [key]: { enabled, axis } } } });
