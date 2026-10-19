@@ -21,6 +21,7 @@
 - Planos/limites/recursos são dados (`plans.limits/features` jsonb) editados no Painel da Plataforma; gateway de pagamento fica atrás de `PaymentGateway` + `/api/public/billing/webhook/$gateway` (idempotente via `gateway_events`) — troca de provedor sem tocar a lógica do app.
 - Regras de geometria/CNC/nesting/pós: ver src/lib/cnc/AGENTS.md.
 - Nesting 3D machining volume is constructed in a visualization-only geometry module; manufacturing exports keep their existing independent pipeline to avoid changing production data.
+- Nesting laminate UVs use physical sheet coordinates; texture rotation applies only catalog bitmap orientation and calibration, never placement rotation again, to preserve grain continuity without modifying manufacturing grain.
 - Company modules/limits: superadmin-managed `organizations.features/limits` override the plan; `org_limit` enforces limits in the database (including `max_machines`). Navigation always displays every module; `src/lib/modules.ts` maps routes for the authenticated layout to show an unavailable-module notice instead of restricted content. Missing definitions allow access.
 - Barra de etapas do lote (AppShell) deriva só de peças/nesting/stale do store — sem estado próprio.
 - Public assembly uses the shared scanner's compact mode and changes selection only on QR detection; keeping camera state and camera framing independent prevents scans from closing the feed or hiding other modules.

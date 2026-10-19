@@ -9,6 +9,7 @@ import { applyCalibration, hexRgb, sanitizeCalibrations, NEUTRAL_CALIBRATION } f
 import { sheetName } from "@/lib/cnc/sheet-naming";
 import mdfCoreAsset from "@/assets/cru_mdf.jpg.asset.json";
 import { MDF_CORE_COLOR } from "@/lib/cnc/visual-palette";
+import { nestingTextureRotation } from "@/lib/cnc/nesting-texture";
 
 export type View3DStyle = "textured" | "solid" | "wire";
 
@@ -187,11 +188,11 @@ export function Nesting3DViewer(p: Props) {
       const row = catalogByKey.get(key) ?? null;
       const cal = calibrations[key] ?? NEUTRAL_CALIBRATION;
       // Mesma calibração do Ambiente 3D: cor do catálogo calibrada; textura multiplicada pelo tom calibrado.
-      const baseRgb = (row && hexRgb(row.color_hex)) ?? hexRgb("#d8c7a8")!;
+      const baseRgb = (row && hexRgb(row.color_hex)) ?? [216, 199, 168] as [number, number, number];
       const solid = applyCalibration(baseRgb, cal);
       const mul = applyCalibration([255, 255, 255], { ...cal, contrast: 1 });
       const toColor = (v: [number, number, number]) => new THREE.Color(`rgb(${v[0]},${v[1]},${v[2]})`);
-      const grainRot = (row?.grain_direction === "horizontal" ? 90 : 0) + cal.rotation;
+      const grainRot = nestingTextureRotation(row?.grain_direction, cal.rotation);
       sheet.items.forEach((item, idx) => {
         const piece = byId.get(item.pieceId); if (!piece) return;
         const thickness = t ?? piece.thickness;
@@ -202,8 +203,8 @@ export function Nesting3DViewer(p: Props) {
           const tt = tex.clone(); tt.needsUpdate = true;
           // veio em Y; escala ~1 m ajustada pela calibração
           tt.repeat.set(1 / (1000 * cal.scale), 1 / (1000 * cal.scale));
-          const rot = (grainRot + (item.rotation === 90 || item.rotation === 270 ? 90 : 0)) % 180;
-          if (rot) tt.rotation = Math.PI / 2;
+          // UVs are already in physical sheet coordinates, including piece rotation.
+          tt.rotation = grainRot;
           mat = new THREE.MeshStandardMaterial({ map: tt, color: toColor(mul).lerp(toColor(solid), 1 - cal.textureMix), roughness: 0.7 });
         } else mat = new THREE.MeshStandardMaterial({ color: p.style === "textured" ? toColor(solid) : color(idx), roughness: 0.7, wireframe: p.style === "wire" });
         const mesh = new THREE.Mesh(geo, [mat, cutMat]);
