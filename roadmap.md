@@ -33,3 +33,4 @@
 - [x] Representar cavidades reais de furos e rasgos no Nesting 3D, sem alterar exportações — 13 testes e cena de teste conferidos em computador e celular.
 - [ ] Conferir cavidades no lote real salvo — depende do acesso autenticado ao Supabase externo, indisponível para verificação automática.
 - [x] Aplicar a textura anexada ao miolo exposto no Nesting 3D, com cor alternativa — 12 testes passando; Texturizado, Sólido, Aramado e falha de imagem conferidos em cena de teste.
+- [ ] Agrupar o PDF do nesting em linhas por material e espessura, com título e quantidade de chapas; conferir paginação e testes.

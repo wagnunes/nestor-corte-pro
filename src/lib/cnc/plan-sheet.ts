@@ -10,7 +10,7 @@ import { cutoutContours, outerContour } from "./nesting-shapes";
 import { buildTapeRegistry, pieceTapes, type TapeRegistry } from "./tapes";
 import type { NestedSheet, NestingResult, Piece, PlacedPiece, Project, ProjectSettings } from "./types";
 import { PRINT_TECHNICAL_PALETTE as PALETTE } from "./visual-palette";
-import { sheetName } from "./sheet-naming";
+import { groupSheetsByMaterial, sheetName } from "./sheet-naming";
 
 const PASTELS = ["#dceff1", "#e4f1ea", "#f8ead5", "#ece6f3", "#f5e2e2", "#e4edf5"];
 
@@ -408,25 +408,52 @@ ${axes}
 </svg>`;
 }
 
+/** Cada página contém apenas um material/espessura, em duas linhas de três chapas. */
+export function planPrintPages(sheets: NestedSheet[]) {
+  return groupSheetsByMaterial(sheets).flatMap((group) => {
+    const pages = [];
+    for (let start = 0; start < group.sheets.length; start += 6) {
+      const batch = group.sheets.slice(start, start + 6);
+      pages.push({
+        material: group.material,
+        thickness: group.thickness,
+        quantity: group.sheets.length,
+        continuation: start > 0,
+        rows: [batch.slice(0, 3), batch.slice(3)].filter((row) => row.length > 0),
+      });
+    }
+    return pages;
+  });
+}
+
 export function planHtml(
   project: Project,
   pieces: Piece[],
   nesting: NestingResult,
   options: PlanOptions = {},
 ): string {
-  const pages = nesting.sheets
-    .map(
-      (s) => `<section class="page">${sheetPlanSvg(project, pieces, s, nesting.sheets.length, options)}</section>`,
-    )
+  const pages = planPrintPages(nesting.sheets)
+    .map((group) => `<section class="page">
+<header><h1>${esc(group.material)} · ${group.thickness === null ? "NÃO INFORMADO" : `${group.thickness} mm`} — ${group.quantity} chapa(s)${group.continuation ? " (continuação)" : ""}</h1>
+<p>${esc(project.name)} · ${esc(project.client || "NÃO INFORMADO")}</p></header>
+<div class="rows">${group.rows.map((row) => `<div class="sheet-row">${row.map((s) => `<figure><figcaption>${esc(sheetName(s))} · ${s.width} × ${s.height} mm · ${s.items.length} peças · ${round(s.utilization, 2)}%</figcaption>${sheetPlanSvg(project, pieces, s, nesting.sheets.length, options)}</figure>`).join("")}</div>`).join("")}</div>
+</section>`)
     .join("\n");
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <title>Plano de corte — ${esc(project.name)}</title>
 <style>
-@page{size:A4 portrait;margin:6mm}
-html,body{margin:0;padding:0;background:#fff}
-.page{page-break-after:always;break-after:page;box-sizing:border-box;width:100%;height:285mm;display:flex;align-items:center;justify-content:center;overflow:hidden}
+@page{size:A4 landscape;margin:6mm}
+html,body{margin:0;padding:0;background:${PALETTE.canvas};color:${PALETTE.ink};font-family:Helvetica,Arial,sans-serif}
+.page{page-break-after:always;break-after:page;box-sizing:border-box;width:100%;height:197mm;display:flex;flex-direction:column;gap:3mm}
 .page:last-child{page-break-after:auto}
-svg{width:100%;height:100%;max-width:100%;max-height:285mm;display:block}
-@media screen{.page{height:auto;min-height:0;padding:8px 0}svg{height:auto;max-height:none}}
+header{flex:none;border-bottom:1px solid ${PALETTE.muted};padding-bottom:2mm}
+h1{font-size:14px;line-height:1.3;margin:0;overflow-wrap:anywhere}
+p{font-size:10px;margin:1mm 0 0;overflow-wrap:anywhere}
+.rows{display:grid;grid-template-rows:repeat(2,minmax(0,1fr));gap:3mm;flex:1;min-height:0}
+.sheet-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4mm;min-height:0;break-inside:avoid}
+figure{margin:0;min-width:0;min-height:0;display:flex;flex-direction:column;gap:1mm;break-inside:avoid}
+figcaption{font-size:10px;line-height:1.3;overflow-wrap:anywhere;flex:none}
+svg{width:100%;height:100%;min-height:0;flex:1;display:block}
+@media screen{body{max-width:285mm;margin:auto}.page{padding:6mm;height:209mm}}
 </style></head><body>${pages}</body></html>`;
 }
