@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowDown, ArrowUp, Package, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Package, Plus, ScanBarcode, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createOffcuts, deleteOffcut, listAllOffcuts } from "@/lib/offcuts.functions";
 import { OFFCUT_MIN, isOffcutSizeValid, offcutMinArea } from "@/lib/cnc/offcuts";
+import { parseOffcutBarcode } from "@/lib/cnc/offcut-barcode";
 import { useCnc } from "@/lib/cnc/store";
 import { fmt } from "@/lib/cnc/geometry";
 import { cn } from "@/lib/utils";
@@ -67,6 +68,7 @@ function EstoquePage() {
   const del = useServerFn(deleteOffcut);
   const create = useServerFn(createOffcuts);
   const qc = useQueryClient();
+  const { pieces, project } = useCnc();
   const { data, isLoading, error } = useQuery({
     queryKey: ["offcuts", "all"],
     queryFn: () => listAll(),
@@ -83,6 +85,11 @@ function EstoquePage() {
   });
 
   const rows = data ?? [];
+  const knownMaterials = useMemo(() => [...new Set([
+    ...rows.map((r) => r.material),
+    ...pieces.map((p) => p.material),
+    project.settings.sheet.material ?? "",
+  ].map((x) => x.trim()).filter(Boolean))], [rows, pieces, project.settings.sheet.material]);
 
   const thicknesses = useMemo(
     () => Array.from(new Set(rows.map((r) => r.thickness))).sort((a, b) => a - b),
@@ -139,13 +146,57 @@ function EstoquePage() {
     }
   }
 
-  const minArea = offcutMinArea(useCnc().project.settings.sheet);
+  const minArea = offcutMinArea(project.settings.sheet);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ material: "", thickness: "", width: "", height: "", notes: "" });
+  const [barcodeText, setBarcodeText] = useState("");
+  const [barcodeFeedback, setBarcodeFeedback] = useState<{ type: "success" | "warning" | "error"; text: string } | null>(null);
+  const [barcodeParsed, setBarcodeParsed] = useState(false);
+
+  function openDialog() {
+    resetForm();
+    setBarcodeText("");
+    setBarcodeFeedback(null);
+    setBarcodeParsed(false);
+    setDialogOpen(true);
+  }
+
+  function readBarcode() {
+    const barcode = parseOffcutBarcode(barcodeText, knownMaterials);
+    if (!barcode) {
+      setBarcodeParsed(false);
+      setBarcodeFeedback({
+        type: "error",
+        text: "Código não reconhecido. Leia uma etiqueta SOBRA com largura, altura, espessura e material.",
+      });
+      return;
+    }
+    setForm((f) => ({
+      ...f,
+      width: String(barcode.width),
+      height: String(barcode.height),
+      thickness: String(barcode.thickness),
+      material: barcode.material,
+    }));
+    setBarcodeParsed(true);
+    setBarcodeFeedback(barcode.materialNeedsReview
+      ? {
+        type: "warning",
+        text: `Medidas preenchidas. Confira e selecione o material antes de salvar. O leitor enviou: "${barcode.scannedMaterial || "sem material"}".`,
+      }
+      : {
+        type: "success",
+        text: "Medidas e material reconhecidos. Confira os dados e clique em Salvar sobra.",
+      });
+  }
+
 
   function resetForm() {
     setForm({ material: "", thickness: "", width: "", height: "", notes: "" });
+    setBarcodeParsed(false);
+    setBarcodeText("");
+    setBarcodeFeedback(null);
   }
 
   async function save() {
@@ -161,8 +212,15 @@ function EstoquePage() {
       toast.error("Informe uma espessura válida (mm).");
       return;
     }
-    if (w === null || h === null || !isOffcutSizeValid(w, h, minArea)) {
-      toast.error(`A sobra deve ter pelo menos ${minArea.toLocaleString("pt-BR")} mm².`);
+    if (w === null || h === null || w < OFFCUT_MIN || h < OFFCUT_MIN || !isOffcutSizeValid(w, h, minArea)) {
+      toast.error(`A sobra deve ter lados ≥ ${OFFCUT_MIN} mm e pelo menos ${minArea.toLocaleString("pt-BR")} mm².`);
+      return;
+    }
+    const duplicates = rows.filter((r) =>
+      r.consumed_at === null && r.material.trim().toLocaleLowerCase("pt-BR") === material.toLocaleLowerCase("pt-BR") &&
+      r.thickness === th && r.width === w && r.height === h);
+    if (duplicates.length > 0 &&
+        !window.confirm(`Já existe(m) ${duplicates.length} sobra(s) disponível(is) com estas mesmas medidas, espessura e material. Esta etiqueta representa outra sobra física? Deseja cadastrar mesmo assim?`)) {
       return;
     }
     setSaving(true);
@@ -221,7 +279,10 @@ function EstoquePage() {
             <span className="tech-label flex items-center gap-2">
               <Package className="size-4" /> {sorted.length} sobra(s)
             </span>
-            <Button size="sm" onClick={() => setDialogOpen(true)}>
+            <Button size="sm" variant="outline" onClick={openDialog}>
+              <ScanBarcode className="size-4" /> Ler etiqueta
+            </Button>
+            <Button size="sm" onClick={openDialog}>
               <Plus className="size-4" /> Cadastrar sobra
             </Button>
           </div>
@@ -233,19 +294,60 @@ function EstoquePage() {
           <DialogHeader>
             <DialogTitle>Cadastrar sobra</DialogTitle>
             <DialogDescription>
-              Área mínima de {minArea.toLocaleString("pt-BR")} mm² (lados ≥ 100 mm). A sobra ficará disponível para o nesting.
+              Área mínima de {minArea.toLocaleString("pt-BR")} mm² (lados ≥ {OFFCUT_MIN} mm).
+              Leia o código de barras ou preencha os dados manualmente; a sobra ficará disponível para o nesting.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
+            <div className="rounded border border-border bg-secondary/30 p-3">
+              <Label htmlFor="oc-barcode">Código de barras da etiqueta SOBRA</Label>
+              <p className="mb-2 text-xs text-muted-foreground">
+                Posicione o cursor, leia com o leitor USB e pressione Enter (ou use Preencher).
+              </p>
+              <div className="flex items-center gap-2">
+                <Input
+                  id="oc-barcode"
+                  autoFocus
+                  autoComplete="off"
+                  placeholder="1579-780-25-JEQUITIBA TREND"
+                  value={barcodeText}
+                  onChange={(e) => {
+                    setBarcodeText(e.target.value);
+                    setBarcodeFeedback(null);
+                    setBarcodeParsed(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      readBarcode();
+                    }
+                  }}
+                  aria-label="Ler código de barras da sobra"
+                />
+                <Button type="button" variant="outline" onClick={readBarcode} disabled={!barcodeText.trim()}>
+                  <ScanBarcode className="size-4" /> Preencher
+                </Button>
+              </div>
+              {barcodeFeedback && (
+                <p role="status" className={`mt-2 text-xs ${barcodeFeedback.type === "error" ? "text-destructive"
+                  : barcodeFeedback.type === "warning" ? "text-warning" : "text-success"}`}>
+                  {barcodeFeedback.text}
+                </p>
+              )}
+            </div>
             <div>
               <Label htmlFor="oc-material">Material</Label>
               <Input
                 id="oc-material"
+                list="offcut-known-materials"
                 maxLength={200}
                 placeholder="Ex.: MDF Branco TX"
                 value={form.material}
                 onChange={(e) => setForm((f) => ({ ...f, material: e.target.value }))}
               />
+              <datalist id="offcut-known-materials">
+                {knownMaterials.map((m) => <option key={m} value={m} />)}
+              </datalist>
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div>
@@ -279,6 +381,9 @@ function EstoquePage() {
                 />
               </div>
             </div>
+            {barcodeParsed && <p className="text-xs text-muted-foreground">
+              Confira material, largura, altura e espessura antes de salvar. A leitura não grava a sobra automaticamente.
+            </p>}
             <div>
               <Label htmlFor="oc-notes">Observação (opcional)</Label>
               <Input
