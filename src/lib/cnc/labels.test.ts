@@ -171,6 +171,19 @@ describe("código de barras da etiqueta de sobra", () => {
     expect(svg).toContain('data-barcode="1840-900"');
   });
 
+  it("gera etiqueta de 1579×780×25 legível sem acentos e sem repetir 25mm", () => {
+    const svg = labelSvg({
+      ...sobra,
+      length: 1579, width: 780, thickness: 25,
+      material: "Jequitibá Trend 25mm",
+      client: "Cliente",
+    }, { widthMm: 100, heightMm: 60 });
+    expect(svg).toContain('data-barcode="1579-780-25-JEQUITIBA TREND"');
+    expect(svg).toContain("Jequitibá Trend 25mm");
+    expect(svg).not.toContain("Jequitibá Trend 25mm 25mm");
+    expect(svg).toContain("1579 × 780 mm");
+  });
+
   it("mostra o nome do cliente entre o cabeçalho e o material", () => {
     const svg = labelSvg(sobra);
     expect(svg).toContain(">Cliente teste</text>");

@@ -9,6 +9,7 @@ import { buildTapeRegistry, distinctTapes, pieceTapes, tapeKey, type EdgeTapes, 
 import { PRINT_TECHNICAL_PALETTE as PALETTE } from "./visual-palette";
 import { sheetName } from "./sheet-naming";
 import { detectOffcuts } from "./offcuts";
+import { encodeOffcutBarcode } from "./offcut-barcode";
 import QRCode from "qrcode";
 
 export interface LabelData {
@@ -470,7 +471,10 @@ function offcutLabelSvg(d: LabelData, H: number, margin: number, innerH: number,
   const size = normalizeLabelSizes(sizes);
   const scale = W / widthMm;
   const k = Math.min(1, Math.max(0.6, innerH / 650));
-  const mat = `${d.material}${d.thickness ? ` ${d.thickness}mm` : ""}`;
+  // Evita exibir "Jequitibá Trend 25mm 25mm" em etiquetas de sobra.
+  const suffix = d.thickness != null ? `${d.thickness}mm` : "";
+  const alreadyHasThickness = suffix && d.material.trim().toLocaleLowerCase("pt-BR").endsWith(suffix.toLocaleLowerCase("pt-BR"));
+  const mat = `${d.material}${d.thickness && !alreadyHasThickness ? ` ${d.thickness}mm` : ""}`;
   const dim = `${d.length ?? "—"} × ${d.width ?? "—"} mm`;
   const bcW = Math.min(W - 120, size.barcode.w * scale * 1.6);
   const bcH = Math.min(innerH * 0.22, size.barcode.h * scale * 1.2);
@@ -479,13 +483,17 @@ function offcutLabelSvg(d: LabelData, H: number, margin: number, innerH: number,
     const est = text.length * fs * 0.6;
     return est > W - 80 ? ` textLength="${W - 80}" lengthAdjust="spacingAndGlyphs"` : "";
   };
-  // Código de barras da sobra: medidas (mm) + tipo do material.
-  // Formato: largura-altura[-espessura][-material] (ex.: 1840-900-15-MDF).
-  const hasDim = Number.isFinite(d.length) && Number.isFinite(d.width);
-  const matValue = (d.material || "").trim();
-  const value = hasDim
-    ? `${d.length}-${d.width}${Number.isFinite(d.thickness) ? `-${d.thickness}` : ""}${matValue ? `-${matValue}` : ""}`
-    : (d.code.match(/\d+/) ?? [d.code])[0];
+  // Material do código de barras sempre em ASCII para não corromper o Code128-B.
+  // O nome impresso permanece com os acentos originais.
+  const hasDim = d.length !== null && d.width !== null &&
+    Number.isFinite(d.length) && Number.isFinite(d.width);
+  const value = hasDim && d.thickness !== null && Number.isFinite(d.thickness) && d.material.trim()
+    ? encodeOffcutBarcode({
+      width: d.length!, height: d.width!, thickness: d.thickness!, material: d.material,
+    })
+    : hasDim
+      ? `${d.length}-${d.width}${d.thickness != null ? `-${d.thickness}` : ""}`
+      : (d.code.match(/[0-9]+/) ?? [d.code])[0];
   const client = (d.client ?? "").trim();
   const showClient = client && client !== "—";
   const titleFs = 150 * k, matFs = 64 * k, dimFs = 84 * k, cliFs = 46 * k;
