@@ -493,7 +493,7 @@ function offcutLabelSvg(d: LabelData, H: number, margin: number, innerH: number,
     })
     : hasDim
       ? `${d.length}-${d.width}${d.thickness != null ? `-${d.thickness}` : ""}`
-      : (d.code.match(/\\d+/) ?? [d.code])[0];
+      : (d.code.match(/[0-9]+/) ?? [d.code])[0];
   const client = (d.client ?? "").trim();
   const showClient = client && client !== "—";
   const titleFs = 150 * k, matFs = 64 * k, dimFs = 84 * k, cliFs = 46 * k;
