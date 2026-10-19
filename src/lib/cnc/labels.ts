@@ -479,7 +479,9 @@ function offcutLabelSvg(d: LabelData, H: number, margin: number, innerH: number,
   const alreadyHasThickness = suffix && d.material.trim().toLocaleLowerCase("pt-BR").endsWith(suffix.toLocaleLowerCase("pt-BR"));
   const mat = `${d.material}${d.thickness && !alreadyHasThickness ? ` ${d.thickness}mm` : ""}`;
   const dim = `${d.length ?? "—"} × ${d.width ?? "—"} mm`;
-  const bcW = Math.min(W - 120, size.barcode.w * scale * 1.6);
+  // 36 caracteres no ID único exigem um código mais largo que o usado
+  // pelas etiquetas antigas. Em bobina de 100mm, módulo ~0,20mm.
+  const bcW = d.offcutId ? W - 120 : Math.min(W - 120, size.barcode.w * scale * 1.6);
   const bcH = Math.min(innerH * 0.22, size.barcode.h * scale * 1.2);
   const bcY = innerH - 24 - bcH;
   const fit = (text: string, fs: number) => {
