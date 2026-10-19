@@ -1,3 +1,4 @@
+import { effectiveGrainAxis } from "./material-grain";
 /**
  * validationService — validação geométrica e de fabricabilidade antes do nesting.
  * Nunca corrige automaticamente; apenas classifica.
@@ -67,7 +68,7 @@ export function validateProject(
 
     if (p.thickness === null) add("WARNING", "THICK_MISSING", "Espessura não informada.", p);
     if (p.material.startsWith("NÃO")) add("WARNING", "MAT_MISSING", "Material não informado.", p);
-    if (p.grainDirection === "unknown" && settings.grainMandatory)
+    if (effectiveGrainAxis(p, settings) === null && settings.grainMandatory)
       add("ERROR", "GRAIN_MISSING", "Veio obrigatório e não informado.", p);
     if (p.quantity <= 0) add("ERROR", "QTY_INVALID", `Quantidade inválida (${p.quantity}).`, p);
 

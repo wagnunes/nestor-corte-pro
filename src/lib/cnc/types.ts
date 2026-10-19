@@ -154,6 +154,8 @@ export interface ProjectSettings {
   nestingQuality?: "fast" | "advanced";
   /** Trechos de nomes de materiais que sempre têm veio na importação. Ausente = ["Savana"]. */
   grainMaterials?: string[];
+  /** Controle de veio salvo por material e espessura no projeto. */
+  materialGrainRules?: Record<string, { enabled: boolean; axis: "COMP" | "PROF" }>;
   /** Calibração visual 3D das texturas por material (chave normalizada). Só aparência. */
   textureCalibrations?: Record<string, import("./scene-appearance").SceneMaterialCalibration>;
 }

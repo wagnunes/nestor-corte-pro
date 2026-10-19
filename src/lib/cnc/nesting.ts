@@ -10,6 +10,7 @@ import { offcutKey, type Offcut } from "./offcuts";
 import type { SheetOrigin } from "./coordinates";
 import { specForThickness } from "./import-sheet";
 import { actualArea, outerContour, shapesClear, shapeWithinSheet } from "./nesting-shapes";
+import { permittedGrainRotations } from "./material-grain";
 
 interface Instance {
   pieceId: string;
@@ -18,28 +19,18 @@ interface Instance {
   width: number;
   height: number;
   allowRotation: boolean;
+  baseRotation: Rotation;
 }
 
 function allowedRotations(p: Piece, settings: ProjectSettings): Rotation[] {
-  if (p.rotationLocked || !settings.allowRotation) return [0];
-  // Veio definido permanece no eixo Y da chapa: rotações de 90°/270° são
-  // proibidas (inverteriam o sentido do veio); 0°/180° preservam o eixo Y.
-  if (p.grainDirection === "horizontal" || p.grainDirection === "vertical") return [0, 180];
-  return [0, 90, 180, 270];
+  return permittedGrainRotations(p, settings);
 }
 
-/**
- * Próxima rotação permitida na edição manual.
- * Peças com veio giram somente 180°, preservando o veio paralelo ao eixo Y.
- */
-export function nextAllowedRotation(
-  current: Rotation,
-  piece: Piece,
-  settings: ProjectSettings,
-): Rotation {
-  if (piece.rotationLocked || !settings.allowRotation) return current;
-  const step = piece.grainDirection === "horizontal" || piece.grainDirection === "vertical" ? 180 : 90;
-  return ((current + step) % 360) as Rotation;
+export function nextAllowedRotation(current: Rotation, piece: Piece, settings: ProjectSettings): Rotation {
+  const rots = allowedRotations(piece, settings);
+  if (rots.length < 2) return current;
+  const index = rots.indexOf(current);
+  return rots[(index + 1 + rots.length) % rots.length]!;
 }
 
 function expandInstances(pieces: Piece[], settings: ProjectSettings): { list: Instance[]; skipped: NestingResult["unplaced"] } {
@@ -51,14 +42,21 @@ function expandInstances(pieces: Piece[], settings: ProjectSettings): { list: In
       continue;
     }
     const rots = allowedRotations(p, settings);
+    if (!rots.length) {
+      skipped.push({ pieceId: p.id, code: p.code, reason: "Veio COMP incompatível com rotação bloqueada" });
+      continue;
+    }
+    const baseRotation = rots[0]!;
+    const swap = baseRotation === 90 || baseRotation === 270;
     for (let i = 0; i < Math.max(1, Math.floor(p.quantity)); i++)
       list.push({
         pieceId: p.id,
         code: p.code,
         copyIndex: i + 1,
-        width: p.width,
-        height: p.height,
-        allowRotation: rots.includes(90) || rots.includes(270),
+        width: swap ? p.height : p.width,
+        height: swap ? p.width : p.height,
+        allowRotation: rots.includes(((baseRotation + 90) % 360) as Rotation),
+        baseRotation,
       });
   }
   return { list, skipped };
@@ -109,7 +107,7 @@ class MaxRectsSheet {
       code: inst.code,
       x: rect.x,
       y: rect.y,
-      rotation: best.rotated ? 90 : 0,
+      rotation: ((inst.baseRotation + (best.rotated ? 90 : 0)) % 360) as Rotation,
       width: w,
       height: h,
       copyIndex: inst.copyIndex,
@@ -175,7 +173,7 @@ class MaxRectsSheet {
       pieceId: inst.pieceId,
       code: inst.code,
       x, y,
-      rotation: rotated ? 90 : 0,
+      rotation: ((inst.baseRotation + (rotated ? 90 : 0)) % 360) as Rotation,
       width: w,
       height: h,
       copyIndex: inst.copyIndex,
@@ -292,7 +290,7 @@ function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristi
     const placed = s.tryPlace(placedInst);
     if (!placed) break;
     if (best.rotated) {
-      placed.rotation = 90;
+      placed.rotation = ((inst.baseRotation + 90) % 360) as Rotation;
       placed.width = placedInst.width;
       placed.height = placedInst.height;
     }
@@ -730,11 +728,15 @@ function consolidateLastSheets(sheets: MaxRectsSheet[], byId: Map<string, Piece>
       const piece = byId.get(item.pieceId);
       if (!piece) continue;
       const rots = allowedRotations(piece, settings);
+      if (!rots.length || piece.width === null || piece.height === null) continue;
+      const baseRotation = rots[0]!;
+      const swapped = baseRotation === 90 || baseRotation === 270;
       const base: Instance = {
         pieceId: item.pieceId, code: item.code, copyIndex: item.copyIndex,
-        width: item.rotation % 180 === 0 ? item.width : item.height,
-        height: item.rotation % 180 === 0 ? item.height : item.width,
-        allowRotation: rots.includes(90) || rots.includes(270),
+        width: swapped ? piece.height : piece.width,
+        height: swapped ? piece.width : piece.height,
+        allowRotation: rots.includes(((baseRotation + 90) % 360) as Rotation),
+        baseRotation,
       };
       for (let k = 0; k < sheets.length - 1; k++) {
         if (sheets[k]!.tryPlace(base)) {
