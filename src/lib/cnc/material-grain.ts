@@ -12,7 +12,8 @@ export function grainRuleFor(piece: Pick<Piece, "material" | "thickness">, setti
 export function effectiveGrainAxis(piece: Piece, settings: ProjectSettings): "COMP" | "PROF" | null {
   const rule = grainRuleFor(piece, settings);
   if (rule) return rule.enabled ? rule.axis : null;
-  if (piece.grainDirection === "horizontal") return "COMP";
+  // Compatibilidade: importações antigas já tratavam ambos os valores como eixo Y.
+  if (piece.grainDirection === "horizontal") return "PROF";
   if (piece.grainDirection === "vertical") return "PROF";
   return null;
 }
