@@ -18,3 +18,12 @@ describe("CorteCloud JSON", () => {
     expect(r.pieces[0]!.thickness).toBe(18);
   });
 });
+
+describe("CorteCloud rasgo", () => {
+  it("mede a distância do rasgo a partir da borda de baixo (y = distance)", () => {
+    const r = parseCorteCloud({ parts: [{ quantity: 1, c: 800, l: 400, function: "A(X", c1: "", c2: "", l1: "", l2: "", material: "Nuvem 15mm", machining: { furrowMachining: { face: "i", depth: 8, width: 6.7, distance: 15 }, verticalDrills: [], horizontalDrills: [] } }] }, "t.json");
+    const ch = r.pieces[0]!.operations.find((o) => o.type === "CHANNEL")!;
+    const lo = Math.min(ch.x!, ch.y!);
+    expect(lo).toBe(15);
+  });
+});
