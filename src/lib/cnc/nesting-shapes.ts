@@ -25,7 +25,7 @@ export function throughCutouts(piece: Piece, settings: ProjectSettings): Point[]
   if (!depth || depth <= 0) return [];
   return piece.operations.flatMap((op) => {
     let points: Point[] = [];
-    if (isLargeHoleCut(op) && op.x !== null && op.y !== null && op.diameter !== null) {
+    if (isLargeHoleCut(op, piece.thickness ?? settings.sheet.thickness) && op.x !== null && op.y !== null && op.diameter !== null) {
       const r = op.diameter / 2, cx = op.x, cy = op.y;
       points = Array.from({ length: 48 }, (_, i) => ({ x: cx + r * Math.cos((i / 48) * 2 * Math.PI), y: cy + r * Math.sin((i / 48) * 2 * Math.PI) }));
     } else {
