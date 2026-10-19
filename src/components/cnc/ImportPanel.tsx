@@ -14,6 +14,9 @@ import {
 import {
   isPromobCsv,
   isPromobJson,
+} from "@/lib/cnc/promob";
+import { isCorteCloudData, parseCorteCloud } from "@/lib/cnc/cortecloud";
+import {
   parsePromobCsv,
   parsePromobJson,
   type PromobResult,
@@ -216,7 +219,8 @@ export function ImportPanel() {
       try {
         const data: unknown = JSON.parse(text);
         let res: { pieces: PromobResult["pieces"]; structure: string[]; warnings: string[] };
-        if (isBoardPartData(data)) res = parseBoardPart(data, f.name);
+        if (isCorteCloudData(data)) res = parseCorteCloud(data, f.name);
+        else if (isBoardPartData(data)) res = parseBoardPart(data, f.name);
         else if (isRhexData(data)) res = parseRhex(data, f.name, { grainMaterials: project.settings.grainMaterials });
         else if (isPromobJson(data)) res = parsePromobJson(data, f.name);
         else res = parseProjectJson(text, f.name);
