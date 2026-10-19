@@ -56,6 +56,19 @@ BEGIN
     WHERE NULLIF(sh->>'offcutId', '') IS NOT NULL;
   END IF;
 
+  -- Uma reserva liberada/cancelada não pode reaparecer apenas porque
+  -- alguém salvou novamente uma versão antiga do nesting.
+  -- É obrigatório gerar um novo plano com createdAt posterior à liberação.
+  IF EXISTS (
+    SELECT 1
+      FROM public.offcut_stock_events evt
+     WHERE evt.organization_id = v_org AND evt.project_id = p_project_id
+       AND evt.action = 'RELEASED' AND evt.offcut_id = ANY(v_ids)
+       AND evt.created_at >= COALESCE(NULLIF(v_nesting->>'createdAt', '')::timestamptz, '-infinity'::timestamptz)
+  ) THEN
+    RAISE EXCEPTION 'Nesting antigo: uma das sobras foi liberada. Reprocesse o nesting antes de salvar novamente';
+  END IF;
+
   -- Ordenação de locks impede que duas reservas simultâneas causem deadlock.
   FOR v_row IN SELECT * FROM public.offcuts
     WHERE organization_id = v_org AND (id = ANY(v_ids) OR reserved_project_id = p_project_id)
