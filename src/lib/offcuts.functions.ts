@@ -111,11 +111,30 @@ export const consumeOffcutByScan = createServerFn({ method: "POST" })
     if (!id) throw new Error("Etiqueta sem ID único. Imprima a etiqueta cadastrada na tela Estoque.");
     const { data: state, error } = await context.supabase.rpc("consume_reserved_offcut", { p_offcut_id: id });
     if (error) throw new Error(error.message);
-    const row = await context.supabase.from("offcuts")
-      .select("id, material, thickness, width, height, consumed_at, consumed_project_id")
-      .eq("id", id).single();
-    if (row.error) throw new Error(row.error.message);
-    return { status: state, offcut: row.data };
+    // O resumo vem da MESMA transação da baixa. Não consulta outra vez:
+    // eventual falha da segunda consulta poderia aparentar erro após consumo.
+    const response = z.object({
+      status: z.enum(["consumed", "already_consumed"]),
+      id: z.string().uuid(),
+      material: z.string(),
+      width: z.number(),
+      height: z.number(),
+      thickness: z.number(),
+      consumed_at: z.string(),
+      project_id: z.string().uuid().nullable(),
+    }).parse(state);
+    return {
+      status: response.status,
+      offcut: {
+        id: response.id,
+        material: response.material,
+        width: response.width,
+        height: response.height,
+        thickness: response.thickness,
+        consumed_at: response.consumed_at,
+        consumed_project_id: response.project_id,
+      },
+    };
   });
 
 export const releaseOffcutReservation = createServerFn({ method: "POST" })
