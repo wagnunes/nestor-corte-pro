@@ -59,7 +59,7 @@ export function parseCorteCloud(data: unknown, fileName: string) {
         ops.push({
           id: uid("op"), pieceId: id, type: through ? "THROUGH_HOLE" : "BLIND_HOLE",
           x: num(d["x"]), y: num(d["y"]), width: null, height: null,
-          diameter: num(d["diameter"]), depth: through ? thickness : depth, angle: null,
+          diameter: num(d["diameter"]), depth, angle: null,
           face: "TOP", tool: null,
           metadata: { source: "cortecloud", ccFace: s(d["face"]), corner: num(d["corner"]) },
         });

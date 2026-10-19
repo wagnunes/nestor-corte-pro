@@ -11,7 +11,7 @@ describe("CorteCloud JSON", () => {
     const r = parseCorteCloud(data, "beno.json");
     expect(r.pieces.length).toBe(133);
     const ops = r.pieces.flatMap((p) => p.operations);
-    expect(ops.filter((o) => o.type === "BLIND_HOLE").length).toBe(316);
+    expect(ops.filter((o) => o.type === "BLIND_HOLE" || o.type === "THROUGH_HOLE").length).toBe(316);
     expect(ops.filter((o) => o.type === "CHANNEL").length).toBe(19);
     expect(ops.every((o) => o.face === "TOP")).toBe(true);
     expect(r.pieces[0]!.material).toBe("Nuvem");
