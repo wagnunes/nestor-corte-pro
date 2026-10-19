@@ -51,6 +51,21 @@ describe("CNC: profundidade física dos furos cegos e passantes", () => {
     expect(r.text).not.toBeNull();
   });
 
+  it("override do corte externo não altera Z de um furo Ø40 passante", () => {
+    const custom = {
+      ...settings,
+      cutDepthMode: "OPERATOR" as const,
+      operatorCutDepth: 19,
+    };
+    const result = exportSheetTap(sheet, [piece({ ...base, type: "THROUGH_HOLE", depth: 18 })], custom);
+    expect(errors(result)).toEqual([]);
+    const hole = result.ops.find((x) => x.operationId === "h1");
+    expect(hole?.depth).toBe(18);
+    expect(hole?.zCut).toBeCloseTo(-TEST_CNC_SETTINGS.throughOvercut);
+    // O corte externo pode usar outro ajuste, nunca o furo.
+    expect(result.text).not.toBeNull();
+  });
+
   it("Ø8 cego usa broca/interpolação sem atravessar; Ø8 passante usa profundidade integral", () => {
     const blind = run({ diameter: 8, depth: 10, type: "BLIND_HOLE" });
     const through = run({ diameter: 8, depth: 18, type: "THROUGH_HOLE" });
