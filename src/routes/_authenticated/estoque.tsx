@@ -1,8 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowDown, ArrowUp, Package, Plus, ScanBarcode, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Package, Plus, Printer, ScanBarcode, Trash2, Unlock } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createOffcuts, deleteOffcut, listAllOffcuts } from "@/lib/offcuts.functions";
+import { createOffcuts, deleteOffcut, listAllOffcuts, releaseOffcutReservation } from "@/lib/offcuts.functions";
+import { labelsHtml, type LabelData } from "@/lib/cnc/labels";
 import { OFFCUT_MIN, isOffcutSizeValid, offcutMinArea } from "@/lib/cnc/offcuts";
 import { parseOffcutBarcode } from "@/lib/cnc/offcut-barcode";
 import { useCnc } from "@/lib/cnc/store";
@@ -34,11 +35,13 @@ interface OffcutRow {
   origin_project_id: string | null;
   consumed_at: string | null;
   consumed_project_id: string | null;
+  reserved_project_id: string | null;
+  reserved_at: string | null;
   created_at: string;
 }
 
 type SortKey = "material" | "thickness" | "width" | "height" | "area" | "created_at";
-type Situacao = "available" | "consumed" | "all";
+type Situacao = "available" | "reserved" | "consumed" | "all";
 
 const num = (v: string) => {
   const n = Number(v.replace(",", "."));
@@ -67,6 +70,7 @@ function EstoquePage() {
   const listAll = useServerFn(listAllOffcuts);
   const del = useServerFn(deleteOffcut);
   const create = useServerFn(createOffcuts);
+  const releaseReserved = useServerFn(releaseOffcutReservation);
   const qc = useQueryClient();
   const { pieces, project } = useCnc();
   const { data, isLoading, error } = useQuery({
@@ -102,7 +106,8 @@ function EstoquePage() {
     const minH = num(minY);
     const th = num(thickness);
     return rows.filter((r) => {
-      if (source === "available" && r.consumed_at) return false;
+      if (source === "available" && (r.consumed_at || r.reserved_project_id)) return false;
+      if (source === "reserved" && (!r.reserved_project_id || r.consumed_at)) return false;
       if (source === "consumed" && !r.consumed_at) return false;
       if (qx && !r.material.toLowerCase().includes(qx)) return false;
       if (th !== null && r.thickness !== th) return false;
@@ -127,7 +132,7 @@ function EstoquePage() {
 
   const totalArea = sorted.reduce((acc, r) => acc + (r.width * r.height) / 1e6, 0);
   const availableArea = sorted
-    .filter((r) => !r.consumed_at)
+    .filter((r) => !r.consumed_at && !r.reserved_project_id)
     .reduce((acc, r) => acc + (r.width * r.height) / 1e6, 0);
 
   function toggleSort(key: SortKey) {
@@ -143,6 +148,40 @@ function EstoquePage() {
       await qc.invalidateQueries({ queryKey: ["offcuts"] });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Falha ao excluir");
+    }
+  }
+
+  function printStockLabel(row: OffcutRow) {
+    const label: LabelData = {
+      key: row.id, code: row.id, offcutId: row.id, module: "SOBRA",
+      client: "", project: "Estoque", piece: "SOBRA",
+      length: row.width, width: row.height, thickness: row.thickness,
+      material: row.material, sheetLabel: "Estoque", instanceLabel: "SOBRA",
+      banding: { top: false, bottom: false, left: false, right: false },
+      grain: "none", operations: [], contour: null,
+    };
+    const content = labelsHtml([label], { widthMm: 100, heightMm: 70 });
+    const popup = window.open("", "_blank");
+    if (!popup) {
+      toast.error("Permita pop-ups para imprimir a etiqueta com ID único.");
+      return;
+    }
+    popup.document.write(content);
+    popup.document.close();
+    popup.focus();
+    setTimeout(() => popup.print(), 400);
+  }
+
+  async function release(row: OffcutRow) {
+    if (!row.reserved_project_id || !window.confirm(
+      `Liberar a reserva de ${row.material} ${row.width}×${row.height} mm? Faça isso apenas se o corte foi cancelado.`,
+    )) return;
+    try {
+      const result = await releaseReserved({ data: { id: row.id } });
+      await qc.invalidateQueries({ queryKey: ["offcuts"] });
+      toast.success(result.released ? "Reserva liberada. O nesting do projeto foi invalidado e precisa ser reprocessado." : "Esta sobra já estava disponível.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Falha ao liberar reserva.");
     }
   }
 
@@ -273,12 +312,13 @@ function EstoquePage() {
     <div>
       <PageHeader
         title="Estoque de sobras"
-        description="Sobras de chapa com pelo menos 500 × 500 mm, disponíveis para uso no nesting."
+        description="Sobras cadastradas, reservas do nesting e baixas por bipagem na produção."
         actions={
           <div className="flex items-center gap-3">
             <span className="tech-label flex items-center gap-2">
               <Package className="size-4" /> {sorted.length} sobra(s)
             </span>
+            <Button asChild size="sm" variant="outline"><Link to="/producao"><ScanBarcode className="size-4" /> Bipar na produção</Link></Button>
             <Button size="sm" variant="outline" onClick={openDialog}>
               <ScanBarcode className="size-4" /> Ler etiqueta
             </Button>
@@ -437,6 +477,7 @@ function EstoquePage() {
           >
             <option value="all">Todas</option>
             <option value="available">Disponíveis</option>
+            <option value="reserved">Reservadas</option>
             <option value="consumed">Já usadas</option>
           </select>
         </div>
@@ -487,13 +528,26 @@ function EstoquePage() {
                   <td className="border-b border-border p-2">{fmt((r.width * r.height) / 1e6, 3)} m²</td>
                   <td className="border-b border-border p-2">{r.source === "auto" ? "Automática" : "Manual"}</td>
                   <td className="border-b border-border p-2">
-                    {r.consumed_at ? "Já usada" : "Disponível"}
+                    {r.consumed_at ? "Consumida" : r.reserved_project_id ? "Reservada" : "Disponível"}
                   </td>
                   <td className="border-b border-border p-2">{new Date(r.created_at).toLocaleDateString("pt-BR")}</td>
                   <td className="border-b border-border p-2 max-w-64 truncate text-muted-foreground" title={r.notes ?? undefined}>
                     {r.notes || "—"}
                   </td>
                   <td className="border-b border-border p-2 text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <button type="button" onClick={() => printStockLabel(r)}
+                        className="rounded p-1 hover:bg-secondary" title="Imprimir etiqueta de ID único"
+                        aria-label={`Imprimir etiqueta de ID único da sobra ${r.material}`}>
+                        <Printer className="size-4" />
+                      </button>
+                      {r.reserved_project_id && !r.consumed_at && (
+                        <button type="button" onClick={() => void release(r)}
+                          className="rounded p-1 hover:bg-secondary" title="Liberar reserva após cancelamento"
+                          aria-label={`Liberar reserva da sobra ${r.material}`}>
+                          <Unlock className="size-4" />
+                        </button>
+                      )}
                     <button
                       onClick={() => remove(r.id)}
                       className="rounded p-1 text-destructive hover:bg-destructive/10"
@@ -502,6 +556,7 @@ function EstoquePage() {
                     >
                       <Trash2 className="size-4" />
                     </button>
+                    </div>
                   </td>
                 </tr>
               ))}

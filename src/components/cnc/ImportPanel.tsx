@@ -20,6 +20,7 @@ import {
 } from "@/lib/cnc/promob";
 import { extractPdfLines, isPdfPieceList, parsePdfPieceList } from "@/lib/cnc/pdf-import";
 import { isBoardPartData, parseBoardPart } from "@/lib/cnc/board-part";
+import { isCorteCloudData, parseCorteCloud } from "@/lib/cnc/cortecloud";
 import { detectRhexScale, isRhexData, parseRhex, parseRhexBatch } from "@/lib/cnc/rhex";
 import { validateOcrImport, type OcrValidationReport } from "@/lib/cnc/ocr-validation";
 import { NOT_INFORMED } from "@/lib/cnc/types";
@@ -216,7 +217,8 @@ export function ImportPanel() {
       try {
         const data: unknown = JSON.parse(text);
         let res: { pieces: PromobResult["pieces"]; structure: string[]; warnings: string[] };
-        if (isBoardPartData(data)) res = parseBoardPart(data, f.name);
+        if (isCorteCloudData(data)) res = parseCorteCloud(data, f.name, { grainMaterials: project.settings.grainMaterials });
+        else if (isBoardPartData(data)) res = parseBoardPart(data, f.name);
         else if (isRhexData(data)) res = parseRhex(data, f.name, { grainMaterials: project.settings.grainMaterials });
         else if (isPromobJson(data)) res = parsePromobJson(data, f.name);
         else res = parseProjectJson(text, f.name);
@@ -227,7 +229,7 @@ export function ImportPanel() {
         allPieces.push(...res.pieces);
         structure.push(`${f.name}: ${res.structure.join(", ")}`);
         warnings.push(...res.warnings);
-        if (!firstSheet && (isBoardPartData(data) || isRhexData(data) || isPromobJson(data))) firstSheet = res as PromobResult;
+        if (!firstSheet && (isCorteCloudData(data) || isBoardPartData(data) || isRhexData(data) || isPromobJson(data))) firstSheet = res as PromobResult;
         registerFile({ name: f.name, kind: "JSON", size: text.length });
         ok += 1;
       } catch (e) {

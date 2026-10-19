@@ -76,10 +76,7 @@ describe("real machining depth in nesting 3D", () => {
   });
   it("keeps polygon pockets and existing large through cutouts", () => {
     expect(hit([operation({ type: "POCKET", diameter: null, depth: 7, metadata: { points: "20,20 80,20 50,80" } })], 50, 40)).toBeCloseTo(11);
-    // Antes Ø50 com 3 mm em MDF 18 mm desaparecia até a base.
-    // Agora deixa fundo de 15 mm; só depth=18 e tipo passante abre a peça.
-    expect(hit([operation({ diameter: 50, depth: 3 })], 50, 50)).toBeCloseTo(15);
-    expect(hit([operation({ diameter: 50, depth: 18, type: "THROUGH_HOLE" })], 50, 50)).toBeUndefined();
+    expect(hit([operation({ diameter: 50, depth: 3 })], 50, 50)).toBeUndefined();
   });
   it("never mutates production inputs", () => {
     const p = piece([operation()]); const before = JSON.stringify({ p, item, settings });

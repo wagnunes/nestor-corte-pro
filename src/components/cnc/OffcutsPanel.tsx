@@ -14,7 +14,11 @@ import { fmt } from "@/lib/cnc/geometry";
 
 export function useOffcuts() {
   const list = useServerFn(listOffcuts);
-  return useQuery({ queryKey: ["offcuts"], queryFn: () => list() });
+  const { currentProjectId } = useCnc();
+  return useQuery({
+    queryKey: ["offcuts", "active", currentProjectId],
+    queryFn: () => list({ data: { projectId: currentProjectId } }),
+  });
 }
 
 /** Converte o estoque para o formato do nesting. */
@@ -127,7 +131,7 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
         <div>
           <h2 className="tech-label">Sobras em estoque</h2>
           <p className="text-xs text-muted-foreground">
-            Mínimo {offcutMinArea(project.settings.sheet).toLocaleString("pt-BR")} mm². Sobras compatíveis são usadas antes das chapas inteiras e saem do estoque ao salvar o projeto.
+            Mínimo {offcutMinArea(project.settings.sheet).toLocaleString("pt-BR")} mm². Sobras compatíveis ficam reservadas ao salvar o plano. A baixa acontece somente ao bipar o ID na Produção.
           </p>
         </div>
         <div className="flex items-center gap-3">

@@ -1,7 +1,7 @@
 /** Módulos do sistema que o superadministrador pode ligar/desligar por empresa. */
 export const MODULES = [
   { key: "nesting", label: "Nesting", routes: ["/nesting", "/chapas", "/plano-corte"] },
-  { key: "stock", label: "Estoque de sobras", routes: ["/estoque"] },
+  { key: "stock", label: "Estoque de sobras", routes: ["/estoque", "/producao"] },
   { key: "textures", label: "Texturas", routes: ["/texturas"] },
   { key: "dxf", label: "Exportação DXF", routes: ["/dxf"] },
   { key: "cnc_export", label: "CNC / .TAP", routes: ["/cnc"] },

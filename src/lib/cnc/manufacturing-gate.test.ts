@@ -40,32 +40,13 @@ describe("manufacturing gate", () => {
     data.nesting.totalPieces = 2;
     expect(evaluateManufacturingGate(data).blockers.some((b) => b.code === "INSTANCE_DUPLICATED")).toBe(true);
   });
-  it("permite furo Ø36 cego de 10 mm em chapa 18 mm (sem corte passante)", () => {
+  it("bloqueia furo Ø36 parcial que viraria recorte passante", () => {
     const data = make();
     data.pieces[0]!.operations.push({
-      id: "f36", pieceId: "p1", type: "BLIND_HOLE", x: 50, y: 50,
-      width: null, height: null, diameter: 36, depth: 10,
-      angle: null, face: "TOP", tool: null, metadata: {},
+      id: "f36", pieceId: "p1", type: "HOLE", x: 50, y: 50, width: null, height: null,
+      diameter: 36, depth: 10, angle: null, face: "TOP", tool: null, metadata: {},
     });
-    expect(evaluateManufacturingGate(data).canExport).toBe(true);
-  });
-  it("bloqueia furo passante com profundidade menor que a espessura", () => {
-    const data = make();
-    data.pieces[0]!.operations.push({
-      id: "h1", pieceId: "p1", type: "THROUGH_HOLE", x: 50, y: 50,
-      width: null, height: null, diameter: 8, depth: 10,
-      angle: null, face: "TOP", tool: null, metadata: {},
-    });
-    expect(evaluateManufacturingGate(data).blockers.some((b) => b.code === "THROUGH_HOLE_TOO_SHALLOW")).toBe(true);
-  });
-  it("bloqueia furo genérico mais fundo que o material", () => {
-    const data = make();
-    data.pieces[0]!.operations.push({
-      id: "h1", pieceId: "p1", type: "HOLE", x: 50, y: 50,
-      width: null, height: null, diameter: 8, depth: 20,
-      angle: null, face: "TOP", tool: null, metadata: {},
-    });
-    expect(evaluateManufacturingGate(data).blockers.some((b) => b.code === "HOLE_TOO_DEEP")).toBe(true);
+    expect(evaluateManufacturingGate(data).blockers.some((b) => b.code === "PARTIAL_HOLE_AS_THROUGH_CUT")).toBe(true);
   });
   it("bloqueia peça não encontrada na folha", () => {
     const data = make();

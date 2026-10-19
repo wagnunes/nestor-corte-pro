@@ -10,6 +10,7 @@ import { PRINT_TECHNICAL_PALETTE as PALETTE } from "./visual-palette";
 import { sheetName } from "./sheet-naming";
 import { detectOffcuts } from "./offcuts";
 import { encodeOffcutBarcode } from "./offcut-barcode";
+import { encodeStoredOffcutId } from "./offcut-id-barcode";
 import QRCode from "qrcode";
 
 export interface LabelData {
@@ -20,6 +21,8 @@ export interface LabelData {
   piece: string;
   /** código original da peça (usado no código de barras) */
   code: string;
+  /** ID do registro em estoque. Etiquetas de sobras ainda não cadastradas não possuem ID. */
+  offcutId?: string;
   length: number | null;
   width: number | null;
   thickness: number | null;
@@ -476,7 +479,9 @@ function offcutLabelSvg(d: LabelData, H: number, margin: number, innerH: number,
   const alreadyHasThickness = suffix && d.material.trim().toLocaleLowerCase("pt-BR").endsWith(suffix.toLocaleLowerCase("pt-BR"));
   const mat = `${d.material}${d.thickness && !alreadyHasThickness ? ` ${d.thickness}mm` : ""}`;
   const dim = `${d.length ?? "—"} × ${d.width ?? "—"} mm`;
-  const bcW = Math.min(W - 120, size.barcode.w * scale * 1.6);
+  // 36 caracteres no ID único exigem um código mais largo que o usado
+  // pelas etiquetas antigas. Em bobina de 100mm, módulo ~0,20mm.
+  const bcW = d.offcutId ? W - 120 : Math.min(W - 120, size.barcode.w * scale * 1.6);
   const bcH = Math.min(innerH * 0.22, size.barcode.h * scale * 1.2);
   const bcY = innerH - 24 - bcH;
   const fit = (text: string, fs: number) => {
@@ -487,7 +492,8 @@ function offcutLabelSvg(d: LabelData, H: number, margin: number, innerH: number,
   // O nome impresso permanece com os acentos originais.
   const hasDim = d.length !== null && d.width !== null &&
     Number.isFinite(d.length) && Number.isFinite(d.width);
-  const value = hasDim && d.thickness !== null && Number.isFinite(d.thickness) && d.material.trim()
+  const value = d.offcutId ? encodeStoredOffcutId(d.offcutId)
+    : hasDim && d.thickness !== null && Number.isFinite(d.thickness) && d.material.trim()
     ? encodeOffcutBarcode({
       width: d.length!, height: d.width!, thickness: d.thickness!, material: d.material,
     })

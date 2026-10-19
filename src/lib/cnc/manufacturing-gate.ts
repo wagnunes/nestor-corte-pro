@@ -3,7 +3,7 @@
  * Chamadas de interface e exportadores devem consultar a mesma função.
  * Nenhum erro CRITICAL/ERROR, peça perdida ou nesting desatualizado pode liberar CNC/DXF.
  */
-import { analyzeFullPlanDxfDepth } from "./dxf";
+import { analyzeFullPlanDxfDepth, isLargeHoleCut, throughCutDepth } from "./dxf";
 import { validateProject } from "./validation";
 import type { AuditReport, NestedSheet, NestingResult, Piece, ProjectSettings, Tool } from "./types";
 
@@ -45,8 +45,17 @@ export function evaluateManufacturingGate(input: ManufacturingGateInput): Manufa
     if (issue.severity === "CRITICAL" || issue.severity === "ERROR") add(issue.code, issue.message);
   }
 
-  // Profundidades conflitantes são tratadas em validateProject; Ø>35 parcial
-  // agora é um POCKET real, não um recorte passante nem motivo de bloqueio.
+  // A rotina de recorte para furos > Ø35 converte a usinagem em corte passante.
+  // Até haver uma regra explícita para rebaixos grandes, não permitir perda silenciosa de profundidade.
+  for (const piece of pieces) {
+    const full = throughCutDepth(piece, settings);
+    for (const op of piece.operations) {
+      if (isLargeHoleCut(op) && op.depth !== null && full !== null && op.depth < full - 0.01) {
+        add("PARTIAL_HOLE_AS_THROUGH_CUT", "Peça " + piece.code + ": furo Ø" + op.diameter +
+          " mm com profundidade " + op.depth + " mm seria convertido em recorte passante.");
+      }
+    }
+  }
 
   if (nesting) {
     if (nesting.unplaced.length) {

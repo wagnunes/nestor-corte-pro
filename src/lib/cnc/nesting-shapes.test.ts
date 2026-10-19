@@ -46,23 +46,6 @@ describe("encaixe pela forma real", () => {
     expect(shapesClear(placed(frame, 15, 15), frame, placed(inside, 115, 115), inside, s, 12)).toBe(false);
   });
 
-  it("não confunde profundidade do corte externo configurada com furo realmente passante", () => {
-    const frame = piece("frame"); frame.width = 300; frame.height = 300;
-    const s = settings(); s.cutDepthMode = "OPERATOR"; s.operatorCutDepth = 3;
-    const initial = {
-      id: "hole60", pieceId: frame.id, type: "BLIND_HOLE" as const,
-      x: 150, y: 150, width: null, height: null, diameter: 60, depth: 10,
-      angle: null, face: "TOP" as const, tool: null, metadata: {},
-    };
-    frame.operations = [initial];
-    expect(throughCutouts(frame, s)).toHaveLength(0);
-    frame.operations = [{ ...initial, type: "HOLE", depth: 15 }];
-    expect(throughCutouts(frame, s)).toHaveLength(1);
-    frame.operations = [{ ...initial, type: "INNER_CUT", diameter: null, x: 75, y: 75,
-      width: 100, height: 100, depth: 10 }];
-    expect(throughCutouts(frame, s)).toHaveLength(0);
-  });
-
   it.each(["bl", "br", "tl", "tr"] as const)("ancora forma irregular no canto %s", (origin) => {
     const p = piece("L", [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 40 }, { x: 40, y: 40 }, { x: 40, y: 200 }, { x: 0, y: 200 }]);
     const s = settings(); s.cnc = { ...s.cnc!, sheetOrigin: origin };

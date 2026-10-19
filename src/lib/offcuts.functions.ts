@@ -1,17 +1,30 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { parseStoredOffcutId } from "@/lib/cnc/offcut-id-barcode";
 
-export const listOffcuts = createServerFn({ method: "GET" })
+
+// Tipos gerados ainda não incluem a migração de reserva/baixa de sobras.
+type LooseRpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const rpcOf = (sb: unknown) => ((sb as any).rpc.bind(sb) as LooseRpc);
+
+export const listOffcuts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    const { data, error } = await context.supabase
-      .from("offcuts")
-      .select("id, material, thickness, width, height, source, notes, created_at")
-      .is("consumed_at", null)
-      .order("created_at", { ascending: false });
+  .inputValidator((d) => z.object({ projectId: z.string().uuid().nullable() }).parse(d))
+  .handler(async ({ data: input, context }) => {
+    // A reserva só reaparece no nesting do MESMO projeto.
+    const query = context.supabase.from("offcuts")
+      .select("id, material, thickness, width, height, source, notes, created_at, reserved_project_id")
+      .is("consumed_at", null);
+    const { data, error } = await (
+      input.projectId
+        ? query.or(`reserved_project_id.is.null,reserved_project_id.eq.${input.projectId}`)
+        : query.is("reserved_project_id", null)
+    ).order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
-    return (data ?? []).map((r) => ({
+    type Row = { id: string; material: string; thickness: number | string; width: number | string; height: number | string; source: string; notes: string | null; origin_project_id: string | null; consumed_at: string | null; consumed_project_id: string | null; reserved_project_id: string | null; reserved_at: string | null; created_at: string };
+    return ((data ?? []) as unknown as Row[]).map((r) => ({
       ...r,
       thickness: Number(r.thickness),
       width: Number(r.width),
@@ -26,11 +39,12 @@ export const listAllOffcuts = createServerFn({ method: "GET" })
     const { data, error } = await context.supabase
       .from("offcuts")
       .select(
-        "id, material, thickness, width, height, source, notes, origin_project_id, consumed_at, consumed_project_id, created_at",
+        "id, material, thickness, width, height, source, notes, origin_project_id, consumed_at, consumed_project_id, reserved_project_id, reserved_at, created_at",
       )
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
-    return (data ?? []).map((r) => ({
+    type Row = { id: string; material: string; thickness: number | string; width: number | string; height: number | string; source: string; notes: string | null; origin_project_id: string | null; consumed_at: string | null; consumed_project_id: string | null; reserved_project_id: string | null; reserved_at: string | null; created_at: string };
+    return ((data ?? []) as unknown as Row[]).map((r) => ({
       ...r,
       thickness: Number(r.thickness),
       width: Number(r.width),
@@ -71,22 +85,81 @@ export const deleteOffcut = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.from("offcuts").delete().eq("id", data.id);
+    // Não apagar uma sobra já consumida ou reservada: preserva o histórico
+    // de estoque e impede apagar fisicamente uma reserva ativa por engano.
+    const { data: deleted, error } = await context.supabase.from("offcuts")
+      .delete().eq("id", data.id)
+      .is("consumed_at", null).is("reserved_project_id", null)
+      .select("id");
     if (error) throw new Error(error.message);
+    if (!deleted?.length) throw new Error("Sobra reservada, consumida ou inexistente. Não é possível excluí-la.");
     return { ok: true };
   });
 
-export const consumeOffcuts = createServerFn({ method: "POST" })
+/** Reserva exclusivamente as sobras referenciadas no nesting salvo no banco.
+ * As reservas NÃO são baixas de estoque e são atualizadas quando o plano muda.
+ */
+export const reserveProjectOffcuts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
-    z.object({ ids: z.array(z.string().uuid()).min(1).max(500), projectId: z.string().uuid() }).parse(d),
-  )
+  .inputValidator((d) => z.object({ projectId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
-      .from("offcuts")
-      .update({ consumed_at: new Date().toISOString(), consumed_project_id: data.projectId })
-      .in("id", data.ids)
-      .is("consumed_at", null);
+    const result = await rpcOf(context.supabase)("reserve_project_offcuts", { p_project_id: data.projectId });
+    if (result.error) {
+      // O saveProject roda em outra transação. Se a reserva falhar (por exemplo,
+      // outra ordem já reservou a sobra), nunca deixar um nesting salvo como
+      // válido para exportação após esse erro.
+      const invalidation = await context.supabase.from("nesting_results")
+        .update({ stale: true }).eq("project_id", data.projectId);
+      if (invalidation.error) {
+        throw new Error(`Reserva falhou: ${result.error.message}. Atenção: não foi possível invalidar o plano remoto: ${invalidation.error.message}`);
+      }
+      throw new Error(`Reserva não efetuada: ${result.error.message}. O plano foi marcado como desatualizado; reprocesse o nesting.`);
+    }
+    return { reserved: Number(result.data ?? 0) };
+  });
+
+/** Uma única leitura do ID já reservado dispara a baixa definitiva no servidor.
+ * Bipagem repetida é idempotente e não registra uma segunda movimentação.
+ */
+export const consumeOffcutByScan = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ barcode: z.string().min(1).max(128) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const id = parseStoredOffcutId(data.barcode);
+    if (!id) throw new Error("Etiqueta sem ID único. Imprima a etiqueta cadastrada na tela Estoque.");
+    const { data: state, error } = await rpcOf(context.supabase)("consume_reserved_offcut", { p_offcut_id: id });
     if (error) throw new Error(error.message);
-    return { ok: true };
+    // O resumo vem da MESMA transação da baixa. Não consulta outra vez:
+    // eventual falha da segunda consulta poderia aparentar erro após consumo.
+    const response = z.object({
+      status: z.enum(["consumed", "already_consumed"]),
+      id: z.string().uuid(),
+      material: z.string(),
+      width: z.number(),
+      height: z.number(),
+      thickness: z.number(),
+      consumed_at: z.string(),
+      project_id: z.string().uuid().nullable(),
+    }).parse(state);
+    return {
+      status: response.status,
+      offcut: {
+        id: response.id,
+        material: response.material,
+        width: response.width,
+        height: response.height,
+        thickness: response.thickness,
+        consumed_at: response.consumed_at,
+        consumed_project_id: response.project_id,
+      },
+    };
+  });
+
+export const releaseOffcutReservation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: released, error } = await rpcOf(context.supabase)("release_reserved_offcut", { p_offcut_id: data.id });
+    if (error) throw new Error(error.message);
+    return { released: !!released };
   });

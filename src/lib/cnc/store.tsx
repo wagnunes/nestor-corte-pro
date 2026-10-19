@@ -398,13 +398,24 @@ export function CncProvider({ children }: { children: ReactNode }) {
         nesting: s.nesting ? { data: s.nesting, stale: s.nestingStale } : null,
       },
     });
+    // SALVAR NÃO SIGNIFICA CORTAR: sincroniza reservas a partir do nesting
+    // gravado e só então sinaliza salvamento completo.
     setCurrentProjectId(res.id);
-    setDirty(false);
-    // Baixa imediata das sobras usadas neste plano.
-    const usedOffcuts = [...new Set((s.nesting?.sheets ?? []).map((sh) => sh.offcutId).filter((v): v is string => !!v))];
-    if (usedOffcuts.length) {
-      const { consumeOffcuts } = await import("@/lib/offcuts.functions");
-      await consumeOffcuts({ data: { ids: usedOffcuts, projectId: res.id } });
+    const { reserveProjectOffcuts } = await import("@/lib/offcuts.functions");
+    try {
+      await reserveProjectOffcuts({ data: { projectId: res.id } });
+      setDirty(false);
+    } catch (error) {
+      // O projeto foi gravado, mas a reserva não: invalida também o estado
+      // local para impedir exportar o plano antes de solucionar o conflito.
+      setState((current) => ({
+        ...current,
+        nestingStale: true,
+        exportUnlocked: false,
+        exportUnlockReason: "",
+      }));
+      setDirty(true);
+      throw error;
     }
   }, [currentProjectId]);
 
