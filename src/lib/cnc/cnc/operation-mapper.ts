@@ -84,7 +84,7 @@ export function mapSheetOperations(
     toolOverride?: number,
   ) => {
     const ref = { pieceCode: piece.code, operationId: src?.id ?? null };
-    const layer = src ? layerNameForOperation(src, holeMap) : "01_CORTE";
+    const layer = src ? layerNameForOperation(src, holeMap, surfaceZ) : "01_CORTE";
     // Chapa grossa: a fresa configurada para chapa grossa tem prioridade sobre a
     // ferramenta da camada nos cortes (externo e recorte interno) das peças.
     const thick =
@@ -128,17 +128,39 @@ export function mapSheetOperations(
         issues.push({ level: "WARNING", message: `${piece.code}: operação ${op.type} na face inferior não entra no TAP (exige virar a chapa).`, pieceCode: piece.code, operationId: op.id });
         continue;
       }
-      let kind = kindOf(op);
+      const kind = kindOf(op);
       if (!kind) continue;
       const poly = decodePoints(op.metadata?.["points"]);
 
-      // Furo maior que Ø35 = recorte circular passante, antes do corte externo.
-      if (kind === "DRILL" && isLargeHoleCut(op) && op.diameter !== null && op.x !== null && op.y !== null) {
+      // Não corrigir silenciosamente dados contraditórios. Um furo cego que
+      // atravessa a chapa deve ser revisto, e o mesmo vale para um THROUGH_HOLE
+      // cuja profundidade é menor que a espessura.
+      if (kind === "DRILL" && op.diameter !== null && op.depth !== null) {
+        const blind = op.type === "BLIND_HOLE";
+        const through = op.type === "THROUGH_HOLE";
+        if (blind && op.depth >= surfaceZ - 0.01) {
+          issues.push({ level: "ERROR", message: `${piece.code}: furo cego Ø${op.diameter} tem profundidade ${op.depth} mm em chapa ${surfaceZ} mm; corrija a operação antes de exportar.`, pieceCode: piece.code, operationId: op.id });
+          continue;
+        }
+        if (through && op.depth < surfaceZ - 0.01) {
+          issues.push({ level: "ERROR", message: `${piece.code}: furo passante Ø${op.diameter} tem profundidade insuficiente (${op.depth} mm) para chapa ${surfaceZ} mm.`, pieceCode: piece.code, operationId: op.id });
+          continue;
+        }
+        if (op.depth > surfaceZ + 0.01) {
+          issues.push({ level: "ERROR", message: `${piece.code}: furo Ø${op.diameter} com profundidade ${op.depth} mm supera a espessura ${surfaceZ} mm; evite furar a mesa.`, pieceCode: piece.code, operationId: op.id });
+          continue;
+        }
+      }
+
+      // Ø>35 PASSANTE conserva o recorte circular interno.
+      if (kind === "DRILL" && isLargeHoleCut(op, surfaceZ) && op.diameter !== null && op.x !== null && op.y !== null) {
         const c = map(op.x, op.y);
         const d = op.diameter;
         const full = throughCutDepth(piece, settings);
-        if (op.depth !== null && full !== null && op.depth < full - 0.01)
-          issues.push({ level: "WARNING", message: `${piece.code}: furo Ø${d} com profundidade ${op.depth} mm será cortado como recorte passante (furos acima de Ø35).`, pieceCode: piece.code, operationId: op.id });
+        if (full === null || full < surfaceZ - 0.01) {
+          issues.push({ level: "ERROR", message: `${piece.code}: recorte Ø${d} precisa de profundidade >= ${surfaceZ} mm para ser passante.`, pieceCode: piece.code, operationId: op.id });
+          continue;
+        }
         push("INNER_CUT", placed, piece, op, full, () => {
           const r = d / 2 - innerOffset;
           if (r < 0.05) return `furo Ø${d} pequeno demais para a folga do recorte.`;
@@ -146,9 +168,28 @@ export function mapSheetOperations(
         }, true);
         continue;
       }
+      // Ø>35 CEGO não é recorte: esvaziar o fundo em círculos concêntricos,
+      // sempre usando a profundidade real, sem throughOvercut.
+      if (kind === "DRILL" && op.diameter !== null &&
+          op.diameter > 35.05 && !isLargeHoleCut(op, surfaceZ) &&
+          op.x !== null && op.y !== null) {
+        const c = map(op.x, op.y), r = op.diameter / 2;
+        const boundary = Array.from({ length: 64 }, (_, i) => {
+          const a = 2 * Math.PI * i / 64;
+          return { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) };
+        });
+        push("POCKET", placed, piece, op, op.depth, (toolD) => {
+          const paths = offsetClearPaths(boundary, toolD, cnc.pocketClimb ?? true);
+          return paths?.length
+            ? { diameter: op.diameter, paths }
+            : `furo cego Ø${op.diameter} menor que ferramenta Ø${toolD} para esvaziamento.`;
+        });
+        continue;
+      }
       if (kind === "DRILL" && op.diameter !== null && op.x !== null && op.y !== null) {
         const c = map(op.x, op.y);
-        const layer = layerNameForOperation(op, holeMap);
+        const layer = layerNameForOperation(op, holeMap, surfaceZ);
+        const holeThrough = op.depth !== null && op.depth >= surfaceZ - 0.01;
         const d = op.diameter;
         // Regra: furo Ø35 é interpolado (BORE) ou furado com a broca Ø35, conforme
         // cnc.hole35Mode; os demais diâmetros usam a broca de mesmo diâmetro do banco.
@@ -167,20 +208,20 @@ export function mapSheetOperations(
             continue;
           }
           if (drill) {
-            push("DRILL", placed, piece, op, op.depth, () => ({ diameter: d, point: c, paths: [] }), false, t35.number);
+            push("DRILL", placed, piece, op, op.depth, () => ({ diameter: d, point: c, paths: [] }), holeThrough, t35.number);
           } else {
             push("BORE", placed, piece, op, op.depth, (toolD) => {
               const r = d / 2 - toolD / 2;
               if (r < 0.05) return `furo Ø${d} menor ou igual à ferramenta Ø${toolD} de interpolação.`;
               return { diameter: d, point: c, paths: [circlePath(c.x, c.y, r)] };
-            }, false, t35.number);
+            }, holeThrough, t35.number);
           }
           continue;
         }
         const manual = tm.get(cnc.toolByLayer[layer] ?? null);
         const exact = manual && Math.abs(manual.diameter - d) <= 0.05 ? manual : (autoToolForLayer(layer, cnc) ?? undefined);
         if (exact) {
-          push("DRILL", placed, piece, op, op.depth, () => ({ diameter: d, point: c, paths: [] }), false, exact.number);
+          push("DRILL", placed, piece, op, op.depth, () => ({ diameter: d, point: c, paths: [] }), holeThrough, exact.number);
         } else {
           // Interpolação: prefere a ferramenta da camada se for menor que o furo; senão, a fresa padrão de BORE.
           const layerTool = tm.get(tm.toolNumberForLayer(layer, "BORE"));
@@ -189,7 +230,7 @@ export function mapSheetOperations(
             const r = d / 2 - toolD / 2;
             if (r < 0.05) return `furo Ø${d} menor ou igual à ferramenta Ø${toolD} de interpolação.`;
             return { diameter: d, point: c, paths: [circlePath(c.x, c.y, r)] };
-          }, false, boreNum);
+          }, holeThrough, boreNum);
         }
         continue;
       }
