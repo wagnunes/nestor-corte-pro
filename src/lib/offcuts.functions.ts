@@ -14,10 +14,10 @@ interface OffcutRow {
   notes: string | null;
   created_at: string;
   reserved_project_id: string | null;
-  origin_project_id?: string | null;
-  consumed_at?: string | null;
-  consumed_project_id?: string | null;
-  reserved_at?: string | null;
+  origin_project_id: string | null;
+  consumed_at: string | null;
+  consumed_project_id: string | null;
+  reserved_at: string | null;
 }
 
 export const listOffcuts = createServerFn({ method: "POST" })
@@ -34,7 +34,7 @@ export const listOffcuts = createServerFn({ method: "POST" })
         : query.is("reserved_project_id", null)
     ).order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
-    return ((data ?? []) as OffcutRow[]).map((r) => ({
+    return ((data ?? []) as Omit<OffcutRow, "origin_project_id" | "consumed_at" | "consumed_project_id" | "reserved_at">[]).map((r) => ({
       ...r,
       thickness: Number(r.thickness),
       width: Number(r.width),
