@@ -259,6 +259,58 @@ export type Database = {
           },
         ]
       }
+      offcut_stock_events: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          id: string
+          offcut_id: string
+          organization_id: string
+          project_id: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          id?: string
+          offcut_id: string
+          organization_id: string
+          project_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          id?: string
+          offcut_id?: string
+          organization_id?: string
+          project_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "offcut_stock_events_offcut_id_fkey"
+            columns: ["offcut_id"]
+            isOneToOne: false
+            referencedRelation: "offcuts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "offcut_stock_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "offcut_stock_events_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       offcuts: {
         Row: {
           consumed_at: string | null
@@ -270,6 +322,8 @@ export type Database = {
           notes: string | null
           organization_id: string
           origin_project_id: string | null
+          reserved_at: string | null
+          reserved_project_id: string | null
           source: string
           thickness: number
           updated_at: string
@@ -286,6 +340,8 @@ export type Database = {
           notes?: string | null
           organization_id?: string
           origin_project_id?: string | null
+          reserved_at?: string | null
+          reserved_project_id?: string | null
           source?: string
           thickness: number
           updated_at?: string
@@ -302,6 +358,8 @@ export type Database = {
           notes?: string | null
           organization_id?: string
           origin_project_id?: string | null
+          reserved_at?: string | null
+          reserved_project_id?: string | null
           source?: string
           thickness?: number
           updated_at?: string
@@ -326,6 +384,13 @@ export type Database = {
           {
             foreignKeyName: "offcuts_origin_project_id_fkey"
             columns: ["origin_project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "offcuts_reserved_project_id_fkey"
+            columns: ["reserved_project_id"]
             isOneToOne: false
             referencedRelation: "projects"
             referencedColumns: ["id"]
@@ -908,6 +973,7 @@ export type Database = {
     }
     Functions: {
       can_write_org: { Args: { _org: string }; Returns: boolean }
+      consume_reserved_offcut: { Args: { p_offcut_id: string }; Returns: Json }
       effective_subscription_status: {
         Args: { _org: string }
         Returns: Database["public"]["Enums"]["subscription_status"]
@@ -935,6 +1001,14 @@ export type Database = {
       provision_user: {
         Args: { _email: string; _org_name: string; _user: string }
         Returns: string
+      }
+      release_reserved_offcut: {
+        Args: { p_offcut_id: string }
+        Returns: boolean
+      }
+      reserve_project_offcuts: {
+        Args: { p_project_id: string }
+        Returns: number
       }
       user_org_id: { Args: never; Returns: string }
     }

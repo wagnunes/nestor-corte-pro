@@ -2,7 +2,11 @@ import { NOT_INFORMED, type NestedSheet } from "./types";
 
 /** Nome operacional da chapa: nomenclatura importada + sequência dentro do mesmo material/espessura. */
 export function sheetName(sheet: NestedSheet): string {
-  const material = sheet.material?.trim() || NOT_INFORMED;
+  let material = sheet.material?.trim() || NOT_INFORMED;
+  if (sheet.thickness !== null && sheet.thickness !== undefined) {
+    const t = String(sheet.thickness).replace(".", "[.,]");
+    if (!new RegExp(`${t}\\s*mm\\s*$`, "i").test(material)) material = `${material} ${sheet.thickness}mm`;
+  }
   const sequence = sheet.materialIndex ?? sheet.index;
   return `${material} ${String(sequence).padStart(2, "0")}${sheet.offcutId ? " SOBRA" : ""}`;
 }
