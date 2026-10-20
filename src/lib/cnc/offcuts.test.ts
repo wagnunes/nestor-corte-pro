@@ -33,14 +33,15 @@ describe("sobras", () => {
     expect(r.sheets[0]!.offcutId).toBeUndefined();
   });
 
-  it("divide uma região ampla em duas sobras aproveitáveis na mesma chapa", () => {
+  it("preserva a maior sobra como retângulo único, sem dividir uma chapa livre", () => {
     const sheet = {
       index: 1, material: "MDF", thickness: 18, width: 1600, height: 1000,
       items: [], usedArea: 0, usableArea: 1600000, utilization: 0,
     } as ReturnType<typeof runNesting>["sheets"][number];
     const spec = { ...settings.sheet, gap: 12 };
     const result = detectOffcuts([sheet], spec);
-    expect(result.length).toBeGreaterThanOrEqual(2);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ x: 0, y: 0, width: 1600, height: 1000 });
     const area = result.reduce((sum, r) => sum + r.width * r.height, 0);
     expect(area).toBe(1600 * 1000);
     for (let i = 0; i < result.length; i++) {
@@ -66,6 +67,18 @@ describe("sobras", () => {
       expect(r.x + r.width <= 676 || r.x >= 1124 ||
         r.y + r.height <= 376 || r.y >= 824).toBe(true);
     }
+  });
+
+  it("reconhece duas sobras independentes sem subdividir nenhuma delas", () => {
+    const sheet = {
+      index: 4, material: "MDF", thickness: 18, width: 1800, height: 1200,
+      items: [{ x: 700, y: 0, width: 400, height: 1200 }],
+      usedArea: 480000, usableArea: 2160000, utilization: 22.22,
+    } as unknown as ReturnType<typeof runNesting>["sheets"][number];
+    const results = detectOffcuts([sheet], settings.sheet);
+    expect(results).toHaveLength(2);
+    expect(results.map((r) => r.width * r.height)).toEqual([676 * 1200, 676 * 1200]);
+    expect(results.every((r) => r.height === 1200)).toBe(true);
   });
 
   it("não produz sobras menores do que o limiar configurado", () => {
