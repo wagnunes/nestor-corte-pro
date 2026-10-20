@@ -27,7 +27,7 @@ describe("CorteCloud JSON", () => {
     expect(ops.filter((o) => o.type === "BLIND_HOLE" || o.type === "THROUGH_HOLE").length).toBe(316);
     expect(ops.filter((o) => o.type === "CHANNEL").length).toBe(19);
     expect(ops.every((o) => o.face === "TOP")).toBe(true);
-    expect(r.pieces[0]!.material).toBe("Nuvem");
+    expect(r.pieces[0]!.material).toBe("Nuvem 18mm");
     expect(r.pieces[0]!.thickness).toBe(18);
   });
 });

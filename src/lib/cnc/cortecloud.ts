@@ -45,7 +45,11 @@ export function parseCorteCloud(data: unknown, fileName: string) {
     const id = uid("pc");
     const width = num(p["c"]);
     const height = num(p["l"]);
-    const { material, thickness } = splitMaterial(s(p["material"]));
+    const split = splitMaterial(s(p["material"]));
+    const thickness = split.thickness;
+    const material = thickness != null && split.material !== NOT_INFORMED
+      ? `${split.material} ${String(thickness).replace(".", ",")}mm`
+      : split.material;
     const fn = s(p["function"]);
     const rawComplement = p["complement"];
     const comp = typeof rawComplement === "number" && Number.isFinite(rawComplement)
