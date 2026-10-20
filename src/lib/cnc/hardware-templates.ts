@@ -56,6 +56,12 @@ export function buildHardwareTemplate(piece: Piece, config: HardwareTemplateConf
   const diameter = config.diameter;
   if (centers.some(({ x, y }) => x - diameter / 2 < 0 || x + diameter / 2 > w || y - diameter / 2 < 0 || y + diameter / 2 > h))
     return { operations: [], error: "Um ou mais furos ultrapassam os limites físicos da peça." };
+  for (let i = 0; i < centers.length; i++) {
+    for (let j = i + 1; j < centers.length; j++) {
+      if (Math.hypot(centers[i]!.x - centers[j]!.x, centers[i]!.y - centers[j]!.y) < diameter + 1)
+        return { operations: [], error: "Furos do gabarito sobrepostos. Ajuste as distâncias." };
+    }
+  }
   for (const center of centers) {
     if (piece.operations.some((op) => op.x !== null && op.y !== null && op.diameter !== null &&
       Math.hypot(center.x - op.x, center.y - op.y) < (diameter + op.diameter) / 2 + 1))
