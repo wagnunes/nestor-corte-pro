@@ -6,6 +6,14 @@ import { isCorteCloudData, parseCorteCloud } from "./cortecloud";
 const data = JSON.parse(fs.readFileSync(path.join(__dirname, "__fixtures__/cortecloud-beno.json"), "utf8"));
 
 describe("CorteCloud JSON", () => {
+  it("usa o ID único complement numérico como código da peça", () => {
+    const { pieces } = parseCorteCloud({ parts: [{ c: 400, l: 800, function: "A(PORTA)", complement: 6245 }] }, "ids.json");
+    expect(pieces[0]?.code).toBe("6245");
+  });
+  it("preserva o ID complement textual, inclusive zeros à esquerda", () => {
+    const { pieces } = parseCorteCloud({ parts: [{ c: 400, l: 800, function: "A(PORTA)", complement: "006245" }] }, "ids.json");
+    expect(pieces[0]?.code).toBe("006245");
+  });
   it("não inventa veio a partir do nome do material quando o arquivo não o informa", () => {
     const r = parseCorteCloud({ parts: [{ c: 400, l: 800, function: "A(X", material: "Freijo Puro 18mm" }] }, "freijo.json");
     expect(r.pieces[0]).toMatchObject({ grainDirection: "unknown", width: 400, height: 800 });
