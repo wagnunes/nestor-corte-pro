@@ -27,7 +27,7 @@ describe("nomenclatura importada das chapas", () => {
 
   it("sanitiza somente caracteres proibidos no nome do arquivo", () => {
     expect(sheetFileBase({ ...sheet(1, "Carvalho Mel: Lote/A", 15), materialIndex: 1 }))
-      .toBe("Carvalho Mel- Lote-A 01");
+      .toBe("Carvalho Mel- Lote-A 15mm 01");
   });
 
   it("mantém compatibilidade com plano antigo sem sequência própria", () => {
