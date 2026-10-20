@@ -1,9 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Upload } from "lucide-react";
-import { openPieceEditor, useCnc } from "@/lib/cnc/store";
-import { searchImportedPiecesByCode } from "@/lib/cnc/import-piece-search";
-import type { Piece } from "@/lib/cnc/types";
+import { useCnc } from "@/lib/cnc/store";
 import {
   autoMapHeaders,
   csvToPieces,
@@ -48,8 +46,6 @@ export function ImportPanel() {
     res: PromobResult;
   } | null>(null);
   const [pdfStatus, setPdfStatus] = useState<string | null>(null);
-  const [jsonPieces, setJsonPieces] = useState<Piece[]>([]);
-  const [jsonPieceSearch, setJsonPieceSearch] = useState("");
   const [dxfLayers] = useState(DEFAULT_DXF_IMPORT.contourLayers.join(", "));
 
   const applySheet = (res: PromobResult) => {
@@ -248,8 +244,6 @@ export function ImportPanel() {
     }
     const label = ok === 1 ? files[0]!.name : `${ok} arquivos JSON (lote)`;
     setPieces(allPieces, "json");
-    setJsonPieces(allPieces);
-    setJsonPieceSearch("");
     setJsonInfo({ name: label, structure, warnings });
     if (firstSheet) {
       const combined: PromobResult = { ...firstSheet, pieces: allPieces, structure, warnings };
@@ -377,55 +371,6 @@ export function ImportPanel() {
 
       {pdfStatus && (
         <p className="panel mt-4 animate-pulse p-3 text-sm text-primary">{pdfStatus}</p>
-      )}
-
-      {jsonPieces.length > 0 && (
-        <section className="panel mt-4 p-4" aria-label="Busca de peças importadas do JSON">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="tech-label">Peças importadas — CorteCloud / JSON</h2>
-            <span className="num text-xs text-muted-foreground">{searchImportedPiecesByCode(jsonPieces, jsonPieceSearch).length} de {jsonPieces.length} peças</span>
-          </div>
-          <label className="block text-xs">
-            Buscar pelo código da peça
-            <input
-              type="search"
-              value={jsonPieceSearch}
-              onChange={(e) => setJsonPieceSearch(e.target.value)}
-              placeholder="Digite o código da peça (ex.: 10433)"
-              aria-label="Buscar código da peça no JSON importado"
-              className="mt-1 w-full rounded border border-input bg-card px-3 py-2 text-sm outline-none focus:border-ring"
-            />
-          </label>
-          {searchImportedPiecesByCode(jsonPieces, jsonPieceSearch).length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">Nenhuma peça encontrada para esse código.</p>
-          ) : (
-            <div className="mt-3 max-h-72 overflow-auto">
-              <table className="w-full border-collapse text-xs">
-                <thead className="sticky top-0 bg-secondary">
-                  <tr>{["Código", "Peça", "Dimensões (mm)", "Material", "Operações", ""].map((label) =>
-                    <th key={label} className="border-b border-border p-2 text-left">{label}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {searchImportedPiecesByCode(jsonPieces, jsonPieceSearch).slice(0, 100).map((piece) => (
-                    <tr key={piece.id} className="border-b border-border">
-                      <td className="p-2 font-medium">{piece.code}</td>
-                      <td className="p-2">{piece.name}</td>
-                      <td className="p-2">{piece.width ?? "—"} × {piece.height ?? "—"}</td>
-                      <td className="p-2">{piece.material}</td>
-                      <td className="p-2">{piece.operations.length}</td>
-                      <td className="p-2">
-                        <button type="button" onClick={() => openPieceEditor(piece.id)} className="rounded border border-accent px-2 py-1 text-accent hover:bg-accent/10">Editar ↗</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {searchImportedPiecesByCode(jsonPieces, jsonPieceSearch).length > 100 && (
-                <p className="p-2 text-xs text-muted-foreground">Exibindo os primeiros 100 resultados. Refine o código para localizar a peça.</p>
-              )}
-            </div>
-          )}
-        </section>
       )}
 
       {promob && (

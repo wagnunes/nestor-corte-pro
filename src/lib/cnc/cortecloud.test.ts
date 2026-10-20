@@ -32,3 +32,20 @@ describe("CorteCloud rasgo", () => {
     expect(lo).toBe(15);
   });
 });
+
+describe("CorteCloud startSide=1 (dobradiças)", () => {
+  it("troca X↔Y dos furos Ø35 quando a usinagem vem girada", () => {
+    const data = { parts: [{ quantity: 1, c: 430, l: 833, function: "!PTA", complement: "P1", c1: "", material: "Nuvem 18mm",
+      machining: { x: 833, y: 430, startSide: 1, verticalDrills: [
+        { x: 100, y: 21.5, diameter: 35, depth: 12, face: "i" },
+        { x: 733, y: 21.5, diameter: 35, depth: 12, face: "i" } ] } }] };
+    const { pieces } = parseCorteCloud(data, "t.json");
+    const p = pieces[0]!;
+    const hs = p.operations.filter((o) => o.diameter === 35);
+    for (const h of hs) {
+      expect(h.x!).toBeGreaterThanOrEqual(0); expect(h.x!).toBeLessThanOrEqual(p.width!);
+      expect(h.y!).toBeGreaterThanOrEqual(0); expect(h.y!).toBeLessThanOrEqual(p.height!);
+    }
+    expect(hs.map((h) => [h.x, h.y])).toEqual([[21.5, 100], [21.5, 733]]);
+  });
+});
