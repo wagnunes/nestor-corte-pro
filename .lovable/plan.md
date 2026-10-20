@@ -1,17 +1,15 @@
-# Prévia visual dos percursos de pocket (Offset e Raster)
+# Corrigir o salvamento de sobras
 
-## O que muda
-Na tela CNC, dentro da simulação, um novo painel **"Pockets"** lista cada pocket da chapa (peça, medida, ferramenta, profundidade). Ao escolher um:
-- Mostra a peça com o contorno do pocket e, por cima, o percurso da fresa.
-- Botão para alternar **Offset / Raster** só na prévia, comparando os dois lado a lado (sem mudar a configuração salva).
-- Os passes são numerados e coloridos em sequência (do 1º ao último: claro → escuro), com uma animação "Reproduzir" que desenha o percurso na ordem real, e a largura da fresa sombreada para ver a área coberta.
-- Indicação da profundidade: valor final em mm e as passadas em Z (ex.: 1ª a −6 mm, 2ª a −12 mm), com uma barrinha de corte lateral mostrando cada nível.
-- Resumo por pocket: nº de anéis/passes, comprimento do percurso e tempo estimado de cada estratégia.
+## Causa confirmada
+O app pede ao banco a informação "sobra reservada para um projeto", mas o banco ainda não tem esse campo. Toda consulta de sobras falha com "column offcuts.reserved_project_id does not exist". Por isso a lista de sobras não carrega e o salvamento/reserva das sobras dá erro.
 
-Nada muda no .TAP; a prévia usa a mesma rotina que gera o percurso real.
+## O que será feito
+1. Aplicar no banco a atualização que já existe no projeto (reserva e baixa de sobras por bipagem). Ela só **adiciona** campos, histórico e regras. Não apaga nem dá baixa em nenhuma sobra existente.
+2. Atualizar a descrição do banco usada pelo app e tirar os atalhos provisórios do código.
+3. Ajustar o cadastro de sobras para seguir a regra de área mínima de Configurações (hoje o servidor ainda exige 500 × 500 mm fixo).
+4. Conferir: listar sobras no Nesting e no Estoque, cadastrar uma sobra, "Exportar todas (ZIP)" salvando as sobras, e salvar o projeto reservando as sobras usadas.
 
 ## Detalhes técnicos
-- Novo `src/components/cnc/PocketPreview.tsx`: recebe as ops `POCKET` de `result.ops`, recalcula as duas estratégias com `offsetClearPaths`/`rectClearPaths` a partir da geometria nominal (guardar `nominalPaths` no POCKET em `operation-mapper.ts`), SVG com Y invertido só na tela, `requestAnimationFrame` para a animação.
-- Níveis Z derivados das mesmas regras de passada do `tap-generator.ts` (exportar helper `depthLevels`).
-- Integrado em `ToolpathSimulation.tsx` como aba/painel na coluna direita.
-- Teste: helper de comprimento/contagem de passes e `depthLevels` com valores concretos.
+- Migração: conteúdo de `supabase/migrations/20261019010000_offcut_reservation_scan_consumption.sql` (colunas `reserved_project_id`, `reserved_at`, tabela `offcut_stock_events`, RPCs `reserve_project_offcuts`, `consume_reserved_offcut`, `release_reserved_offcut`), revisado para usar `organization_id`/RLS por empresa e grants corretos antes de aplicar.
+- `offcuts.functions.ts`: remover casts `as any`; validação `width/height` passa a `min(100)` com checagem de área no cliente.
+- Corrigir os erros de tipo pendentes em `estoque.tsx`.
