@@ -34,3 +34,10 @@ describe("nomenclatura importada das chapas", () => {
     expect(sheetName(sheet(3, "Branco TX Ultra 15mm", 15))).toBe("Branco TX Ultra 15mm 03");
   });
 });
+import { sheetName as _sn } from "./sheet-naming";
+describe("sheetName com espessura", () => {
+  const base = { index: 1, materialIndex: 1, offcutId: null } as any;
+  it("inclui a espessura", () => expect(_sn({ ...base, material: "Nuvem", thickness: 18 })).toBe("Nuvem 18mm 01"));
+  it("sem espessura não inventa", () => expect(_sn({ ...base, material: "Nuvem", thickness: null })).toBe("Nuvem 01"));
+  it("não duplica", () => expect(_sn({ ...base, material: "Nuvem 18mm", thickness: 18 })).toBe("Nuvem 18mm 01"));
+});
