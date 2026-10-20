@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { buildHardwareTemplate, detectHardwareKind, HARDWARE_BRANDS, HARDWARE_MODELS, type HardwareBrand, type HardwareKind } from "@/lib/cnc/hardware-templates";
 import { toast } from "sonner";
 import { decodePoints, fmt, type Point } from "@/lib/cnc/geometry";
 import type { CNCOperation, Face, GrainDirection, OperationType, Piece } from "@/lib/cnc/types";
@@ -563,6 +564,40 @@ export function OperationsPanel({
   onAdd: (op: CNCOperation, scope: OperationApplyScope) => void;
   onRemove: (opId: string) => void;
 }) {
+  const recognizedKind = detectHardwareKind(piece);
+  const [hardwareOpen, setHardwareOpen] = useState(false);
+  const [hardwareKind, setHardwareKind] = useState<HardwareKind>(recognizedKind ?? "door");
+  const [hardwareBrand, setHardwareBrand] = useState<HardwareBrand>("Blum");
+  const [hardwareModel, setHardwareModel] = useState("");
+  const [hardwareFaceEdge, setHardwareFaceEdge] = useState<"left" | "right" | "top" | "bottom">("left");
+  const [hardwareCount, setHardwareCount] = useState(2);
+  const [hardwareEnd, setHardwareEnd] = useState<number | null>(null);
+  const [hardwareEdge, setHardwareEdge] = useState<number | null>(null);
+  const [hardwareLeft, setHardwareLeft] = useState<number | null>(null);
+  const [hardwareRight, setHardwareRight] = useState<number | null>(null);
+  const [hardwareBottom, setHardwareBottom] = useState<number | null>(null);
+  const [hardwareDia, setHardwareDia] = useState<number | null>(null);
+  const [hardwareDepth, setHardwareDepth] = useState<number | null>(null);
+  const [hardwareError, setHardwareError] = useState<string | null>(null);
+  const suggestedHardwareModel = HARDWARE_MODELS[hardwareBrand][hardwareKind];
+  const hardwareConfig = hardwareKind === "door" ? {
+    kind: "door" as const, brand: hardwareBrand, model: hardwareModel.trim(), hingeEdge: hardwareFaceEdge,
+    count: hardwareCount, endOffset: hardwareEnd ?? NaN, edgeDistance: hardwareEdge ?? NaN,
+    diameter: hardwareDia ?? NaN, depth: hardwareDepth ?? NaN,
+  } : {
+    kind: "drawer" as const, brand: hardwareBrand, model: hardwareModel.trim(),
+    leftOffset: hardwareLeft ?? NaN, rightOffset: hardwareRight ?? NaN, bottomOffset: hardwareBottom ?? NaN,
+    diameter: hardwareDia ?? NaN, depth: hardwareDepth ?? NaN,
+  };
+  const hardwarePreview = buildHardwareTemplate(piece, hardwareConfig);
+  const applyHardware = () => {
+    if (hardwarePreview.error) return setHardwareError(hardwarePreview.error);
+    if (!window.confirm(`Confirmar ${hardwarePreview.operations.length} furos em ${piece.code}, na face TOP, para ${hardwareBrand} / ${hardwareModel}? Confira modelo, posição, diâmetro e profundidade antes da fabricação.`)) return;
+    hardwarePreview.operations.forEach((op) => onAdd(op, "selected"));
+    setHardwareOpen(false);
+    setHardwareError(null);
+    toast.success("Furações do gabarito adicionadas. Refaça o nesting antes de exportar.");
+  };
   const [mode, setMode] = useState<"none" | "hole" | "groove">("none");
   const [x, setX] = useState<number | null>(null);
   const [y, setY] = useState<number | null>(null);
@@ -626,6 +661,10 @@ export function OperationsPanel({
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="tech-label">Operações ({piece.operations.length})</h2>
         <div className="flex gap-1.5">
+          <button onClick={() => { setHardwareOpen((v) => !v); setHardwareError(null); }}
+            className="rounded border border-accent bg-accent/10 px-2 py-1 text-[10px] font-medium text-accent hover:bg-accent/20">
+            + Gabarito de ferragem
+          </button>
           <button
             onClick={() => open("hole")}
             className="rounded border border-accent bg-accent/10 px-2 py-1 text-[10px] font-medium text-accent hover:bg-accent/20"
@@ -641,6 +680,55 @@ export function OperationsPanel({
         </div>
       </div>
 
+      {hardwareOpen && (
+        <div className="mb-3 space-y-3 rounded border border-accent/40 bg-accent/5 p-3">
+          <p className="tech-label">Gabarito de ferragem — {recognizedKind ? (recognizedKind === "door" ? "porta detectada" : "frente de gaveta detectada") : "tipo não reconhecido (confirmar manualmente)"}</p>
+          <p className="text-xs text-muted-foreground">Medidas específicas devem ser conferidas na ficha técnica do modelo. Nenhuma furação é aplicada automaticamente.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-xs">Tipo de peça
+              <select className="mt-1 w-full rounded border border-border bg-card p-2" value={hardwareKind} onChange={(e) => { setHardwareKind(e.target.value as HardwareKind); setHardwareModel(""); setHardwareError(null); }}>
+                <option value="door">Porta</option><option value="drawer">Frente de gaveta</option>
+              </select>
+            </label>
+            <label className="text-xs">Fabricante
+              <select className="mt-1 w-full rounded border border-border bg-card p-2" value={hardwareBrand} onChange={(e) => { setHardwareBrand(e.target.value as HardwareBrand); setHardwareModel(""); setHardwareError(null); }}>
+                {HARDWARE_BRANDS.map((b) => <option key={b} value={b}>{b}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="text-xs text-muted-foreground">Referência da biblioteca: {suggestedHardwareModel}</div>
+          <label className="block text-xs">Modelo confirmado da ferragem
+            <input className="mt-1 w-full rounded border border-border bg-card p-2" value={hardwareModel} placeholder="Informe o modelo exato após conferir a ficha técnica" onChange={(e) => setHardwareModel(e.target.value)} />
+          </label>
+          {hardwareKind === "door" ? (
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-xs">Borda das dobradiças
+                <select className="mt-1 w-full rounded border border-border bg-card p-2" value={hardwareFaceEdge} onChange={(e) => setHardwareFaceEdge(e.target.value as typeof hardwareFaceEdge)}>
+                  <option value="left">Esquerda</option><option value="right">Direita</option><option value="top">Superior</option><option value="bottom">Inferior</option>
+                </select>
+              </label>
+              <label className="text-xs">Quantidade
+                <input type="number" min={2} max={8} step={1} value={hardwareCount} onChange={(e) => setHardwareCount(Number(e.target.value))} className="mt-1 w-full rounded border border-border bg-card p-2" />
+              </label>
+              <Num label="Distância dos extremos (mm)" value={hardwareEnd} onChange={setHardwareEnd}/>
+              <Num label="Eixo do furo até borda (mm)" value={hardwareEdge} onChange={setHardwareEdge}/>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <Num label="Eixo esquerdo até borda (mm)" value={hardwareLeft} onChange={setHardwareLeft}/>
+              <Num label="Eixo direito até borda (mm)" value={hardwareRight} onChange={setHardwareRight}/>
+              <Num label="Eixo até borda inferior (mm)" value={hardwareBottom} onChange={setHardwareBottom}/>
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <Num label="Diâmetro (mm)" value={hardwareDia} onChange={setHardwareDia}/>
+            <Num label="Profundidade (mm)" value={hardwareDepth} onChange={setHardwareDepth}/>
+          </div>
+          <p className="text-xs">Face de usinagem: TOP. {hardwarePreview.error ? hardwarePreview.error : `Prévia: ${hardwarePreview.operations.map((o) => `X ${o.x} / Y ${o.y} — Ø${o.diameter}, Z ${o.depth}`).join(" · ")}`}</p>
+          {hardwareError && <p role="alert" className="text-xs text-critical">{hardwareError}</p>}
+          <button type="button" disabled={!!hardwarePreview.error} onClick={applyHardware} className="rounded bg-accent px-3 py-2 text-xs font-semibold text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50">Conferir e aplicar gabarito</button>
+        </div>
+      )}
       {mode !== "none" && (
         <div className="mb-3 rounded border border-accent/40 bg-accent/5 p-3">
           <p className="tech-label mb-2">{mode === "hole" ? "Novo furo" : "Novo rasgo"}</p>
