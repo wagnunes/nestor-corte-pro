@@ -53,15 +53,21 @@ export function parseCorteCloud(data: unknown, fileName: string) {
     const ops: CNCOperation[] = [];
     const m = (p["machining"] ?? null) as Rec | null;
     if (m) {
+      // startSide=1: o CorteCloud gira a peça (machining.x = l, machining.y = c);
+      // as usinagens vêm nesse referencial e precisam trocar X↔Y para a peça c×l.
+      const mx = num(m["x"]), my = num(m["y"]);
+      const swapped = num(m["startSide"]) === 1 ||
+        (mx !== null && my !== null && mx === height && my === width && mx !== width);
       for (const d of (Array.isArray(m["verticalDrills"]) ? m["verticalDrills"] : []) as Rec[]) {
         const depth = num(d["depth"]);
         const through = depth !== null && thickness !== null && depth >= thickness;
+        const dx = num(d["x"]), dy = num(d["y"]);
         ops.push({
           id: uid("op"), pieceId: id, type: through ? "THROUGH_HOLE" : "BLIND_HOLE",
-          x: num(d["x"]), y: num(d["y"]), width: null, height: null,
+          x: swapped ? dy : dx, y: swapped ? dx : dy, width: null, height: null,
           diameter: num(d["diameter"]), depth, angle: null,
           face: "TOP", tool: null,
-          metadata: { source: "cortecloud", ccFace: s(d["face"]), corner: num(d["corner"]) },
+          metadata: { source: "cortecloud", ccFace: s(d["face"]), corner: num(d["corner"]), startSide: swapped ? 1 : 0 },
         });
         holes++;
       }
@@ -78,7 +84,7 @@ export function parseCorteCloud(data: unknown, fileName: string) {
         }
         ops.push({
           id: uid("op"), pieceId: id, type: "CHANNEL",
-          x: 0, y: dist, width, height: w,
+          ...(swapped ? { x: dist, y: 0, width: w, height } : { x: 0, y: dist, width, height: w }),
           diameter: null, depth: num(f["depth"]), angle: null, face: "TOP", tool: null,
           metadata: { source: "cortecloud", ccFace: s(f["face"]), distanceFromBottom: dist },
         });
