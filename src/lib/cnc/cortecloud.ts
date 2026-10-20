@@ -47,7 +47,9 @@ export function parseCorteCloud(data: unknown, fileName: string) {
     const height = num(p["l"]);
     const { material, thickness } = splitMaterial(s(p["material"]));
     const fn = s(p["function"]);
-    const comp = s(p["complement"]);
+    // CorteCloud pode trazer complement como número (ex.: 6245) ou texto.
+    const rawComplement = p["complement"];
+    const comp = s(rawComplement) ?? (typeof rawComplement === "number" && Number.isFinite(rawComplement) ? String(rawComplement) : null);
     const moduleLetter = fn?.match(/^([A-Za-z0-9]+)\(/)?.[1] ?? null;
     const code = comp ?? `CC_${i + 1}`;
     const ops: CNCOperation[] = [];
