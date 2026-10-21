@@ -110,6 +110,7 @@ function EtiquetasPage() {
   const [showSketch, setShowSketch] = useState(true);
   const [company, setCompany] = useState("");
   const [filter, setFilter] = useState("");
+  const [selectedMaterial, setSelectedMaterial] = useState("");
   const [widthMm, setWidthMm] = useState<number>(DEFAULT_LABEL_SIZE.widthMm);
   const [heightMm, setHeightMm] = useState<number>(DEFAULT_LABEL_SIZE.heightMm);
   const [logoDataUrl, setLogoDataUrl] = useState("");
@@ -212,16 +213,16 @@ function EtiquetasPage() {
   };
 
   const labels = useMemo(() => buildLabels(project, pieces, nesting), [project, pieces, nesting]);
+  const materialOptions = useMemo(() => [...new Set(labels.map((l) => l.material))].sort((a, b) => a.localeCompare(b, "pt-BR")), [labels]);
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    if (!q) return labels;
-    return labels.filter(
-      (l) =>
-        l.piece.toLowerCase().includes(q) ||
+    return labels.filter((l) =>
+      (!selectedMaterial || l.material === selectedMaterial) &&
+      (!q || l.piece.toLowerCase().includes(q) ||
         l.module.toLowerCase().includes(q) ||
-        l.sheetLabel.toLowerCase().includes(q),
+        l.sheetLabel.toLowerCase().includes(q)),
     );
-  }, [labels, filter]);
+  }, [labels, filter, selectedMaterial]);
 
   const options = {
     showSketch,
@@ -334,6 +335,21 @@ function EtiquetasPage() {
             className="w-48 rounded border border-border bg-card px-2 py-1"
           />
         </label>
+        <label className="flex items-center gap-2">
+          Imprimir por material
+          <select
+            aria-label="Selecionar material para impressão de etiquetas"
+            value={selectedMaterial}
+            onChange={(e) => setSelectedMaterial(e.target.value)}
+            className="max-w-72 rounded border border-border bg-card px-2 py-1"
+          >
+            <option value="">Todos os materiais</option>
+            {materialOptions.map((material) => (
+              <option key={material} value={material}>{material} ({labels.filter((l) => l.material === material).length})</option>
+            ))}
+          </select>
+        </label>
+        {selectedMaterial && <span className="text-xs text-muted-foreground">Somente etiquetas de {selectedMaterial} serão impressas ou baixadas.</span>}
         {!nesting && <span className="text-xs text-warning">Sem nesting — chapa de origem indefinida.</span>}
       </div>
 
