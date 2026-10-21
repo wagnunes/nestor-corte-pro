@@ -41,7 +41,8 @@ describe("Ø35 DXF / realistic 3D / TAP", () => {
     expect(result.text).not.toBeNull();
     const mapped = result.ops.find((op) => op.operationId === "h35");
     expect(mapped).toMatchObject({ kind: "BORE", diameter: 35, depth: 13, zCut: 5, point: { x: 70, y: 70 } });
-    expect(result.moves.some((move) => move.operationId === mapped?.id && move.g === "G3" && move.z === 5)).toBe(true);
+    expect(result.moves.some((move) => move.operationId === mapped?.id && move.g === "G3")).toBe(true);
+    expect(result.moves.some((move) => move.operationId === mapped?.id && move.g === "G1" && move.z === 5)).toBe(true);
     expect(result.issues.some((issue) => issue.level === "WARNING" && issue.operationId === "h35")).toBe(true);
     expect(JSON.stringify(piece)).toBe(before);
   });
