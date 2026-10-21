@@ -70,9 +70,9 @@ describe("real machining depth in nesting 3D", () => {
       expect(hit([operation()], at[0] ?? 0, at[1] ?? 0, false, { ...item, rotation })).toBeCloseTo(5);
     });
   });
-  it("does not guess missing depth or face", () => {
+  it("does not guess missing depth or face outside the Ø35 default", () => {
     expect(hit([operation({ depth: null })], 50, 50)).toBeCloseTo(18);
-    expect(hit([operation({ face: "unknown" })], 50, 50)).toBeCloseTo(18);
+    expect(hit([operation({ face: "unknown", diameter: 8 })], 50, 50)).toBeCloseTo(18);
   });
   it("keeps polygon pockets and existing large through cutouts", () => {
     expect(hit([operation({ type: "POCKET", diameter: null, depth: 7, metadata: { points: "20,20 80,20 50,80" } })], 50, 40)).toBeCloseTo(11);

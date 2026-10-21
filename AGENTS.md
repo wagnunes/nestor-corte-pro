@@ -20,6 +20,7 @@
 - Assinatura controla acesso pelo status efetivo (`effective_subscription_status`, expira por data); gravações são barradas no banco e o layout autenticado mostra "Assinatura necessária" — dados nunca são apagados.
 - Planos/limites/recursos são dados (`plans.limits/features` jsonb) editados no Painel da Plataforma; gateway de pagamento fica atrás de `PaymentGateway` + `/api/public/billing/webhook/$gateway` (idempotente via `gateway_events`) — troca de provedor sem tocar a lógica do app.
 - Regras de geometria/CNC/nesting/pós: ver src/lib/cnc/AGENTS.md.
+- Resolve machining face through the shared operation-face module in Nesting 3D and TAP; explicit faces always prevail and source operations stay unchanged, preventing divergent fallback behavior.
 - Nesting 3D machining volume is constructed in a visualization-only geometry module; manufacturing exports keep their existing independent pipeline to avoid changing production data.
 - Nesting laminate UVs use physical sheet coordinates; texture rotation applies only catalog bitmap orientation and calibration, never placement rotation again, to preserve grain continuity without modifying manufacturing grain.
 - Company modules/limits: superadmin-managed `organizations.features/limits` override the plan; `org_limit` enforces limits in the database (including `max_machines`). Navigation always displays every module; `src/lib/modules.ts` maps routes for the authenticated layout to show an unavailable-module notice instead of restricted content. Missing definitions allow access.
