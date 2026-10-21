@@ -368,14 +368,10 @@ export function CncProvider({ children }: { children: ReactNode }) {
 
   const audit = useMemo(
     () =>
-      runAudit(
-        state.csvPieces.length || state.jsonPieces.length
-          ? mergeSources(state.csvPieces, state.jsonPieces)
-          : state.pieces,
-        state.pieces,
-        state.nesting,
-      ),
-    [state.csvPieces, state.jsonPieces, state.pieces, state.nesting],
+      // Exclusões/edições manuais de peças e usinagens são intencionais:
+      // a auditoria confere o lote atual contra o nesting.
+      runAudit(state.pieces, state.pieces, state.nesting),
+    [state.pieces, state.nesting],
   );
 
   const saveToCloud = useCallback(async () => {
