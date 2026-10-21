@@ -4,6 +4,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { createSlot, decodePoints, type Point } from "./geometry";
 import { isLargeHoleCut, layerForOperation, toSheet } from "./dxf";
 import { outerContour, cutoutContours } from "./nesting-shapes";
+import { operationFace } from "./operation-face";
 import type { CNCOperation, Piece, PlacedPiece, ProjectSettings } from "./types";
 
 const SCALE = 1000;
@@ -69,11 +70,12 @@ export function buildNestingPieceGeometry(piece: Piece, item: PlacedPiece, setti
   for (const op of piece.operations) {
     if (isLargeHoleCut(op) || !["02_FUROS", "03_RASGOS", "04_CANAIS", "10_POCKETS", "05_RECORTES"].includes(layerForOperation(op.type))) continue;
     if (op.depth === null || !Number.isFinite(op.depth) || op.depth <= 0) continue;
-    if (op.face !== "TOP" && op.face !== "BOTTOM") continue;
+    const face = operationFace(op);
+    if (face !== "TOP" && face !== "BOTTOM") continue;
     const points = machiningProfile(op).map((q) => toSheet(item, piece, q.x, q.y));
     if (points.length < 3 || points.some((q) => !Number.isFinite(q.x) || !Number.isFinite(q.y))) continue;
     const depth = Math.min(op.depth, thickness);
-    cavities.push({ points, bottom: op.face === "BOTTOM" ? 0 : thickness - depth, top: op.face === "BOTTOM" ? depth : thickness });
+    cavities.push({ points, bottom: face === "BOTTOM" ? 0 : thickness - depth, top: face === "BOTTOM" ? depth : thickness });
   }
   const levels = [...new Set([0, thickness, ...cavities.flatMap((c) => [c.bottom, c.top])])].sort((a, b) => a - b);
   const sections = levels.slice(0, -1).map((z, i) => {

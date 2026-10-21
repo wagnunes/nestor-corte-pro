@@ -4,6 +4,7 @@ import { detectOffcuts } from "../offcuts";
 import { decodePoints } from "../geometry";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
 import { sheetName } from "../sheet-naming";
+import { isHole35, operationFace } from "../operation-face";
 import { circlePath, lineMarkPath, offsetClearPaths, polygonOffsetPath, rectClearPaths, rectOutsidePath } from "./geometry-parser";
 import { ToolManager, autoToolForLayer, resolveHole35Tool } from "./tool-manager";
 import type { CncIssue, CncOpKind, CncOperation, CncSettings, Pt } from "./types";
@@ -94,7 +95,10 @@ export function mapSheetOperations(
         : undefined;
     const tool = tm.get(toolOverride ?? thick ?? tm.toolNumberForLayer(layer, kind));
     if (!tm.isValid(tool)) {
-      issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem ferramenta configurada válida.`, ...ref });
+      const message = src && isHole35(src)
+        ? `${piece.code}: furo Ø35 (${layer}) sem ferramenta válida. Confira número, diâmetro, rotação, avanços e profundidade por passada da ferramenta em Configurações CNC.`
+        : `${piece.code}: operação ${kind} (${layer}) sem ferramenta configurada válida.`;
+      issues.push({ level: "ERROR", message, ...ref });
       return;
     }
     if (depth === null || !(depth > 0)) {
@@ -124,12 +128,15 @@ export function mapSheetOperations(
 
     for (const op of piece.operations) {
       if (op.type === "OUTER_CUT" && op.metadata?.["contour"] === true) continue;
-      if (op.face === "BOTTOM") {
+      if (operationFace(op) === "BOTTOM") {
         issues.push({ level: "WARNING", message: `${piece.code}: operação ${op.type} na face inferior não entra no TAP (exige virar a chapa).`, pieceCode: piece.code, operationId: op.id });
         continue;
       }
       let kind = kindOf(op);
       if (!kind) continue;
+      if (isHole35(op) && op.face !== "TOP" && op.face !== "BOTTOM") {
+        issues.push({ level: "WARNING", message: `${piece.code}: furo Ø35 sem face informada; considerado Face A (superior) no 3D e no TAP. Confira a face antes de usinar.`, pieceCode: piece.code, operationId: op.id });
+      }
       const poly = decodePoints(op.metadata?.["points"]);
 
       // Furo maior que Ø35 = recorte circular passante, antes do corte externo.
@@ -152,7 +159,7 @@ export function mapSheetOperations(
         const d = op.diameter;
         // Regra: furo Ø35 é interpolado (BORE) ou furado com a broca Ø35, conforme
         // cnc.hole35Mode; os demais diâmetros usam a broca de mesmo diâmetro do banco.
-        if (Math.abs(d - 35) <= 0.05) {
+        if (isHole35(op)) {
           const drill = cnc.hole35Mode === "DRILL";
           const t35 = resolveHole35Tool(cnc, layer);
           if (!t35) {
