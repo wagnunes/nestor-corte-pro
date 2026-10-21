@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, Printer, Ruler, Save, Settings2, TextCursorInput, Trash2, TrendingUp, Upload, Wrench } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
+import { Button } from "@/components/ui/button";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { estimateMachining, formatDuration, preflightChecks, preflightStatus } from "@/lib/cnc/cnc/preflight";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
@@ -55,7 +56,7 @@ const profileLogo = (profile: MachineProfile, brands: MachineBrand[] = []) => {
 };
 
 function CncPage() {
-  const { nesting, nestingStale, pieces, project, setProject, currentProjectId, audit, ocrReport } = useCnc();
+  const { nesting, nestingStale, pieces, project, setProject, currentProjectId, audit, ocrReport, validateCurrentNesting } = useCnc();
   const createOffcutsFn = useServerFn(createOffcuts);
   const queryClient = useQueryClient();
   const savedOffcutsFor = useRef<unknown>(null);
@@ -914,9 +915,15 @@ function CncPage() {
       ) : (
         <section className="cnc-console flex min-h-0 min-w-0 flex-col overflow-hidden border border-border bg-card" aria-label="Visualização CNC">
           {nestingStale && (
-            <p className="flex items-center gap-2 border-b border-warning/40 bg-warning/10 px-4 py-1 text-xs font-medium text-warning">
-              <AlertTriangle className="size-4" /> NESTING DESATUALIZADO — reprocesse o nesting antes de exportar os arquivos .TAP.
-            </p>
+            <div className="flex flex-wrap items-center gap-2 border-b border-warning/40 bg-warning/10 px-4 py-2 text-xs font-medium text-warning">
+              <AlertTriangle className="size-4" /> NESTING DESATUALIZADO
+              <Button size="sm" variant="outline" onClick={() => {
+                const checked = validateCurrentNesting();
+                if (checked.canExport) toast.success("Plano validado: exportação liberada sem reposicionar as peças.");
+                else toast.error(checked.blockers.slice(0, 3).map((b) => b.message).join(" • "));
+              }}><CheckCircle2 /> Validar e liberar plano</Button>
+              <Button size="sm" variant="ghost" asChild><Link to="/nesting">Reprocessar nesting</Link></Button>
+            </div>
           )}
           {!manufacturingGate.canExport && <p role="alert" className="border-b border-critical/40 bg-critical/10 px-4 py-2 text-xs text-critical">EXPORTAÇÃO BLOQUEADA: {manufacturingGate.blockers.length} pendência(s). {manufacturingGate.blockers.slice(0, 3).map((b) => b.message).join(" • ")}</p>}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 sm:px-5">

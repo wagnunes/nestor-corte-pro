@@ -4,6 +4,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type Context, type ReactNode } from "react";
 import { runAudit } from "./audit";
+import { validateExistingNesting, type ManufacturingGate } from "./manufacturing-gate";
 import { assignSheetMaterialIndexes } from "./sheet-naming";
 import { DEFAULT_TOOLS, defaultProject } from "./demo";
 import type { Offcut } from "./offcuts";
@@ -115,6 +116,7 @@ interface Ctx extends State {
   canUndo: boolean;
   canRedo: boolean;
   unlockExport: (reason: string) => void;
+  validateCurrentNesting: () => ManufacturingGate;
   setOcrReport: (r: OcrValidationReport | null) => void;
   loadDemo: () => void;
   reset: () => void;
@@ -459,6 +461,15 @@ export function CncProvider({ children }: { children: ReactNode }) {
     },
     validation,
     audit,
+    validateCurrentNesting: () => {
+      const s = stateRef.current;
+      const result = validateExistingNesting({ pieces: s.pieces, settings: s.project.settings,
+        nesting: s.nesting, audit: runAudit(s.pieces, s.pieces, s.nesting), ocrBlocked: !!s.ocrReport?.blocking });
+      if (result.canExport) setState((current) => current === s
+        ? { ...current, nestingStale: false, exportUnlocked: false, exportUnlockReason: "" }
+        : current);
+      return result;
+    },
     setProject: (project) =>
       setState((s) => {
         if (JSON.stringify(s.project) === JSON.stringify(project)) return s;
@@ -846,5 +857,6 @@ export function useCnc(): Ctx {
 
 /** Parâmetros que alteram o encaixe (exceto ponto zero, tratado à parte). */
 export function nestingGeometryKey(settings: NestSettings): string {
-  return JSON.stringify({ sheet: settings.sheet, allowRotation: settings.allowRotation, grainMandatory: settings.grainMandatory });
+  const { offcutMinArea: _offcutMinArea, ...sheet } = settings.sheet;
+  return JSON.stringify({ sheet, allowRotation: settings.allowRotation, grainMandatory: settings.grainMandatory });
 }

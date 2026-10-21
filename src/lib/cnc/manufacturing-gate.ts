@@ -5,6 +5,8 @@
  */
 import { analyzeFullPlanDxfDepth, isLargeHoleCut, throughCutDepth } from "./dxf";
 import { validateProject } from "./validation";
+import { gapForSheet } from "./import-sheet";
+import { shapesClear, shapeWithinSheet } from "./nesting-shapes";
 import type { AuditReport, NestedSheet, NestingResult, Piece, ProjectSettings, Tool } from "./types";
 
 export interface ManufacturingBlocker {
@@ -28,6 +30,49 @@ export interface ManufacturingGateInput {
 export interface ManufacturingGate {
   canExport: boolean;
   blockers: ManufacturingBlocker[];
+}
+
+/** Revalida o plano físico atual sem refazer o encaixe nem ignorar erros de fabricação. */
+export function validateExistingNesting(input: ManufacturingGateInput): ManufacturingGate {
+  const result = evaluateManufacturingGate({ ...input, nestingStale: false });
+  const byId = new Map(input.pieces.map((piece) => [piece.id, piece]));
+  const add = (code: string, message: string) => result.blockers.push({ code, message });
+  for (const sheet of input.nesting?.sheets ?? []) {
+    const gap = gapForSheet(input.settings.sheet, sheet.thickness);
+    if (!sheet.offcutId && (sheet.width !== input.settings.sheet.width || sheet.height !== input.settings.sheet.height)) {
+      add("SHEET_DIMENSIONS_CHANGED", "As dimensões da chapa mudaram: reprocesse o nesting.");
+    }
+    for (const item of sheet.items) {
+      const piece = byId.get(item.pieceId);
+      if (!piece) continue;
+      const quarterTurn = item.rotation === 90 || item.rotation === 270;
+      const width = quarterTurn ? piece.height : piece.width;
+      const height = quarterTurn ? piece.width : piece.height;
+      if (item.width !== width || item.height !== height) add("PIECE_DIMENSIONS_CHANGED", `Peça ${piece.code}: dimensões diferentes do plano; reprocesse.`);
+      if (![0, 90, 180, 270].includes(item.rotation) ||
+        (item.rotation !== 0 && (piece.rotationLocked || !input.settings.allowRotation)) ||
+        (quarterTurn && (piece.grainDirection === "vertical" || piece.grainDirection === "horizontal"))) {
+        add("ROTATION_INVALID", `Peça ${piece.code}: rotação incompatível com as regras atuais.`);
+      }
+      if (!shapeWithinSheet(item, piece, sheet.width, sheet.height, input.settings.sheet.margin)) {
+        add("CURRENT_MARGIN_CONFLICT", `Peça ${piece.code}: margem configurada não respeitada.`);
+      }
+      if (sheet.material !== piece.material || sheet.thickness !== (piece.thickness ?? input.settings.sheet.thickness)) {
+        add("SHEET_MATERIAL_CHANGED", `Peça ${piece.code}: material ou espessura diferente da chapa.`);
+      }
+    }
+    for (let i = 0; i < sheet.items.length; i++) {
+      for (let j = i + 1; j < sheet.items.length; j++) {
+        const a = sheet.items[i], b = sheet.items[j];
+        if (!a || !b) continue;
+        const pa = byId.get(a.pieceId), pb = byId.get(b.pieceId);
+        if (pa && pb && !shapesClear(a, pa, b, pb, input.settings, gap)) {
+          add("CURRENT_GAP_CONFLICT", `GAP configurado não respeitado entre ${a.code} e ${b.code}.`);
+        }
+      }
+    }
+  }
+  return { canExport: result.blockers.length === 0, blockers: result.blockers };
 }
 
 export function evaluateManufacturingGate(input: ManufacturingGateInput): ManufacturingGate {
