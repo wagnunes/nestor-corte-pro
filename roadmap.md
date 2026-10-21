@@ -1,5 +1,6 @@
 - [x] Aplicar a direção visual “Precisão industrial moderna” à estrutura compartilhada.
 - [x] Permitir validar e liberar o nesting existente para CNC sem reposicionar peças, preservando bloqueios reais de fabricação.
+- [ ] Investigar profundamente a indicação de veio no RHEX THAY/QRTO LIVIA e a divergência na importação do Ciliegio Poro.
 - [x] Reorganizar o dashboard e seus importadores sem alterar funcionalidades.
 - [x] Validar o dashboard e a navegação em desktop e celular.
 - [x] Corrigir peças com veio no eixo Y em importações, planos salvos e rotação manual.
