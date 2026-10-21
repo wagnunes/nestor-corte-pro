@@ -11,7 +11,7 @@ const hole: CNCOperation = { id: "h35", pieceId: "p", type: "BLIND_HOLE", x: 50,
 const piece: Piece = { id: "p", code: "8649", name: "LATERAL", material: "MDF", thickness: 18, width: 200, height: 120, quantity: 1, grainDirection: "none", rotationLocked: false, edgeBanding: { top: false, bottom: false, left: false, right: false }, face: "unknown", operations: [hole], origin: { file: "test", line: null, jsonPath: null } };
 const item = { instanceId: "p:0", pieceId: "p", code: "8649", x: 20, y: 20, width: 200, height: 120, copyIndex: 0, rotation: 0 as const };
 const sheet: NestedSheet = { index: 1, width: 500, height: 500, thickness: 18, material: "MDF", items: [item], usedArea: 24000, usableArea: 250000, utilization: 0.096 };
-const settings: ProjectSettings = { sheet: { width: 500, height: 500, thickness: 18, material: "MDF", margin: 10, gap: 7 }, unit: "mm", origin: "bottom-left", scale: "1:1", precision: 3, allowRotation: true, grainMandatory: false, dogbone: "OFF", defaultToolDiameter: 6, cnc: TEST_CNC_SETTINGS };
+const settings: ProjectSettings = { sheet: { width: 500, height: 500, thickness: 18, material: "MDF", margin: 15, gap: 7 }, unit: "mm", origin: "bottom-left", scale: "1:1", precision: 3, allowRotation: true, grainMandatory: false, dogbone: "OFF", defaultToolDiameter: 6, cnc: TEST_CNC_SETTINGS };
 
 function surfaceZ(p: Piece, bottom = false) {
   const geometry = buildNestingPieceGeometry(p, item, settings, 18);
