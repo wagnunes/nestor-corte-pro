@@ -626,6 +626,20 @@ export function OperationsPanel({
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="tech-label">Operações ({piece.operations.length})</h2>
         <div className="flex gap-1.5">
+          {piece.operations.some((o) => o.face === "BOTTOM") && (
+            <button
+              title="Move todas as usinagens da Face B para a Face A, mantendo as posições, para entrarem no .TAP"
+              onClick={() => {
+                const bottom = piece.operations.filter((o) => o.face === "BOTTOM");
+                if (!window.confirm(`Mover ${bottom.length} operação(ões) da Face B (inferior) para a Face A (superior)?\nAs posições X/Y são mantidas e elas passam a ser usinadas no CNC.`)) return;
+                for (const o of bottom) onUpdate(o.id, { face: "TOP" });
+                toast.success(`${bottom.length} operação(ões) movida(s) para a Face A.`);
+              }}
+              className="rounded border border-warning bg-warning/10 px-2 py-1 text-[10px] font-medium text-warning hover:bg-warning/20"
+            >
+              Face B → A
+            </button>
+          )}
           <button
             onClick={() => open("hole")}
             className="rounded border border-accent bg-accent/10 px-2 py-1 text-[10px] font-medium text-accent hover:bg-accent/20"
@@ -750,7 +764,20 @@ export function OperationsPanel({
                 {isHole(op.type) ? "⌀ " : "▬ "}{op.type}
               </button>
               <div className="flex items-center gap-2">
-                <span className="tech-label">{op.face}</span>
+                <select
+                  aria-label={`Face da operação ${op.type}`}
+                  title="Face A (TOP) é usinada no CNC; Face B (BOTTOM) não entra no .TAP"
+                  value={op.face}
+                  onChange={(e) => {
+                    onUpdate(op.id, { face: e.target.value as Face });
+                    toast.success(`Operação movida para ${e.target.value === "TOP" ? "Face A (TOP)" : e.target.value === "BOTTOM" ? "Face B (BOTTOM)" : "face não informada"}.`);
+                  }}
+                  className={`rounded border bg-background px-1 py-0.5 text-[10px] ${op.face === "BOTTOM" ? "border-warning text-warning" : "border-input"}`}
+                >
+                  <option value="TOP">Face A (TOP)</option>
+                  <option value="BOTTOM">Face B (BOTTOM)</option>
+                  <option value="unknown">NÃO INFORMADO</option>
+                </select>
                 <button
                   onClick={() => {
                     onRemove(op.id);
