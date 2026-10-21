@@ -550,20 +550,23 @@ export function parseRhex(data: unknown, fileName: string, options: RhexOptions 
     const n = normName(desc ?? "");
     return !!n && grainList.some((g) => n.includes(g));
   };
-  // Materiais podem vir duplicados com Texture contraditória: a lista de
-  // materiais com veio decide; fora dela, conflito = sem veio.
+  // Texture=true de qualquer variante prevalece; Branco TX é a exceção sem veio.
   const grouped = new Map<string, RhexMaterial[]>();
   for (const m of file.Materials ?? []) if (m?.Code) grouped.set(String(m.Code), [...(grouped.get(String(m.Code)) ?? []), m]);
   const materials = new Map<string, RhexMaterial>();
   const conflictNotes: string[] = [];
   for (const [code, list] of grouped) {
-    const base = list[0]!;
-    const listed = inGrainList(base.Description);
+    const base = list[0];
+    if (!base) continue;
+    const listed = list.some((m) => inGrainList(m.Description));
+    const whiteTx = list.some((m) => /\bbranco\s+tx\b/.test(normName(m.Description ?? "")));
+    const savana = list.some((m) => /\bsavana\b/.test(normName(m.Description ?? "")));
+    const declaredGrain = list.some((m) => m.Texture === true);
     const conflict = list.some((m) => m.Texture === true) && list.some((m) => m.Texture !== true);
-    const texture = listed ? true : conflict ? false : base.Texture === true;
+    const texture = !whiteTx && (declaredGrain || listed || savana);
     if (conflict)
       conflictNotes.push(
-        `Material "${(base.Description ?? code).trim()}" (código ${code}) aparece duplicado com e sem veio — importado ${texture ? "COM veio (lista de materiais com veio)" : "SEM veio"}.`,
+        `Material "${(base.Description ?? code).trim()}" (código ${code}) aparece duplicado com e sem veio — importado ${texture ? "COM veio (indicação positiva do arquivo ou material com veio)" : "SEM veio (Branco TX)"}.`,
       );
     materials.set(code, { ...base, Texture: texture });
   }
