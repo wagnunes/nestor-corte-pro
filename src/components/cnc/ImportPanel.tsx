@@ -257,46 +257,92 @@ export function ImportPanel() {
     );
   };
 
-  const handlePdfFile = async (file: File) => {
-    setPdfStatus("Lendo PDF…");
+  /** Importação de PDF em lote: cada arquivo tem cabeçalho próprio (material/espessura) e
+   *  as peças de todos os PDFs são consolidadas em uma única importação. */
+  const handlePdfFiles = async (files: File[]) => {
+    const allPieces: PromobResult["pieces"] = [];
+    const warnings: string[] = [];
+    const structure: string[] = [];
+    const issues: OcrValidationReport["issues"] = [];
+    const counts: OcrValidationReport["counts"] = { CRITICAL: 0, WARNING: 0, INFO: 0 };
+    const headers: string[] = [];
+    let firstRes: PromobResult | null = null;
+    let firstOkName: string | null = null;
+    let method = "lote";
+    let blocking = false;
+    let size = 0;
+    let ok = 0;
     try {
-      const buf = await file.arrayBuffer();
-      const extraction = await extractPdfLines(buf, setPdfStatus);
-      if (!isPdfPieceList(extraction.lines)) {
-        toast.error("PDF sem tabela de peças reconhecível (esperado: # / Compr. / Largura / Quant.).");
-        return;
+      for (const [idx, file] of files.entries()) {
+        const label = files.length > 1 ? `(${idx + 1}/${files.length}) ` : "";
+        setPdfStatus(`Lendo PDF ${label}${file.name}…`);
+        const buf = await file.arrayBuffer();
+        const extraction = await extractPdfLines(buf, (s) => setPdfStatus(`Lendo PDF ${label}${file.name}… ${s}`));
+        if (!isPdfPieceList(extraction.lines)) {
+          toast.error(`${file.name}: PDF sem tabela de peças reconhecível (esperado: # / Compr. / Largura / Quant.).`);
+          continue;
+        }
+        const res = parsePdfPieceList(extraction.lines, file.name);
+        if (res.pieces.length === 0) {
+          toast.error(`${file.name}: nenhuma peça reconhecida no PDF.`);
+          continue;
+        }
+        res.warnings.unshift(
+          `Leitura por ${extraction.method} (${extraction.pages} página(s)). Confira as dimensões antes de gerar o DXF.`,
+        );
+        warnings.push(...res.warnings);
+        const report = validateOcrImport(
+          res.pieces,
+          { material: res.environment || NOT_INFORMED, thickness: res.sheet.thickness },
+          project.settings,
+          { file: file.name, method: extraction.method },
+        );
+        issues.push(...report.issues);
+        for (const k of ["CRITICAL", "WARNING", "INFO"] as const) counts[k] += report.counts[k];
+        blocking = blocking || report.blocking;
+        const mat = res.pieces[0]?.material;
+        headers.push(`${file.name}: material ${mat && mat !== NOT_INFORMED ? mat : NOT_INFORMED} · espessura ${res.sheet.thickness !== null ? `${res.sheet.thickness} mm` : NOT_INFORMED}`);
+        allPieces.push(...res.pieces);
+        structure.push(`${file.name}: ${res.pieces.length} peças`);
+        size += file.size;
+        ok += 1;
+        registerFile({ name: file.name, kind: "CSV", size: file.size });
+        if (!firstRes) {
+          firstRes = res;
+          firstOkName = file.name;
+          method = extraction.method;
+        }
       }
-      const res = parsePdfPieceList(extraction.lines, file.name);
-      if (res.pieces.length === 0) {
-        toast.error("Nenhuma peça reconhecida no PDF.");
-        return;
-      }
-      res.warnings.unshift(
-        `Leitura por ${extraction.method} (${extraction.pages} página(s)). Confira as dimensões antes de gerar o DXF.`,
-      );
-      const report = validateOcrImport(
-        res.pieces,
-        { material: res.environment || NOT_INFORMED, thickness: res.sheet.thickness },
-        project.settings,
-        { file: file.name, method: extraction.method },
-      );
-      setOcrReport(report);
-      setPieces(res.pieces, "csv");
-      setPromob({ name: file.name, kind: "PDF", res });
+      if (ok === 0) return;
+      const label = ok === 1 ? (firstOkName as string) : `${ok} arquivos PDF (lote)`;
+      const res: PromobResult = { ...(firstRes as PromobResult), pieces: allPieces, warnings, structure };
+      setOcrReport({ file: label, method, at: new Date().toISOString(), issues, counts, blocking });
+      setPieces(allPieces, "csv");
+      setPromob({ name: label, kind: "PDF", res });
       setTable(null);
       // Material e espessura do cabeçalho do PDF passam para a chapa do projeto.
+      // Em lote, a chapa usa o cabeçalho do 1º arquivo; os demais ficam por peça.
       applySheet({ ...res, environment: "" });
-      registerFile({ name: file.name, kind: "CSV", size: file.size });
-      const mat = res.pieces[0]?.material;
-      toast.info(`Cabeçalho do PDF: material ${mat && mat !== NOT_INFORMED ? mat : NOT_INFORMED} · espessura ${res.sheet.thickness !== null ? `${res.sheet.thickness} mm` : NOT_INFORMED}.`);
-      if (report.blocking) {
+      const uniqueHeaders = [...new Set(headers)];
+      if (uniqueHeaders.length > 1) {
+        toast.warning(
+          `Cabeçalhos diferentes entre os PDFs — a chapa usa o do 1º arquivo (${uniqueHeaders[0]}).`,
+          { duration: 10000 },
+        );
+      } else {
+        toast.info(`Cabeçalho do PDF: ${uniqueHeaders[0] ?? ""}.`);
+      }
+      if (blocking) {
         toast.error(
-          `Validação pós-OCR reprovada: ${report.counts.CRITICAL} inconformidade(s) crítica(s). Exportação bloqueada.`,
+          `Validação pós-OCR reprovada: ${counts.CRITICAL} inconformidade(s) crítica(s). Exportação bloqueada.`,
         );
       } else {
         toast.success(
-          `PDF interpretado: ${res.pieces.length} peças · validação pós-OCR aprovada` +
-            (report.counts.WARNING ? ` com ${report.counts.WARNING} alerta(s).` : "."),
+          ok === 1
+            ? `PDF interpretado: ${allPieces.length} peças · validação pós-OCR aprovada` +
+                (counts.WARNING ? ` com ${counts.WARNING} alerta(s).` : ".")
+            : `Lote de ${ok} PDFs consolidado: ${allPieces.length} peças · validação pós-OCR aprovada` +
+                (counts.WARNING ? ` com ${counts.WARNING} alerta(s).` : "."),
         );
       }
     } catch (e) {
@@ -361,11 +407,12 @@ export function ImportPanel() {
 
 
         <DropZone
-          title="Arquivo PDF (lista de corte)"
+          title="Arquivos PDF (listas de corte)"
           accept=".pdf"
-          hint="Tabela # / Compr. / Largura / Quant. / Rotação / Nome"
+          hint="Vários PDFs de uma vez — peças consolidadas · cabeçalho lido por arquivo"
+          multiple
           backgroundLogo={pdfLogo.url}
-          onFile={handlePdfFile}
+          onFiles={handlePdfFiles}
         />
       </div>
 
