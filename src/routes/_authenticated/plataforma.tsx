@@ -12,7 +12,7 @@ import { MODULES } from "@/lib/modules";
 import { fmtDate, fmtMoney, STATUS_LABEL, useAccount } from "@/lib/use-account";
 
 export const Route = createFileRoute("/_authenticated/plataforma")({
-  head: () => ({ meta: [{ title: "Painel da Plataforma — Nestor Corte Pro" }, { name: "description", content: "Empresas, planos e assinaturas da plataforma." }] }),
+  head: () => ({ meta: [{ title: "Painel da Plataforma — Nestor Corte Pro" }, { name: "description", content: "Empresas, planos e assinaturas da plataforma." }, { property: "og:title", content: "Painel da Plataforma — Nestor Corte Pro" }, { property: "og:description", content: "Empresas, planos e assinaturas da plataforma." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Plataforma,
 });
 
