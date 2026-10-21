@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultProject } from "./demo";
-import { evaluateManufacturingGate } from "./manufacturing-gate";
+import { evaluateManufacturingGate, validateExistingNesting } from "./manufacturing-gate";
 import type { NestingResult, Piece } from "./types";
 
 const make = () => {
@@ -22,6 +22,39 @@ const make = () => {
 };
 
 describe("manufacturing gate", () => {
+  it("libera plano desatualizado válido sem modificar posições", () => {
+    const data = make();
+    const before = JSON.stringify(data.nesting);
+    expect(validateExistingNesting({ ...data, nestingStale: true }).canExport).toBe(true);
+    expect(JSON.stringify(data.nesting)).toBe(before);
+  });
+  it("não libera peça com dimensões alteradas", () => {
+    const data = make();
+    const piece = data.pieces[0];
+    if (!piece) throw new Error("Peça de teste ausente");
+    piece.width = 120;
+    expect(validateExistingNesting(data).blockers.some((b) => b.code === "PIECE_DIMENSIONS_CHANGED")).toBe(true);
+  });
+  it("não libera chapa com dimensões alteradas", () => {
+    const data = make();
+    data.settings.sheet.width = 600;
+    expect(validateExistingNesting(data).blockers.some((b) => b.code === "SHEET_DIMENSIONS_CHANGED")).toBe(true);
+  });
+  it("não libera plano que viola a margem atual de 30 mm", () => {
+    const data = make();
+    data.settings.sheet.margin = 30;
+    expect(validateExistingNesting(data).blockers.some((b) => b.code === "CURRENT_MARGIN_CONFLICT")).toBe(true);
+  });
+  it("não libera plano com cópia faltante", () => {
+    const data = make();
+    const piece = data.pieces[0];
+    if (!piece) throw new Error("Peça de teste ausente");
+    piece.quantity = 2;
+    expect(validateExistingNesting(data).blockers.some((b) => b.code === "QUANTITY_MISMATCH")).toBe(true);
+  });
+  it("não libera plano com bloqueio OCR", () => {
+    expect(validateExistingNesting({ ...make(), ocrBlocked: true }).canExport).toBe(false);
+  });
   it("permite uma chapa válida", () => {
     expect(evaluateManufacturingGate(make()).canExport).toBe(true);
   });
