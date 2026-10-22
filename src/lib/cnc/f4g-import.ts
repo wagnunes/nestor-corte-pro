@@ -158,8 +158,23 @@ export function parseF4g(text: string, fileName: string): F4gResult {
   const items = paths.items.filter((p) => {
     if (contour || !p.through || p.channelDepth !== null) return true;
     const xs = p.points.map((q) => q.x), ys = p.points.map((q) => q.y);
-    const ok = Math.min(...xs) <= TOLC && Math.min(...ys) <= TOLC && Math.max(...xs) >= width - TOLC && Math.max(...ys) >= height - TOLC;
-    if (!ok) return true;
+    // Contornos externos curvos podem não alcançar a borda superior do
+    // retângulo l/h (ex.: 210665.f4g, arco até Y=1350,818 de H=1360).
+    // Permite uma folga relativa pequena, mas exige percurso FECHADO,
+    // presença nas quatro extremidades e área significativa para não
+    // confundir recortes internos com o perfil externo.
+    const tolX = Math.max(TOLC, width * 0.01);
+    const tolY = Math.max(TOLC, height * 0.01);
+    const first = p.points[0]!, last = p.points[p.points.length - 1]!;
+    const closed = Math.hypot(first.x - last.x, first.y - last.y) <= 0.05;
+    const reachesBounds = Math.min(...xs) <= tolX && Math.min(...ys) <= tolY &&
+      Math.max(...xs) >= width - tolX && Math.max(...ys) >= height - tolY;
+    const signedArea = p.points.reduce((area, q, k) => {
+      const next = p.points[(k + 1) % p.points.length]!;
+      return area + q.x * next.y - next.x * q.y;
+    }, 0) / 2;
+    const coversSheet = Math.abs(signedArea) >= width * height * 0.75;
+    if (!closed || !reachesBounds || !coversSheet) return true;
     const pts = p.points.map((q) => ({ x: Math.min(width, Math.max(0, q.x)), y: Math.min(height, Math.max(0, q.y)) }));
     const area = pts.reduce((a, q, k) => { const n = pts[(k + 1) % pts.length]!; return a + q.x * n.y - n.x * q.y; }, 0);
     contour = area < 0 ? pts.reverse() : pts;
