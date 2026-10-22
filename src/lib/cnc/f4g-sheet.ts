@@ -74,7 +74,6 @@ export function parseF4gSheetRows(lines: string[][]): Map<string, F4gSheetRow> {
       // LabelInfo1/LabelInfo2 também podem conter somente o valor da célula.
       if (h === "labelinfo1") labels["projeto"] = value || null;
       if (h === "labelinfo2") labels["cliente"] = value || null;
-      if (h === "labelinfo2") labels["cliente"] = (m ? m[2] : raw).trim() || null;
     });
     const at = (n: string) => (col(n) >= 0 ? unquote(c[col(n)] ?? "") : undefined);
     rows.set(normProgram(prog), {
