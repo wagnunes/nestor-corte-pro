@@ -15,7 +15,7 @@ describe("planilha de lote Felder", () => {
   });
 
   it("aceita valores diretos nas colunas LabelInfo1 e LabelInfo2", () => {
-    const rows = parseF4gSheet("ProgramName\\tLabelInfo1\\tLabelInfo2\\n101.f4g\\tProjeto 2026\\tMarcenaria Modelo");
+    const rows = parseF4gSheet("ProgramName\tLabelInfo1\tLabelInfo2\n101.f4g\tProjeto 2026\tMarcenaria Modelo");
     expect(rows.get("101")?.labels).toMatchObject({ projeto: "Projeto 2026", cliente: "Marcenaria Modelo" });
   });
 
