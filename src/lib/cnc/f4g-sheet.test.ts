@@ -7,6 +7,19 @@ const sheet = readFileSync(new URL("./__fixtures__/lote-felder.xls", import.meta
 const f4g = readFileSync(new URL("./__fixtures__/219567.f4g", import.meta.url), "utf8");
 
 describe("planilha de lote Felder", () => {
+  it("LabelInfo1 e LabelInfo2 reconhecem projeto e cliente na planilha textual", () => {
+    const rows = parseF4gSheet(sheet);
+    const row = rows.get("219567")!;
+    expect(row.labels["projeto"]).toBe("576932-Mesa Noite Ripada");
+    expect(row.labels["cliente"]).toBe("Carlos Bordin");
+  });
+
+  it("aceita valores diretos nas colunas LabelInfo1 e LabelInfo2", () => {
+    const rows = parseF4gSheet("ProgramName\\tLabelInfo1\\tLabelInfo2\\n101.f4g\\tProjeto 2026\\tMarcenaria Modelo");
+    expect(rows.get("101")?.labels).toMatchObject({ projeto: "Projeto 2026", cliente: "Marcenaria Modelo" });
+  });
+
+
   it("lê 16 linhas e liga ao .f4g", () => {
     const rows = parseF4gSheet(sheet);
     expect(rows.size).toBe(16);
