@@ -277,7 +277,7 @@ function parseG100Paths(lines: string[], t: number | null, fileName: string, war
       const zm = line.match(ZRE);
       skip.add(i);
       if (x === null || y === null) { warnings.push(`${fileName} linha ${i + 1}: G100 sem X/Y ignorado.`); return; }
-      cur = { line: i + 1, name: line.match(/#\s*(.*)$/)?.[1]?.trim() || "percurso", label: line.match(/L"([^"]+)"/)?.[1] ?? null, channelDepth: null, depth: 0, through: false, z: zm ? zDepth(zm[1]!, t) : null, points: [{ x, y }] };
+      cur = { line: i + 1, name: line.match(/#\s*(.*)$/)?.[1]?.trim() || "percurso", label: line.match(/L"([^"]+)"/)?.[1] ?? null, channelDepth: null, depth: 0, through: false, closed: false, z: zm ? zDepth(zm[1]!, t) : null, points: [{ x, y }] };
       return;
     }
     if (!cur) return;
