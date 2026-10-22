@@ -567,32 +567,33 @@ export function OperationsPanel({
   const recognizedKind = detectHardwareKind(piece);
   const [hardwareOpen, setHardwareOpen] = useState(false);
   const [hardwareKind, setHardwareKind] = useState<HardwareKind>(recognizedKind ?? "door");
-  const [hardwareBrand, setHardwareBrand] = useState<HardwareBrand>("Blum");
-  const [hardwareModel, setHardwareModel] = useState("");
-  const [hardwareFaceEdge, setHardwareFaceEdge] = useState<"left" | "right" | "top" | "bottom">("left");
-  const [hardwareCount, setHardwareCount] = useState(2);
-  const [hardwareEnd, setHardwareEnd] = useState<number | null>(null);
-  const [hardwareEdge, setHardwareEdge] = useState<number | null>(null);
+  const [hardwareBrand, setHardwareBrand] = useState<HardwareBrand>("Hettich");
+  const [hardwareModel, setHardwareModel] = useState("OUTRO");
+  const [hardwareFace, setHardwareFace] = useState<"TOP" | "BOTTOM">("TOP");
+  const [hardwareFaceEdge, setHardwareFaceEdge] = useState<"left" | "right" | "top" | "bottom">("top");
+  const [hardwareCount, setHardwareCount] = useState(5);
+  const [hardwareEnd, setHardwareEnd] = useState<number | null>(100);
+  const [hardwareEdge, setHardwareEdge] = useState<number | null>(21.5);
   const [hardwareLeft, setHardwareLeft] = useState<number | null>(null);
   const [hardwareRight, setHardwareRight] = useState<number | null>(null);
   const [hardwareBottom, setHardwareBottom] = useState<number | null>(null);
-  const [hardwareDia, setHardwareDia] = useState<number | null>(null);
-  const [hardwareDepth, setHardwareDepth] = useState<number | null>(null);
+  const [hardwareDia, setHardwareDia] = useState<number | null>(35);
+  const [hardwareDepth, setHardwareDepth] = useState<number | null>(13);
   const [hardwareError, setHardwareError] = useState<string | null>(null);
   const suggestedHardwareModel = HARDWARE_MODELS[hardwareBrand][hardwareKind];
   const hardwareConfig = hardwareKind === "door" ? {
-    kind: "door" as const, brand: hardwareBrand, model: hardwareModel.trim(), hingeEdge: hardwareFaceEdge,
+    kind: "door" as const, brand: hardwareBrand, model: hardwareModel.trim(), face: hardwareFace, hingeEdge: hardwareFaceEdge,
     count: hardwareCount, endOffset: hardwareEnd ?? NaN, edgeDistance: hardwareEdge ?? NaN,
     diameter: hardwareDia ?? NaN, depth: hardwareDepth ?? NaN,
   } : {
-    kind: "drawer" as const, brand: hardwareBrand, model: hardwareModel.trim(),
+    kind: "drawer" as const, brand: hardwareBrand, model: hardwareModel.trim(), face: hardwareFace,
     leftOffset: hardwareLeft ?? NaN, rightOffset: hardwareRight ?? NaN, bottomOffset: hardwareBottom ?? NaN,
     diameter: hardwareDia ?? NaN, depth: hardwareDepth ?? NaN,
   };
   const hardwarePreview = buildHardwareTemplate(piece, hardwareConfig);
   const applyHardware = () => {
     if (hardwarePreview.error) return setHardwareError(hardwarePreview.error);
-    if (!window.confirm(`Confirmar ${hardwarePreview.operations.length} furos em ${piece.code}, na face TOP, para ${hardwareBrand} / ${hardwareModel}? Confira modelo, posição, diâmetro e profundidade antes da fabricação.`)) return;
+    if (!window.confirm(`Confirmar ${hardwarePreview.operations.length} furos em ${piece.code}, na face ${hardwareFace === "TOP" ? "superior" : "inferior"}, para ${hardwareBrand} / ${hardwareModel}? Confira modelo, posição, diâmetro e profundidade antes da fabricação.`)) return;
     hardwarePreview.operations.forEach((op) => onAdd(op, "selected"));
     setHardwareOpen(false);
     setHardwareError(null);
@@ -700,6 +701,12 @@ export function OperationsPanel({
           <label className="block text-xs">Modelo confirmado da ferragem
             <input className="mt-1 w-full rounded border border-border bg-card p-2" value={hardwareModel} placeholder="Informe o modelo exato após conferir a ficha técnica" onChange={(e) => setHardwareModel(e.target.value)} />
           </label>
+          <label className="text-xs">Face para aplicar as furações
+            <select aria-label="Face para aplicar as furações do gabarito" className="mt-1 w-full rounded border border-border bg-card p-2" value={hardwareFace} onChange={(e) => setHardwareFace(e.target.value as "TOP" | "BOTTOM")}>
+              <option value="TOP">Face superior</option>
+              <option value="BOTTOM">Face inferior</option>
+            </select>
+          </label>
           {hardwareKind === "door" ? (
             <div className="grid grid-cols-2 gap-2">
               <label className="text-xs">Borda das dobradiças
@@ -724,7 +731,7 @@ export function OperationsPanel({
             <Num label="Diâmetro (mm)" value={hardwareDia} onChange={setHardwareDia}/>
             <Num label="Profundidade (mm)" value={hardwareDepth} onChange={setHardwareDepth}/>
           </div>
-          <p className="text-xs">Face de usinagem: TOP. {hardwarePreview.error ? hardwarePreview.error : `Prévia: ${hardwarePreview.operations.map((o) => `X ${o.x} / Y ${o.y} — Ø${o.diameter}, Z ${o.depth}`).join(" · ")}`}</p>
+          <p className="text-xs">Face de usinagem: {hardwareFace === "TOP" ? "superior" : "inferior"}. {hardwarePreview.error ? hardwarePreview.error : `Prévia: ${hardwarePreview.operations.map((o) => `X ${o.x} / Y ${o.y} — Ø${o.diameter}, Z ${o.depth}`).join(" · ")}`}</p>
           {hardwareError && <p role="alert" className="text-xs text-critical">{hardwareError}</p>}
           <button type="button" disabled={!!hardwarePreview.error} onClick={applyHardware} className="rounded bg-accent px-3 py-2 text-xs font-semibold text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50">Conferir e aplicar gabarito</button>
         </div>

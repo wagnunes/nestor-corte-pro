@@ -15,6 +15,13 @@ describe("gabaritos de ferragem",()=>{
   expect(r.error).toBeNull();expect(r.operations.map(o=>[o.x,o.y])).toEqual([[22.5,100],[22.5,700]]);
   expect(r.operations.every(o=>o.face==="TOP"&&o.type==="HINGE"&&o.depth===12)).toBe(true);
  });
+ it("permite escolher a face inferior sem alterar as posições",()=>{
+  const top=buildHardwareTemplate(piece,door);
+  const bottom=buildHardwareTemplate(piece,{...door,face:"BOTTOM"});
+  expect(bottom.error).toBeNull();
+  expect(bottom.operations.every(o=>o.face==="BOTTOM")).toBe(true);
+  expect(bottom.operations.map(o=>[o.x,o.y])).toEqual(top.operations.map(o=>[o.x,o.y]));
+ });
  it("não permite profundidade passante ou furo fora da peça",()=>{
   expect(buildHardwareTemplate(piece,{...door,depth:18}).operations).toHaveLength(0);
   expect(buildHardwareTemplate(piece,{...door,edgeDistance:10}).operations).toHaveLength(0);
