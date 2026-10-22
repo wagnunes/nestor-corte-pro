@@ -10,6 +10,25 @@ const label: LabelData = {
 };
 
 describe("configuração e prévia de etiquetas", () => {
+  it("deita o croqui vertical e troca somente as cotas visuais", () => {
+    const vertical = { ...label, length: 176, width: 497 };
+    const svg = labelSvg(vertical);
+    expect(svg).toMatch(/transform="rotate\(90 [\d.]+ [\d.]+\)"/);
+    expect(svg).toContain(">497</text>");
+    expect(svg).toContain(">176</text>");
+    expect(labelsHtml([vertical])).toContain('transform="rotate(90');
+    expect(vertical.length).toBe(176);
+    expect(vertical.width).toBe(497);
+  });
+
+  it("não gira um croqui já horizontal", () => {
+    const svg = labelSvg({ ...label, length: 715, width: 204 });
+    expect(svg).not.toContain('transform="rotate(90 ');
+    expect(svg).toContain(">715</text>");
+    expect(svg).toContain(">204</text>");
+  });
+
+
   it("usa as mesmas dimensões, margem e campos no SVG da prévia e da impressão", () => {
     const options = { widthMm: 100, heightMm: 70, marginMm: 3, visibleFields: { client: false, barcode: false } };
     const svg = labelSvg(label, options);
