@@ -140,7 +140,8 @@ export function ImportPanel() {
     for (const f of sheetFiles) {
       const bytes = new Uint8Array(await f.arrayBuffer());
       try {
-        const r = isBinaryExcel(bytes)
+        // Arquivos XLSX são sempre interpretados como workbook, nunca como texto TSV.
+        const r = /\.xlsx$/i.test(f.name) || isBinaryExcel(bytes)
           ? await parseF4gSheetWorkbook(bytes)
           : parseF4gSheet(new TextDecoder("utf-8").decode(bytes));
         rows = new Map([...(rows ?? []), ...r]);
