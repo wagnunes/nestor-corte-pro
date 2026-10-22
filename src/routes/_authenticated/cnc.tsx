@@ -735,7 +735,8 @@ function CncPage() {
            <NumField label="Altura de segurança (Z)" value={cnc.safeZ} onChange={(v) => save({ safeZ: v })} />
            <NumField label="Z de troca de ferramenta" value={cnc.toolChangeZ} onChange={(v) => save({ toolChangeZ: v })} />
            <NumField label="Sobrecorte no corte total (mm)" value={cnc.throughOvercut} onChange={(v) => save({ throughOvercut: v })} />
-           <NumField label="Compensação do recorte interno (mm)" value={cnc.innerCutOffset} onChange={(v) => save({ innerCutOffset: v })} />
+           <NumField label="Sobremetal no recorte interno (mm)" value={cnc.innerCutStockAllowance ?? 0} onChange={(v) => save({ innerCutStockAllowance: v })} />
+           <p className="text-xs text-muted-foreground">Compensação automática = raio da fresa selecionada + sobremetal. Zero produz a medida nominal; o antigo deslocamento fixo de 3 mm não é utilizado.</p>
         </SectionCard>
 
         <SectionCard icon={<TrendingUp className="size-4" />} title="Rampa suave e peças pequenas">

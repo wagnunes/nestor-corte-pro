@@ -64,8 +64,10 @@ export interface CncSettings {
   toolChangeZ: number;
   /** sobrecorte abaixo da chapa no corte total */
   throughOvercut: number;
-  /** compensação (mm) para dentro no recorte interno; padrão 3 mm */
+  /** Legado: antigo deslocamento fixo (3 mm). Mantido só para ler perfis existentes; não controla a geometria. */
   innerCutOffset: number;
+  /** Sobremetal opcional (mm) deixado na parede do recorte interno, além do raio REAL da ferramenta. */
+  innerCutStockAllowance?: number;
   /** Rampa suave (Vectric "Suave") na entrada dos contornos fechados */
   rampEnabled?: boolean;
   /** ferramenta que usa rampa (padrão T3) — legado; usar rampTools */
@@ -110,6 +112,7 @@ export const DEFAULT_CNC_SETTINGS: CncSettings = {
   toolChangeZ: 35.32,
   throughOvercut: 0.2,
   innerCutOffset: 3,
+  innerCutStockAllowance: 0,
   rampEnabled: true,
   rampTool: 3,
   rampDistance: 40,

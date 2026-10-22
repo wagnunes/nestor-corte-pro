@@ -5,6 +5,7 @@
  */
 import { analyzeFullPlanDxfDepth, isLargeHoleCut, throughCutDepth } from "./dxf";
 import { validateProject } from "./validation";
+import { machiningFaceAPieces } from "./active-face";
 import type { AuditReport, NestedSheet, NestingResult, Piece, ProjectSettings, Tool } from "./types";
 
 export interface ManufacturingBlocker {
@@ -40,20 +41,25 @@ export function evaluateManufacturingGate(input: ManufacturingGateInput): Manufa
   if (input.ocrBlocked) add("OCR_BLOCKED", "A conferência de dimensões após OCR identificou inconsistências críticas.");
   if (input.audit?.critical) add("AUDIT_LOSS", "A auditoria identificou perda de peças ou operações entre importação e processamento.");
 
-  const validation = validateProject(pieces, settings, input.tools ?? [], nesting);
+  // Validar operações da Face A sem deixar problemas exclusivos da Face B bloquear a fabricação.
+  const faceAPieces = machiningFaceAPieces(pieces);
+  const validation = validateProject(faceAPieces, settings, input.tools ?? [], nesting);
   for (const issue of validation.issues) {
     if (issue.severity === "CRITICAL" || issue.severity === "ERROR") add(issue.code, issue.message);
   }
 
-  // A rotina de recorte para furos > Ø35 converte a usinagem em corte passante.
-  // Até haver uma regra explícita para rebaixos grandes, não permitir perda silenciosa de profundidade.
-  for (const piece of pieces) {
-    const full = throughCutDepth(piece, settings);
+  // Regra de furos Ø>35: cegos são pockets; passantes exigem profundidade real.
+  for (const piece of faceAPieces) {
     for (const op of piece.operations) {
-      if (isLargeHoleCut(op) && op.depth !== null && full !== null && op.depth < full - 0.01) {
-        add("PARTIAL_HOLE_AS_THROUGH_CUT", "Peça " + piece.code + ": furo Ø" + op.diameter +
-          " mm com profundidade " + op.depth + " mm seria convertido em recorte passante.");
+      if (!isLargeHoleCut(op)) continue;
+      if (op.depth === null || !Number.isFinite(op.depth) || op.depth <= 0 ||
+          piece.thickness === null || !Number.isFinite(piece.thickness) || piece.thickness <= 0) {
+        add("LARGE_HOLE_DEPTH_MISSING", "Peça " + piece.code + ": furo grande sem profundidade/espessura confiável.");
+        continue;
       }
+      const through = op.depth >= piece.thickness - 0.01;
+      if (op.type === "THROUGH_HOLE" && !through) add("THROUGH_HOLE_SHALLOW", "Peça " + piece.code + ": furo passante com profundidade insuficiente.");
+      if (op.type === "BLIND_HOLE" && through) add("BLIND_HOLE_THROUGH", "Peça " + piece.code + ": furo cego com profundidade passante.");
     }
   }
 
@@ -94,7 +100,7 @@ export function evaluateManufacturingGate(input: ManufacturingGateInput): Manufa
           Number.isFinite(settings.operatorCutDepth) && settings.operatorCutDepth > 0)) {
         add("CUT_DEPTH_MISSING", "Profundidade de corte total não informada pelo operador.");
       }
-      const preview = analyzeFullPlanDxfDepth(nesting.sheets, pieces, settings);
+      const preview = analyzeFullPlanDxfDepth(nesting.sheets, faceAPieces, settings);
       for (const op of preview.missingDepthOperations) {
         add("OP_DEPTH_MISSING", "Peça " + op.pieceCode + ": operação " + op.operationId + " sem profundidade no DXF.");
       }

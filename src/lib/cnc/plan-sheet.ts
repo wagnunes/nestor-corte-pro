@@ -127,6 +127,7 @@ function operationsSvg(
 
   const out: string[] = [];
   for (const op of piece.operations) {
+    if (op.face === "BOTTOM") continue; // Face B não integra o plano de fabricação.
     if (op.type === "CUT" || op.type === "OUTER_CUT") continue;
     const through = thickness !== null && op.depth !== null ? op.depth >= thickness - 0.05 : op.type === "THROUGH_HOLE";
     const polygon = decodePoints(op.metadata?.["points"]);

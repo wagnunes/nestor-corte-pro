@@ -43,8 +43,8 @@ describe("real machining depth in nesting 3D", () => {
   it("opens a through hole without a false floor", () => {
     expect(hit([operation({ type: "THROUGH_HOLE", depth: 18 })], 50, 50)).toBeUndefined();
   });
-  it("cuts the bottom face upward to its real depth without opening the top", () => {
-    expect(hit([operation({ face: "BOTTOM", depth: 6 })], 50, 50, true)).toBeCloseTo(6);
+  it("ignora completamente a face B descartada na visualização 3D", () => {
+    expect(hit([operation({ face: "BOTTOM", depth: 6 })], 50, 50, true)).toBeCloseTo(0);
     expect(hit([operation({ face: "BOTTOM", depth: 6 })], 50, 50)).toBeCloseTo(18);
   });
   it("cuts rounded slots and channels with a floor at Z14", () => {
@@ -74,9 +74,10 @@ describe("real machining depth in nesting 3D", () => {
     expect(hit([operation({ depth: null })], 50, 50)).toBeCloseTo(18);
     expect(hit([operation({ face: "unknown" })], 50, 50)).toBeCloseTo(18);
   });
-  it("keeps polygon pockets and existing large through cutouts", () => {
+  it("keeps polygon pockets and only truly through large cutouts", () => {
     expect(hit([operation({ type: "POCKET", diameter: null, depth: 7, metadata: { points: "20,20 80,20 50,80" } })], 50, 40)).toBeCloseTo(11);
-    expect(hit([operation({ diameter: 50, depth: 3 })], 50, 50)).toBeUndefined();
+    expect(hit([operation({ diameter: 50, depth: 3 })], 50, 50)).toBeCloseTo(15);
+    expect(hit([operation({ diameter: 50, depth: 18 })], 50, 50)).toBeUndefined();
   });
   it("never mutates production inputs", () => {
     const p = piece([operation()]); const before = JSON.stringify({ p, item, settings });

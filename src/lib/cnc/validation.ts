@@ -3,7 +3,8 @@ import { effectiveGrainAxis } from "./material-grain";
  * validationService — validação geométrica e de fabricabilidade antes do nesting.
  * Nunca corrige automaticamente; apenas classifica.
  */
-import { checkClosedPolyline, createContour, hasSelfIntersection, rectContains } from "./geometry";
+import { rectContains } from "./geometry";
+import { pieceContourProblem } from "./nesting-shapes";
 import type { Issue, NestingResult, Piece, ProjectSettings, Severity, Tool, ValidationStatus } from "./types";
 import { uid } from "./parser";
 import { validateNestingClearances } from "./nesting-validation";
@@ -61,9 +62,9 @@ export function validateProject(
       add("CRITICAL", "DIM_INVALID", `Dimensão inválida ${p.width} × ${p.height}.`, p);
       continue;
     }
-    const contour = createContour(p.width, p.height);
-    if (!checkClosedPolyline(contour)) add("ERROR", "CONTOUR_OPEN", "Contorno externo não fechado.", p);
-    if (hasSelfIntersection(contour)) add("ERROR", "SELF_INTERSECT", "Contorno com auto-interseção.", p);
+    // Contorno ausente = retângulo implícito; quando informado, validar os vértices reais.
+    const contourProblem = pieceContourProblem(p);
+    if (contourProblem) add("ERROR", contourProblem.code, contourProblem.message, p);
     if (p.width * p.height <= 0) add("CRITICAL", "AREA_ZERO", "Área da peça igual a zero.", p);
 
     if (p.thickness === null) add("WARNING", "THICK_MISSING", "Espessura não informada.", p);
@@ -81,6 +82,7 @@ export function validateProject(
 
     const outer = { x: 0, y: 0, width: p.width, height: p.height };
     for (const op of p.operations) {
+      if (op.face === "BOTTOM") continue; // Face B descartada: não exibir erros das usinagens ignoradas.
       const r = opRect(p.width, p.height, op);
       if (!r) {
         add("ERROR", "OP_COORD_MISSING", `Operação ${op.type} sem coordenadas suficientes.`, p, op.id);
@@ -111,17 +113,18 @@ export function validateProject(
         }
       }
 
-      if (op.type === "BLIND_HOLE" || op.type === "POCKET" || op.type === "CHANNEL" || op.type === "RECESS") {
-        if (op.depth === null)
-          add("ERROR", "DEPTH_MISSING", `Operação ${op.type} sem profundidade informada.`, p, op.id);
-        else if (p.thickness !== null && op.depth >= p.thickness)
-          add(
-            "ERROR",
-            "DEPTH_EXCEEDS",
-            `Profundidade ${op.depth} mm ≥ espessura ${p.thickness} mm em ${op.type}.`,
-            p,
-            op.id,
-          );
+      // Operações cegas não podem atravessar a peça; recortes passantes podem chegar à espessura.
+      const blind = ["BLIND_HOLE", "POCKET", "CHANNEL"].includes(op.type);
+      const depthRequired = blind || ["RECESS", "INNER_CUT", "HOLE", "THROUGH_HOLE", "DRILLING", "HINGE", "DOWEL", "MINIFIX"].includes(op.type);
+      if (depthRequired && (op.depth === null || !Number.isFinite(op.depth) || op.depth <= 0)) {
+        add("ERROR", "DEPTH_MISSING", `Operação ${op.type} sem profundidade positiva válida.`, p, op.id);
+      } else if (blind && p.thickness !== null && op.depth !== null && op.depth >= p.thickness) {
+        add("ERROR", "DEPTH_EXCEEDS", `Profundidade ${op.depth} mm ≥ espessura ${p.thickness} mm em ${op.type}.`, p, op.id);
+      } else if (op.type === "THROUGH_HOLE" && p.thickness !== null &&
+                 op.depth !== null && op.depth < p.thickness - 0.01) {
+        add("ERROR", "THROUGH_HOLE_SHALLOW", `Furo passante declara apenas ${op.depth} mm numa peça de ${p.thickness} mm.`, p, op.id);
+      } else if (op.depth !== null && p.thickness !== null && op.depth > p.thickness + 2) {
+        add("ERROR", "DEPTH_OVERTRAVEL", `Profundidade ${op.depth} mm excede a espessura ${p.thickness} mm em mais de 2 mm.`, p, op.id);
       }
       if ((op.type === "HOLE" || op.type === "THROUGH_HOLE" || op.type === "DRILLING") && op.diameter === null)
         add("ERROR", "DIA_MISSING", `Furo sem diâmetro informado.`, p, op.id);

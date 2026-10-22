@@ -4,6 +4,8 @@
  * Não gera toolpath: apenas geometria nominal em layers separadas.
  */
 import { createSlot, decodePoints, type Geometry } from "./geometry";
+import { isSourceContourOperation } from "./contour-operations";
+import { isMachiningFaceA } from "./active-face";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings, Rotation } from "./types";
 import { detectOffcuts } from "./offcuts";
 
@@ -401,7 +403,7 @@ export function buildHoleLayerMap(pieces: Piece[]): HoleLayerMap {
   const keys = new Set<string>();
   for (const piece of pieces)
     for (const op of piece.operations)
-      if (layerForOperation(op.type) === "02_FUROS" && !isLargeHoleCut(op)) keys.add(holeKey(op));
+      if (isMachiningFaceA(op) && layerForOperation(op.type) === "02_FUROS" && !isLargeHoleCut(op)) keys.add(holeKey(op));
   const sorted = Array.from(keys).sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
   const map = new Map<string, number>();
   sorted.forEach((key, i) => map.set(key, i + 2));
@@ -431,6 +433,7 @@ function machiningZ(layer: string, op: CNCOperation): number {
 }
 
 function emitOperation(b: DxfBuilder, op: CNCOperation, placed: PlacedPiece, piece: Piece) {
+  if (!isMachiningFaceA(op)) return; // Face B não entra em nenhum DXF de fabricação.
   const layer = layerNameForOperation(op, b.holeMap);
   const map = (x: number, y: number) => toSheet(placed, piece, x, y);
   const faceLayer: DxfLayer | null = op.face === "BOTTOM" ? "12_FACE_BOTTOM" : null;
@@ -438,7 +441,7 @@ function emitOperation(b: DxfBuilder, op: CNCOperation, placed: PlacedPiece, pie
   const faceZ = faceLayer ? machiningZ(faceLayer, op) : 0;
 
   // Usinagem de contorno da própria peça: já emitida como perfil de corte da chapa.
-  if (op.type === "OUTER_CUT" && op.metadata?.["contour"] === true) return;
+  if (isSourceContourOperation(op)) return;
 
   // Recorte com polígono explícito (metadata.points)
   const poly = decodePoints(op.metadata?.["points"]);
@@ -606,6 +609,7 @@ export function analyzeFullPlanDxfDepth(
     const affectedCopies = copiesByPiece.get(piece.id) ?? 0;
     if (!affectedCopies) continue;
     for (const operation of piece.operations) {
+      if (!isMachiningFaceA(operation)) continue;
       const layer = layerNameForOperation(operation, b.holeMap);
       if (!layerUsesMachiningDepth(layer) || operation.depth !== null) continue;
       missingDepthOperations.push({

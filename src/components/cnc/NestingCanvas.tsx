@@ -16,6 +16,7 @@ import { gapForSheet } from "@/lib/cnc/import-sheet";
 import { effectiveGrainAxis } from "@/lib/cnc/material-grain";
 import { toSheet } from "@/lib/cnc/dxf";
 import { decodePoints } from "@/lib/cnc/geometry";
+import { visiblePieceOperations } from "@/lib/cnc/contour-operations";
 
 interface Props {
   sheets: NestedSheet[];
@@ -410,7 +411,6 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
                     const form = outline ? { points: outline } : { points: `${x},${y} ${x + w},${y} ${x + w},${y + h} ${x},${y + h}` };
                     return (
                       <g key={item.instanceId} onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, slot, item); }} onDoubleClick={(e) => { e.stopPropagation(); if (onEditPiece && piece) onEditPiece(piece.id); }}>
-                        {piece?.contour && piece.contour.length >= 3 && <rect x={x} y={y} width={w} height={h} fill="none" stroke="var(--color-muted-foreground)" strokeWidth={1} strokeDasharray="12 12" pointerEvents="none" />}
                         <polygon {...form} fill={textureColor ?? (over ? "color-mix(in oklab, var(--color-critical) 18%, transparent)" : isSel ? "color-mix(in oklab, var(--color-accent) 22%, transparent)" : "color-mix(in oklab, var(--color-op-cut) 10%, transparent)")} stroke={over ? "var(--color-critical)" : isSel ? "var(--color-primary)" : colors.CORTE} strokeWidth={over || isSel ? 7 : 4} strokeDasharray={over ? "20 12" : undefined} className="cursor-move" />
                         {texture?.url && <polygon {...form} fill={`url(#nesting-texture-${slot.index}-${texture.id})`} pointerEvents="none" />}
                         {texture && (over || isSel) && <polygon {...form} fill={over ? "var(--color-critical)" : "var(--color-accent)"} opacity="0.22" pointerEvents="none" />}
@@ -490,7 +490,7 @@ function PieceOperations({
   const map = (lx: number, ly: number) => toSheet(item, piece, lx, ly);
   return (
     <g pointerEvents="none">
-      {piece.operations.map((op) => {
+      {visiblePieceOperations(piece.operations).filter((op) => op.face !== "BOTTOM").map((op) => {
         const stroke = colorFor(colors, layerForOperation(op.type));
         const poly = decodePoints(op.metadata?.["points"]);
         if (poly.length >= 3) return <polygon key={op.id} points={poly.map((p) => { const m = map(p.x, p.y); return `${px(m.x)},${flipY(m.y, 0)}`; }).join(" ")} fill="none" stroke={stroke} strokeWidth={2} />;
