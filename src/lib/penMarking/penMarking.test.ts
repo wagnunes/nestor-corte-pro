@@ -12,7 +12,7 @@ const pieces = [piece("P1"), piece("P2", 100, 60)];
 const nesting: NestingResult = {
   sheets: [{ index: 1, width: 1840, height: 2740, thickness: 18, material: "MDF", usedArea: 0, usableArea: 0, utilization: 0, items: [
     { instanceId: "a", pieceId: "P2", code: "P2", x: 10, y: 10, rotation: 0, width: 100, height: 60, copyIndex: 1 },
-    { instanceId: "b", pieceId: "P1", code: "P1", x: 200, y: 10, rotation: 0, width: 600, height: 400, copyIndex: 0 },
+    { instanceId: "b", pieceId: "P1", code: "P1", x: 200, y: 10, rotation: 0, width: 600, height: 400, copyIndex: 1 },
   ] }],
   unplaced: [], totalPieces: 2, averageUtilization: 0, createdAt: "",
 };
@@ -22,7 +22,7 @@ describe("penMarking", () => {
   it("getPieceCode bate com o canto superior direito da etiqueta", () => {
     const labels = buildLabels({ name: "x", client: "c", settings: { sheet: {} } } as unknown as Project, pieces, nesting);
     nesting.sheets[0]!.items.forEach((it, i) => expect(getPieceCode(it, pieces)).toBe(labels[i]!.instanceLabel.toUpperCase()));
-    expect(getPieceCode(nesting.sheets[0]!.items[0]!, pieces)).toBe("2.B");
+    expect(getPieceCode(nesting.sheets[0]!.items[0]!, pieces)).toBe("1.B");
   });
   it("textToStrokes converte minúsculas e troca largura/altura a 90°", () => {
     const a = textToStrokes("2.s", 10, 0), b = textToStrokes("2.S", 10, 0);
