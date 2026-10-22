@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLabels, labelSvg, labelsHtml, instanceCode, pieceLetters, type LabelData } from "./labels";
+import { buildLabels, labelSvg, labelsHtml, instanceCode, type LabelData } from "./labels";
 import type { Piece, Project } from "./types";
 
 const label: LabelData = {
