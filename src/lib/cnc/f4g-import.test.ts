@@ -56,3 +56,23 @@ describe("parseF4g 210758 (linhas comentadas)", () => {
     expect(warnings).toEqual([]);
   });
 });
+
+
+describe("contorno curvo externo 210665", () => {
+  it("reconhece arcos G2.3 como contorno externo mesmo sem alcançar 1360 mm", () => {
+    const program = [
+      "[header]", "l=1987", "h=1360", "t=15", "isinch=0", "[/header]",
+      "G90G42G100T1004X993,5Y0Z(-t-0,2)U0Q1;1;0;20W1;1;0;20",
+      "G1X1987Y0Z(-t-0,2)",
+      "G1X1987Y1174,118Z(-t-0,2)",
+      "G17G2.3X860,397Y1256,505Z(-t-0,2)U1488,119V1100,434W(-t-0,2)",
+      "G17G2.3X0Y1250Z(-t-0,2)U444,539V1350,818W(-t-0,2)",
+      "G1X0Y0Z(-t-0,2)",
+      "G1X993,5Y0Z(-t-0,2)",
+    ].join("\n");
+    const { piece } = parseF4g(program, "210665.f4g");
+    expect(piece.contour).not.toBeNull();
+    expect(piece.contour!.length).toBeGreaterThan(20);
+    expect(piece.operations.some((op) => op.type === "INNER_CUT")).toBe(false);
+  });
+});
