@@ -341,11 +341,22 @@ function sketchSvg(d: LabelData, box: { x: number; y: number; w: number; h: numb
   const pw = d.length ?? 0;
   const ph = d.width ?? 0;
   if (!pw || !ph || box.h < 40) return "";
-  const k = Math.min(box.w / pw, box.h / ph);
+  const rotate = ph > pw;
+  const drawW = rotate ? ph : pw;
+  const drawH = rotate ? pw : ph;
+  const k = Math.min(box.w / drawW, box.h / drawH);
   const w = pw * k;
   const h = ph * k;
   const x = box.x + (box.w - w) / 2;
   const y = box.y + (box.h - h) / 2;
+  const centerX = box.x + box.w / 2;
+  const centerY = box.y + box.h / 2;
+  const visualW = drawW * k;
+  const visualH = drawH * k;
+  const visualX = centerX - visualW / 2;
+  const visualY = centerY - visualH / 2;
+  const topHasBand = rotate ? d.banding.left : d.banding.top;
+  const leftHasBand = rotate ? d.banding.bottom : d.banding.left;
   const bands: string[] = [];
   const grainMark = (() => {
     if (d.grain !== "horizontal" && d.grain !== "vertical") return "";
@@ -389,7 +400,7 @@ ${arrowHeads}
            .join(" ")}" fill="none" stroke="${PALETTE.ink}" stroke-width="2.5" />`
       : "";
 
-  return `<g>
+  return `<g${rotate ? ` transform="rotate(90 ${centerX.toFixed(2)} ${centerY.toFixed(2)})"` : ""}>
 <rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(
     2,
    )}" fill="none" stroke="${PALETTE.ink}" stroke-width="${contour ? "1.2" : "2.5"}"${contour ? ' stroke-dasharray="8 6"' : ""} />
@@ -397,12 +408,9 @@ ${contour}
 ${featuresSvg(d.operations, x, y, h, k)}
 ${grainMark}
 ${bands.join("\n")}
-<text x="${(x + w / 2).toFixed(2)}" y="${(y - (d.banding.top ? 39 : 8)).toFixed(2)}" text-anchor="middle" font-size="26" fill="${PALETTE.ink}">${pw}</text>
-<text transform="translate(${(x - (d.banding.left ? 39 : 10)).toFixed(2)} ${(y + h / 2).toFixed(
-    2,
-   )}) rotate(-90)" text-anchor="middle" font-size="26" fill="${PALETTE.ink}">${ph}</text>
-
-</g>`;
+</g>
+<text x="${centerX.toFixed(2)}" y="${(visualY - (topHasBand ? 39 : 8)).toFixed(2)}" text-anchor="middle" font-size="26" fill="${PALETTE.ink}">${drawW}</text>
+<text transform="translate(${(visualX - (leftHasBand ? 39 : 10)).toFixed(2)} ${(visualY + visualH / 2).toFixed(2)}) rotate(-90)" text-anchor="middle" font-size="26" fill="${PALETTE.ink}">${drawH}</text>`;
 }
 
 
