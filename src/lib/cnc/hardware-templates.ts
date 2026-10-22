@@ -1,4 +1,4 @@
-import type { CNCOperation, Piece } from "./types";
+import type { CNCOperation, Piece, Face } from "./types";
 
 export type HardwareBrand = "Blum" | "Häfele" | "FGVTN" | "Hettich";
 export type HardwareKind = "door" | "drawer";
@@ -18,12 +18,12 @@ export function detectHardwareKind(piece: Pick<Piece, "name">): HardwareKind | n
 }
 
 export type DoorTemplateConfig = {
-  kind: "door"; brand: HardwareBrand; model: string;
+  kind: "door"; brand: HardwareBrand; model: string; face?: Face;
   hingeEdge: "left" | "right" | "top" | "bottom";
   count: number; endOffset: number; edgeDistance: number; diameter: number; depth: number;
 };
 export type DrawerTemplateConfig = {
-  kind: "drawer"; brand: HardwareBrand; model: string;
+  kind: "drawer"; brand: HardwareBrand; model: string; face?: Face;
   leftOffset: number; rightOffset: number; bottomOffset: number; diameter: number; depth: number;
 };
 export type HardwareTemplateConfig = DoorTemplateConfig | DrawerTemplateConfig;
@@ -70,7 +70,7 @@ export function buildHardwareTemplate(piece: Piece, config: HardwareTemplateConf
   const operations: CNCOperation[] = centers.map((center, index) => ({
     id: `hardware_${crypto.randomUUID()}`, pieceId: piece.id, type: config.kind === "door" ? "HINGE" : "BLIND_HOLE",
     x: Math.round(center.x * 1000) / 1000, y: Math.round(center.y * 1000) / 1000,
-    width: null, height: null, diameter, depth: config.depth, angle: null, face: "TOP", tool: null,
+    width: null, height: null, diameter, depth: config.depth, angle: null, face: config.face ?? "TOP", tool: null,
     metadata: { source: "hardware-template", brand: config.brand, model: config.model, templateKind: config.kind, position: index + 1 },
   }));
   return { operations, error: null };
