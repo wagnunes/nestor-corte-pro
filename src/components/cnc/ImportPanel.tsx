@@ -140,7 +140,8 @@ export function ImportPanel() {
     for (const f of sheetFiles) {
       const bytes = new Uint8Array(await f.arrayBuffer());
       try {
-        const r = isBinaryExcel(bytes)
+        // Arquivos XLSX são sempre interpretados como workbook, nunca como texto TSV.
+        const r = /\.xlsx$/i.test(f.name) || isBinaryExcel(bytes)
           ? await parseF4gSheetWorkbook(bytes)
           : parseF4gSheet(new TextDecoder("utf-8").decode(bytes));
         rows = new Map([...(rows ?? []), ...r]);
@@ -170,14 +171,17 @@ export function ImportPanel() {
       if (rows) toast.error("Selecione os arquivos .f4g junto com a planilha do lote.");
       return;
     }
-    const first = rows ? [...rows.values()][0] : undefined;
+    // Valores de LabelInfo1/LabelInfo2 da planilha têm prioridade sobre
+    // os campos anteriores do projeto para este novo lote F4G.
+    const first = rows ? [...rows.values()].find((row) => used.has(normProgram(row.program)) && (row.labels["projeto"] || row.labels["cliente"])) ??
+      [...rows.values()].find((row) => row.labels["projeto"] || row.labels["cliente"]) : undefined;
     let projectInfo = "";
-    if (first && (!project.client || !project.name)) {
-      const client = project.client || first.labels["cliente"] || project.client;
-      const name = project.name || first.labels["projeto"] || project.name;
-      setProject({ ...project, client, name });
+    if (first) {
+      const client = first.labels["cliente"] || project.client;
+      const name = first.labels["projeto"] || project.name;
+      if (client !== project.client || name !== project.name) setProject({ ...project, client, name });
       const got = [name, client].filter(Boolean);
-      if (got.length) projectInfo = ` Projeto: ${got.join(" — ")}.`;
+      if (got.length) projectInfo = ` Projeto / cliente: ${got.join(" — ")}.`;
     }
     setPieces(pieces, "json");
     registerFile({ name: pieces.length === 1 ? progFiles[0]!.name : `${pieces.length} programas .f4g (lote)`, kind: "JSON", size });

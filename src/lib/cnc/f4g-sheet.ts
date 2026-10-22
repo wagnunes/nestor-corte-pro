@@ -67,8 +67,13 @@ export function parseF4gSheetRows(lines: string[][]): Map<string, F4gSheetRow> {
     const labels: Record<string, string | null> = {};
     head.forEach((h, i) => {
       if (!h.startsWith("labelinfo")) return;
-      const m = unquote(c[i] ?? "").match(/^(\w+)\s*=\s*"(.*)"$/s);
-      if (m) labels[m[1]!.toLowerCase()] = m[2]!.trim() || null;
+      const raw = unquote(c[i] ?? "");
+      const m = raw.match(/^(\w+)\s*=\s*(.*)$/s);
+      const value = m ? unquote(m[2]!).replace(/^'(.*)'$/s, "$1").trim() : raw.trim();
+      if (m) labels[m[1]!.toLowerCase()] = value || null;
+      // LabelInfo1/LabelInfo2 também podem conter somente o valor da célula.
+      if (h === "labelinfo1") labels["projeto"] = value || null;
+      if (h === "labelinfo2") labels["cliente"] = value || null;
     });
     const at = (n: string) => (col(n) >= 0 ? unquote(c[col(n)] ?? "") : undefined);
     rows.set(normProgram(prog), {
