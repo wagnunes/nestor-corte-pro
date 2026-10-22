@@ -165,8 +165,7 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     // confundir recortes internos com o perfil externo.
     const tolX = Math.max(TOLC, width * 0.01);
     const tolY = Math.max(TOLC, height * 0.01);
-    const first = p.points[0]!, last = p.points[p.points.length - 1]!;
-    const closed = Math.hypot(first.x - last.x, first.y - last.y) <= 0.05;
+    const closed = p.closed;
     const reachesBounds = Math.min(...xs) <= tolX && Math.min(...ys) <= tolY &&
       Math.max(...xs) >= width - tolX && Math.max(...ys) >= height - tolY;
     const signedArea = p.points.reduce((area, q, k) => {
@@ -224,7 +223,7 @@ export function parseF4g(text: string, fileName: string): F4gResult {
 /** Converte vírgula decimal (723,5 → 723.5) sem tocar nos separadores ";". */
 export const decComma = (s: string) => s.replace(/(\d),(\d)/g, "$1.$2");
 
-interface F4gPath { line: number; name: string; label: string | null; channelDepth: number | null; depth: number; through: boolean; points: { x: number; y: number }[] }
+interface F4gPath { line: number; name: string; label: string | null; channelDepth: number | null; depth: number; through: boolean; closed: boolean; points: { x: number; y: number }[] }
 
 /** Profundidade a partir do Z (aceita expressão com T = espessura, ex.: (-T-0.2)). */
 function zDepth(expr: string, t: number | null): number | null {
@@ -260,7 +259,7 @@ function parseG100Paths(lines: string[], t: number | null, fileName: string, war
     if (cur && cur.points.length >= 3 && cur.z !== null) {
       const through = t !== null && cur.z >= t;
       const cd = cur.label ? channels.get(cur.label) ?? null : null;
-      items.push({ line: cur.line, name: cur.name, label: cur.label, channelDepth: cd, depth: cur.z, through, points: cur.points });
+      items.push({ line: cur.line, name: cur.name, label: cur.label, channelDepth: cd, depth: cur.z, through, closed: Math.hypot(cur.points[0]!.x - cur.points[cur.points.length - 1]!.x, cur.points[0]!.y - cur.points[cur.points.length - 1]!.y) < 0.05, points: cur.points });
     } else if (cur) warnings.push(`${fileName} linha ${cur.line}: percurso G100 incompleto ignorado.`);
     cur = null;
   };
