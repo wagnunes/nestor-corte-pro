@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLabels, labelSvg, labelsHtml, type LabelData } from "./labels";
+import { buildLabels, labelSvg, labelsHtml, instanceCode, pieceLetters, type LabelData } from "./labels";
 import type { Piece, Project } from "./types";
 
 const label: LabelData = {
@@ -8,6 +8,14 @@ const label: LabelData = {
   instanceLabel: "1.A", banding: { top: false, bottom: false, left: false, right: false },
   grain: "vertical", operations: [],
 };
+
+describe("sincronismo de código entre nesting e etiquetas", () => {
+  it("não incrementa novamente o copyIndex do nesting, que começa em 1", () => {
+    const letters = new Map([["primeira", "A"], ["segunda", "B"]]);
+    expect(instanceCode(letters, "segunda", 1)).toBe("1.B");
+    expect(instanceCode(letters, "segunda", 2)).toBe("2.B");
+  });
+});
 
 describe("configuração e prévia de etiquetas", () => {
   it("deita o croqui vertical e troca somente as cotas visuais", () => {
