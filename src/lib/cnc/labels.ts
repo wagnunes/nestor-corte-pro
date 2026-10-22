@@ -137,7 +137,7 @@ export function pieceLetters(pieces: Piece[]): Map<string, string> {
 
 /** Código do canto superior direito da etiqueta (ex.: "2.S") — fonte única para etiqueta e caneta CNC. */
 export function instanceCode(letters: Map<string, string>, pieceId: string, copyIndex: number): string {
-  return `${copyIndex + 1}.${letters.get(pieceId) ?? "A"}`;
+  return `${copyIndex}.${letters.get(pieceId) ?? "A"}`;
 }
 
 function moduleOf(piece: Piece): string {
@@ -233,7 +233,7 @@ export function buildLabels(project: Project, pieces: Piece[], nesting: NestingR
           base(
             p,
             sheetName(sheet),
-            `${it.copyIndex + 1}.${letters.get(p.id) ?? "A"}`,
+            instanceCode(letters, p.id, it.copyIndex),
             `${sheet.index}-${it.instanceId}`,
           ),
         );
