@@ -366,16 +366,11 @@ export function CncProvider({ children }: { children: ReactNode }) {
     [state.pieces, state.project.settings, state.tools, state.nesting],
   );
 
+  // Base = lote atual (com edições intencionais do usuário); perda real só se
+  // peças do lote não chegarem ao nesting.
   const audit = useMemo(
-    () =>
-      runAudit(
-        state.csvPieces.length || state.jsonPieces.length
-          ? mergeSources(state.csvPieces, state.jsonPieces)
-          : state.pieces,
-        state.pieces,
-        state.nesting,
-      ),
-    [state.csvPieces, state.jsonPieces, state.pieces, state.nesting],
+    () => runAudit(state.pieces, state.pieces, state.nesting),
+    [state.pieces, state.nesting],
   );
 
   const saveToCloud = useCallback(async () => {
