@@ -9,7 +9,7 @@ describe("importação .f4g", () => {
     const { piece, warnings } = parseF4g(text, "219567.f4g");
     expect(piece).toMatchObject({ code: "219567", width: 451, height: 314, thickness: 15, quantity: 1, material: "NÃO INFORMADO" });
     expect(piece.operations).toHaveLength(7);
-    expect(piece.operations[0]).toMatchObject({ type: "CHANNEL", x: 0, y: 292.5, width: 451, height: 7, depth: 8 });
+    expect(piece.operations[0]).toMatchObject({ type: "CHANNEL", x: -3, y: 292.5, width: 457, height: 7, depth: 8 });
     expect(piece.operations[1]).toMatchObject({ x: 103.5, y: 37, diameter: 4, face: "TOP" });
     expect(warnings).toEqual([]);
   });
@@ -74,5 +74,18 @@ describe("contorno curvo externo 210665", () => {
     expect(piece.contour).not.toBeNull();
     expect(piece.contour!.length).toBeGreaterThan(20);
     expect(piece.operations.some((op) => op.type === "INNER_CUT")).toBe(false);
+  });
+});
+
+describe("canais G231 com rompimento automático da borda", () => {
+  const header = "[header]\nl=400\nh=800\nt=18\n[/header]\n";
+  it("preserva saída de fresa pelas bordas esquerda e direita", () => {
+    const { piece } = parseF4g(header + "G90G231T1004X-10Y20Z-6K420P6", "canal.f4g");
+    expect(piece.operations[0]).toMatchObject({type: "CHANNEL", x: -10, y: 17, width: 420, height: 6, depth: 6});
+  });
+  it("ignora canal totalmente fora do material", () => {
+    const { piece, warnings } = parseF4g(header + "G90G231T1004X-100Y20Z-6K20P6", "fora.f4g");
+    expect(piece.operations).toHaveLength(0);
+    expect(warnings.some(w => w.includes("totalmente fora"))).toBe(true);
   });
 });
