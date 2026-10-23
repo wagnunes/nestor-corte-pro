@@ -13,7 +13,7 @@ describe("reconstrução conservadora de arcos internos F4G", () => {
     expect(result.segs[result.segs.length-1]).toMatchObject({x:points[count]!.x,y:points[count]!.y});
   });
   it("remove passos nulos e ajusta curvas curtas com menos de cinco pontos", () => {
-    const pts = Array.from({length: 5}, (_,i) => ({x: 100*Math.cos(i*Math.PI/60), y: 100*Math.sin(i*Math.PI/24)}));
+    const pts = Array.from({length: 5}, (_,i) => ({x: 100*Math.cos(i*Math.PI/60), y: 100*Math.sin(i*Math.PI/60)}));
     const path:CncPath = {start:pts[0]!,segs:[
       {kind:"line",...pts[0]!},
       ...pts.slice(1).map(p=>({kind:"line" as const,...p})),
