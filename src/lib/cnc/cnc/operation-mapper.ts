@@ -1,5 +1,6 @@
 /** OperationMapper: dados da otimização (peças posicionadas + operações) → operações CNC. */
 import { buildHoleLayerMap, isLargeHoleCut, layerNameForOperation, OFFCUT_LAYER, throughCutDepth, toSheet } from "../dxf";
+import { fitF4gInnerArcs } from "./f4g-arc-fit";
 import { detectOffcuts } from "../offcuts";
 import { decodePoints } from "../geometry";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
@@ -207,7 +208,7 @@ export function mapSheetOperations(
         push(kind, placed, piece, op, op.depth, (toolD) => {
           const off = kind === "INNER_CUT" ? innerOffset : toolD / 2;
           const path = polygonOffsetPath(pts, off, outward);
-          return path ? { diameter: null, paths: [path], ...(kind === "INNER_CUT" ? { nominalPaths: [polygonPath(pts)] } : {}) } : "polígono inválido.";
+          return path ? { diameter: null, paths: [kind === "INNER_CUT" && op.metadata?.["source"] === "f4g" ? fitF4gInnerArcs(path) : path], ...(kind === "INNER_CUT" ? { nominalPaths: [polygonPath(pts)] } : {}) } : "polígono inválido.";
         }, kind === "OUTER_CUT" || kind === "INNER_CUT");
         continue;
       }
