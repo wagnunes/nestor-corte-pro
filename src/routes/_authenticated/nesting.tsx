@@ -14,7 +14,7 @@ import { openPieceEditor, useCnc } from "@/lib/cnc/store";
 import { cncSettingsOf } from "@/lib/cnc/cnc/cnc-exporter";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { sheetName } from "@/lib/cnc/sheet-naming";
-import { effectiveGrainAxis, grainMaterialKey } from "@/lib/cnc/material-grain";
+import { effectiveGrainAxis } from "@/lib/cnc/material-grain";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 
 export const Route = createFileRoute("/_authenticated/nesting")({
@@ -64,18 +64,8 @@ function NestingPage() {
     undo,
     redo,
     validation,
-    setProject,
   } = useCnc();
   const quality = project.settings.nestingQuality ?? "advanced";
-  const materialOptions = [...new Map(pieces.filter((piece) => piece.material.trim() && piece.material !== "NÃO INFORMADO").map((piece) => [
-    grainMaterialKey(piece.material, piece.thickness),
-    { key: grainMaterialKey(piece.material, piece.thickness), material: piece.material, thickness: piece.thickness },
-  ] as const)).values()].sort((a, b) => a.material.localeCompare(b.material, "pt-BR") || (a.thickness ?? 0) - (b.thickness ?? 0));
-  const updateMaterialGrain = (key: string, enabled: boolean, axis: "COMP" | "PROF") => {
-    const current = project.settings.materialGrainRules ?? {};
-    setProject({ ...project, settings: { ...project.settings, materialGrainRules: { ...current, [key]: { enabled, axis } } } });
-    toast.info("Configuração salva. Gere novamente o nesting antes de exportar.");
-  };
   const [sheetIdx, setSheetIdx] = useState(0);
   const [focusRequest, setFocusRequest] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
@@ -195,32 +185,6 @@ function NestingPage() {
         </section>
 
         <aside className="nesting-side min-w-0 space-y-3 overflow-y-auto pl-1" aria-label="Configurações do nesting">
-            <section className="border-b border-border pb-3">
-              <h2 className="tech-label mb-2">Controle de veio por material</h2>
-              <p className="mb-3 text-xs text-muted-foreground">COMP: veio acompanha o comprimento (X original). PROF: veio acompanha a profundidade (Y original). Mudanças exigem novo nesting.</p>
-              <div className="space-y-2">
-                {materialOptions.map((entry) => {
-                  const rule = project.settings.materialGrainRules?.[entry.key];
-                  const enabled = rule?.enabled ?? false;
-                  const axis = rule?.axis ?? "COMP";
-                  return (
-                    <div key={entry.key} className="rounded border border-border p-2">
-                      <div className="mb-2 text-xs font-semibold">{entry.material} · {entry.thickness ?? "NÃO INFORMADO"} mm</div>
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="flex items-center gap-2 text-xs">
-                          <input type="checkbox" aria-label={`Ativar veio de ${entry.material}`} checked={enabled} onChange={(e) => updateMaterialGrain(entry.key, e.target.checked, axis)} />
-                          Veio {enabled ? "ativado" : "desativado"}
-                        </label>
-                        <select className="rounded border border-border bg-card px-2 py-1 text-xs" aria-label={`Orientação do veio de ${entry.material}`} value={axis} onChange={(e) => updateMaterialGrain(entry.key, enabled, e.target.value as "COMP" | "PROF")}>
-                          <option value="COMP">COMP</option>
-                          <option value="PROF">PROF</option>
-                        </select>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
             <section className="border-b border-border pb-3">
               <h2 className="tech-label mb-2">Peça selecionada</h2>
               {selectedItem && selectedPiece ? (
