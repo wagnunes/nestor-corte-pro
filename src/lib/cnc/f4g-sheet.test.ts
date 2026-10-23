@@ -9,12 +9,13 @@ const f4g = readFileSync(new URL("./__fixtures__/219567.f4g", import.meta.url), 
 describe("restrição de veio exclusiva do importador Felder F4G", () => {
   const base = parseF4g(f4g, "219567.f4g").piece;
   const row = parseF4gSheet(sheet).get("219567")!;
-  it("Angle=1 bloqueia rotação sem inventar sentido do veio", () => {
+  it("Angle=1 orienta comprimento X no sentido vertical da chapa", () => {
     const result = mergeF4gWithSheet(base, { ...row, angle: 1 }, []);
     expect(result.rotationLocked).toBe(true);
     expect(result.grainDirection).toBe("vertical");
-    expect(result.width).toBe(base.width);
-    expect(result.height).toBe(base.height);
+    expect(result.width).toBe(base.height);
+    expect(result.height).toBe(base.width);
+    expect(result.operations).toHaveLength(base.operations.length);
   });
   it("Angle=2 não bloqueia rotação sem outra regra de veio", () => {
     const result = mergeF4gWithSheet(base, { ...row, angle: 2 }, []);
