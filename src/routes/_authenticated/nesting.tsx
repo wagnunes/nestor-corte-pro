@@ -78,6 +78,8 @@ function NestingPage() {
   const [style3d, setStyle3d] = useState<View3DStyle>("textured");
   const [ortho, setOrtho] = useState(false);
   const [allSheets, setAllSheets] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showSide, setShowSide] = useState(false);
   const [view3d, setView3d] = useState<{ key: number; view: "iso" | "top" | "front" | "left" }>({ key: 0, view: "iso" });
 
   const run = async () => {
@@ -140,7 +142,7 @@ function NestingPage() {
   return (
     <div className="nesting-page flex min-h-0 flex-col">
       <PageHeader title="Nesting" />
-      <div className="nesting-workspace grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
+      <div className="nesting-workspace grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
         <section className="nesting-center flex min-h-0 min-w-0 flex-col" aria-label="Visualização do nesting">
           {sheet && <div className="mb-2 flex flex-wrap items-center justify-between gap-2" role="toolbar" aria-label="Modo de visualização">
             <div className="flex flex-wrap items-center gap-2">
@@ -204,7 +206,9 @@ function NestingPage() {
           ) : <div className="technical-viewer flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">Nenhum nesting executado. Carregue peças e clique em “Gerar plano de corte”.</div>}
         </section>
 
-        <aside className="nesting-side min-w-0 space-y-3 overflow-y-auto pl-1" aria-label="Configurações do nesting">
+        <aside className={`nesting-side min-w-0 space-y-3 overflow-y-auto pl-1 ${showSide || !!selectedItem ? "w-[min(320px,90vw)]" : "w-auto"}`} aria-label="Configurações do nesting">
+          <Button variant="outline" size="sm" onClick={() => setShowSide((v) => !v)} aria-expanded={showSide} className="mb-2 w-full">{showSide ? "Ocultar painel" : "Detalhes e ajustes"}</Button>
+          {(showSide || !!selectedItem) && <>
             <section className="border-b border-border pb-3">
               <h2 className="tech-label mb-2">Peça selecionada</h2>
               {selectedItem && selectedPiece ? (
@@ -274,6 +278,8 @@ function NestingPage() {
             </> : <div className="space-y-2"><Button variant="outline" size="sm" disabled className="w-full"><ArrowRightLeft className="size-3.5" /> Mover</Button><p className="text-xs text-muted-foreground">Selecione uma peça na chapa para movê-la.</p></div>}
           </section>
           <section className="border-b border-border pb-3">
+            <Button variant="outline" size="sm" className="mb-2 w-full" onClick={() => setShowAdvanced((v) => !v)} aria-expanded={showAdvanced}>{showAdvanced ? "Ocultar configurações avançadas" : "Configurações avançadas"}</Button>
+            {showAdvanced && <div>
             <h2 className="tech-label mb-3">Configurações do nesting</h2>
             <label className="mt-3 block text-xs text-muted-foreground">Qualidade do nesting
               <select aria-label="Qualidade do nesting" value={quality}
@@ -296,6 +302,7 @@ function NestingPage() {
                 ))}
               </select>
             </label>
+            </div>}
             <Button onClick={run} className="mt-3 w-full" disabled={progress !== null}>
               <Play className="size-4" /> {nesting ? "Reprocessar" : "Gerar plano de corte"}
             </Button>
@@ -317,6 +324,7 @@ function NestingPage() {
             </section>
           )}
           <OffcutsPanel useStock={useStock} onUseStockChange={setUseStock} compact />
+          </>}
         </aside>
       </div>
     </div>
