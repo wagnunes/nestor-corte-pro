@@ -5,11 +5,19 @@ const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Reconstrói arcos circulares somente em caminhos poligonais F4G.
  * Erro radial absoluto <=0,04 mm; segmentos curtos, sem inversão de sentido,
- * arcos de até 90°, raios >=3 mm. Remove pontos repetidos e aceita\n * sequências circulares curtas (a partir de 3 segmentos). Em dúvida mantém G1.
+ * arcos de até 90°, raios >=3 mm. Remove pontos repetidos e aceita
+ * sequências circulares curtas (a partir de 3 segmentos). Em dúvida mantém G1.
  */
 export function fitF4gInnerArcs(path: CncPath): CncPath {
   if (!path.segs.length || path.segs.some((s) => s.kind !== "line")) return path;
-  // Pontos consecutivos idênticos ou submicrométricos produzem G1 sem deslocamento\n  // e interrompem o ajuste circular nas junções. Preserva o último ponto exato.\n  const raw: Point[] = [path.start, ...path.segs.map((s) => ({ x: s.x, y: s.y }))];\n  const pts: Point[] = [raw[0]!];\n  for (let n = 1; n < raw.length; n++) {\n    const p = raw[n]!;\n    if (dist(pts[pts.length - 1]!, p) > 0.001 || n === raw.length - 1) pts.push(p);\n  }
+  // Pontos consecutivos idênticos ou submicrométricos produzem G1 sem deslocamento
+  // e interrompem o ajuste circular nas junções. Preserva o último ponto exato.
+  const raw: Point[] = [path.start, ...path.segs.map((s) => ({ x: s.x, y: s.y }))];
+  const pts: Point[] = [raw[0]!];
+  for (let n = 1; n < raw.length; n++) {
+    const p = raw[n]!;
+    if (dist(pts[pts.length - 1]!, p) > 0.001 || n === raw.length - 1) pts.push(p);
+  }
   const out: Seg[] = [];
   let i = 0;
   while (i < pts.length - 1) {
