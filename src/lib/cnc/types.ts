@@ -107,6 +107,8 @@ export interface Piece {
    * null = arquivo não informou módulo.
    */
   module?: { number: string | null; description: string | null } | null;
+  /** Projeto individual declarado na planilha Felder, exclusivo das etiquetas F4G. */
+  felderLabelProject?: string | null;
   face: Face;
   operations: CNCOperation[];
   /**
