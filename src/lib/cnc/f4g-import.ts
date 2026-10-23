@@ -129,10 +129,13 @@ export function parseF4g(text: string, fileName: string): F4gResult {
         warnings.push(`${fileName} linha ${i + 1}: canal G231 incompleto ignorado.`);
         return;
       }
-      const x0 = Math.max(0, x), x1 = Math.min(width, x + k);
-      const y0 = Math.max(0, y - p / 2), y1 = Math.min(height, y + p / 2);
-      if (x1 - x0 <= 0 || y1 - y0 <= 0) {
-        warnings.push(`${fileName} linha ${i + 1}: canal G231 fora da peça ignorado.`);
+      // G231 descreve a trajetória completa da ferramenta: não recortar à borda.
+      // Coordenadas negativas ou além da chapa são as saídas de usinagem
+      // necessárias para que o canal rompa completamente a extremidade.
+      const x0 = x, x1 = x + k;
+      const y0 = y - p / 2, y1 = y + p / 2;
+      if (x1 <= 0 || x0 >= width || y1 <= 0 || y0 >= height) {
+        warnings.push(`${fileName} linha ${i + 1}: canal G231 totalmente fora da peça ignorado.`);
         return;
       }
       operations.push({
