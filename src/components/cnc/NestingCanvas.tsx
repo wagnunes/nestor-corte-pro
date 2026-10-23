@@ -188,9 +188,13 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setViewport({ width: el.clientWidth, height: el.clientHeight }));
+    const measure = () => setViewport((prev) => {
+      const width = el.clientWidth, height = el.clientHeight;
+      return prev.width === width && prev.height === height ? prev : { width, height };
+    });
+    const observer = new ResizeObserver(measure);
     observer.observe(el);
-    setViewport({ width: el.clientWidth, height: el.clientHeight });
+    measure();
     return () => observer.disconnect();
   }, []);
   useEffect(() => { fit(); }, [fit]);
