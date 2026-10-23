@@ -68,32 +68,35 @@ export function AppShell({ children }: { children: ReactNode }) {
           <LotStepper pieces={pieces.length} sheets={nesting?.sheets.length ?? 0} nestingOk={!!nesting && !nestingStale} />
           <span className="tech-label ml-auto hidden shrink-0 lg:block">{project.client} · V{project.version} · 1:1 MM</span>
         </div>
-        <div className="ribbon-surface flex min-h-28 items-stretch gap-2 overflow-x-auto px-3 py-2 xl:justify-between">
-          <RibbonGroup label="Indício"><RibbonLink to="/" label="Indício" icon={Home} accent="green" /></RibbonGroup>
-          <RibbonGroup label="Preparação"><RibbonLink to="/pecas" label="Peças" icon={Puzzle} accent="cyan" /><RibbonLink to="/operacoes" label="Operações" icon={Wrench} accent="red" /><RibbonLink to="/ambiente-3d" label="Ambiente 3D" icon={Box} accent="cyan" /></RibbonGroup>
-          <RibbonGroup label="Produção"><RibbonLink to="/nesting" label="Gerar nesting" icon={Grid3x3} accent="green" emphasis /><RibbonLink to="/chapas" label="Chapas" icon={Boxes} accent="cyan" /><RibbonLink to="/estoque" label="Estoque" icon={Package} accent="cyan" /><RibbonLink to="/producao" label="Bipar sobra" icon={ScanBarcode} accent="green" /><RibbonLink to="/texturas" label="Texturas" icon={Palette} accent="cyan" /><RibbonLink to="/plano-corte" label="Plano" icon={MapIcon} accent="green" /></RibbonGroup>
-          <RibbonGroup label="Saída"><RibbonLink to="/dxf" label="DXF" icon={FileCode2} accent="green" /><RibbonLink to="/cnc" label="CNC .TAP" icon={Cpu} accent="green" /><RibbonLink to="/etiquetas" label="Etiquetas" icon={Tags} accent="cyan" /><RibbonLink to="/relatorios" label="Relatórios" icon={BarChart3} accent="cyan" /><RibbonLink to="/orcamento" label="Orçamento" icon={Calculator} accent="green" /></RibbonGroup>
-          <RibbonGroup label="Sistema"><RibbonLink to="/maquinas" label="Máquinas" icon={Gauge} accent="cyan" /><RibbonLink to="/configuracoes" label="Configurações" icon={Cog} accent="green" /></RibbonGroup>
-          <div className="flex shrink-0 items-center gap-1.5 self-start pt-1 text-xs">
-            {nestingStale && <span className="flex items-center gap-1 rounded border border-warning/40 bg-warning/10 px-2 py-1 font-medium text-warning"><AlertTriangle className="size-3.5" /> DESATUALIZADO</span>}
+        <nav aria-label="Navegação principal" className="flex flex-wrap items-center gap-2 border-b border-border bg-sidebar px-3 py-2">
+          {([
+            { label: "Projetos", icon: Home, items: [["Painel principal", "/"], ["Orçamento", "/orcamento"], ["Relatórios", "/relatorios"]] },
+            { label: "Peças", icon: Puzzle, items: [["Importar e conferir peças", "/pecas"], ["Operações CNC", "/operacoes"], ["Ambiente 3D", "/ambiente-3d"], ["Texturas", "/texturas"]] },
+            { label: "Corte", icon: Grid3x3, items: [["Gerar nesting", "/nesting"], ["Visualizar chapas", "/chapas"], ["Plano de corte", "/plano-corte"], ["Visualizador DXF", "/dxf"]] },
+            { label: "Produção", icon: Package, items: [["Exportar CNC", "/cnc"], ["Imprimir etiquetas", "/etiquetas"], ["Estoque", "/estoque"], ["Baixa de sobras", "/producao"]] },
+            { label: "Ajustes", icon: Cog, items: [["Máquinas", "/maquinas"], ["Configurações", "/configuracoes"]] },
+          ] as const).map((group) => (
+            <details key={group.label} className="group relative">
+              <summary className="flex cursor-pointer list-none items-center gap-2 rounded border border-border bg-card px-3 py-2 text-sm font-semibold text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-primary">
+                <group.icon className="size-4 text-primary" />{group.label}<span aria-hidden="true" className="text-muted-foreground">▾</span>
+              </summary>
+              <div className="absolute left-0 top-full z-50 mt-1 min-w-56 rounded border border-border bg-card p-1 shadow-lg">
+                {group.items.map(([label, to]) => (
+                  <Link key={to} to={to} className="block rounded px-3 py-2 text-sm text-foreground hover:bg-secondary" activeProps={{className:"bg-primary/10 font-semibold text-primary"}}>{label}</Link>
+                ))}
+              </div>
+            </details>
+          ))}
+          <div className="ml-auto flex items-center gap-2">
+            {nestingStale && <span className="rounded bg-warning/10 px-2 py-1 text-xs text-warning">Plano desatualizado</span>}
             <CloudProjects />
-            <Button variant="outline" size="sm" onClick={toggleTheme} title={theme === "dark" ? "Mudar para tema claro" : "Mudar para tema escuro"} aria-label="Alternar tema claro/escuro" className="size-8 px-0">{theme === "dark" ? <Sun /> : <Moon />}</Button>
+            <Button variant="outline" size="sm" onClick={toggleTheme} aria-label="Alternar tema" className="size-8 px-0">{theme === "dark" ? <Sun /> : <Moon />}</Button>
           </div>
-        </div>
+        </nav>
       </header>
       <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <nav className="flex gap-1 overflow-x-auto border-b border-border bg-sidebar px-2 py-1.5 lg:hidden">
-          {NAV.map(({ to, label }) => (
-            <Link
-              key={to}
-              to={to}
-              className="whitespace-nowrap rounded px-2 py-1 text-xs text-sidebar-foreground/80 hover:bg-sidebar-accent data-[status=active]:bg-primary/10 data-[status=active]:font-semibold data-[status=active]:text-primary"
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
+
         <main className="min-w-0 flex-1 p-3 lg:p-4">{children}</main>
       </div>
       </div>
@@ -140,11 +143,12 @@ export function PageHeader({
 
 /** Etapas do lote: Peças → Nesting → Etiquetas → CNC, cada uma liberada pela anterior. */
 function LotStepper({ pieces, sheets, nestingOk }: { pieces: number; sheets: number; nestingOk: boolean }) {
-  const steps: { to: string; label: string; detail: string; done: boolean; ready: boolean }[] = [
-    { to: "/pecas", label: "Peças", detail: pieces ? `${pieces} peça(s)` : "Importe o lote", done: pieces > 0, ready: true },
-    { to: "/nesting", label: "Nesting", detail: nestingOk ? `${sheets} chapa(s)` : pieces ? "Gerar plano" : "Aguardando", done: nestingOk, ready: pieces > 0 },
-    { to: "/etiquetas", label: "Etiquetas", detail: nestingOk ? "Prontas" : "Aguardando", done: nestingOk, ready: nestingOk },
-    { to: "/cnc", label: "CNC .TAP", detail: nestingOk ? "Conferir e exportar" : "Aguardando", done: false, ready: nestingOk },
+  const steps = [
+    { to: "/", label: "Importar", done: pieces > 0, ready: true },
+    { to: "/pecas", label: "Conferir", done: pieces > 0, ready: pieces > 0 },
+    { to: "/nesting", label: "Cortar", done: nestingOk, ready: pieces > 0 },
+    { to: "/plano-corte", label: "Validar", done: false, ready: nestingOk },
+    { to: "/cnc", label: "Produzir", done: false, ready: nestingOk },
   ];
   return (
     <ol className="ml-4 hidden items-center gap-1 xl:flex" aria-label="Etapas do lote">
@@ -154,7 +158,7 @@ function LotStepper({ pieces, sheets, nestingOk }: { pieces: number; sheets: num
           <Link to={st.to} className={cn("flex items-center gap-1.5 rounded border px-2 py-1 text-xs transition-colors hover:bg-secondary", st.done ? "border-success/40 text-success" : st.ready ? "border-primary/40 text-primary" : "border-border text-muted-foreground")}>
             <span className={cn("flex size-4 items-center justify-center rounded-full text-[10px] font-bold", st.done ? "bg-success text-background" : st.ready ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{st.done ? "✓" : i + 1}</span>
             <span className="font-semibold">{st.label}</span>
-            <span className="hidden text-[10px] opacity-80 2xl:inline">{st.detail}</span>
+            
           </Link>
         </li>
       ))}
