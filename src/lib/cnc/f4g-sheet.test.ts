@@ -6,6 +6,26 @@ import { mergeF4gWithSheet, parseF4gSheet } from "./f4g-sheet";
 const sheet = readFileSync(new URL("./__fixtures__/lote-felder.xls", import.meta.url), "utf8");
 const f4g = readFileSync(new URL("./__fixtures__/219567.f4g", import.meta.url), "utf8");
 
+describe("restrição de veio exclusiva do importador Felder F4G", () => {
+  const base = parseF4g(f4g, "219567.f4g").piece;
+  const row = parseF4gSheet(sheet).get("219567")!;
+  it("Angle=1 bloqueia rotação sem inventar sentido do veio", () => {
+    const result = mergeF4gWithSheet(base, { ...row, angle: 1 }, []);
+    expect(result.rotationLocked).toBe(true);
+    expect(result.grainDirection).toBe("unknown");
+    expect(result.width).toBe(base.width);
+    expect(result.height).toBe(base.height);
+  });
+  it("Angle=2 não bloqueia rotação sem outra regra de veio", () => {
+    const result = mergeF4gWithSheet(base, { ...row, angle: 2 }, []);
+    expect(result.rotationLocked).toBe(false);
+  });
+  it("Angle ausente mantém o comportamento anterior", () => {
+    const result = mergeF4gWithSheet(base, { ...row, angle: null }, []);
+    expect(result.rotationLocked).toBe(base.rotationLocked);
+  });
+});
+
 describe("planilha de lote Felder", () => {
   it("LabelInfo1 e LabelInfo2 reconhecem projeto e cliente na planilha textual", () => {
     const rows = parseF4gSheet(sheet);
