@@ -253,14 +253,39 @@ export function CncProvider({ children }: { children: ReactNode }) {
     }
   }, [currentProjectId, dirty, hydrated]);
 
-  useEffect(() => {
+  // Projetos grandes não devem serializar centenas de peças a cada movimento
+  // do mouse. Agrupa atualizações rápidas e grava a última versão ao sair.
+  const persistenceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushPersistence = useCallback(() => {
     if (!hydrated) return;
+    if (persistenceTimer.current !== null) {
+      clearTimeout(persistenceTimer.current);
+      persistenceTimer.current = null;
+    }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(stateRef.current));
     } catch {
       /* quota excedida: mantém em memória */
     }
-  }, [state, hydrated]);
+  }, [hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (persistenceTimer.current !== null) clearTimeout(persistenceTimer.current);
+    persistenceTimer.current = setTimeout(flushPersistence, 350);
+  }, [state, hydrated, flushPersistence]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const onHidden = () => { if (document.visibilityState === "hidden") flushPersistence(); };
+    window.addEventListener("pagehide", flushPersistence);
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      window.removeEventListener("pagehide", flushPersistence);
+      document.removeEventListener("visibilitychange", onHidden);
+      flushPersistence();
+    };
+  }, [hydrated, flushPersistence]);
 
   // Sincronização entre janelas (ex.: editor de peças em janela separada).
   // A janela nova pede o estado ("hello"); as abertas respondem. O estado
