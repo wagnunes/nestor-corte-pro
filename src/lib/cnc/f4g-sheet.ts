@@ -3,7 +3,8 @@
  * Liga cada linha ao .f4g pelo ProgramName. Geometria sempre vem do .f4g;
  * a planilha só acrescenta material, nome, quantidade e dados de etiqueta.
  */
-import type { Piece } from "./types";
+import { NOT_INFORMED, type GrainDirection, type Piece } from "./types";
+import { orientPieceToGrainY } from "./parser";
 
 export interface F4gSheetRow {
   program: string;
@@ -12,14 +13,21 @@ export interface F4gSheetRow {
   length: number | null;
   width: number | null;
   labels: Record<string, string | null>;
+  angle?: number | null;
+  mirror?: number | null;
+  grain?: string | null;
 }
 
-export const normProgram = (s: string) => s.trim().replace(/\.f4g$/i, "").toLowerCase();
+export const normProgram = (s: string) => s.trim().split(/[\\/]/).pop()?.replace(/\.f4g$/i, "").toLowerCase() ?? "";
 
-const num = (v: string | undefined) => {
-  if (v === undefined || v.trim() === "") return null;
-  const n = Number(v.replace(",", "."));
-  return Number.isFinite(n) ? n : null;
+/** Accept decimal comma and explicitly grouped thousands without rounding. */
+const num = (v: string | undefined): number | null => {
+  if (!v?.trim()) return null;
+  let s = v.trim().replace(/\s*mm$/i, "").replace(/\s/g, "");
+  if (/^[+-]?\d{1,3}(?:\.\d{3})+,\d+$/.test(s)) s = s.replace(/\./g, "");
+  if (/^[+-]?\d{1,3}(?:,\d{3})+\.\d+$/.test(s)) s = s.replace(/,/g, "");
+  s = s.replace(",", ".");
+  return /^[+-]?\d+(?:\.\d+)?$/.test(s) && Number.isFinite(Number(s)) ? Number(s) : null;
 };
 
 const unquote = (v: string) => {
@@ -45,10 +53,12 @@ export async function parseF4gSheetWorkbook(bytes: Uint8Array): Promise<Map<stri
   const wb = XLSX.read(bytes, { type: "array" });
   const out = new Map<string, F4gSheetRow>();
   for (const name of wb.SheetNames) {
-    const grid = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name]!, { header: 1, raw: false, defval: "" });
+    const sheet = wb.Sheets[name];
+    if (!sheet) continue;
+    const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: "" });
     const cells = grid.map((r) => r.map((v) => String(v ?? "")));
-    if (cells.length < 2 || !cells[0]!.some((h) => h.trim().toLowerCase() === "programname")) continue;
-    for (const [k, v] of parseF4gSheetRows(cells)) out.set(k, v);
+    if (!cells.some((r) => r.some((h) => unquote(h).toLowerCase() === "programname"))) continue;
+    for (const [k, v] of parseF4gSheetRows(cells)) addF4gSheetRow(out, k, v);
   }
   if (!out.size) throw new Error("Planilha do lote sem a coluna ProgramName.");
   return out;
@@ -56,12 +66,15 @@ export async function parseF4gSheetWorkbook(bytes: Uint8Array): Promise<Map<stri
 
 export function parseF4gSheetRows(lines: string[][]): Map<string, F4gSheetRow> {
   if (lines.length < 2) throw new Error("Planilha do lote vazia.");
-  const head = lines[0]!.map((h) => unquote(h).toLowerCase());
+  const headerIndex = lines.findIndex((r) => r.some((h) => unquote(h.replace(/^\uFEFF/, "")).toLowerCase() === "programname"));
+  const header = lines[headerIndex];
+  if (!header) throw new Error("Planilha do lote sem a coluna ProgramName.");
+  const head = header.map((h) => unquote(h.replace(/^\uFEFF/, "")).toLowerCase());
   const col = (n: string) => head.indexOf(n);
   const iProg = col("programname");
   if (iProg < 0) throw new Error("Planilha do lote sem a coluna ProgramName.");
   const rows = new Map<string, F4gSheetRow>();
-  for (const c of lines.slice(1)) {
+  for (const c of lines.slice(headerIndex + 1)) {
     const prog = unquote(c[iProg] ?? "");
     if (!prog) continue;
     const labels: Record<string, string | null> = {};
@@ -69,23 +82,47 @@ export function parseF4gSheetRows(lines: string[][]): Map<string, F4gSheetRow> {
       if (!h.startsWith("labelinfo")) return;
       const raw = unquote(c[i] ?? "");
       const m = raw.match(/^(\w+)\s*=\s*(.*)$/s);
-      const value = m ? unquote(m[2]!).replace(/^'(.*)'$/s, "$1").trim() : raw.trim();
-      if (m) labels[m[1]!.toLowerCase()] = value || null;
-      // LabelInfo1/LabelInfo2 também podem conter somente o valor da célula.
-      if (h === "labelinfo1") labels["projeto"] = value || null;
-      if (h === "labelinfo2") labels["cliente"] = value || null;
+      const value = m ? unquote(m[2] ?? "").replace(/^'(.*)'$/s, "$1").trim() : raw.trim();
+      // Explicit keys prevail; positional labels apply only to unkeyed values.
+      const positional = ["projeto", "cliente", "id", "peca", "dimensao", "chapa", "obs", "mod", "programaa", "programab"];
+      const index = Number(h.replace("labelinfo", "")) - 1;
+      const key = m?.[1]?.toLowerCase() ?? positional[index];
+      if (key) labels[key] = value || null;
     });
     const at = (n: string) => (col(n) >= 0 ? unquote(c[col(n)] ?? "") : undefined);
-    rows.set(normProgram(prog), {
+    if (prog.toLowerCase() === "programname") continue;
+    addF4gSheetRow(rows, normProgram(prog), {
       program: prog,
       material: at("material") || null,
       quantity: num(at("quantity")),
       length: num(at("length")),
       width: num(at("width")),
       labels,
+      angle: num(at("angle")),
+      mirror: num(at("mirror")),
+      grain: at("veio") ?? at("graindirection") ?? at("grain") ?? labels["veio"] ?? labels["grain"] ?? null,
     });
   }
   return rows;
+}
+
+/** Never silently overwrite a program from another sheet or workbook. */
+export function addF4gSheetRow(rows: Map<string, F4gSheetRow>, key: string, row: F4gSheetRow): void {
+  const previous = rows.get(key);
+  if (previous) throw new Error(`${row.program}: programa duplicado na planilha; corrija a associação antes de importar.`);
+  rows.set(key, row);
+}
+
+export function f4gGrain(row: F4gSheetRow, material: string, grainMaterials: string[] = []): GrainDirection {
+  const normalized = material.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/\bbranco\s+tx\b/.test(normalized)) return "none";
+  const value = row.grain?.trim().toLowerCase();
+  if (value && /^(sem veio|sem|none|nao|não|false|0)$/.test(value)) return "none";
+  if (value && /^(horizontal|x|comprimento|length|comp)$/.test(value)) return "horizontal";
+  if (value && /^(vertical|y|largura|width|prof)$/.test(value)) return "vertical";
+  if (grainMaterials.some((name) => name.trim() && normalized.includes(name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase()))) return "vertical";
+  // Angle/Mirror are placement codes, not a documented grain declaration.
+  return "unknown";
 }
 
 type Edge = "top" | "bottom" | "left" | "right";
@@ -96,20 +133,24 @@ export function edgesFromName(name: string | null): Map<Edge, string> {
   const out = new Map<Edge, string>();
   if (!name) return out;
   for (const m of name.matchAll(/(?<=^|[\s\d])([FTED])(\d+(?:[.,]\d+)?)(?=[FTED]|\s|$)/g)) {
-    out.set(LETTER[m[1]!]!, m[2]!.replace(".", ","));
+    const edge = LETTER[m[1] ?? ""];
+    const thickness = m[2];
+    if (edge && thickness && Number(thickness.replace(",", ".")) > 0) out.set(edge, thickness.replace(".", ","));
   }
   return out;
 }
 
 /** Observação "Lam 4L", "Lam 1C e 2L", "Lam 2C 1L": C=comprimento (baixo/cima), L=largura (esq/dir). */
 export function edgesFromObs(obs: string | null): Set<Edge> | null {
+  if (/\bs\s*\/\s*lam\b|\bsem\s+lam/i.test(obs ?? "")) return new Set();
   const m = obs?.match(/\bLam\.?\s*((?:\d\s*[CL]\b[\s,e]*)+)/i);
   if (!m) return null;
   const out = new Set<Edge>();
-  for (const p of m[1]!.matchAll(/(\d)\s*([CL])/gi)) {
+  for (const p of (m[1] ?? "").matchAll(/(\d)\s*([CL])/gi)) {
     const n = Number(p[1]);
-    if (n >= 4) { (["top", "bottom", "left", "right"] as Edge[]).forEach((e) => out.add(e)); continue; }
-    const seq: Edge[] = p[2]!.toUpperCase() === "C" ? ["bottom", "top"] : ["left", "right"];
+    if (n === 4 && (p[2] ?? "").toUpperCase() === "L") { (["top", "bottom", "left", "right"] as Edge[]).forEach((e) => out.add(e)); continue; }
+    if (n < 1 || n > 2) return null;
+    const seq: Edge[] = (p[2] ?? "").toUpperCase() === "C" ? ["bottom", "top"] : ["left", "right"];
     seq.slice(0, n).forEach((e) => out.add(e));
   }
   return out;
@@ -118,22 +159,27 @@ export function edgesFromObs(obs: string | null): Set<Edge> | null {
 /** Espessura no campo chapa: "BRANCO15.5mm" → 15,5; "MDF 18mm" → 18. */
 export function thicknessFromChapa(chapa: string | null): number | null {
   const m = chapa?.match(/(\d+(?:[.,]\d+)?)\s*mm/i);
-  return m ? Number(m[1]!.replace(",", ".")) : null;
+  return m ? num(m[1]) : null;
 }
 
 /** Dimensão "451x314x15" → [comp, larg, esp]. */
 export function dimsFromLabel(dim: string | null): [number, number, number] | null {
-  const m = dim?.match(/(\d+(?:[.,]\d+)?)\s*x\s*(\d+(?:[.,]\d+)?)\s*x\s*(\d+(?:[.,]\d+)?)/i);
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  const m = dim?.match(/(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)/i);
+  if (!m) return null;
+  const values = [num(m[1]), num(m[2]), num(m[3])];
+  const [l, w, t] = values;
+  return l != null && w != null && t != null && l > 0 && w > 0 && t > 0 ? [l, w, t] : null;
 }
 
-export function mergeF4gWithSheet(piece: Piece, row: F4gSheetRow, warnings: string[]): Piece {
+export function mergeF4gWithSheet(piece: Piece, row: F4gSheetRow, warnings: string[], options: { grainMaterials?: string[] } = {}): Piece {
   const near = (a: number | null, b: number | null) => a === null || b === null || Math.abs(a - b) < 0.05;
   if (!near(row.length, piece.width) || !near(row.width, piece.height)) {
     warnings.push(`${row.program}: medidas da planilha (${row.length}×${row.width}) diferem do .f4g (${piece.width}×${piece.height}); mantida a do .f4g.`);
   }
   const L = row.labels;
   const dims = dimsFromLabel(L["dimensao"] ?? null);
+  if (L["dimensao"] && !dims) warnings.push(`${row.program}: dimensão da etiqueta inválida; mantida a geometria do .f4g.`);
+  if (row.length === null || row.width === null || row.length <= 0 || row.width <= 0) warnings.push(`${row.program}: medidas ausentes ou inválidas na planilha; mantida a geometria do .f4g.`);
   if (dims && (!near(dims[0], piece.width) || !near(dims[1], piece.height))) {
     warnings.push(`${row.program}: dimensão da etiqueta (${dims[0]}×${dims[1]}) difere do .f4g (${piece.width}×${piece.height}); mantida a do .f4g.`);
   }
@@ -145,33 +191,61 @@ export function mergeF4gWithSheet(piece: Piece, row: F4gSheetRow, warnings: stri
       warnings.push(`${row.program}: espessura da chapa (${chapaT} mm) difere do .f4g (${thickness} mm); mantida a do .f4g.`);
     }
   }
+  if (thickness === null && dims) thickness = dims[2];
   if (dims && thickness !== null && !near(dims[2], thickness)) {
     warnings.push(`${row.program}: espessura da etiqueta (${dims[2]} mm) difere da peça (${thickness} mm).`);
   }
-  const material = row.material ?? piece.material;
+  const material = row.material ?? (L["chapa"]?.trim() || piece.material);
+  if (row.material && L["chapa"]) {
+    const declared = L["chapa"].replace(/\s*mm\s*$/i, "").trim();
+    // A numeric suffix may describe nominal vs measured thickness, not a new material.
+    const materialName = (s: string) => s.replace(/\d+(?:[.,]\d+)?\s*$/, "").trim().toLowerCase();
+    if (materialName(row.material) !== materialName(declared)) warnings.push(`${row.program}: Material (${row.material}) difere da chapa da etiqueta (${L["chapa"]}); mantida a coluna Material.`);
+  }
+  const grainDirection = f4gGrain(row, material, options.grainMaterials) ;
+  if (grainDirection === "unknown" && piece.grainDirection === "unknown") warnings.push(`${row.program}: veio não informado para ${material}; Angle=${row.angle ?? NOT_INFORMED} não define o sentido do veio.`);
+  if (row.mirror !== null && row.mirror !== undefined && row.mirror !== 0) warnings.push(`${row.program}: Mirror=${row.mirror}; geometria mantida exatamente como o .f4g, sem espelhamento adicional.`);
+  if (row.quantity !== null && (!Number.isInteger(row.quantity) || row.quantity < 1)) warnings.push(`${row.program}: quantidade inválida na planilha; mantida a do .f4g.`);
   const byName = edgesFromName(L["peca"] ?? null);
   const byObs = edgesFromObs(L["obs"] ?? null);
+  if (/\blam\.?\s*\d/i.test(L["obs"] ?? "") && !byObs) warnings.push(`${row.program}: notação Lam não reconhecida; confira as arestas na observação ${L["obs"]}.`);
   const tapes: Record<Edge, string | null> = { top: null, bottom: null, left: null, right: null };
   if (byName.size) {
     for (const [e, t] of byName) tapes[e] = `FITA ${material} ${t}`;
-    if (byObs && byObs.size !== byName.size) {
+    if (byObs && ([...byObs].some((edge) => !byName.has(edge)) || [...byName.keys()].some((edge) => !byObs.has(edge)))) {
       warnings.push(`${row.program}: fitas do nome (${byName.size} lado(s)) diferem da observação (${byObs.size}); mantido o nome.`);
     }
   } else if (byObs) {
     for (const e of byObs) tapes[e] = `FITA ${material}`;
   }
+  if (/acabamento borda diferente|frente fita/i.test(L["obs"] ?? "")) warnings.push(`${row.program}: observação indica fita/acabamento diferente do MDF; confira o material da fita: ${L["obs"]}.`);
   const has = Object.values(tapes).some(Boolean);
-  return {
+  const merged: Piece = {
     ...piece,
     material,
     thickness,
+    grainDirection: grainDirection === "unknown" ? piece.grainDirection : grainDirection,
     name: L["peca"] ?? piece.name,
-    quantity: row.quantity && row.quantity >= 1 ? Math.round(row.quantity) : piece.quantity,
+    quantity: row.quantity !== null && Number.isInteger(row.quantity) && row.quantity >= 1 ? row.quantity : piece.quantity,
     module: L["mod"] ? { number: L["mod"], description: null } : piece.module ?? null,
-    edgeBanding: has
+    edgeBanding: has || byObs !== null
       ? { top: !!tapes.top, bottom: !!tapes.bottom, left: !!tapes.left, right: !!tapes.right }
       : piece.edgeBanding,
-    edgeTapes: has ? tapes : piece.edgeTapes ?? null,
+    edgeTapes: has || byObs !== null ? tapes : piece.edgeTapes ?? null,
     operations: piece.operations,
   };
+  // Rotate the full F4G geometry only when an explicit X grain is present.
+  // The shared store normalizer then sees vertical and cannot rotate twice.
+  const oriented = orientPieceToGrainY(merged);
+  if (oriented === merged || merged.height === null) return oriented;
+  const h = merged.height;
+  return { ...oriented, operations: oriented.operations.map((op) => {
+    const original = op.metadata["points"];
+    if (typeof original !== "string") return op;
+    const points = original.split(/\s+/).map((point) => {
+      const [x, y] = point.split(",").map(Number);
+      return x !== undefined && y !== undefined ? `${h - y},${x}` : point;
+    }).join(" ");
+    return { ...op, metadata: { ...op.metadata, points } };
+  }) };
 }
