@@ -203,9 +203,8 @@ export function mergeF4gWithSheet(piece: Piece, row: F4gSheetRow, warnings: stri
     if (materialName(row.material) !== materialName(declared)) warnings.push(`${row.program}: Material (${row.material}) difere da chapa da etiqueta (${L["chapa"]}); mantida a coluna Material.`);
   }
   const grainDirection = f4gGrain(row, material, options.grainMaterials);
-  // Felder: Angle=1 exige preservar o veio. Como a planilha não declara
-  // necessariamente o eixo X/Y, conservar a orientação original da peça
-  // é mais seguro do que atribuir arbitrariamente um eixo e girar a geometria.
+  // Felder: Angle=1 identifica veio VERTICAL no padrão da peça.
+  // Impõe eixo vertical e impede giros que mudariam esse sentido no nesting.
   // Angle=2 não impõe novo bloqueio; regras explícitas de veio permanecem válidas.
   const felderGrainRequired = row.angle === 1;
   if (row.angle !== null && row.angle !== 1 && row.angle !== 2)
@@ -231,7 +230,7 @@ export function mergeF4gWithSheet(piece: Piece, row: F4gSheetRow, warnings: stri
     ...piece,
     material,
     thickness,
-    grainDirection: grainDirection === "unknown" ? piece.grainDirection : grainDirection,
+    grainDirection: felderGrainRequired ? "vertical" : grainDirection === "unknown" ? piece.grainDirection : grainDirection,
     rotationLocked: felderGrainRequired || piece.rotationLocked,
     name: L["peca"] ?? piece.name,
     quantity: row.quantity !== null && Number.isInteger(row.quantity) && row.quantity >= 1 ? row.quantity : piece.quantity,

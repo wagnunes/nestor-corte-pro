@@ -12,7 +12,7 @@ describe("restrição de veio exclusiva do importador Felder F4G", () => {
   it("Angle=1 bloqueia rotação sem inventar sentido do veio", () => {
     const result = mergeF4gWithSheet(base, { ...row, angle: 1 }, []);
     expect(result.rotationLocked).toBe(true);
-    expect(result.grainDirection).toBe("unknown");
+    expect(result.grainDirection).toBe("vertical");
     expect(result.width).toBe(base.width);
     expect(result.height).toBe(base.height);
   });
