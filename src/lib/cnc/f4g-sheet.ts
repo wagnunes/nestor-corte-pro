@@ -228,6 +228,7 @@ export function mergeF4gWithSheet(piece: Piece, row: F4gSheetRow, warnings: stri
     name: L["peca"] ?? piece.name,
     quantity: row.quantity !== null && Number.isInteger(row.quantity) && row.quantity >= 1 ? row.quantity : piece.quantity,
     module: L["mod"] ? { number: L["mod"], description: null } : piece.module ?? null,
+    felderLabelProject: L["projeto"]?.trim() || null,
     edgeBanding: has || byObs !== null
       ? { top: !!tapes.top, bottom: !!tapes.bottom, left: !!tapes.left, right: !!tapes.right }
       : piece.edgeBanding,

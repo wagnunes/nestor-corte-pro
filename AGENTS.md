@@ -27,3 +27,4 @@
 - Public assembly uses the shared scanner's compact mode and changes selection only on QR detection; keeping camera state and camera framing independent prevents scans from closing the feed or hiding other modules.
 - Resolve 3D appearance through scene-appearance using original references or unambiguous catalog names; embed bounded raster copies in shared scenes, never private signed URLs, so public assembly remains independent of private catalog access.
 - Felder workbook metadata is resolved only by the F4G sheet adapter, with raw numeric cells and duplicate-program rejection; F4G remains authoritative for machining geometry, and undocumented placement codes never determine grain.
+- Felder per-piece label project metadata lives on Piece, not machining operations; label generation uses it only for F4G origins, preserving other importers and empty-operation pieces.

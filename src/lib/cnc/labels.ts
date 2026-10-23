@@ -198,7 +198,9 @@ export function buildLabels(project: Project, pieces: Piece[], nesting: NestingR
   const base = (p: Piece, sheetLabel: string, instanceLabel: string, key: string): LabelData => ({
     key,
     client: project.client || "—",
-    project: project.name || "—",
+    project: /\.f4g$/i.test(p.origin.file) && p.felderLabelProject?.trim()
+      ? p.felderLabelProject.trim()
+      : project.name || "—",
     module: moduleOf(p),
     piece: dedupePieceLabel(p.code, p.name),
     code: p.code,
