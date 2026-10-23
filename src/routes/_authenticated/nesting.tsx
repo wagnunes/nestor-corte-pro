@@ -160,6 +160,7 @@ function NestingPage() {
             </>}
             </div>
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Ações do nesting">
+              <Button size="sm" onClick={run} disabled={progress !== null}><Play className="size-4" />{nesting ? "Reprocessar" : "Gerar plano de corte"}</Button>
               <Button variant="outline" size="icon" onClick={undo} title="Desfazer" aria-label="Desfazer" className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"><Undo2 className="size-4" /></Button>
               <Button variant="outline" size="icon" onClick={redo} title="Refazer" aria-label="Refazer" className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"><Redo2 className="size-4" /></Button>
               <Button variant="outline" size="sm" onClick={() => {
@@ -208,6 +209,9 @@ function NestingPage() {
 
         <aside className={`nesting-side min-w-0 space-y-3 overflow-y-auto pl-1 ${showSide || !!selectedItem ? "w-[min(320px,90vw)]" : "w-auto"}`} aria-label="Configurações do nesting">
           <Button variant="outline" size="sm" onClick={() => setShowSide((v) => !v)} aria-expanded={showSide} className="mb-2 w-full">{showSide ? "Ocultar painel" : "Detalhes e ajustes"}</Button>
+          {progress && <div role="status" className="text-xs text-primary">{progress.stage}: {progress.pct}%</div>}
+          {nestingStale && nesting && <p className="text-xs text-warning">Plano desatualizado — reprocesse antes de exportar.</p>}
+          {validation.counts.CRITICAL > 0 && <p className="text-xs text-critical">{validation.counts.CRITICAL} erro(s) crítico(s); exportação bloqueada.</p>}
           {(showSide || !!selectedItem) && <>
             <section className="border-b border-border pb-3">
               <h2 className="tech-label mb-2">Peça selecionada</h2>
@@ -303,9 +307,7 @@ function NestingPage() {
               </select>
             </label>
             </div>}
-            <Button onClick={run} className="mt-3 w-full" disabled={progress !== null}>
-              <Play className="size-4" /> {nesting ? "Reprocessar" : "Gerar plano de corte"}
-            </Button>
+
           </section>
           {progress && (
             <div className="processing-progress border-l-2 border-border pl-3" role="status" aria-live="polite">
