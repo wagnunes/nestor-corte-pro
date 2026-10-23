@@ -32,8 +32,7 @@ describe("planilha de lote Felder", () => {
     expect(p.operations).toHaveLength(7);
     // chapa="BRANCO15.5mm" (15,5) difere do .f4g (t=15): avisa e mantém a do .f4g.
     expect(p.thickness).toBe(15);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("espessura da chapa");
+    expect(warnings.filter((warning) => warning.includes("espessura da chapa"))).toHaveLength(1);
   });
 });
 

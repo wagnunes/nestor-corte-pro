@@ -34,3 +34,4 @@
 - [ ] Conferir cavidades no lote real salvo — depende do acesso autenticado ao Supabase externo, indisponível para verificação automática.
 - [x] Aplicar a textura anexada ao miolo exposto no Nesting 3D, com cor alternativa — 12 testes passando; Texturizado, Sólido, Aramado e falha de imagem conferidos em cena de teste.
 - [x] Corrigir rotação duplicada da textura no Nesting 3D e avisar sobre veio ausente no CorteCloud — 25 testes passaram e build OK; conferência visual do lote real depende de acesso ao Supabase externo.
+- [ ] Aprofundar a leitura da planilha Felder F4G anexada: dimensões, materiais, veios e fitas, com testes sem alterar os outros importadores.

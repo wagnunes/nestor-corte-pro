@@ -29,7 +29,7 @@ import { NOT_INFORMED } from "@/lib/cnc/types";
 import { applyImportedSheet } from "@/lib/cnc/import-sheet";
 import { parseF4g } from "@/lib/cnc/f4g-import";
 import { DEFAULT_DXF_IMPORT, parseDxfPieces } from "@/lib/cnc/dxf-import";
-import { isBinaryExcel, mergeF4gWithSheet, normProgram, parseF4gSheet, parseF4gSheetWorkbook, type F4gSheetRow } from "@/lib/cnc/f4g-sheet";
+import { addF4gSheetRow, isBinaryExcel, mergeF4gWithSheet, normProgram, parseF4gSheet, parseF4gSheetWorkbook, type F4gSheetRow } from "@/lib/cnc/f4g-sheet";
 import { Button } from "@/components/ui/button";
 import csvLogo from "@/assets/csv-logo.png.asset.json";
 import pdfLogo from "@/assets/pdf-logo.png.asset.json";
@@ -47,6 +47,7 @@ export function ImportPanel() {
   } | null>(null);
   const [pdfStatus, setPdfStatus] = useState<string | null>(null);
   const [dxfLayers] = useState(DEFAULT_DXF_IMPORT.contourLayers.join(", "));
+  const [felderWarnings, setFelderWarnings] = useState<string[]>([]);
 
   const applySheet = (res: PromobResult) => {
     // Convenção da casa: X (largura) = lado menor, Y (altura) = lado maior da chapa.
@@ -130,6 +131,7 @@ export function ImportPanel() {
   /** Importação de JSON em lote: cada arquivo é detectado (RHEX / Promob / genérico)
    *  e as peças de todos os arquivos são consolidadas em uma única importação. */
   const handleF4gFiles = async (files: File[]) => {
+    setFelderWarnings([]);
     const pieces: PromobResult["pieces"] = [];
     const warnings: string[] = [];
     let size = 0;
@@ -144,10 +146,14 @@ export function ImportPanel() {
         const r = /\.xlsx$/i.test(f.name) || isBinaryExcel(bytes)
           ? await parseF4gSheetWorkbook(bytes)
           : parseF4gSheet(new TextDecoder("utf-8").decode(bytes));
-        rows = new Map([...(rows ?? []), ...r]);
+        const combined: Map<string, F4gSheetRow> = new Map<string, F4gSheetRow>(rows ?? []);
+        for (const [key, row] of r) addF4gSheetRow(combined, key, row);
+        rows = combined;
         size += bytes.length;
       } catch (e) {
         toast.error(`${f.name}: ${(e as Error).message}`);
+        // A failed sheet must not silently turn into a metadata-free import.
+        return;
       }
     }
     const used = new Set<string>();
@@ -160,7 +166,7 @@ export function ImportPanel() {
         const row = rows?.get(key);
         if (row) used.add(key);
         else if (rows) warnings.push(`${f.name}: não consta na planilha do lote — importado só com os dados do .f4g.`);
-        pieces.push(row ? mergeF4gWithSheet(r.piece, row, warnings) : r.piece);
+        pieces.push(row ? mergeF4gWithSheet(r.piece, row, warnings, project.settings.grainMaterials ? { grainMaterials: project.settings.grainMaterials } : {}) : r.piece);
         warnings.push(...r.warnings);
       } catch (e) {
         toast.error((e as Error).message);
@@ -184,6 +190,7 @@ export function ImportPanel() {
       if (got.length) projectInfo = ` Projeto / cliente: ${got.join(" — ")}.`;
     }
     setPieces(pieces, "json");
+    setFelderWarnings(warnings);
     registerFile({ name: pieces.length === 1 ? progFiles[0]!.name : `${pieces.length} programas .f4g (lote)`, kind: "JSON", size });
     toast.success(`${pieces.length} peça(s) importada(s) de programas Felder (.f4g)${rows ? " com dados da planilha do lote" : ""}.${projectInfo}`);
     if (warnings.length) toast.warning(`${warnings.length} aviso(s): ${warnings.slice(0, 3).join(" · ")}${warnings.length > 3 ? " …" : ""}`, { duration: 10000 });
@@ -423,6 +430,14 @@ export function ImportPanel() {
       </section>
 
       {ocrReport && <OcrReportPanel report={ocrReport} />}
+      {felderWarnings.length > 0 && (
+        <section className="panel mt-4 p-4">
+          <h2 className="tech-label mb-3">Conferência Felder — {felderWarnings.length} aviso(s)</h2>
+          <ul className="max-h-72 space-y-2 overflow-y-auto text-xs text-warning">
+            {felderWarnings.map((warning, index) => <li key={index}>{warning}</li>)}
+          </ul>
+        </section>
+      )}
 
       {table && (
         <section className="panel mt-4 p-4">
