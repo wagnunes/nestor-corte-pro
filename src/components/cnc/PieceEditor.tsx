@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { buildHardwareTemplate, detectHardwareKind, HARDWARE_BRANDS, HARDWARE_MODELS, type HardwareBrand, type HardwareKind } from "@/lib/cnc/hardware-templates";
 import { toast } from "sonner";
+import { edgeChannelPreset, type EdgeChannelExit } from "@/lib/cnc/edge-channel";
 import { decodePoints, fmt, type Point } from "@/lib/cnc/geometry";
 import type { CNCOperation, Face, GrainDirection, OperationType, Piece } from "@/lib/cnc/types";
 import { buildTapeRegistry, distinctTapes, pieceTapes, EDGE_LABEL, DEFAULT_TAPE_COLOR } from "@/lib/cnc/tapes";
@@ -605,6 +606,10 @@ export function OperationsPanel({
   const [diameter, setDiameter] = useState<number | null>(8);
   const [depth, setDepth] = useState<number | null>(null);
   const [gw, setGw] = useState<number | null>(null);
+  const [edgeChannel, setEdgeChannel] = useState(false);
+  const [edgeExit, setEdgeExit] = useState<EdgeChannelExit>("vertical");
+  const [edgeOffset, setEdgeOffset] = useState<number | null>(20);
+  const [edgeExtension, setEdgeExtension] = useState<number | null>(10);
   const [gh, setGh] = useState<number | null>(4);
   const [face, setFace] = useState<Face>("TOP");
   const [type, setType] = useState<OperationType>("HOLE");
@@ -628,6 +633,25 @@ export function OperationsPanel({
     setError(null);
     setScope("selected");
     setType(m === "hole" ? "HOLE" : "SLOT");
+    setEdgeChannel(false);
+  };
+
+  const applyEdgePreset = (exit: EdgeChannelExit, offset = edgeOffset, extension = edgeExtension) => {
+    setEdgeExit(exit);
+    if (offset === null || extension === null) return;
+    const preset = edgeChannelPreset(piece.width ?? NaN, piece.height ?? NaN, exit, offset, 6, 100, extension);
+    if (!preset) {
+      setError("Dimensões da peça ou parâmetros do canal inválidos. Confira o deslocamento e a saída.");
+      return;
+    }
+    setX(preset.x); setY(preset.y); setGw(preset.width); setGh(preset.height);
+    setError(null);
+  };
+
+  const openEdgeChannel = () => {
+    setMode("groove"); setType("CHANNEL"); setEdgeChannel(true);
+    setScope("selected"); setError(null);
+    applyEdgePreset(edgeExit);
   };
 
   const submit = () => {
@@ -671,6 +695,10 @@ export function OperationsPanel({
             className="rounded border border-accent bg-accent/10 px-2 py-1 text-[10px] font-medium text-accent hover:bg-accent/20"
           >
             + Furo
+          </button>
+          <button type="button" onClick={openEdgeChannel}
+            className="rounded border border-accent bg-accent/10 px-2 py-1 text-[10px] font-medium text-accent hover:bg-accent/20">
+            + Canal rompendo borda
           </button>
           <button
             onClick={() => open("groove")}
@@ -738,7 +766,19 @@ export function OperationsPanel({
       )}
       {mode !== "none" && (
         <div className="mb-3 rounded border border-accent/40 bg-accent/5 p-3">
-          <p className="tech-label mb-2">{mode === "hole" ? "Novo furo" : "Novo rasgo"}</p>
+          <p className="tech-label mb-2">{mode === "hole" ? "Novo furo" : edgeChannel ? "Canal rompendo a borda" : "Novo rasgo"}</p>
+          {mode === "groove" && edgeChannel && <div className="mb-3 space-y-2 rounded border border-border bg-card/50 p-2">
+            <p className="text-xs text-muted-foreground">O percurso avança além da borda para garantir a saída da fresa. Ajuste X/Y e as medidas abaixo quando necessário.</p>
+            <label className="block text-xs">Borda de saída
+              <select aria-label="Borda de saída do canal" className="mt-1 w-full rounded border border-input bg-card px-2 py-1" value={edgeExit} onChange={(e) => applyEdgePreset(e.target.value as EdgeChannelExit)}>
+                <option value="top">Superior</option><option value="bottom">Inferior</option><option value="left">Esquerda</option><option value="right">Direita</option><option value="vertical">Superior e inferior (canal vertical)</option><option value="horizontal">Esquerda e direita (canal horizontal)</option>
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <Num label="Distância lateral (mm)" value={edgeOffset} onChange={(v) => { setEdgeOffset(v); applyEdgePreset(edgeExit, v, edgeExtension); }}/>
+              <Num label="Saída além da borda (mm)" value={edgeExtension} onChange={(v) => { setEdgeExtension(v); applyEdgePreset(edgeExit, edgeOffset, v); }}/>
+            </div>
+          </div>}
           <div className="grid grid-cols-2 gap-2">
             <Num label="X (mm)" value={x} onChange={setX} />
             <Num label="Y (mm)" value={y} onChange={setY} />
