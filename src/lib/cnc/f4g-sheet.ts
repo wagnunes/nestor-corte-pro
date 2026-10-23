@@ -202,8 +202,15 @@ export function mergeF4gWithSheet(piece: Piece, row: F4gSheetRow, warnings: stri
     const materialName = (s: string) => s.replace(/\d+(?:[.,]\d+)?\s*$/, "").trim().toLowerCase();
     if (materialName(row.material) !== materialName(declared)) warnings.push(`${row.program}: Material (${row.material}) difere da chapa da etiqueta (${L["chapa"]}); mantida a coluna Material.`);
   }
-  const grainDirection = f4gGrain(row, material, options.grainMaterials) ;
-  if (grainDirection === "unknown" && piece.grainDirection === "unknown") warnings.push(`${row.program}: veio não informado para ${material}; Angle=${row.angle ?? NOT_INFORMED} não define o sentido do veio.`);
+  const grainDirection = f4gGrain(row, material, options.grainMaterials);
+  // Felder: Angle=1 exige preservar o veio. Como a planilha não declara
+  // necessariamente o eixo X/Y, conservar a orientação original da peça
+  // é mais seguro do que atribuir arbitrariamente um eixo e girar a geometria.
+  // Angle=2 não impõe novo bloqueio; regras explícitas de veio permanecem válidas.
+  const felderGrainRequired = row.angle === 1;
+  if (row.angle !== null && row.angle !== 1 && row.angle !== 2)
+    warnings.push(`${row.program}: Angle=${row.angle} não reconhecido para restrição de veio; mantidas as demais regras.`);
+  if (grainDirection === "unknown" && piece.grainDirection === "unknown") warnings.push(`${row.program}: veio não informado para ${material}; Angle=${row.angle ?? NOT_INFORMED} não define o eixo X/Y do veio.`);
   if (row.mirror !== null && row.mirror !== undefined && row.mirror !== 0) warnings.push(`${row.program}: Mirror=${row.mirror}; geometria mantida exatamente como o .f4g, sem espelhamento adicional.`);
   if (row.quantity !== null && (!Number.isInteger(row.quantity) || row.quantity < 1)) warnings.push(`${row.program}: quantidade inválida na planilha; mantida a do .f4g.`);
   const byName = edgesFromName(L["peca"] ?? null);
@@ -225,6 +232,7 @@ export function mergeF4gWithSheet(piece: Piece, row: F4gSheetRow, warnings: stri
     material,
     thickness,
     grainDirection: grainDirection === "unknown" ? piece.grainDirection : grainDirection,
+    rotationLocked: felderGrainRequired || piece.rotationLocked,
     name: L["peca"] ?? piece.name,
     quantity: row.quantity !== null && Number.isInteger(row.quantity) && row.quantity >= 1 ? row.quantity : piece.quantity,
     module: L["mod"] ? { number: L["mod"], description: null } : piece.module ?? null,
