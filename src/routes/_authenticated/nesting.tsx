@@ -142,7 +142,8 @@ function NestingPage() {
       <PageHeader title="Nesting" />
       <div className="nesting-workspace grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
         <section className="nesting-center flex min-h-0 min-w-0 flex-col" aria-label="Visualização do nesting">
-          {sheet && <div className="mb-2 flex flex-wrap items-center gap-2" role="toolbar" aria-label="Modo de visualização">
+          {sheet && <div className="mb-2 flex flex-wrap items-center justify-between gap-2" role="toolbar" aria-label="Modo de visualização">
+            <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant={mode3d ? "outline" : "default"} onClick={() => setMode3d(false)}>2D Técnico</Button>
             <Button size="sm" variant={mode3d ? "default" : "outline"} onClick={() => setMode3d(true)}>3D Realista</Button>
             {mode3d && <>
@@ -155,6 +156,25 @@ function NestingPage() {
               <Button size="sm" variant={allSheets ? "secondary" : "ghost"} onClick={() => setAllSheets(!allSheets)}>{allSheets ? "Todas as chapas" : "Chapa atual"}</Button>
               {!allSheets && nesting && nesting.sheets.length > 1 && <select aria-label="Chapa" value={activeSheetIdx} onChange={(e) => setSheetIdx(Number(e.target.value))} className="num rounded border border-border bg-card px-2 py-1 text-xs">{nesting.sheets.map((s, i) => <option key={s.index} value={i}>{sheetName(s)}</option>)}</select>}
             </>}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Ações do nesting">
+              <Button variant="outline" size="icon" onClick={undo} title="Desfazer" aria-label="Desfazer" className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"><Undo2 className="size-4" /></Button>
+              <Button variant="outline" size="icon" onClick={redo} title="Refazer" aria-label="Refazer" className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"><Redo2 className="size-4" /></Button>
+              <Button variant="outline" size="sm" onClick={() => {
+                const next = !collisionOn;
+                setCollisionOn(next);
+                toast.message(next ? "Colisão ativada." : "Colisão desligada — movimentação livre das peças.");
+              }} aria-pressed={collisionOn} title={collisionOn ? "Colisão ativa (clique para desligar)" : "Colisão desligada (clique para ativar)"} className={collisionOn ? "border-accent/50 bg-accent/15 text-accent hover:bg-accent/25" : "border-warning/50 bg-warning/15 text-warning hover:bg-warning/25"}>
+                {collisionOn ? <Magnet className="size-4" /> : <Move className="size-4" />}
+                Colisão: {collisionOn ? "ativa" : "desligada"}
+              </Button>
+              <Button variant="outline" size="sm" disabled={!selectedItem || !selectedPiece} onClick={() => { if (selectedItem) rotateSelected(selectedItem.instanceId); }} title="Atalho: R ou Espaço" className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/20">
+                <RotateCw className="size-4" /> Rotacionar {selectedPiece && effectiveGrainAxis(selectedPiece, project.settings) !== null ? "180°" : "90°"}
+              </Button>
+              <Button variant="destructive" size="sm" disabled={!selectedItem} onClick={() => { if (selectedItem) { deletePlaced(selectedItem.instanceId); setSelected(null); } }}>
+                <Trash2 className="size-4" /> Remover da chapa
+              </Button>
+            </div>
           </div>}
           {sheet && mode3d ? (
             <Suspense fallback={<div className="technical-viewer flex flex-1 items-center justify-center text-sm text-muted-foreground">Carregando 3D…</div>}>
@@ -197,22 +217,6 @@ function NestingPage() {
                     <Row k="Veio" v={effectiveGrainAxis(selectedPiece, project.settings) ?? "Sem restrição"} />
                     <Row k="Operações" v={String(selectedPiece.operations.length)} />
                   </dl>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    <Button variant="outline" size="sm"
-                      onClick={() => rotateSelected(selectedItem.instanceId)}
-                      title="Atalho: R ou Espaço"
-                      className="h-auto min-h-9 whitespace-normal px-1 text-xs"
-                    >
-                      <RotateCw className="size-3.5" />
-                      Rotacionar {effectiveGrainAxis(selectedPiece, project.settings) !== null ? "180°" : "90°"}
-                    </Button>
-                    <Button variant="destructive" size="sm"
-                      onClick={() => (deletePlaced(selectedItem.instanceId), setSelected(null))}
-                      className="h-auto min-h-9 whitespace-normal px-1 text-xs"
-                    >
-                      <Trash2 className="size-3.5" /> Remover da chapa
-                    </Button>
-                  </div>
                   {selectedPiece.rotationLocked && (
                     <p className="mt-2 text-xs text-warning">Rotação bloqueada nesta peça.</p>
                   )}
@@ -271,18 +275,6 @@ function NestingPage() {
           </section>
           <section className="border-b border-border pb-3">
             <h2 className="tech-label mb-3">Configurações do nesting</h2>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="icon" onClick={undo} title="Desfazer" aria-label="Desfazer"><Undo2 className="size-4" /></Button>
-              <Button variant="outline" size="icon" onClick={redo} title="Refazer" aria-label="Refazer"><Redo2 className="size-4" /></Button>
-              <Button variant={collisionOn ? "outline" : "secondary"} size="sm" onClick={() => {
-                const next = !collisionOn;
-                setCollisionOn(next);
-                toast.message(next ? "Colisão ativada." : "Colisão desligada — movimentação livre das peças.");
-              }} aria-pressed={!collisionOn} title={collisionOn ? "Colisão ativa (clique para desligar)" : "Colisão desligada (clique para ativar)"}>
-                {collisionOn ? <Magnet className="size-4" /> : <Move className="size-4" />}
-                Colisão: {collisionOn ? "ativa" : "desligada"}
-              </Button>
-            </div>
             <label className="mt-3 block text-xs text-muted-foreground">Qualidade do nesting
               <select aria-label="Qualidade do nesting" value={quality}
                 onChange={(e) => setProject({ ...project, settings: { ...project.settings, nestingQuality: e.target.value as "fast" | "advanced" } })}
