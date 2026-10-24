@@ -63,6 +63,7 @@ function NestingPage() {
     undo,
     redo,
     validation,
+    setProject,
   } = useCnc();
   const [sheetIdx, setSheetIdx] = useState(0);
   const [focusRequest, setFocusRequest] = useState(0);
