@@ -264,7 +264,10 @@ function TexturasPage() {
               <li key={m.name}><button type="button" onClick={() => setForm((f) => ({ ...f, name: m.name }))}
                 className="flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs hover:bg-secondary">
                 <span className="truncate">{m.name}</span>
-                {m.has ? <span className="flex items-center gap-1 text-nestor-green"><Check className="size-3" /> com textura</span> : <span className="text-muted-foreground">sem textura</span>}
+                <span className="flex shrink-0 items-center gap-1 text-muted-foreground">
+                  <FolderOpen className="size-3" /> {TEXTURE_FOLDERS.find((f) => f.id === m.folder)?.label}
+                </span>
+                {m.has ? <span className="flex shrink-0 items-center gap-1 text-nestor-green"><Check className="size-3" /> com textura</span> : <span className="shrink-0 text-muted-foreground">sem textura</span>}
               </button></li>))}</ul>
           </div>
         </aside>
