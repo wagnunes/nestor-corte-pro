@@ -85,20 +85,37 @@ function freeRects(sheet: NestedSheet, spec: SheetSpec): R[] {
 }
 
 /**
- * Sobras aproveitáveis (≥ OFFCUT_MIN × OFFCUT_MIN mm) de cada chapa, sem sobreposição entre si.
- * Maiores primeiro; dimensões arredondadas para baixo em mm inteiros.
+ * Prioridade de fabricação: preservar a MAIOR sobra retangular INTEIRA.
+ *
+ * freeRects já retorna retângulos máximos livres, considerando peças e 2 × GAP.
+ * Dividi-los em metades ou em regiões residuais cria cortes desnecessários e
+ * fragmenta o estoque. Mantemos o maior retângulo e só aceitamos outro
+ * retângulo máximo originalmente livre quando não sobrepõe os já escolhidos.
+ * O desempate é determinístico, evitando oscilações visuais entre execuções.
  */
+function chooseOffcutRects(free: R[], minArea: number): R[] {
+  const candidates = free
+    .map((r) => ({ ...r, width: Math.floor(r.width), height: Math.floor(r.height) }))
+    .filter((r) => isOffcutSizeValid(r.width, r.height, minArea))
+    .sort((a, b) =>
+      b.width * b.height - a.width * a.height ||
+      Math.max(b.width, b.height) - Math.max(a.width, a.height) ||
+      a.y - b.y || a.x - b.x,
+    );
+  const chosen: R[] = [];
+  for (const candidate of candidates) {
+    if (chosen.some((r) => inter(r, candidate))) continue;
+    chosen.push(candidate);
+  }
+  return chosen;
+}
+
+/** Sobras válidas e disjuntas por chapa, com seleção combinatória limitada. */
 export function detectOffcuts(sheets: NestedSheet[], spec: SheetSpec): DetectedOffcut[] {
   const out: DetectedOffcut[] = [];
   for (const sheet of sheets) {
-    const candidates = freeRects(sheet, spec)
-      .map((r) => ({ ...r, width: Math.floor(r.width), height: Math.floor(r.height) }))
-      .filter((r) => isOffcutSizeValid(r.width, r.height, offcutMinArea(spec)))
-      .sort((a, b) => b.width * b.height - a.width * a.height);
-    const chosen: R[] = [];
-    for (const c of candidates) {
-      if (chosen.some((o) => inter(o, c))) continue;
-      chosen.push(c);
+    const chosen = chooseOffcutRects(freeRects(sheet, spec), offcutMinArea(spec));
+    for (const c of chosen) {
       out.push({
         key: `${sheet.index}:${c.x}:${c.y}`,
         sheetIndex: sheet.index,
