@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowRightLeft, Magnet, Move, Play, Redo2, RotateCw, Trash2, Undo2 } from "lucide-react";
+import { Magnet, Move, Play, Redo2, RotateCw, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { NestingCanvas } from "@/components/cnc/NestingCanvas";
@@ -9,7 +9,6 @@ import { lazy, Suspense } from "react";
 import type { View3DStyle } from "@/components/cnc/Nesting3DViewer";
 const Nesting3DViewer = lazy(() => import("@/components/cnc/Nesting3DViewer").then((m) => ({ default: m.Nesting3DViewer })));
 import { OffcutsPanel, toNestingOffcuts, useOffcuts } from "@/components/cnc/OffcutsPanel";
-import { fmt, round } from "@/lib/cnc/geometry";
 import { openPieceEditor, useCnc } from "@/lib/cnc/store";
 import { cncSettingsOf } from "@/lib/cnc/cnc/cnc-exporter";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
@@ -64,14 +63,13 @@ function NestingPage() {
     undo,
     redo,
     validation,
+    setProject,
   } = useCnc();
-  const quality = project.settings.nestingQuality ?? "advanced";
   const [sheetIdx, setSheetIdx] = useState(0);
   const [focusRequest, setFocusRequest] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ stage: string; pct: number } | null>(null);
   const [collisionOn, setCollisionOn] = useState(true);
-  const [moveTarget, setMoveTarget] = useState<number | null>(null);
   const [useStock, setUseStock] = useState(true);
   const offcuts = useOffcuts();
   const [mode3d, setMode3d] = useState(false);
@@ -205,84 +203,7 @@ function NestingPage() {
         </section>
 
         <aside className="nesting-side min-w-0 space-y-3 overflow-y-auto pl-1" aria-label="Configurações do nesting">
-            <section className="border-b border-border pb-3">
-              <h2 className="tech-label mb-2">Peça selecionada</h2>
-              {selectedItem && selectedPiece ? (
-                <>
-                  <dl className="num space-y-1 text-sm">
-                    <Row k="Código" v={`${selectedItem.code} (${selectedItem.copyIndex})`} />
-                    <Row k="Dimensão" v={`${fmt(selectedItem.width)} × ${fmt(selectedItem.height)} mm`} />
-                    <Row k="Posição" v={`X ${fmt(selectedItem.x)} / Y ${fmt(selectedItem.y)}`} />
-                    <Row k="Rotação" v={`${selectedItem.rotation}°`} />
-                    <Row k="Veio" v={effectiveGrainAxis(selectedPiece, project.settings) ?? "Sem restrição"} />
-                    <Row k="Operações" v={String(selectedPiece.operations.length)} />
-                  </dl>
-                  {selectedPiece.rotationLocked && (
-                    <p className="mt-2 text-xs text-warning">Rotação bloqueada nesta peça.</p>
-                  )}
-                  {!selectedPiece.rotationLocked &&
-                    (effectiveGrainAxis(selectedPiece, project.settings) !== null) && (
-                      <p className="mt-2 text-xs text-muted-foreground">Veio travado no eixo Y; somente giro de 180°.</p>
-                    )}
-                </>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Clique em uma peça no visualizador. Arraste para reposicionar (colisões são bloqueadas).
-                </p>
-              )}
-            </section>
-          <section className="border-b border-border pb-3" aria-label="Mover peça para outra chapa">
-            <h2 className="tech-label mb-2 flex items-center gap-2"><ArrowRightLeft className="size-4" /> Mover peça para outra chapa</h2>
-            {selectedItem && nesting && sheet ? <>
-              <p className="num mb-2 text-xs text-muted-foreground">{selectedItem.code} · {sheetName(sheet)}</p>
-              {(() => {
-                const targets = nesting.sheets.filter((s) =>
-                  s.index !== sheet.index &&
-                  (s.thickness ?? null) === (sheet.thickness ?? null) &&
-                  (s.material ?? "").trim().toLowerCase() === (sheet.material ?? "").trim().toLowerCase(),
-                );
-                return (
-                  <div>
-                  <div className="flex gap-2">
-                    <select
-                      aria-label="Chapa de destino"
-                      value={moveTarget !== null && targets.some((s) => s.index === moveTarget) ? moveTarget : ""}
-                      onChange={(e) => setMoveTarget(e.target.value ? Number(e.target.value) : null)}
-                      className="num min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 text-xs"
-                    >
-                      <option value="">Chapa de destino…</option>
-                      {targets.map((s) => <option key={s.index} value={s.index}>{sheetName(s)} · {round(s.utilization, 1)}%</option>)}
-                    </select>
-                    <Button variant="outline" size="sm"
-                      disabled={moveTarget === null || !targets.some((s) => s.index === moveTarget)}
-                      onClick={() => {
-                        if (moveTarget === null) return;
-                        const err = movePlacedToSheet(selectedItem.instanceId, moveTarget, !collisionOn);
-                        if (err) { toast.error(err); return; }
-                        const target = nesting.sheets.find((s) => s.index === moveTarget);
-                        toast.success(`${selectedItem.code} movida para ${target ? sheetName(target) : "a chapa selecionada"}.`);
-                        const idx = nesting.sheets.findIndex((s) => s.index === moveTarget);
-                         if (idx >= 0) { setSheetIdx(idx); setFocusRequest((n) => n + 1); }
-                        setMoveTarget(null);
-                      }}
-                    ><ArrowRightLeft className="size-3.5" /> Mover</Button>
-                  </div>
-                  {!targets.length && <p className="mt-2 text-xs text-muted-foreground">Nenhuma outra chapa com o mesmo material e espessura.</p>}
-                  </div>
-                );
-              })()}
-            </> : <div className="space-y-2"><Button variant="outline" size="sm" disabled className="w-full"><ArrowRightLeft className="size-3.5" /> Mover</Button><p className="text-xs text-muted-foreground">Selecione uma peça na chapa para movê-la.</p></div>}
-          </section>
           <section className="border-b border-border pb-3">
-            <h2 className="tech-label mb-3">Configurações do nesting</h2>
-            <label className="mt-3 block text-xs text-muted-foreground">Qualidade do nesting
-              <select aria-label="Qualidade do nesting" value={quality}
-                onChange={(e) => setProject({ ...project, settings: { ...project.settings, nestingQuality: e.target.value as "fast" | "advanced" } })}
-                className="mt-1 w-full rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground">
-                <option value="advanced">Avançado — mais aproveitamento (até ~6 s)</option>
-                <option value="fast">Rápido</option>
-              </select>
-            </label>
             <label className="mt-3 block text-xs text-muted-foreground">Ponto zero da chapa
               <select aria-label="Ponto zero da chapa" value={project.settings.cnc?.sheetOrigin ?? "bl"}
                 onChange={(e) => {
@@ -323,11 +244,3 @@ function NestingPage() {
   );
 }
 
-function Row({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="flex justify-between gap-2">
-      <dt className="text-muted-foreground">{k}</dt>
-      <dd>{v}</dd>
-    </div>
-  );
-}
