@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { useCnc } from "@/lib/cnc/store";
-import { materialBaseName, materialKey } from "@/lib/cnc/material-textures";
+import { importerFolderForFile, materialBaseName, materialKey, TEXTURE_FOLDERS, type TextureFolderId } from "@/lib/cnc/material-textures";
 
 export const Route = createFileRoute("/_authenticated/texturas")({
   head: () => ({
