@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Palette, Pencil, Trash2, Upload } from "lucide-react";
+import { Check, FolderOpen, Palette, Pencil, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { PageHeader } from "@/components/cnc/AppShell";
@@ -237,6 +237,8 @@ function TexturasPage() {
               </div>
             ))}
           </div>
+          </section>
+          ))}
         </section>
         <aside className="space-y-3 rounded-md border border-border bg-card p-3">
           <h2 className="flex items-center gap-2 text-sm font-semibold"><Palette className="size-4" /> {editing ? "Editar textura" : "Nova textura"}</h2>
