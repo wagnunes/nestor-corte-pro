@@ -5,6 +5,7 @@ import { useCnc } from "@/lib/cnc/store";
 import { generatePieceDxf } from "@/lib/cnc/dxf";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { fmt } from "@/lib/cnc/geometry";
+import { switchF4gContourRole } from "@/lib/cnc/f4g-manual-contour";
 import {
   BandingRotationPanel,
   HingePanel,
@@ -101,6 +102,18 @@ function PieceEditorPage() {
             selectedOperationId={highlightedOperationId}
             onSelectOperation={(opId) => setSelectedOperationId((current) => current === opId ? null : opId)}
             onUpdate={(opId, patch) => updateOperation(piece.id, opId, patch)}
+            onSwitchContourRole={(opId, role) => {
+              if (!window.confirm(role === "OUTER_CUT"
+                ? "Usar este percurso como perfil externo da peça? O nesting será desatualizado e deverá ser recalculado. Confirme a geometria e a compensação antes de fabricar."
+                : "Restaurar este percurso como corte interno e recuperar o contorno anterior?")) return;
+              try {
+                const patch = switchF4gContourRole(piece, opId, role);
+                updatePiece(piece.id, patch);
+                toast.success(`Contorno alterado para ${role}. Revise o plano e o TAP antes da fabricação.`);
+              } catch (e) {
+                toast.error(e instanceof Error ? e.message : "Não foi possível converter o contorno.");
+              }
+            }}
             onAdd={(op, scope) => addOperationToMatchingPieces(piece.id, op, scope)}
             onRemove={(opId) => {
               if (selectedOperationId === opId) setSelectedOperationId(null);

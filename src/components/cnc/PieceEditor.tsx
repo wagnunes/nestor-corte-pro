@@ -555,6 +555,7 @@ export function OperationsPanel({
   onUpdate,
   onAdd,
   onRemove,
+  onSwitchContourRole,
 }: {
   piece: Piece;
   pieces: Piece[];
@@ -563,6 +564,7 @@ export function OperationsPanel({
   onUpdate: (opId: string, patch: Partial<CNCOperation>) => void;
   onAdd: (op: CNCOperation, scope: OperationApplyScope) => void;
   onRemove: (opId: string) => void;
+  onSwitchContourRole: (opId: string, role: "INNER_CUT" | "OUTER_CUT") => void;
 }) {
   const recognizedKind = detectHardwareKind(piece);
   const [hardwareOpen, setHardwareOpen] = useState(false);
@@ -857,6 +859,18 @@ export function OperationsPanel({
                 </button>
               </div>
             </div>
+            {op.metadata?.source === "f4g" && (op.type === "INNER_CUT" || (op.type === "OUTER_CUT" && op.metadata?.manualOuter === true)) && (
+              <label className="mb-2 block text-xs">
+                <span className="tech-label">Tipo de contorno (F4G)</span>
+                <select aria-label={`Tipo de contorno da operação ${op.id}`} value={op.type}
+                  onChange={(e) => onSwitchContourRole(op.id, e.target.value as "INNER_CUT" | "OUTER_CUT")}
+                  className="mt-1 w-full rounded border border-input bg-background p-1.5">
+                  <option value="INNER_CUT">INNER_CUT — corte interno</option>
+                  <option value="OUTER_CUT">OUTER_CUT — perfil externo da peça</option>
+                </select>
+                <span className="mt-1 block text-muted-foreground">O contorno externo substitui o corte automático, sem duplicar a trajetória.</span>
+              </label>
+            )}
             <div className="grid grid-cols-3 gap-1.5">
               {(["x", "y", "width", "height", "diameter", "depth"] as const).map((f) => (
                 <label key={f} className="block">
