@@ -204,8 +204,14 @@ function TexturasPage() {
           {isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
           {error && <p className="text-sm text-critical">Erro ao carregar: {(error as Error).message}</p>}
           {!isLoading && !filtered.length && <p className="text-sm text-muted-foreground">Nenhuma textura cadastrada.</p>}
+          {grouped.map((g) => (
+          <section key={g.id} className="space-y-2">
+            <h3 className="flex items-center gap-2 border-b border-border pb-1 text-sm font-semibold">
+              <FolderOpen className="size-4 text-muted-foreground" /> {g.label}
+              <span className="num text-xs font-normal text-muted-foreground">{g.items.length}</span>
+            </h3>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
-            {filtered.map((r) => (
+            {g.items.map((r) => (
               <div key={r.id} className="overflow-hidden rounded-md border border-border bg-background">
                 <div
                   className="h-28 w-full bg-cover bg-center"
