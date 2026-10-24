@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Palette, Pencil, Trash2, Upload } from "lucide-react";
+import { Check, FolderOpen, Palette, Pencil, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { PageHeader } from "@/components/cnc/AppShell";
@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { useCnc } from "@/lib/cnc/store";
-import { materialBaseName, materialKey } from "@/lib/cnc/material-textures";
+import { importerFolderForFile, materialBaseName, materialKey, TEXTURE_FOLDERS, type TextureFolderId } from "@/lib/cnc/material-textures";
 
 export const Route = createFileRoute("/_authenticated/texturas")({
   head: () => ({
@@ -86,15 +86,19 @@ function TexturasPage() {
   const [cat, setCat] = useState("todas");
 
   const projectMaterials = useMemo(() => {
-    const names = new Map<string, string>();
+    const names = new Map<string, { name: string; folder: TextureFolderId }>();
     for (const p of pieces) {
       const base = materialBaseName(p.material ?? "");
       if (!base || /^n[aã]o informado$/i.test(base)) continue;
       const key = materialKey(base);
-      if (!names.has(key)) names.set(key, base);
+      const folder = importerFolderForFile(p.origin?.file);
+      const prev = names.get(key);
+      if (!prev || (prev.folder === "outras" && folder !== "outras")) names.set(key, { name: base, folder });
     }
     const textureKeys = new Set(data.map((t) => materialKey(t.name)));
-    return [...names.entries()].map(([key, name]) => ({ name, has: textureKeys.has(key) })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    return [...names.values()]
+      .map((m) => ({ ...m, has: textureKeys.has(materialKey(m.name)) }))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   }, [pieces, data]);
 
   const resetForm = () => { setForm(EMPTY); setFile(null); setEditing(null); };
@@ -166,6 +170,20 @@ function TexturasPage() {
     );
   }, [data, search, cat]);
 
+  /** Texturas agrupadas na pasta do importador que trouxe o material do projeto aberto. */
+  const grouped = useMemo(() => {
+    const folderOf = new Map<string, TextureFolderId>();
+    for (const m of projectMaterials) folderOf.set(materialKey(m.name), m.folder);
+    const groups = new Map<TextureFolderId, TextureRow[]>();
+    for (const t of filtered) {
+      const folder = folderOf.get(materialKey(t.name)) ?? "outras";
+      const list = groups.get(folder);
+      if (list) list.push(t);
+      else groups.set(folder, [t]);
+    }
+    return TEXTURE_FOLDERS.map((f) => ({ ...f, items: groups.get(f.id) ?? [] })).filter((f) => f.items.length > 0);
+  }, [filtered, projectMaterials]);
+
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
   const selectCls = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
@@ -186,8 +204,14 @@ function TexturasPage() {
           {isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
           {error && <p className="text-sm text-critical">Erro ao carregar: {(error as Error).message}</p>}
           {!isLoading && !filtered.length && <p className="text-sm text-muted-foreground">Nenhuma textura cadastrada.</p>}
+          {grouped.map((g) => (
+          <section key={g.id} className="space-y-2">
+            <h3 className="flex items-center gap-2 border-b border-border pb-1 text-sm font-semibold">
+              <FolderOpen className="size-4 text-muted-foreground" /> {g.label}
+              <span className="num text-xs font-normal text-muted-foreground">{g.items.length}</span>
+            </h3>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
-            {filtered.map((r) => (
+            {g.items.map((r) => (
               <div key={r.id} className="overflow-hidden rounded-md border border-border bg-background">
                 <div
                   className="h-28 w-full bg-cover bg-center"
@@ -213,6 +237,8 @@ function TexturasPage() {
               </div>
             ))}
           </div>
+          </section>
+          ))}
         </section>
         <aside className="space-y-3 rounded-md border border-border bg-card p-3">
           <h2 className="flex items-center gap-2 text-sm font-semibold"><Palette className="size-4" /> {editing ? "Editar textura" : "Nova textura"}</h2>
@@ -238,7 +264,10 @@ function TexturasPage() {
               <li key={m.name}><button type="button" onClick={() => setForm((f) => ({ ...f, name: m.name }))}
                 className="flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs hover:bg-secondary">
                 <span className="truncate">{m.name}</span>
-                {m.has ? <span className="flex items-center gap-1 text-nestor-green"><Check className="size-3" /> com textura</span> : <span className="text-muted-foreground">sem textura</span>}
+                <span className="flex shrink-0 items-center gap-1 text-muted-foreground">
+                  <FolderOpen className="size-3" /> {TEXTURE_FOLDERS.find((f) => f.id === m.folder)?.label}
+                </span>
+                {m.has ? <span className="flex shrink-0 items-center gap-1 text-nestor-green"><Check className="size-3" /> com textura</span> : <span className="shrink-0 text-muted-foreground">sem textura</span>}
               </button></li>))}</ul>
           </div>
         </aside>
