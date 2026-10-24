@@ -19,6 +19,30 @@ export function materialKey(name: string): string {
   return materialBaseName(name.normalize("NFD").replace(/[\u0300-\u036f]/g, "")).toLocaleLowerCase("pt-BR");
 }
 
+/** Pastas da biblioteca de texturas, uma por importador. */
+export const TEXTURE_FOLDERS = [
+  { id: "f4g", label: "Felder F4G" },
+  { id: "rhex", label: "SMART / Gabster (.rhex)" },
+  { id: "json", label: "JSON padrão" },
+  { id: "csv", label: "Planilha CSV" },
+  { id: "dxf", label: "DXF" },
+  { id: "pdf", label: "PDF / Promob" },
+  { id: "outras", label: "Outras texturas" },
+] as const;
+export type TextureFolderId = (typeof TEXTURE_FOLDERS)[number]["id"];
+
+/** Pasta do importador a partir do arquivo de origem da peça (extensão). */
+export function importerFolderForFile(file: string | null | undefined): TextureFolderId {
+  const f = (file ?? "").toLowerCase();
+  if (/\.f4g$/.test(f) || /\.(xls|xlsx|tsv)$/.test(f)) return "f4g";
+  if (/\.rhex$/.test(f)) return "rhex";
+  if (/\.json$/.test(f)) return "json";
+  if (/\.(csv|txt)$/.test(f)) return "csv";
+  if (/\.dxf$/.test(f)) return "dxf";
+  if (/\.pdf$/.test(f)) return "pdf";
+  return "outras";
+}
+
 export async function fetchNestingTextures(): Promise<MaterialTexture[]> {
   const data: { id: string; name: string; color_hex: string; texture_path: string | null; grain_direction: string }[] = [];
   for (let offset = 0; ; offset += 500) {
