@@ -86,15 +86,19 @@ function TexturasPage() {
   const [cat, setCat] = useState("todas");
 
   const projectMaterials = useMemo(() => {
-    const names = new Map<string, string>();
+    const names = new Map<string, { name: string; folder: TextureFolderId }>();
     for (const p of pieces) {
       const base = materialBaseName(p.material ?? "");
       if (!base || /^n[aã]o informado$/i.test(base)) continue;
       const key = materialKey(base);
-      if (!names.has(key)) names.set(key, base);
+      const folder = importerFolderForFile(p.origin?.file);
+      const prev = names.get(key);
+      if (!prev || (prev.folder === "outras" && folder !== "outras")) names.set(key, { name: base, folder });
     }
     const textureKeys = new Set(data.map((t) => materialKey(t.name)));
-    return [...names.entries()].map(([key, name]) => ({ name, has: textureKeys.has(key) })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    return [...names.values()]
+      .map((m) => ({ ...m, has: textureKeys.has(materialKey(m.name)) }))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   }, [pieces, data]);
 
   const resetForm = () => { setForm(EMPTY); setFile(null); setEditing(null); };
@@ -165,6 +169,20 @@ function TexturasPage() {
         (!q || r.name.toLowerCase().includes(q) || (r.brand ?? "").toLowerCase().includes(q)),
     );
   }, [data, search, cat]);
+
+  /** Texturas agrupadas na pasta do importador que trouxe o material do projeto aberto. */
+  const grouped = useMemo(() => {
+    const folderOf = new Map<string, TextureFolderId>();
+    for (const m of projectMaterials) folderOf.set(materialKey(m.name), m.folder);
+    const groups = new Map<TextureFolderId, TextureRow[]>();
+    for (const t of filtered) {
+      const folder = folderOf.get(materialKey(t.name)) ?? "outras";
+      const list = groups.get(folder);
+      if (list) list.push(t);
+      else groups.set(folder, [t]);
+    }
+    return TEXTURE_FOLDERS.map((f) => ({ ...f, items: groups.get(f.id) ?? [] })).filter((f) => f.items.length > 0);
+  }, [filtered, projectMaterials]);
 
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
