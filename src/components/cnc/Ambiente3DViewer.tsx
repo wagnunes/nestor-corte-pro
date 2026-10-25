@@ -18,6 +18,9 @@ interface Props {
   selected: number;
   hidden: Set<number>;
   activeModule: string;
+  /** Modo de destaque da etiqueta no link compartilhado. */
+  dimOtherModules?: boolean;
+  pulseSelected?: boolean;
   explode: number; // 0..1
   xray: boolean;
   /** Sombras projetadas (apenas desktop). */
@@ -93,6 +96,7 @@ export function Ambiente3DViewer(props: Props) {
   propsRef.current = props;
   const cam = useRef({ yaw: -0.6, pitch: 0.45, dist: 4000, target: [0, 0, 0] as number[], panX: 0, panY: 0 });
   const renderRef = useRef<() => void>(() => {});
+  const pulsePhase = useRef(0);
   const pickRef = useRef<(x: number, y: number) => number>(() => -1);
 
   const clampDistance = (distance: number) => Math.max(bounds.radius * 0.12, Math.min(bounds.radius * 14, distance));
@@ -275,10 +279,12 @@ export function Ambiente3DViewer(props: Props) {
           vs = vs.map((v) => v.map((x, k) => x + off[k]) as [number, number, number]);
         }
         const sel = i === P.selected;
+        const faded = !pickMode && P.dimOtherModules && P.selected >= 0 &&
+          (part.moduleId || "Sem módulo") !== (P.parts[P.selected]?.moduleId || "Sem módulo");
         let rgb: number[];
         if (pickMode) rgb = [((i + 1) & 255), ((i + 1) >> 8) & 255, ((i + 1) >> 16) & 255].map((x) => x / 255);
-        else rgb = (sel ? [59, 130, 246] : P.colorMode === "piece" && part.kind !== "parede" ? pieceColor(i) : part.color).map((x) => x / 255);
-        const alpha = pickMode || !P.xray || sel ? 1 : 0.14;
+        else rgb = (sel ? (P.pulseSelected ? [40 + 85 * pulsePhase.current, 125 + 100 * pulsePhase.current, 246] : [59, 130, 246]) : P.colorMode === "piece" && part.kind !== "parede" ? pieceColor(i) : part.color).map((x) => x / 255);
+        const alpha = pickMode || sel ? 1 : faded ? 0.16 : P.xray ? 0.14 : 1;
         const batches = alpha < 1 ? trans : solid;
         const thinAxis = part.size.indexOf(Math.min(...part.size));
         if (part.shape) {
@@ -540,7 +546,20 @@ export function Ambiente3DViewer(props: Props) {
     renderRef.current();
   }, [props.viewAction?.key]);
 
-  useEffect(() => { renderRef.current(); }, [props.selected, props.hidden, props.activeModule, props.explode, props.xray, props.shadows, props.colorMode, props.parts, props.calibrations]);
+  useEffect(() => {
+    if (!props.pulseSelected || props.selected < 0) { pulsePhase.current = 0; renderRef.current(); return; }
+    let frame = 0;
+    let raf = 0;
+    const animate = (now: number) => {
+      pulsePhase.current = (1 + Math.sin(now * 0.005)) / 2;
+      // Limita a atualização a ~20 FPS para evitar gasto excessivo no celular.
+      if (now - frame >= 50) { frame = now; renderRef.current(); }
+      raf = requestAnimationFrame(animate);
+    };
+    raf = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(raf);
+  }, [props.pulseSelected, props.selected]);
+  useEffect(() => { renderRef.current(); }, [props.selected, props.hidden, props.activeModule, props.dimOtherModules, props.explode, props.xray, props.shadows, props.colorMode, props.parts, props.calibrations]);
 
   return <canvas ref={canvasRef} className="viewer-3d h-full w-full touch-none cursor-grab" aria-label="Visualização 3D do ambiente" />;
 }
