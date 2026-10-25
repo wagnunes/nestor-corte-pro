@@ -5,6 +5,7 @@ import { detectOffcuts } from "../offcuts";
 import { decodePoints } from "../geometry";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
 import { sheetName } from "../sheet-naming";
+import { sheetCommonLines } from "../common-line";
 import { circlePath, lineMarkPath, offsetClearPaths, polygonOffsetPath, rectClearPaths, rectOutsidePath } from "./geometry-parser";
 import { ToolManager, autoToolForLayer, resolveHole35Tool } from "./tool-manager";
 import type { CncIssue, CncOpKind, CncOperation, CncSettings, Pt } from "./types";
@@ -73,6 +74,11 @@ export function mapSheetOperations(
   const innerOffset = Number.isFinite(cnc.innerCutOffset) && cnc.innerCutOffset > 0 ? cnc.innerCutOffset : 3;
 
   let seq = 0;
+  // Linha única: lados compartilhados por instância (R/T/L/B).
+  const commonLines = sheetCommonLines(sheet, byId, cnc);
+  const sharedSides = new Map<string, Set<Side>>();
+  const addSide = (id: string, side: Side) => { const set = sharedSides.get(id) ?? new Set<Side>(); set.add(side); sharedSides.set(id, set); };
+  for (const c of commonLines) { addSide(c.a, c.axis === "X" ? "R" : "T"); addSide(c.b, c.axis === "X" ? "L" : "B"); }
 
   const push = (
     kind: CncOpKind,
@@ -257,9 +263,12 @@ export function mapSheetOperations(
         const path = polygonOffsetPath(contour.map((p) => map(p.x, p.y)), toolD / 2, true);
         return path ? { diameter: null, paths: [path] } : "contorno inválido.";
       }
+      const skip = sharedSides.get(placed.instanceId);
       return {
         diameter: null,
-        paths: [rectOutsidePath(placed.x, placed.y, placed.x + placed.width, placed.y + placed.height, toolD / 2)],
+        paths: skip?.size
+          ? rectOpenPaths(placed.x, placed.y, placed.x + placed.width, placed.y + placed.height, toolD / 2, skip)
+          : [rectOutsidePath(placed.x, placed.y, placed.x + placed.width, placed.y + placed.height, toolD / 2)],
       };
     }, true);
     const last = ops[ops.length - 1];
@@ -269,6 +278,22 @@ export function mapSheetOperations(
       const skin = cnc.onionSkin ?? 1;
       if ((cnc.smallPieceTwoPass ?? true) && skin > last.zCut + 1e-6 && skin < surfaceZ - 1e-6) last.levels = [skin, last.zCut];
     }
+  }
+
+  // Divisórias compartilhadas: uma passada no centro do espaço (= diâmetro da fresa), cobrindo os cantos.
+  for (const c of commonLines) {
+    const placed = sheet.items.find((i) => i.instanceId === c.a);
+    const piece = placed ? byId.get(placed.pieceId) : undefined;
+    if (!placed || !piece) continue;
+    const before = ops.length;
+    push("OUTER_CUT", placed, piece, null, throughCutDepth(piece, settings), (toolD) => {
+      const r = toolD / 2;
+      const a = c.axis === "X" ? { x: c.at, y: c.from - r } : { x: c.from - r, y: c.at };
+      const b = c.axis === "X" ? { x: c.at, y: c.to + r } : { x: c.to + r, y: c.at };
+      return { diameter: null, paths: [{ start: a, segs: [{ kind: "line" as const, x: b.x, y: b.y }], closed: false }] };
+    }, true);
+    const op = ops[before];
+    if (op) { op.commonLine = true; op.instanceId = `linha-${c.a}-${c.b}`; op.pieceCode = `${piece.code} | ${sheet.items.find((i) => i.instanceId === c.b)?.code ?? ""}`; }
   }
 
   // Sobras detectadas: contorno retangular na camada 13_SOBRA, corte passante pelo lado de fora.
@@ -305,4 +330,29 @@ function polygonPath(points: Pt[]) {
     segs: [...points.slice(1), points[0]!].map((p) => ({ kind: "line" as const, x: p.x, y: p.y })),
     closed: true,
   };
+}
+
+type Side = "R" | "T" | "L" | "B";
+
+/** Contorno retangular compensado sem os lados compartilhados (já cortados pela linha única). */
+export function rectOpenPaths(x0: number, y0: number, x1: number, y1: number, r: number, skip: Set<Side>) {
+  const c = [
+    { x: x1 + r, y: y0 - r }, // BR
+    { x: x1 + r, y: y1 + r }, // TR
+    { x: x0 - r, y: y1 + r }, // TL
+    { x: x0 - r, y: y0 - r }, // BL
+  ];
+  const sides: Side[] = ["R", "T", "L", "B"]; // lado i vai de c[i] a c[i+1] (CCW)
+  const firstSkip = sides.findIndex((sd) => skip.has(sd));
+  const out: { start: Pt; segs: { kind: "line"; x: number; y: number }[]; closed: boolean }[] = [];
+  let cur: { start: Pt; segs: { kind: "line"; x: number; y: number }[]; closed: boolean } | null = null;
+  for (let k = 1; k <= 4; k++) {
+    const i = (firstSkip + k) % 4;
+    if (skip.has(sides[i]!)) { if (cur) out.push(cur); cur = null; continue; }
+    const a = c[i]!, b = c[(i + 1) % 4]!;
+    if (!cur) cur = { start: { ...a }, segs: [], closed: false };
+    cur.segs.push({ kind: "line", x: b.x, y: b.y });
+  }
+  if (cur) out.push(cur);
+  return out;
 }
