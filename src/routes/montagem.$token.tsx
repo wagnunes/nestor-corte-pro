@@ -37,6 +37,8 @@ function MontagemPage() {
   const [msg, setMsg] = useState("");
   const [xray, setXray] = useState(false);
   const [showWalls, setShowWalls] = useState(true);
+  const [scanFocus, setScanFocus] = useState(false);
+  const [soloModule, setSoloModule] = useState(false);
 
   useEffect(() => {
     if (!/^[0-9a-f-]{36}$/i.test(token)) { setError("Link inválido."); return; }
@@ -51,12 +53,12 @@ function MontagemPage() {
   const sel = selected >= 0 ? parts[selected] : null;
   const walls = useMemo(() => wallIndices(parts), [parts]);
   const viewerHidden = useMemo(() => new Set(showWalls ? [] : walls), [walls, showWalls]);
-  const pickPart = (i: number) => { if (i < 0 || parts[i]?.kind !== "parede") setSelected(i); };
+  const pickPart = (i: number) => { if (i < 0 || parts[i]?.kind !== "parede") { setSelected(i); setScanFocus(false); setSoloModule(false); } };
 
   function locate(code: string) {
     const i = findPartByCode(parts, code);
     if (i < 0) { setMsg(`Peça "${code}" não pertence a este ambiente.`); return; }
-    setSelected(i); setMsg("");
+    setSelected(i); setScanFocus(true); setSoloModule(false); setMsg("");
   }
 
   if (error) return <div className="flex min-h-dvh items-center justify-center p-6 text-center text-muted-foreground">{error}</div>;
@@ -76,13 +78,13 @@ function MontagemPage() {
           <Button size="sm" variant="outline" aria-pressed={xray} onClick={() => setXray((v) => !v)}>
             {xray ? <EyeOff className="mr-1 h-4 w-4" /> : <Eye className="mr-1 h-4 w-4" />}Raio-X
           </Button>
-          <Button size="sm" variant="outline" onClick={() => { setSelected(-1); setResetKey((k) => k + 1); }}>
+          <Button size="sm" variant="outline" onClick={() => { setSelected(-1); setScanFocus(false); setSoloModule(false); setResetKey((k) => k + 1); }}>
             <Maximize2 className="mr-1 h-4 w-4" />Tudo
           </Button>
         </div>
       </header>
       <div className="relative min-h-[42dvh] flex-1 sm:min-h-0">
-        <Ambiente3DViewer parts={parts} textures={scene.textures} calibrations={sanitizeCalibrations(scene.calibrations)} materialNames={scene.materialNames} selected={selected} hidden={viewerHidden} activeModule="" explode={explode} xray={xray} colorMode="material" resetKey={resetKey} onSelect={pickPart} />
+        <Ambiente3DViewer parts={parts} textures={scene.textures} calibrations={sanitizeCalibrations(scene.calibrations)} materialNames={scene.materialNames} selected={selected} hidden={viewerHidden} activeModule={soloModule && sel ? (sel.moduleId || "Sem módulo") : ""} dimOtherModules={scanFocus && !soloModule && !!sel} pulseSelected={scanFocus} explode={explode} xray={xray} colorMode="material" resetKey={resetKey} onSelect={pickPart} />
         {scan && (
           <div className="absolute left-3 top-3 z-20 w-40 rounded border border-border bg-card p-2 shadow-lg landscape:w-32" aria-label="Leitura contínua de etiquetas">
             <div className="mb-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 text-xs font-semibold">
@@ -94,6 +96,12 @@ function MontagemPage() {
         )}
       </div>
       <footer className="max-h-[38dvh] shrink-0 space-y-2 overflow-y-auto border-t border-border px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 landscape:max-h-[46dvh]">
+        {scanFocus && sel && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Visualização do módulo escaneado">
+            <Button size="sm" variant={soloModule ? "default" : "outline"} onClick={() => setSoloModule(true)} aria-pressed={soloModule}>Ver só este módulo</Button>
+            <Button size="sm" variant="outline" onClick={() => { setSoloModule(false); setScanFocus(false); }}>Voltar ao conjunto</Button>
+          </div>
+        )}
         {msg && <p className="text-sm text-destructive">{msg}</p>}
         {sel ? (
           <div className="text-sm">
