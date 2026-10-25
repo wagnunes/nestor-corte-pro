@@ -890,6 +890,23 @@ function CncPage() {
           );
         })()}
 
+        <SectionCard icon={<Ruler className="size-4" />} title="Corte por linha única">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={!!cnc.commonLineEnabled} onChange={(e) => save({ commonLineEnabled: e.target.checked })} />
+            Ativar corte por linha única entre peças grandes
+          </label>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <Field label="Área mínima de cada peça (mm²)">
+              <input type="number" min={1} step={10000} className="w-full rounded border border-input bg-card px-2 py-1 text-sm"
+                value={cnc.commonLineMinArea ?? 350000}
+                onChange={(e) => { const v = Number(e.target.value); if (v > 0) save({ commonLineMinArea: v }); }} />
+            </Field>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Peças retangulares com aresta igual ficam afastadas só pelo diâmetro da fresa de corte; a divisória é cortada uma vez, antes dos contornos. Reprocesse o nesting após alterar. Recomendado com fresa de compressão.</p>
+        </SectionCard>
+
+
+
         <SectionCard icon={<Layers className="size-4" />} title="Padrão por tipo de operação">
           <details className="rounded border border-border bg-secondary/40 p-3">
             <summary className="cursor-pointer text-xs font-medium">Mostrar padrões por operação (fallback)</summary>

@@ -2,6 +2,7 @@ import { EPS } from "./geometry";
 import { sheetName } from "./sheet-naming";
 import type { Issue, NestingResult, PlacedPiece, Severity, SheetSpec, ValidationStatus } from "./types";
 import type { Piece, ProjectSettings } from "./types";
+import { sheetCommonLines } from "./common-line";
 import { shapesClear, shapeWithinSheet } from "./nesting-shapes";
 
 export const REQUIRED_GAP_MM = 7;
@@ -72,11 +73,13 @@ export function validateNestingClearances(
         }
       }
 
+      const common = new Set(sheetCommonLines(sheet, byId, settings?.cnc).map((c) => `${c.a}|${c.b}`));
       for (let i = 0; i < sheet.items.length; i++) {
         for (let j = i + 1; j < sheet.items.length; j++) {
           const a = sheet.items[i];
           const b = sheet.items[j];
           if (!a || !b) continue;
+          if (common.has(`${a.instanceId}|${b.instanceId}`) || common.has(`${b.instanceId}|${a.instanceId}`)) continue;
           const pa = byId.get(a.pieceId), pb = byId.get(b.pieceId);
           if (pa && pb && settings
             ? shapesClear(a, pa, b, pb, settings, REQUIRED_GAP_MM - EPS)

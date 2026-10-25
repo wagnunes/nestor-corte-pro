@@ -1,3 +1,4 @@
+import { compactCommonLines } from "./common-line";
 /**
  * nestingService — nesting por MaxRects (Best Short Side Fit) com suporte a
  * veio, rotação restrita, margem e GAP. Arquitetura preparada para substituição
@@ -701,7 +702,7 @@ function runNestingGroup(
   const nested: NestedSheet[] = [
     ...offcutSheets.map((o) => toSheet(o.s, o.offcut.width, o.offcut.height, o.offcut.id)),
     ...sheetsOut.map((s) => toSheet(s, sheet.width, sheet.height)),
-  ].map((s, i) => ({ ...s, index: i + 1, materialIndex: i + 1 }));
+  ].map((s, i) => compactCommonLines({ ...s, index: i + 1, materialIndex: i + 1 }, byId, settings));
 
   return {
     sheets: nested,

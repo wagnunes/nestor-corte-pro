@@ -99,6 +99,10 @@ export interface CncSettings {
   thickCutMinThickness?: number;
   /** Ponto zero da chapa no .TAP e nas leituras de tela; ausente = inferior esquerdo. */
   sheetOrigin?: SheetOrigin;
+  /** Corte por linha única entre peças grandes retangulares (padrão desligado). */
+  commonLineEnabled?: boolean;
+  /** Área mínima (mm²) de cada peça para compartilhar aresta; ausente = 350.000. */
+  commonLineMinArea?: number;
   author: string;
 }
 
@@ -169,6 +173,8 @@ export interface CncOperation {
   nominalPaths?: CncPath[];
   /** Peça pequena (corte externo em duas passagens). */
   small?: boolean;
+  /** Divisória compartilhada (linha única): usinada antes dos contornos externos. */
+  commonLine?: boolean;
   /** Níveis Z explícitos de usinagem (sobrepõem passDepth). */
   levels?: number[];
 }

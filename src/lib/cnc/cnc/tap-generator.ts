@@ -99,13 +99,16 @@ export function orderOperations(ops: CncOperation[]): CncOperation[] {
     return out;
   };
   const inner = byGroup(ops.filter((o) => o.kind !== "OUTER_CUT"), null);
+  // Linha única: divisórias compartilhadas antes de qualquer contorno externo (bloco preso pelo vácuo).
+  const commons = byGroup(ops.filter((o) => o.kind === "OUTER_CUT" && o.commonLine), inner.length ? inner[inner.length - 1]!.tool : null);
+  inner.push(...commons);
   const lastTool = inner.length ? inner[inner.length - 1]!.tool : null;
   // Corte externo por fixação/vácuo: peças pequenas (duas passadas) primeiro,
   // depois peças críticas (área ≤ 0,15 m² ou menor lado ≤ 200 mm) enquanto a
   // chapa ainda veda a mesa, e por fim as grandes, estáveis pela área de contato.
-  const small = byGroup(ops.filter((o) => o.kind === "OUTER_CUT" && o.small), lastTool);
+  const small = byGroup(ops.filter((o) => o.kind === "OUTER_CUT" && !o.commonLine && o.small), lastTool);
   const smallTool = small.length ? small[small.length - 1]!.tool : lastTool;
-  const rest = ops.filter((o) => o.kind === "OUTER_CUT" && !o.small);
+  const rest = ops.filter((o) => o.kind === "OUTER_CUT" && !o.commonLine && !o.small);
   const critical = byGroup(rest.filter(isVacuumCritical), smallTool);
   const critTool = critical.length ? critical[critical.length - 1]!.tool : smallTool;
   return [...inner, ...small, ...critical, ...byGroup(rest.filter((o) => !isVacuumCritical(o)), critTool)];

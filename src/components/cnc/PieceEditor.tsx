@@ -859,7 +859,7 @@ export function OperationsPanel({
                 </button>
               </div>
             </div>
-            {op.metadata?.source === "f4g" && (op.type === "INNER_CUT" || (op.type === "OUTER_CUT" && op.metadata?.manualOuter === true)) && (
+            {op.metadata?.["source"] === "f4g" && (op.type === "INNER_CUT" || (op.type === "OUTER_CUT" && op.metadata?.["manualOuter"] === true)) && (
               <label className="mb-2 block text-xs">
                 <span className="tech-label">Tipo de contorno (F4G)</span>
                 <select aria-label={`Tipo de contorno da operação ${op.id}`} value={op.type}

@@ -6,7 +6,7 @@ const piece = {
   id:"p1", code:"224035", width:365, height:2387, contour:null,
   operations:[{id:"o1", pieceId:"p1", type:"INNER_CUT", x:0,y:0,width:365,height:2387,diameter:null,depth:15,angle:0,face:"TOP",tool:null,
     metadata:{source:"f4g",points:"0,0 365,0 365,2387 0,2387"}}],
-} as Piece;
+} as unknown as Piece;
 
 describe("alteração manual de contornos F4G",()=>{
   it("converte recorte interno em contorno real sem criar outra operação",()=>{
