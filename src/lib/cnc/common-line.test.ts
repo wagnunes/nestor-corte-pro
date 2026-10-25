@@ -44,7 +44,10 @@ describe("corte por linha única", () => {
     expect(common).toBeGreaterThanOrEqual(0);
     expect(common).toBeLessThan(firstOuter);
     // Linha central x = 815 + 3 aparece só na divisória.
-    const onLine = ordered.filter((o) => o.paths.some((p) => [p.start, ...p.segs].filter((q) => Math.abs(q.x - 818) < 1e-6).length >= 2));
+    const onLine = ordered.filter((o) => o.paths.some((p) => {
+      const pts = [p.start, ...p.segs];
+      return pts.some((q, i) => i > 0 && Math.abs(q.x - 818) < 1e-6 && Math.abs(pts[i - 1]!.x - 818) < 1e-6);
+    }));
     expect(onLine).toHaveLength(1);
   });
 });
