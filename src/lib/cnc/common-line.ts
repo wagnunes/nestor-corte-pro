@@ -87,7 +87,12 @@ export function compactCommonLines(sheet: NestedSheet, byId: Map<string, Piece>,
       const a = items.find((i) => i.instanceId === pair.a)!;
       const b = items.find((i) => i.instanceId === pair.b)!;
       const cand = pair.axis === "X" ? { ...b, x: a.x + a.width + d } : { ...b, y: a.y + a.height + d };
-      const clash = items.some((o) => o !== a && o !== b && overlapsWithGap(cand, o, gap - 1e-3));
+      // Após mover, toda vizinha de b deve respeitar o GAP ou formar uma linha
+      // única válida (alinhada, a 1 diâmetro) — nunca quebrar uma já formada.
+      const trial = items.map((o) => (o === b ? cand : o));
+      const lines = new Set(findCommonLines(trial, byId, cnc, d).map((c) => [c.a, c.b].sort().join("|")));
+      const clash = trial.some((o) => o !== cand && overlapsWithGap(cand, o, gap - 1e-3) &&
+        !lines.has([o.instanceId, cand.instanceId].sort().join("|")));
       if (clash) continue;
       Object.assign(b, { x: cand.x, y: cand.y });
       moved = true;
