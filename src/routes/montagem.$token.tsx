@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { wallIndices, type Promob3DScene } from "@/lib/cnc/promob-3d";
 import { findPartByCode } from "@/lib/cnc/shared-scene";
+import { functionalPartName } from "@/lib/cnc/functional-part-name";
 import { sanitizeCalibrations } from "@/lib/cnc/scene-appearance";
 
 export const Route = createFileRoute("/montagem/$token")({
@@ -105,6 +106,10 @@ function MontagemPage() {
         {msg && <p className="text-sm text-destructive">{msg}</p>}
         {sel ? (
           <div className="text-sm">
+            <div className="mb-1 flex flex-wrap items-center gap-2">
+              <span className="text-base font-bold text-primary">{functionalPartName(sel.description, sel.name) ?? "Função não informada"}</span>
+              <span className="text-xs text-muted-foreground">Peça selecionada</span>
+            </div>
             <div className="truncate font-semibold">{sel.description || sel.name}</div>
             <div className="break-words text-muted-foreground">
               {[...sel.size].sort((a, b) => b - a).map((x) => Math.round(x * 10) / 10).join(" × ")} mm · {sel.materialName} · Módulo {sel.module}
