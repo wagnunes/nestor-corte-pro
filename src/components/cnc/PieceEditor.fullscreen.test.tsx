@@ -101,7 +101,7 @@ describe("visualização fullscreen do editor de peça", () => {
     const panel = renderToStaticMarkup(createElement(OperationsPanel, {
       piece, pieces: [piece], selectedOperationId: null,
       onSelectOperation: () => {}, onUpdate: () => {}, onAdd: () => {},
-      onRemove: () => {},
+      onRemove: () => {}, onSwitchContourRole: () => {},
     }));
     expect(panel).toContain('aria-pressed="false"');
     expect(panel).not.toContain('data-active-operation="ch-1"');
