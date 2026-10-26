@@ -5,7 +5,7 @@ import { ClipboardList, Factory, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
 import { listProjects } from "@/lib/projects.functions";
-import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation, listProductionMembers, saveProductionMember, saveProductionStationAccess, scanPieceAtCut, getProductionDashboard } from "@/lib/production.functions";
+import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation, listProductionMembers, saveProductionMember, saveProductionStationAccess, scanPieceAtCut, getProductionDashboard, scanPieceAtEdge } from "@/lib/production.functions";
 
 export const Route = createFileRoute("/_authenticated/nestor-producao")({
   component: NestorProducaoPage,
@@ -17,6 +17,22 @@ type Project = { id: string; name: string; client: string | null };
 type Unit = { id: string; source_piece_code: string; copy_number: number; tracking_code: string };
 
 function NestorProducaoPage() {
+  const edgeScan = useServerFn(scanPieceAtEdge);
+  const [edgeCode,setEdgeCode] = useState("");
+  const [edgeBusy,setEdgeBusy] = useState(false);
+  const [edgeResult,setEdgeResult] = useState("");
+  const submitEdge = async () => {
+    if(edgeBusy || !edgeCode.trim()) return;
+    setEdgeBusy(true);setError("");setEdgeResult("");
+    try {
+      const result=await edgeScan({data:{trackingCode:edgeCode.trim(),eventKey:crypto.randomUUID()}});
+      setEdgeResult("Colagem de borda registrada: "+result.lot_code+" · "+new Date(result.scanned_at).toLocaleString("pt-BR"));
+      setEdgeCode("");
+      await refresh();
+      if(selectedLot) setDashboard(await loadDashboard({data:{lotId:selectedLot}}));
+    } catch(e) {setError(e instanceof Error?e.message:"Falha ao registrar borda.");}
+    finally {setEdgeBusy(false);}
+  };
   const cutScan = useServerFn(scanPieceAtCut);
   const [cutCode,setCutCode] = useState("");
   const [cutBusy,setCutBusy] = useState(false);
@@ -111,6 +127,16 @@ function NestorProducaoPage() {
       actions={<Button variant="outline" asChild><Link to="/producao">Baixa de sobras</Link></Button>} />
     {error && <p role="alert" className="rounded border border-destructive p-3 text-sm text-destructive">{error}</p>}
     {notice && <p role="status" className="rounded border border-primary p-3 text-sm">{notice}</p>}
+    <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><Factory className="size-5"/> Bipagem — entrada na Colagem de borda</h2>
+      <p className="text-xs text-muted-foreground">Somente peças previamente registradas no Corte. O operador deve ter permissão para Colagem de borda. Uma entrada por peça.</p>
+      <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();void submitEdge();}}>
+        <input aria-label="Código rastreável para Colagem de borda" autoComplete="off" placeholder="NP1:..." value={edgeCode}
+          onChange={e=>setEdgeCode(e.target.value)} className="min-w-0 flex-1 rounded border border-input bg-card p-2 font-mono text-sm"/>
+        <Button type="submit" disabled={!edgeCode.trim()||edgeBusy}>{edgeBusy?"Registrando...":"Registrar Colagem de borda"}</Button>
+      </form>
+      {edgeResult && <p role="status" className="rounded border border-primary p-2 text-sm">{edgeResult}</p>}
+    </section>
     <section className="panel space-y-3 p-4">
       <h2 className="flex items-center gap-2 font-semibold"><ClipboardList className="size-5"/> Painel de acompanhamento</h2>
       <p className="text-xs text-muted-foreground">Indicadores atualizados automaticamente a cada 15 segundos.</p>
