@@ -1,0 +1,89 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useEffect, useState } from "react";
+import { ClipboardList, Factory, ShieldCheck } from "lucide-react";
+import { PageHeader } from "@/components/cnc/AppShell";
+import { Button } from "@/components/ui/button";
+import { listProjects } from "@/lib/projects.functions";
+import { listProductionLots, listProductionUnits, releaseProductionLot } from "@/lib/production.functions";
+
+export const Route = createFileRoute("/_authenticated/nestor-producao")({
+  component: NestorProducaoPage,
+  head: () => ({ meta: [{ title: "Nestor Produção — Lotes" }] }),
+});
+
+type Lot = Awaited<ReturnType<ReturnType<typeof useServerFn<typeof listProductionLots>>>>[number];
+type Project = { id: string; name: string; client: string | null };
+type Unit = { id: string; source_piece_code: string; copy_number: number; tracking_code: string };
+
+function NestorProducaoPage() {
+  const getProjects = useServerFn(listProjects);
+  const getLots = useServerFn(listProductionLots);
+  const getUnits = useServerFn(listProductionUnits);
+  const release = useServerFn(releaseProductionLot);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [lots, setLots] = useState<Lot[]>([]);
+  const [projectId, setProjectId] = useState("");
+  const [selectedLot, setSelectedLot] = useState("");
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const refresh = async () => {
+    const [p, l] = await Promise.all([getProjects(), getLots()]);
+    setProjects(p);
+    setLots(l);
+  };
+  useEffect(() => { void refresh().catch(e => setError(e instanceof Error ? e.message : "Falha ao carregar produção.")); }, []);
+  const create = async () => {
+    if (!projectId || busy || !window.confirm("Liberar este projeto para produção? As peças serão congeladas e receberão IDs individuais.")) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const res = await release({ data: { projectId } });
+      setNotice("Lote liberado: " + res.lotId);
+      await refresh();
+      setSelectedLot(res.lotId);
+      setUnits(await getUnits({ data: { lotId: res.lotId } }));
+    } catch(e) { setError(e instanceof Error ? e.message : "Não foi possível liberar o lote."); }
+    finally { setBusy(false); }
+  };
+  const inspect = async (lotId: string) => {
+    setSelectedLot(lotId); setError("");
+    try { setUnits(await getUnits({ data: { lotId } })); }
+    catch(e) { setError(e instanceof Error ? e.message : "Falha ao consultar unidades."); }
+  };
+  return <div className="space-y-4">
+    <PageHeader title="Nestor Produção · Fase 1" description="Cadastre lotes com identificadores individuais, separados do projeto editável e das operações CNC."
+      actions={<Button variant="outline" asChild><Link to="/producao">Baixa de sobras</Link></Button>} />
+    {error && <p role="alert" className="rounded border border-destructive p-3 text-sm text-destructive">{error}</p>}
+    {notice && <p role="status" className="rounded border border-primary p-3 text-sm">{notice}</p>}
+    <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><Factory className="size-5" /> Liberar projeto para fabricação</h2>
+      <p className="text-xs text-muted-foreground">Somente projetos salvos na nuvem. Um lote por projeto; liberar novamente retorna o mesmo lote, sem duplicar peças.</p>
+      <label className="block text-sm">Projeto salvo
+        <select className="mt-2 w-full rounded border border-input bg-card p-2" value={projectId} onChange={e => setProjectId(e.target.value)}>
+          <option value="">Selecione o projeto...</option>
+          {projects.map(p => <option key={p.id} value={p.id}>{p.name}{p.client ? " · " + p.client : ""}</option>)}
+        </select>
+      </label>
+      <Button disabled={!projectId || busy} onClick={create}>{busy ? "Liberando..." : "Liberar lote de produção"}</Button>
+    </section>
+    <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><ClipboardList className="size-5" /> Lotes liberados</h2>
+      {!lots.length && <p className="text-sm text-muted-foreground">Nenhum lote liberado.</p>}
+      {lots.map(l => <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border p-3 text-sm">
+        <div><strong>{l.code}</strong> · {l.project_name}<p className="text-xs text-muted-foreground">{l.client_name ?? "Cliente não informado"} · {l.status}</p></div>
+        <Button variant="outline" size="sm" onClick={() => void inspect(l.id)}>Consultar peças</Button>
+      </div>)}
+    </section>
+    {selectedLot && <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-5" /> Unidades individuais · {units.length} exibidas</h2>
+      <p className="text-xs text-muted-foreground">Identificadores NP1 exclusivos. Consulta limitada às primeiras 5.000 unidades.</p>
+      <div className="max-h-80 overflow-auto">
+        <table className="w-full text-left text-xs"><thead><tr><th className="p-2">Código original</th><th className="p-2">Unidade</th><th className="p-2">Código rastreável</th></tr></thead>
+          <tbody>{units.map(u => <tr key={u.id} className="border-t border-border"><td className="p-2">{u.source_piece_code}</td><td className="p-2">{u.copy_number}</td><td className="break-all p-2 font-mono">{u.tracking_code}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </section>}
+  </div>;
+}
