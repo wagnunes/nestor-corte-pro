@@ -64,21 +64,24 @@ export const saveProductionStation = createServerFn({ method: "POST" })
 export const listProductionMembers = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const [org, prod, access] = await Promise.all([
-      (context.supabase as any).from("organization_members").select("user_id,role,profiles(name,email)"),
+    const [org, profiles, prod, access] = await Promise.all([
+      (context.supabase as any).from("organization_members").select("user_id,role"),
+      (context.supabase as any).from("profiles").select("user_id,name,email"),
       (context.supabase as any).from("production_members").select("user_id,role"),
       (context.supabase as any).from("production_station_access").select("station_id,user_id"),
     ]);
     if (org.error) throw new Error(org.error.message);
+    if (profiles.error) throw new Error(profiles.error.message);
     if (prod.error) throw new Error(prod.error.message);
     if (access.error) throw new Error(access.error.message);
     const roles = new Map((prod.data ?? []).map((m: any) => [m.user_id, m.role]));
+    const names = new Map((profiles.data ?? []).map((p: any) => [p.user_id, p]));
     return {
       members: (org.data ?? []).map((m: any) => ({
         userId: m.user_id as string,
         orgRole: m.role as string,
-        name: (m.profiles?.name ?? m.profiles?.[0]?.name ?? "") as string,
-        email: (m.profiles?.email ?? m.profiles?.[0]?.email ?? "") as string,
+        name: (names.get(m.user_id)?.name ?? "") as string,
+        email: (names.get(m.user_id)?.email ?? "") as string,
         productionRole: (roles.get(m.user_id) ?? null) as "ADMIN" | "SUPERVISOR" | "OPERADOR" | null,
       })),
       access: (access.data ?? []) as Array<{station_id:string;user_id:string}>,
