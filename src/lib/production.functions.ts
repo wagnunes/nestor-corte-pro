@@ -60,3 +60,53 @@ export const saveProductionStation = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { id: data as string };
   });
+
+export const listProductionMembers = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const [org, prod, access] = await Promise.all([
+      (context.supabase as any).from("organization_members").select("user_id,role,profiles(name,email)"),
+      (context.supabase as any).from("production_members").select("user_id,role"),
+      (context.supabase as any).from("production_station_access").select("station_id,user_id"),
+    ]);
+    if (org.error) throw new Error(org.error.message);
+    if (prod.error) throw new Error(prod.error.message);
+    if (access.error) throw new Error(access.error.message);
+    const roles = new Map((prod.data ?? []).map((m: any) => [m.user_id, m.role]));
+    return {
+      members: (org.data ?? []).map((m: any) => ({
+        userId: m.user_id as string,
+        orgRole: m.role as string,
+        name: (m.profiles?.name ?? m.profiles?.[0]?.name ?? "") as string,
+        email: (m.profiles?.email ?? m.profiles?.[0]?.email ?? "") as string,
+        productionRole: (roles.get(m.user_id) ?? null) as "ADMIN" | "SUPERVISOR" | "OPERADOR" | null,
+      })),
+      access: (access.data ?? []) as Array<{station_id:string;user_id:string}>,
+    };
+  });
+
+export const saveProductionMember = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    userId: z.string().uuid(), role: z.enum(["ADMIN","SUPERVISOR","OPERADOR"]),
+  }).parse(d))
+  .handler(async ({ context, data: input }) => {
+    const { error } = await (context.supabase as any).rpc("manage_production_member", {
+      p_user_id: input.userId, p_role: input.role,
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const saveProductionStationAccess = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    stationId: z.string().uuid(), userId: z.string().uuid(), allowed: z.boolean(),
+  }).parse(d))
+  .handler(async ({ context, data: input }) => {
+    const { error } = await (context.supabase as any).rpc("manage_production_station_access", {
+      p_station_id: input.stationId, p_user_id: input.userId, p_allowed: input.allowed,
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
