@@ -12,7 +12,7 @@ export const Route = createFileRoute("/_authenticated/nestor-producao")({
   head: () => ({ meta: [{ title: "Nestor Produção — Lotes" }] }),
 });
 
-type Lot = Awaited<ReturnType<ReturnType<typeof useServerFn<typeof listProductionLots>>>>[number];
+type Lot = { id: string; code: string; project_name: string; client_name: string | null; status: string; released_at: string; source_project_id: string };
 type Project = { id: string; name: string; client: string | null };
 type Unit = { id: string; source_piece_code: string; copy_number: number; tracking_code: string };
 
