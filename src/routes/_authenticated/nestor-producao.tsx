@@ -5,7 +5,7 @@ import { ClipboardList, Factory, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
 import { listProjects } from "@/lib/projects.functions";
-import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation } from "@/lib/production.functions";
+import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation, listProductionMembers, saveProductionMember, saveProductionStationAccess } from "@/lib/production.functions";
 
 export const Route = createFileRoute("/_authenticated/nestor-producao")({
   component: NestorProducaoPage,
@@ -23,6 +23,11 @@ function NestorProducaoPage() {
   const release = useServerFn(releaseProductionLot);
   const getStations = useServerFn(listProductionStations);
   const saveStation = useServerFn(saveProductionStation);
+  const getMembers = useServerFn(listProductionMembers);
+  const updateMember = useServerFn(saveProductionMember);
+  const updateAccess = useServerFn(saveProductionStationAccess);
+  const [members, setMembers] = useState<Array<{userId:string;orgRole:string;name:string;email:string;productionRole:"ADMIN"|"SUPERVISOR"|"OPERADOR"|null}>>([]);
+  const [stationAccess, setStationAccess] = useState<Array<{station_id:string;user_id:string}>>([]);
   const [stations, setStations] = useState<Array<{id:string;code:string;name:string;position:number;active:boolean}>>([]);
   const [stationName, setStationName] = useState("");
   const [stationCode, setStationCode] = useState("");
@@ -36,7 +41,8 @@ function NestorProducaoPage() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const refresh = async () => {
-    const [p, l, st] = await Promise.all([getProjects(), getLots(), getStations()]);
+    const [p, l, st, crew] = await Promise.all([getProjects(), getLots(), getStations(), getMembers()]);
+    setMembers(crew.members); setStationAccess(crew.access);
     setStations(st);
     setProjects(p);
     setLots(l);
@@ -103,6 +109,42 @@ function NestorProducaoPage() {
       </div>
       <Button variant="outline" disabled={busy || !stationCode.trim() || !stationName.trim()} onClick={createStation}>Cadastrar estação</Button>
       <div className="flex flex-wrap gap-2">{stations.map(st=><span key={st.id} className="rounded border border-border px-3 py-2 text-xs">{st.position}. {st.name} ({st.code}){!st.active ? " · Inativa":""}</span>)}</div>
+    </section>
+    <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-5"/> Operadores e permissões</h2>
+      <p className="text-xs text-muted-foreground">Somente usuários que já pertencem à empresa podem receber acesso ao Nestor Produção.</p>
+      {members.map(member => <div key={member.userId} className="space-y-2 rounded border border-border p-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><strong>{member.name || member.email || member.userId}</strong><p className="text-xs text-muted-foreground">{member.email} · Empresa: {member.orgRole}</p></div>
+          <select aria-label="Perfil de produção" className="rounded border border-input bg-card p-2 text-xs"
+            value={member.productionRole ?? ""} disabled={busy}
+            onChange={async e => {
+              const role = e.target.value as "ADMIN"|"SUPERVISOR"|"OPERADOR";
+              if (!role || !window.confirm("Confirmar alteração de perfil para " + role + "?")) return;
+              setBusy(true); setError("");
+              try { await updateMember({data:{userId:member.userId,role}}); await refresh(); }
+              catch(err) { setError(err instanceof Error ? err.message : "Falha na permissão."); }
+              finally { setBusy(false); }
+            }}>
+            <option value="">Não cadastrado</option>
+            <option value="ADMIN">Administrador</option>
+            <option value="SUPERVISOR">Supervisor</option>
+            <option value="OPERADOR">Operador</option>
+          </select>
+        </div>
+        {member.productionRole && <div className="flex flex-wrap gap-3">
+          {stations.map(st => <label key={st.id} className="flex items-center gap-1 text-xs">
+            <input type="checkbox" disabled={busy} checked={stationAccess.some(a=>a.user_id===member.userId&&a.station_id===st.id)}
+              onChange={async e => {
+                setBusy(true); setError("");
+                try { await updateAccess({data:{stationId:st.id,userId:member.userId,allowed:e.target.checked}}); await refresh(); }
+                catch(err) { setError(err instanceof Error ? err.message : "Falha ao atribuir estação."); }
+                finally { setBusy(false); }
+              }}/>
+            {st.name}
+          </label>)}
+        </div>}
+      </div>)}
     </section>
     {selectedLot && <section className="panel space-y-3 p-4">
       <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-5" /> Unidades individuais · {units.length} exibidas</h2>
