@@ -14,7 +14,7 @@ const extraction = (material: string, thickness: number | null) => ({
     "Item Compr. Largura Qtde Rotação Descrição",
     "1. 800 500 2 Sim Prateleira @FB=1,0",
   ],
-  method: "text" as const,
+  method: "TEXTO" as const,
   pages: 1,
 });
 const files = () => [new File(["first"], "branco.pdf"), new File(["second"], "carvalho.pdf")];
