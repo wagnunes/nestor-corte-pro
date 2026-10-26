@@ -67,6 +67,7 @@ function NestorProducaoPage() {
   const [packNotice,setPackNotice]=useState("");
   const [packBusy,setPackBusy]=useState(false);
   const [moduleCode,setModuleCode]=useState("");
+  const [availableModules,setAvailableModules]=useState<string[]>([]);
   const [volumeId,setVolumeId]=useState("");
   const [volumePieceCode,setVolumePieceCode]=useState("");
   const [volumes,setVolumes]=useState<Array<{id:string;module_code:string;volume_number:number;status:string;pieceCount:number}>>([]);
@@ -134,6 +135,22 @@ function NestorProducaoPage() {
     const timer = setInterval(() => void reload(), 15000);
     return () => {active=false;clearInterval(timer);};
   }, [selectedLot]);
+  useEffect(()=>{
+    if(!selectedLot){setAvailableModules([]);setModuleCode("");return;}
+    let active=true;
+    void getUnits({data:{lotId:selectedLot}}).then((items:any[])=>{
+      if(!active)return;
+      const modules=new Set<string>();
+      for(const unit of items){
+        const raw=unit.piece_snapshot?.module;
+        const code=(typeof raw==="object"&&raw!==null?raw.number:raw);
+        modules.add(String(code??"").trim()||"NÃO INFORMADO");
+      }
+      setAvailableModules([...modules].sort((a,b)=>a.localeCompare(b,"pt-BR",{numeric:true})));
+      setModuleCode("");
+    }).catch(e=>{if(active)setError(e instanceof Error?e.message:"Falha ao buscar módulos.");});
+    return()=>{active=false;};
+  },[selectedLot]);
   useEffect(()=>{
     if(!selectedLot){setVolumes([]);setVolumeId("");return;}
     let active=true;
@@ -211,9 +228,13 @@ function NestorProducaoPage() {
     </section>
     <section className="panel space-y-3 p-4">
       <h2 className="font-semibold">Formação de volumes por módulo</h2>
-      <p className="text-xs text-muted-foreground">Selecione o lote no painel. Informe o número do módulo conforme o projeto (ex.: 1710). Para peças sem módulo, use NÃO INFORMADO. Apenas peças já registradas na Embalagem podem compor volumes.</p>
+      <p className="text-xs text-muted-foreground">Selecione o lote no painel. Selecione um módulo existente no projeto. Para peças sem módulo, selecione NÃO INFORMADO. Apenas peças já registradas na Embalagem podem compor volumes.</p>
       <div className="flex flex-wrap gap-2">
-        <input aria-label="Módulo do novo volume" placeholder="Número do módulo" value={moduleCode} onChange={e=>setModuleCode(e.target.value)} className="min-w-0 flex-1 rounded border border-input bg-card p-2 text-sm"/>
+        <select aria-label="Módulo do novo volume" value={moduleCode} onChange={e=>setModuleCode(e.target.value)}
+          className="min-w-0 flex-1 rounded border border-input bg-card p-2 text-sm">
+          <option value="">Selecione um módulo do projeto...</option>
+          {availableModules.map(m=><option key={m} value={m}>Módulo {m}</option>)}
+        </select>
         <Button type="button" onClick={()=>void submitVolume()} disabled={!selectedLot||!moduleCode.trim()||volumeBusy}>Criar volume</Button>
       </div>
       <select aria-label="Volume para adicionar peça" value={volumeId} onChange={e=>setVolumeId(e.target.value)} className="w-full rounded border border-input bg-card p-2 text-sm">
