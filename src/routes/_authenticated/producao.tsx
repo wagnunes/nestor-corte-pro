@@ -10,7 +10,7 @@ import { consumeOffcutByScan } from "@/lib/offcuts.functions";
 
 export const Route = createFileRoute("/_authenticated/producao")({
   component: ProducaoPage,
-  head: () => ({ meta: [{ title: "Produção — Baixa de sobras | Nestor Corte Pro" }] }),
+  head: () => ({ meta: [{ title: "Produção — Baixa de sobras | Nestor Corte Pro" }, { name: "description", content: "Confirme a produção e registre a baixa de sobras no Nestor Corte Pro." }, { property: "og:title", content: "Produção — Baixa de sobras | Nestor Corte Pro" }, { property: "og:description", content: "Confirme a produção e registre a baixa de sobras no Nestor Corte Pro." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
 });
 
 type Outcome = {

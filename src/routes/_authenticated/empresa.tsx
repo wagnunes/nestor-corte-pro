@@ -12,7 +12,7 @@ import { addMember, changeMemberRole, listMembers, removeMember, updateOrganizat
 import { ROLE_LABEL, useAccount } from "@/lib/use-account";
 
 export const Route = createFileRoute("/_authenticated/empresa")({
-  head: () => ({ meta: [{ title: "Minha empresa — Nestor Corte Pro" }, { name: "description", content: "Dados e usuários da empresa." }] }),
+  head: () => ({ meta: [{ title: "Minha empresa — Nestor Corte Pro" }, { name: "description", content: "Dados e usuários da empresa." }, { property: "og:title", content: "Minha empresa — Nestor Corte Pro" }, { property: "og:description", content: "Dados e usuários da empresa no Nestor Corte Pro." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
   component: Empresa,
 });
 

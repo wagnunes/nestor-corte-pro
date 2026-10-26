@@ -9,7 +9,7 @@ import { listProductionLots, listProductionUnits, releaseProductionLot, listProd
 
 export const Route = createFileRoute("/_authenticated/nestor-producao")({
   component: NestorProducaoPage,
-  head: () => ({ meta: [{ title: "Nestor Produção — Lotes" }] }),
+  head: () => ({ meta: [{ title: "Nestor Produção — Lotes" }, { name: "description", content: "Acompanhe lotes e etapas de fabricação no Nestor Produção." }, { property: "og:title", content: "Nestor Produção — Lotes" }, { property: "og:description", content: "Acompanhe lotes e etapas de fabricação no Nestor Produção." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
 });
 
 type Lot = { id: string; code: string; project_name: string; client_name: string | null; status: string; released_at: string; source_project_id: string };

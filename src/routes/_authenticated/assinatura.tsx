@@ -14,7 +14,7 @@ import { fmtDate, fmtMoney, STATUS_LABEL, useAccount } from "@/lib/use-account";
 import { buildPixPayload, pixFromOrg } from "@/lib/pix";
 
 export const Route = createFileRoute("/_authenticated/assinatura")({
-  head: () => ({ meta: [{ title: "Minha assinatura — Nestor Corte Pro" }, { name: "description", content: "Plano, situação e limites da assinatura da empresa." }] }),
+  head: () => ({ meta: [{ title: "Minha assinatura — Nestor Corte Pro" }, { name: "description", content: "Plano, situação e limites da assinatura da empresa." }, { property: "og:title", content: "Minha assinatura — Nestor Corte Pro" }, { property: "og:description", content: "Plano, situação e limites da assinatura da empresa." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
   component: Assinatura,
 });
 
