@@ -65,9 +65,9 @@ describe("aplicar operação em todas as peças iguais", () => {
 
   it("opção padrão altera apenas a peça selecionada", () => {
     const res = applyOperationToPieces([piece("a"), piece("b")], "a", channel(), "selected", ids());
-    expect(res.added).toBe(2);
+    expect(res.added).toBe(1);
     expect(res.pieces[0]?.operations).toHaveLength(1);
-    expect(res.pieces[1]?.operations).toHaveLength(1);
+    expect(res.pieces[1]?.operations).toHaveLength(0);
   });
 
   it("não duplica operação já existente, mesmo se veio de outra fonte", () => {
@@ -95,9 +95,9 @@ describe("aplicar operação em todas as peças iguais", () => {
   it("Face B pode ser replicada, mantendo exportação CNC condicionada ao giro da chapa", () => {
     const p = [piece("a"), piece("b")];
     const res = applyOperationToPieces(p, "a", channel({ face: "BOTTOM" }), "equal", ids());
-    expect(res.added).toBe(1);
+    expect(res.added).toBe(2);
     expect(res.pieces[0]?.operations).toHaveLength(1);
-    expect(res.pieces[1]?.operations).toHaveLength(0);
+    expect(res.pieces[1]?.operations).toHaveLength(1);
   });
 
   it("não copia operações quando a peça de origem não existe", () => {
