@@ -5,7 +5,7 @@ import { ClipboardList, Factory, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
 import { listProjects } from "@/lib/projects.functions";
-import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation, listProductionMembers, saveProductionMember, saveProductionStationAccess, scanPieceAtCut, getProductionDashboard, scanPieceAtEdge, scanPieceAtCheck } from "@/lib/production.functions";
+import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation, listProductionMembers, saveProductionMember, saveProductionStationAccess, scanPieceAtCut, getProductionDashboard, scanPieceAtEdge, scanPieceAtCheck , scanPieceAtPack, listProductionVolumes, createProductionVolume, addProductionVolumePiece } from "@/lib/production.functions";
 
 export const Route = createFileRoute("/_authenticated/nestor-producao")({
   component: NestorProducaoPage,
@@ -49,6 +49,19 @@ function NestorProducaoPage() {
     } catch(e) {setError(e instanceof Error?e.message:"Falha ao registrar conferência.");}
     finally {setCheckBusy(false);}
   };
+  const packScan=useServerFn(scanPieceAtPack);
+  const getVolumes=useServerFn(listProductionVolumes);
+  const createVolume=useServerFn(createProductionVolume);
+  const addVolumePiece=useServerFn(addProductionVolumePiece);
+  const [packCode,setPackCode]=useState("");
+  const [packNotice,setPackNotice]=useState("");
+  const [packBusy,setPackBusy]=useState(false);
+  const [moduleCode,setModuleCode]=useState("");
+  const [volumeId,setVolumeId]=useState("");
+  const [volumePieceCode,setVolumePieceCode]=useState("");
+  const [volumes,setVolumes]=useState<Array<{id:string;module_code:string;volume_number:number;status:string;pieceCount:number}>>([]);
+  const [volumeBusy,setVolumeBusy]=useState(false);
+  const [volumeNotice,setVolumeNotice]=useState("");
   const cutScan = useServerFn(scanPieceAtCut);
   const [cutCode,setCutCode] = useState("");
   const [cutBusy,setCutBusy] = useState(false);
@@ -111,6 +124,39 @@ function NestorProducaoPage() {
     const timer = setInterval(() => void reload(), 15000);
     return () => {active=false;clearInterval(timer);};
   }, [selectedLot]);
+  useEffect(()=>{
+    if(!selectedLot){setVolumes([]);setVolumeId("");return;}
+    let active=true;
+    const load=async()=>{try{const result=await getVolumes({data:{lotId:selectedLot}});if(active)setVolumes(result);}catch(e){if(active)setError(e instanceof Error?e.message:"Falha ao carregar volumes.");}};
+    void load();const timer=setInterval(()=>void load(),15000);
+    return()=>{active=false;clearInterval(timer);};
+  },[selectedLot]);
+  const submitPack=async()=>{
+    if(packBusy||!packCode.trim())return;
+    setPackBusy(true);setError("");setPackNotice("");
+    try{const r=await packScan({data:{trackingCode:packCode.trim(),eventKey:crypto.randomUUID()}});
+      setPackNotice("Entrada registrada: "+r.lot_code+" · "+new Date(r.scanned_at).toLocaleString("pt-BR"));setPackCode("");
+      if(selectedLot)setDashboard(await loadDashboard({data:{lotId:selectedLot}}));
+    }catch(e){setError(e instanceof Error?e.message:"Falha ao registrar Embalagem.");}
+    finally{setPackBusy(false);}
+  };
+  const submitVolume=async()=>{
+    if(!selectedLot||!moduleCode.trim()||volumeBusy)return;
+    setVolumeBusy(true);setError("");setVolumeNotice("");
+    try{const r=await createVolume({data:{lotId:selectedLot,moduleCode:moduleCode.trim()}});
+      const vs=await getVolumes({data:{lotId:selectedLot}});setVolumes(vs);setVolumeId(r.id);setModuleCode("");
+      setVolumeNotice("Volume criado. Registre as peças pertencentes a esse módulo.");
+    }catch(e){setError(e instanceof Error?e.message:"Falha ao criar volume.");}
+    finally{setVolumeBusy(false);}
+  };
+  const submitVolumePiece=async()=>{
+    if(!volumeId||!volumePieceCode.trim()||volumeBusy||!selectedLot)return;
+    setVolumeBusy(true);setError("");setVolumeNotice("");
+    try{await addVolumePiece({data:{volumeId,trackingCode:volumePieceCode.trim()}});
+      setVolumePieceCode("");setVolumes(await getVolumes({data:{lotId:selectedLot}}));setVolumeNotice("Peça adicionada ao volume.");
+    }catch(e){setError(e instanceof Error?e.message:"Falha ao adicionar peça ao volume.");}
+    finally{setVolumeBusy(false);}
+  };
   const create = async () => {
     if (!projectId || busy || !window.confirm("Liberar este projeto para produção? As peças serão congeladas e receberão IDs individuais.")) return;
     setBusy(true); setError(""); setNotice("");
@@ -143,6 +189,34 @@ function NestorProducaoPage() {
       actions={<Button variant="outline" asChild><Link to="/producao">Baixa de sobras</Link></Button>} />
     {error && <p role="alert" className="rounded border border-destructive p-3 text-sm text-destructive">{error}</p>}
     {notice && <p role="status" className="rounded border border-primary p-3 text-sm">{notice}</p>}
+    <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><Factory className="size-5"/> Bipagem — entrada na Embalagem</h2>
+      <p className="text-xs text-muted-foreground">Somente peças que passaram pela Limpeza e conferência. Uma entrada por unidade e operador autorizado.</p>
+      <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();void submitPack();}}>
+        <input aria-label="Código NP1 para Embalagem" value={packCode} onChange={e=>setPackCode(e.target.value)} autoComplete="off" placeholder="NP1:..."
+          className="min-w-0 flex-1 rounded border border-input bg-card p-2 font-mono text-sm"/>
+        <Button disabled={packBusy||!packCode.trim()} type="submit">{packBusy?"Registrando...":"Registrar Embalagem"}</Button>
+      </form>
+      {packNotice && <p role="status" className="text-sm">{packNotice}</p>}
+    </section>
+    <section className="panel space-y-3 p-4">
+      <h2 className="font-semibold">Formação de volumes por módulo</h2>
+      <p className="text-xs text-muted-foreground">Selecione o lote no painel. Informe o número do módulo conforme o projeto (ex.: 1710). Para peças sem módulo, use NÃO INFORMADO. Apenas peças já registradas na Embalagem podem compor volumes.</p>
+      <div className="flex flex-wrap gap-2">
+        <input aria-label="Módulo do novo volume" placeholder="Número do módulo" value={moduleCode} onChange={e=>setModuleCode(e.target.value)} className="min-w-0 flex-1 rounded border border-input bg-card p-2 text-sm"/>
+        <Button type="button" onClick={()=>void submitVolume()} disabled={!selectedLot||!moduleCode.trim()||volumeBusy}>Criar volume</Button>
+      </div>
+      <select aria-label="Volume para adicionar peça" value={volumeId} onChange={e=>setVolumeId(e.target.value)} className="w-full rounded border border-input bg-card p-2 text-sm">
+        <option value="">Selecione o volume...</option>
+        {volumes.map(v=><option key={v.id} value={v.id}>Volume {v.volume_number} · Módulo {v.module_code} · {v.pieceCount} peça(s) · {v.status}</option>)}
+      </select>
+      <form onSubmit={e=>{e.preventDefault();void submitVolumePiece();}} className="flex flex-wrap gap-2">
+        <input aria-label="Código da peça para adicionar ao volume" placeholder="NP1:..." autoComplete="off" value={volumePieceCode} onChange={e=>setVolumePieceCode(e.target.value)} className="min-w-0 flex-1 rounded border border-input bg-card p-2 font-mono text-sm"/>
+        <Button disabled={!volumeId||!volumePieceCode.trim()||volumeBusy} type="submit">Adicionar ao volume</Button>
+      </form>
+      {volumeNotice && <p role="status" className="text-sm">{volumeNotice}</p>}
+      <div className="space-y-1 text-sm">{volumes.map(v=><p key={v.id}>Volume {v.volume_number} · Módulo {v.module_code} · {v.pieceCount} peça(s)</p>)}</div>
+    </section>
     <section className="panel space-y-3 p-4">
       <h2 className="flex items-center gap-2 font-semibold"><Factory className="size-5"/> Bipagem — entrada em Limpeza e conferência</h2>
       <p className="text-xs text-muted-foreground">A peça precisa ter passado pela Colagem de borda. Operador autorizado e apenas uma entrada por peça.</p>
