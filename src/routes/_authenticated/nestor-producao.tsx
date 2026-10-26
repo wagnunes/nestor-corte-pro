@@ -5,7 +5,7 @@ import { ClipboardList, Factory, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
 import { listProjects } from "@/lib/projects.functions";
-import { listProductionLots, listProductionUnits, releaseProductionLot } from "@/lib/production.functions";
+import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation } from "@/lib/production.functions";
 
 export const Route = createFileRoute("/_authenticated/nestor-producao")({
   component: NestorProducaoPage,
@@ -21,6 +21,12 @@ function NestorProducaoPage() {
   const getLots = useServerFn(listProductionLots);
   const getUnits = useServerFn(listProductionUnits);
   const release = useServerFn(releaseProductionLot);
+  const getStations = useServerFn(listProductionStations);
+  const saveStation = useServerFn(saveProductionStation);
+  const [stations, setStations] = useState<Array<{id:string;code:string;name:string;position:number;active:boolean}>>([]);
+  const [stationName, setStationName] = useState("");
+  const [stationCode, setStationCode] = useState("");
+  const [stationPosition, setStationPosition] = useState(6);
   const [projects, setProjects] = useState<Project[]>([]);
   const [lots, setLots] = useState<Lot[]>([]);
   const [projectId, setProjectId] = useState("");
@@ -30,7 +36,8 @@ function NestorProducaoPage() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const refresh = async () => {
-    const [p, l] = await Promise.all([getProjects(), getLots()]);
+    const [p, l, st] = await Promise.all([getProjects(), getLots(), getStations()]);
+    setStations(st);
     setProjects(p);
     setLots(l);
   };
@@ -51,6 +58,16 @@ function NestorProducaoPage() {
     setSelectedLot(lotId); setError("");
     try { setUnits(await getUnits({ data: { lotId } })); }
     catch(e) { setError(e instanceof Error ? e.message : "Falha ao consultar unidades."); }
+  };
+  const createStation = async () => {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await saveStation({ data: { id: null, code: stationCode, name: stationName, position: stationPosition, active: true } });
+      setStationCode(""); setStationName("");
+      await refresh();
+      setNotice("Estação cadastrada com sucesso.");
+    } catch(e) { setError(e instanceof Error ? e.message : "Falha ao cadastrar estação."); }
+    finally { setBusy(false); }
   };
   return <div className="space-y-4">
     <PageHeader title="Nestor Produção · Fase 1" description="Cadastre lotes com identificadores individuais, separados do projeto editável e das operações CNC."
@@ -75,6 +92,17 @@ function NestorProducaoPage() {
         <div><strong>{l.code}</strong> · {l.project_name}<p className="text-xs text-muted-foreground">{l.client_name ?? "Cliente não informado"} · {l.status}</p></div>
         <Button variant="outline" size="sm" onClick={() => void inspect(l.id)}>Consultar peças</Button>
       </div>)}
+    </section>
+    <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><Factory className="size-5"/> Estações de produção</h2>
+      <p className="text-xs text-muted-foreground">O cadastro de estações é restrito a administradores da empresa. Nomes e ordens podem ser ajustados em etapas posteriores.</p>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <input aria-label="Código da estação" placeholder="Código (ex.: LIXA)" value={stationCode} onChange={e=>setStationCode(e.target.value)} className="rounded border border-input bg-card p-2 text-sm"/>
+        <input aria-label="Nome da estação" placeholder="Nome da estação" value={stationName} onChange={e=>setStationName(e.target.value)} className="rounded border border-input bg-card p-2 text-sm"/>
+        <input aria-label="Ordem da estação" type="number" min="1" max="100" value={stationPosition} onChange={e=>setStationPosition(Number(e.target.value))} className="rounded border border-input bg-card p-2 text-sm"/>
+      </div>
+      <Button variant="outline" disabled={busy || !stationCode.trim() || !stationName.trim()} onClick={createStation}>Cadastrar estação</Button>
+      <div className="flex flex-wrap gap-2">{stations.map(st=><span key={st.id} className="rounded border border-border px-3 py-2 text-xs">{st.position}. {st.name} ({st.code}){!st.active ? " · Inativa":""}</span>)}</div>
     </section>
     {selectedLot && <section className="panel space-y-3 p-4">
       <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-5" /> Unidades individuais · {units.length} exibidas</h2>
