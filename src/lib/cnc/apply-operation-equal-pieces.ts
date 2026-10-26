@@ -93,3 +93,21 @@ export function applyOperationToPieces(
     affectedCodes,
   };
 }
+
+/** Aplica um gabarito de várias operações numa única transação/Desfazer. */
+export function applyOperationsToPieces(
+  pieces: Piece[], selectedPieceId: string, operations: CNCOperation[],
+  scope: OperationApplyScope, createId: () => string,
+): ApplicationResult {
+  let current = pieces;
+  let added = 0, skipped = 0;
+  const codes = new Set<string>();
+  for (const operation of operations) {
+    const result = applyOperationToPieces(current, selectedPieceId, operation, scope, createId);
+    current = result.pieces;
+    added += result.added;
+    skipped += result.skipped;
+    result.affectedCodes.forEach((code) => codes.add(code));
+  }
+  return { pieces: current, added, skipped, affectedCodes: [...codes] };
+}
