@@ -5,7 +5,7 @@ import { ClipboardList, Factory, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
 import { listProjects } from "@/lib/projects.functions";
-import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation, listProductionMembers, saveProductionMember, saveProductionStationAccess } from "@/lib/production.functions";
+import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation, listProductionMembers, saveProductionMember, saveProductionStationAccess, scanPieceAtCut } from "@/lib/production.functions";
 
 export const Route = createFileRoute("/_authenticated/nestor-producao")({
   component: NestorProducaoPage,
@@ -17,6 +17,21 @@ type Project = { id: string; name: string; client: string | null };
 type Unit = { id: string; source_piece_code: string; copy_number: number; tracking_code: string };
 
 function NestorProducaoPage() {
+  const cutScan = useServerFn(scanPieceAtCut);
+  const [cutCode,setCutCode] = useState("");
+  const [cutBusy,setCutBusy] = useState(false);
+  const [cutResult,setCutResult] = useState("");
+  const submitCut = async () => {
+    if(cutBusy || !cutCode.trim()) return;
+    setCutBusy(true);setError("");setCutResult("");
+    try {
+      const result = await cutScan({data:{trackingCode:cutCode.trim(),eventKey:crypto.randomUUID()}});
+      setCutResult("Corte registrado: " + result.lot_code + " · " + new Date(result.scanned_at).toLocaleString("pt-BR"));
+      setCutCode("");
+      await refresh();
+    } catch(e) {setError(e instanceof Error ? e.message:"Falha na bipagem.");}
+    finally {setCutBusy(false);}
+  };
   const getProjects = useServerFn(listProjects);
   const getLots = useServerFn(listProductionLots);
   const getUnits = useServerFn(listProductionUnits);
@@ -80,6 +95,16 @@ function NestorProducaoPage() {
       actions={<Button variant="outline" asChild><Link to="/producao">Baixa de sobras</Link></Button>} />
     {error && <p role="alert" className="rounded border border-destructive p-3 text-sm text-destructive">{error}</p>}
     {notice && <p role="status" className="rounded border border-primary p-3 text-sm">{notice}</p>}
+    <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><Factory className="size-5"/> Bipagem — entrada no Corte</h2>
+      <p className="text-xs text-muted-foreground">Leia com o scanner o código NP1 da peça ou digite-o. O usuário precisa estar cadastrado e autorizado para Corte. Cada peça só pode entrar uma vez.</p>
+      <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();void submitCut();}}>
+        <input aria-label="Código rastreável da peça" autoComplete="off" placeholder="NP1:..." value={cutCode} onChange={e=>setCutCode(e.target.value)}
+          className="min-w-0 flex-1 rounded border border-input bg-card p-2 font-mono text-sm"/>
+        <Button type="submit" disabled={!cutCode.trim()||cutBusy}>{cutBusy?"Registrando...":"Registrar Corte"}</Button>
+      </form>
+      {cutResult && <p role="status" className="rounded border border-primary p-2 text-sm">{cutResult}</p>}
+    </section>
     <section className="panel space-y-3 p-4">
       <h2 className="flex items-center gap-2 font-semibold"><Factory className="size-5" /> Liberar projeto para fabricação</h2>
       <p className="text-xs text-muted-foreground">Somente projetos salvos na nuvem. Um lote por projeto; liberar novamente retorna o mesmo lote, sem duplicar peças.</p>
