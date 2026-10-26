@@ -5,7 +5,7 @@ import { ClipboardList, Factory, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
 import { listProjects } from "@/lib/projects.functions";
-import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation, listProductionMembers, saveProductionMember, saveProductionStationAccess, scanPieceAtCut, getProductionDashboard, scanPieceAtEdge, scanPieceAtCheck , scanPieceAtPack, listProductionVolumes, createProductionVolume, addProductionVolumePiece } from "@/lib/production.functions";
+import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation, listProductionMembers, saveProductionMember, saveProductionStationAccess, scanPieceAtCut, getProductionDashboard, scanPieceAtEdge, scanPieceAtCheck , scanPieceAtPack, listProductionVolumes, createProductionVolume, addProductionVolumePiece, closeProductionVolume } from "@/lib/production.functions";
 
 export const Route = createFileRoute("/_authenticated/nestor-producao")({
   component: NestorProducaoPage,
@@ -48,6 +48,16 @@ function NestorProducaoPage() {
       if(selectedLot) setDashboard(await loadDashboard({data:{lotId:selectedLot}}));
     } catch(e) {setError(e instanceof Error?e.message:"Falha ao registrar conferência.");}
     finally {setCheckBusy(false);}
+  };
+  const closeVolume=useServerFn(closeProductionVolume);
+  const submitCloseVolume=async()=>{
+    const v=volumes.find(x=>x.id===volumeId);
+    if(!v||v.status==="FECHADO"||v.pieceCount===0||volumeBusy||!selectedLot)return;
+    if(!window.confirm("Fechar volume "+v.volume_number+" com "+v.pieceCount+" peça(s)?"))return;
+    setVolumeBusy(true);setError("");
+    try{await closeVolume({data:{volumeId:v.id}});setVolumes(await getVolumes({data:{lotId:selectedLot}}));setVolumeNotice("Volume fechado com sucesso.");}
+    catch(e){setError(e instanceof Error?e.message:"Falha ao fechar volume.");}
+    finally{setVolumeBusy(false);}
   };
   const packScan=useServerFn(scanPieceAtPack);
   const getVolumes=useServerFn(listProductionVolumes);
@@ -214,6 +224,8 @@ function NestorProducaoPage() {
         <input aria-label="Código da peça para adicionar ao volume" placeholder="NP1:..." autoComplete="off" value={volumePieceCode} onChange={e=>setVolumePieceCode(e.target.value)} className="min-w-0 flex-1 rounded border border-input bg-card p-2 font-mono text-sm"/>
         <Button disabled={!volumeId||!volumePieceCode.trim()||volumeBusy} type="submit">Adicionar ao volume</Button>
       </form>
+      <Button variant="outline" type="button" onClick={()=>void submitCloseVolume()}
+        disabled={!volumeId||volumeBusy||!volumes.some(v=>v.id===volumeId&&v.status==="ABERTO"&&v.pieceCount>0)}>Fechar volume selecionado</Button>
       {volumeNotice && <p role="status" className="text-sm">{volumeNotice}</p>}
       <div className="space-y-1 text-sm">{volumes.map(v=><p key={v.id}>Volume {v.volume_number} · Módulo {v.module_code} · {v.pieceCount} peça(s)</p>)}</div>
     </section>
