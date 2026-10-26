@@ -686,6 +686,404 @@ export type Database = {
         }
         Relationships: []
       }
+      production_events: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          event_key: string
+          event_type: string
+          id: string
+          lot_id: string
+          organization_id: string
+          payload: Json
+          piece_unit_id: string | null
+          station_id: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          event_key: string
+          event_type: string
+          id?: string
+          lot_id: string
+          organization_id: string
+          payload?: Json
+          piece_unit_id?: string | null
+          station_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          event_key?: string
+          event_type?: string
+          id?: string
+          lot_id?: string
+          organization_id?: string
+          payload?: Json
+          piece_unit_id?: string | null
+          station_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_events_lot_id_fkey"
+            columns: ["lot_id"]
+            isOneToOne: false
+            referencedRelation: "production_lots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_events_piece_unit_id_fkey"
+            columns: ["piece_unit_id"]
+            isOneToOne: false
+            referencedRelation: "production_piece_units"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_events_station_id_fkey"
+            columns: ["station_id"]
+            isOneToOne: false
+            referencedRelation: "production_stations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_lots: {
+        Row: {
+          client_name: string | null
+          code: string
+          created_at: string
+          id: string
+          organization_id: string
+          project_name: string
+          released_at: string
+          released_by: string | null
+          source_project_id: string | null
+          source_snapshot: Json
+          status: string
+        }
+        Insert: {
+          client_name?: string | null
+          code: string
+          created_at?: string
+          id?: string
+          organization_id: string
+          project_name: string
+          released_at?: string
+          released_by?: string | null
+          source_project_id?: string | null
+          source_snapshot: Json
+          status?: string
+        }
+        Update: {
+          client_name?: string | null
+          code?: string
+          created_at?: string
+          id?: string
+          organization_id?: string
+          project_name?: string
+          released_at?: string
+          released_by?: string | null
+          source_project_id?: string | null
+          source_snapshot?: Json
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_lots_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_lots_source_project_id_fkey"
+            columns: ["source_project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_members: {
+        Row: {
+          created_at: string
+          organization_id: string
+          role: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          organization_id: string
+          role: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          organization_id?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_members_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_piece_units: {
+        Row: {
+          copy_number: number
+          created_at: string
+          id: string
+          lot_id: string
+          organization_id: string
+          piece_snapshot: Json
+          source_piece_code: string
+          source_piece_id: string
+          tracking_code: string
+        }
+        Insert: {
+          copy_number: number
+          created_at?: string
+          id?: string
+          lot_id: string
+          organization_id: string
+          piece_snapshot: Json
+          source_piece_code: string
+          source_piece_id: string
+          tracking_code: string
+        }
+        Update: {
+          copy_number?: number
+          created_at?: string
+          id?: string
+          lot_id?: string
+          organization_id?: string
+          piece_snapshot?: Json
+          source_piece_code?: string
+          source_piece_id?: string
+          tracking_code?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_piece_units_lot_id_fkey"
+            columns: ["lot_id"]
+            isOneToOne: false
+            referencedRelation: "production_lots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_piece_units_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_station_access: {
+        Row: {
+          organization_id: string
+          station_id: string
+          user_id: string
+        }
+        Insert: {
+          organization_id: string
+          station_id: string
+          user_id: string
+        }
+        Update: {
+          organization_id?: string
+          station_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_station_access_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_station_access_organization_id_user_id_fkey"
+            columns: ["organization_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "production_members"
+            referencedColumns: ["organization_id", "user_id"]
+          },
+          {
+            foreignKeyName: "production_station_access_station_id_fkey"
+            columns: ["station_id"]
+            isOneToOne: false
+            referencedRelation: "production_stations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_stations: {
+        Row: {
+          active: boolean
+          code: string
+          created_at: string
+          id: string
+          name: string
+          organization_id: string
+          position: number
+        }
+        Insert: {
+          active?: boolean
+          code: string
+          created_at?: string
+          id?: string
+          name: string
+          organization_id: string
+          position: number
+        }
+        Update: {
+          active?: boolean
+          code?: string
+          created_at?: string
+          id?: string
+          name?: string
+          organization_id?: string
+          position?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_stations_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_volume_items: {
+        Row: {
+          added_at: string
+          added_by: string | null
+          id: string
+          lot_id: string
+          module_code: string
+          organization_id: string
+          piece_unit_id: string
+          volume_id: string
+        }
+        Insert: {
+          added_at?: string
+          added_by?: string | null
+          id?: string
+          lot_id: string
+          module_code: string
+          organization_id: string
+          piece_unit_id: string
+          volume_id: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string | null
+          id?: string
+          lot_id?: string
+          module_code?: string
+          organization_id?: string
+          piece_unit_id?: string
+          volume_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_volume_items_lot_id_fkey"
+            columns: ["lot_id"]
+            isOneToOne: false
+            referencedRelation: "production_lots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_volume_items_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_volume_items_piece_unit_id_fkey"
+            columns: ["piece_unit_id"]
+            isOneToOne: true
+            referencedRelation: "production_piece_units"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_volume_items_volume_id_organization_id_lot_id_m_fkey"
+            columns: ["volume_id", "organization_id", "lot_id", "module_code"]
+            isOneToOne: false
+            referencedRelation: "production_volumes"
+            referencedColumns: [
+              "id",
+              "organization_id",
+              "lot_id",
+              "module_code",
+            ]
+          },
+        ]
+      }
+      production_volumes: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          lot_id: string
+          module_code: string
+          organization_id: string
+          status: string
+          volume_number: number
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          lot_id: string
+          module_code: string
+          organization_id: string
+          status?: string
+          volume_number: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          lot_id?: string
+          module_code?: string
+          organization_id?: string
+          status?: string
+          volume_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_volumes_lot_id_fkey"
+            columns: ["lot_id"]
+            isOneToOne: false
+            referencedRelation: "production_lots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_volumes_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
@@ -972,8 +1370,20 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_production_volume_piece: {
+        Args: { p_tracking_code: string; p_volume_id: string }
+        Returns: string
+      }
       can_write_org: { Args: { _org: string }; Returns: boolean }
+      close_production_volume: {
+        Args: { p_volume_id: string }
+        Returns: string
+      }
       consume_reserved_offcut: { Args: { p_offcut_id: string }; Returns: Json }
+      create_production_volume: {
+        Args: { p_lot_id: string; p_module_code: string }
+        Returns: string
+      }
       effective_subscription_status: {
         Args: { _org: string }
         Returns: Database["public"]["Enums"]["subscription_status"]
@@ -992,6 +1402,24 @@ export type Database = {
         Args: { _action: string; _details?: Json }
         Returns: undefined
       }
+      manage_production_member: {
+        Args: { p_role: string; p_user_id: string }
+        Returns: undefined
+      }
+      manage_production_station: {
+        Args: {
+          p_active: boolean
+          p_code: string
+          p_name: string
+          p_position: number
+          p_station_id: string
+        }
+        Returns: string
+      }
+      manage_production_station_access: {
+        Args: { p_allowed: boolean; p_station_id: string; p_user_id: string }
+        Returns: undefined
+      }
       org_has_access: { Args: { _org: string }; Returns: boolean }
       org_limit: { Args: { _key: string; _org: string }; Returns: number }
       org_within_limit: {
@@ -1000,6 +1428,46 @@ export type Database = {
       }
       provision_user: {
         Args: { _email: string; _org_name: string; _user: string }
+        Returns: string
+      }
+      register_check_scan: {
+        Args: { p_event_key: string; p_tracking_code: string }
+        Returns: {
+          event_id: string
+          lot_code: string
+          piece_unit_id: string
+          scanned_at: string
+        }[]
+      }
+      register_cut_scan: {
+        Args: { p_event_key: string; p_tracking_code: string }
+        Returns: {
+          event_id: string
+          lot_code: string
+          piece_unit_id: string
+          scanned_at: string
+        }[]
+      }
+      register_edge_scan: {
+        Args: { p_event_key: string; p_tracking_code: string }
+        Returns: {
+          event_id: string
+          lot_code: string
+          piece_unit_id: string
+          scanned_at: string
+        }[]
+      }
+      register_pack_scan: {
+        Args: { p_event_key: string; p_tracking_code: string }
+        Returns: {
+          event_id: string
+          lot_code: string
+          piece_unit_id: string
+          scanned_at: string
+        }[]
+      }
+      release_production_lot: {
+        Args: { p_project_id: string }
         Returns: string
       }
       release_reserved_offcut: {
