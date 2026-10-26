@@ -174,3 +174,15 @@ export const scanPieceAtEdge = createServerFn({ method: "POST" })
    if(error) throw new Error(error.message);
    return data?.[0] as {event_id:string;scanned_at:string;piece_unit_id:string;lot_code:string};
  });
+
+/** Entrada em Limpeza e conferência, somente após a Colagem de borda. */
+export const scanPieceAtCheck = createServerFn({method:"POST"})
+ .middleware([requireSupabaseAuth])
+ .inputValidator((d)=>z.object({trackingCode:z.string().trim().min(1).max(150),eventKey:z.string().uuid()}).parse(d))
+ .handler(async ({context,data:input})=>{
+   const {data,error}=await (context.supabase as any).rpc("register_check_scan",{
+     p_tracking_code:input.trackingCode,p_event_key:input.eventKey
+   });
+   if(error) throw new Error(error.message);
+   return data?.[0] as {event_id:string;scanned_at:string;piece_unit_id:string;lot_code:string};
+ });
