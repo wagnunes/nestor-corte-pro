@@ -172,3 +172,69 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.manage_production_station(uuid,text,text,integer,boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.manage_production_station(uuid,text,text,integer,boolean) TO authenticated;
+
+
+-- Administração dos operadores: valida vínculo na tabela real organization_members.
+CREATE OR REPLACE FUNCTION public.manage_production_member(
+ p_user_id uuid, p_role text
+) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_org uuid := public.user_org_id();
+BEGIN
+ IF auth.uid() IS NULL OR v_org IS NULL OR NOT public.has_org_role(v_org, ARRAY['admin']::public.org_role[]) THEN
+  RAISE EXCEPTION 'Somente administradores da empresa podem gerenciar operadores';
+ END IF;
+ IF p_role IS NULL OR p_role NOT IN ('ADMIN','SUPERVISOR','OPERADOR') THEN
+  RAISE EXCEPTION 'Papel de produção inválido';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.organization_members
+               WHERE organization_id=v_org AND user_id=p_user_id) THEN
+  RAISE EXCEPTION 'Usuário não pertence à empresa';
+ END IF;
+ INSERT INTO public.production_members(organization_id,user_id,role)
+ VALUES(v_org,p_user_id,p_role)
+ ON CONFLICT(organization_id,user_id) DO UPDATE SET role=EXCLUDED.role;
+END $$;
+REVOKE ALL ON FUNCTION public.manage_production_member(uuid,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.manage_production_member(uuid,text) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.manage_production_station_access(
+ p_station_id uuid, p_user_id uuid, p_allowed boolean
+) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_org uuid := public.user_org_id();
+BEGIN
+ IF auth.uid() IS NULL OR v_org IS NULL OR NOT public.has_org_role(v_org, ARRAY['admin']::public.org_role[]) THEN
+  RAISE EXCEPTION 'Somente administradores da empresa podem atribuir estações';
+ END IF;
+ IF p_allowed IS NULL OR NOT EXISTS(SELECT 1 FROM public.production_stations
+                                    WHERE organization_id=v_org AND id=p_station_id) THEN
+  RAISE EXCEPTION 'Estação inválida ou de outra empresa';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.production_members
+               WHERE organization_id=v_org AND user_id=p_user_id) THEN
+  RAISE EXCEPTION 'Operador não cadastrado nesta empresa';
+ END IF;
+ IF p_allowed THEN
+  INSERT INTO public.production_station_access(station_id,organization_id,user_id)
+  VALUES(p_station_id,v_org,p_user_id)
+  ON CONFLICT(station_id,user_id) DO NOTHING;
+ ELSE
+  DELETE FROM public.production_station_access
+  WHERE station_id=p_station_id AND organization_id=v_org AND user_id=p_user_id;
+ END IF;
+END $$;
+REVOKE ALL ON FUNCTION public.manage_production_station_access(uuid,uuid,boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.manage_production_station_access(uuid,uuid,boolean) TO authenticated;
+
+-- Impede vinculação direta inconsistente de estação e empresa até sob service role.
+CREATE OR REPLACE FUNCTION public.check_production_station_access_org()
+RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.production_stations s
+               WHERE s.id=NEW.station_id AND s.organization_id=NEW.organization_id) THEN
+  RAISE EXCEPTION 'Estação pertence a outra empresa';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER production_station_access_org_guard
+BEFORE INSERT OR UPDATE ON public.production_station_access
+FOR EACH ROW EXECUTE FUNCTION public.check_production_station_access_org();
