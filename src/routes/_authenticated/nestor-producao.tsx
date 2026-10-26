@@ -5,7 +5,7 @@ import { ClipboardList, Factory, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
 import { listProjects } from "@/lib/projects.functions";
-import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation, listProductionMembers, saveProductionMember, saveProductionStationAccess, scanPieceAtCut } from "@/lib/production.functions";
+import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation, listProductionMembers, saveProductionMember, saveProductionStationAccess, scanPieceAtCut, getProductionDashboard } from "@/lib/production.functions";
 
 export const Route = createFileRoute("/_authenticated/nestor-producao")({
   component: NestorProducaoPage,
@@ -29,9 +29,13 @@ function NestorProducaoPage() {
       setCutResult("Corte registrado: " + result.lot_code + " · " + new Date(result.scanned_at).toLocaleString("pt-BR"));
       setCutCode("");
       await refresh();
+      if (selectedLot) setDashboard(await loadDashboard({data:{lotId:selectedLot}}));
     } catch(e) {setError(e instanceof Error ? e.message:"Falha na bipagem.");}
     finally {setCutBusy(false);}
   };
+  const loadDashboard = useServerFn(getProductionDashboard);
+  const [dashboard,setDashboard] = useState<{total:number;stations:Array<{id:string;code:string;name:string;position:number;active:boolean;processed:number}>}|null>(null);
+  const [dashboardError,setDashboardError] = useState("");
   const getProjects = useServerFn(listProjects);
   const getLots = useServerFn(listProductionLots);
   const getUnits = useServerFn(listProductionUnits);
@@ -63,6 +67,18 @@ function NestorProducaoPage() {
     setLots(l);
   };
   useEffect(() => { void refresh().catch(e => setError(e instanceof Error ? e.message : "Falha ao carregar produção.")); }, []);
+  useEffect(() => {
+    if (!selectedLot) { setDashboard(null); return; }
+    let active = true;
+    const reload = async () => {
+      try { const response = await loadDashboard({data:{lotId:selectedLot}});
+        if (active) { setDashboard(response); setDashboardError(""); }
+      } catch(e) { if (active) setDashboardError(e instanceof Error ? e.message : "Erro nos indicadores."); }
+    };
+    void reload();
+    const timer = setInterval(() => void reload(), 15000);
+    return () => {active=false;clearInterval(timer);};
+  }, [selectedLot]);
   const create = async () => {
     if (!projectId || busy || !window.confirm("Liberar este projeto para produção? As peças serão congeladas e receberão IDs individuais.")) return;
     setBusy(true); setError(""); setNotice("");
@@ -95,6 +111,33 @@ function NestorProducaoPage() {
       actions={<Button variant="outline" asChild><Link to="/producao">Baixa de sobras</Link></Button>} />
     {error && <p role="alert" className="rounded border border-destructive p-3 text-sm text-destructive">{error}</p>}
     {notice && <p role="status" className="rounded border border-primary p-3 text-sm">{notice}</p>}
+    <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><ClipboardList className="size-5"/> Painel de acompanhamento</h2>
+      <p className="text-xs text-muted-foreground">Indicadores atualizados automaticamente a cada 15 segundos.</p>
+      <select aria-label="Lote do painel" value={selectedLot} onChange={e=>{setSelectedLot(e.target.value);setDashboard(null);}}
+        className="w-full rounded border border-input bg-card p-2 text-sm">
+        <option value="">Selecione um lote...</option>
+        {lots.map(l=><option key={l.id} value={l.id}>{l.code} · {l.project_name} · {l.status}</option>)}
+      </select>
+      {dashboardError && <p role="alert" className="text-sm text-destructive">{dashboardError}</p>}
+      {dashboard && <>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="rounded border p-3"><p className="text-xs text-muted-foreground">Total de unidades</p><strong className="text-2xl">{dashboard.total}</strong></div>
+          <div className="rounded border p-3"><p className="text-xs text-muted-foreground">No Corte</p><strong className="text-2xl">{dashboard.stations.find(s=>s.code==="CORTE")?.processed ?? 0}</strong></div>
+          <div className="rounded border p-3"><p className="text-xs text-muted-foreground">Pendentes no Corte</p><strong className="text-2xl">{Math.max(0,dashboard.total-(dashboard.stations.find(s=>s.code==="CORTE")?.processed ?? 0))}</strong></div>
+        </div>
+        {dashboard.stations.map(st=>{
+          const pct = dashboard.total?Math.round(st.processed/dashboard.total*100):0;
+          return <div key={st.id} className="space-y-1 rounded border p-3">
+            <div className="flex justify-between gap-2 text-sm"><strong>{st.position}. {st.name}</strong><span>{st.processed}/{dashboard.total} · {pct}%</span></div>
+            <div role="progressbar" aria-label={st.name} aria-valuemin={0} aria-valuemax={dashboard.total} aria-valuenow={st.processed}
+              className="h-2 overflow-hidden rounded bg-muted"><div className="h-full bg-primary" style={{width:pct+"%"}}/></div>
+            <p className="text-xs text-muted-foreground">{Math.max(0,dashboard.total-st.processed)} sem registro{!st.active?" · inativa":""}</p>
+          </div>;
+        })}
+        <p className="text-xs text-muted-foreground">Contagem por unidades distintas com evento no setor, não por conclusão da etapa. Os setores ainda sem bipagem exibem zero.</p>
+      </>}
+    </section>
     <section className="panel space-y-3 p-4">
       <h2 className="flex items-center gap-2 font-semibold"><Factory className="size-5"/> Bipagem — entrada no Corte</h2>
       <p className="text-xs text-muted-foreground">Leia com o scanner o código NP1 da peça ou digite-o. O usuário precisa estar cadastrado e autorizado para Corte. Cada peça só pode entrar uma vez.</p>
