@@ -26,6 +26,7 @@ import { Route as AuthenticatedEtiquetasRouteImport } from './routes/_authentica
 import { Route as AuthenticatedMaquinasRouteImport } from './routes/_authenticated/maquinas'
 import { Route as AuthenticatedMarcacaoCanetaRouteImport } from './routes/_authenticated/marcacao-caneta'
 import { Route as AuthenticatedNestingRouteImport } from './routes/_authenticated/nesting'
+import { Route as AuthenticatedNestorProducaoRouteImport } from './routes/_authenticated/nestor-producao'
 import { Route as AuthenticatedOperacoesRouteImport } from './routes/_authenticated/operacoes'
 import { Route as AuthenticatedOrcamentoRouteImport } from './routes/_authenticated/orcamento'
 import { Route as AuthenticatedPecasRouteImport } from './routes/_authenticated/pecas'
@@ -124,6 +125,12 @@ const AuthenticatedNestingRoute = AuthenticatedNestingRouteImport.update({
   path: '/nesting',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedNestorProducaoRoute =
+  AuthenticatedNestorProducaoRouteImport.update({
+    id: '/nestor-producao',
+    path: '/nestor-producao',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedOperacoesRoute = AuthenticatedOperacoesRouteImport.update({
   id: '/operacoes',
   path: '/operacoes',
@@ -199,6 +206,7 @@ export interface FileRoutesByFullPath {
   '/maquinas': typeof AuthenticatedMaquinasRoute
   '/marcacao-caneta': typeof AuthenticatedMarcacaoCanetaRoute
   '/nesting': typeof AuthenticatedNestingRoute
+  '/nestor-producao': typeof AuthenticatedNestorProducaoRoute
   '/operacoes': typeof AuthenticatedOperacoesRoute
   '/orcamento': typeof AuthenticatedOrcamentoRoute
   '/pecas': typeof AuthenticatedPecasRoute
@@ -227,6 +235,7 @@ export interface FileRoutesByTo {
   '/maquinas': typeof AuthenticatedMaquinasRoute
   '/marcacao-caneta': typeof AuthenticatedMarcacaoCanetaRoute
   '/nesting': typeof AuthenticatedNestingRoute
+  '/nestor-producao': typeof AuthenticatedNestorProducaoRoute
   '/operacoes': typeof AuthenticatedOperacoesRoute
   '/orcamento': typeof AuthenticatedOrcamentoRoute
   '/pecas': typeof AuthenticatedPecasRoute
@@ -258,6 +267,7 @@ export interface FileRoutesById {
   '/_authenticated/maquinas': typeof AuthenticatedMaquinasRoute
   '/_authenticated/marcacao-caneta': typeof AuthenticatedMarcacaoCanetaRoute
   '/_authenticated/nesting': typeof AuthenticatedNestingRoute
+  '/_authenticated/nestor-producao': typeof AuthenticatedNestorProducaoRoute
   '/_authenticated/operacoes': typeof AuthenticatedOperacoesRoute
   '/_authenticated/orcamento': typeof AuthenticatedOrcamentoRoute
   '/_authenticated/pecas': typeof AuthenticatedPecasRoute
@@ -290,6 +300,7 @@ export interface FileRouteTypes {
     | '/maquinas'
     | '/marcacao-caneta'
     | '/nesting'
+    | '/nestor-producao'
     | '/operacoes'
     | '/orcamento'
     | '/pecas'
@@ -318,6 +329,7 @@ export interface FileRouteTypes {
     | '/maquinas'
     | '/marcacao-caneta'
     | '/nesting'
+    | '/nestor-producao'
     | '/operacoes'
     | '/orcamento'
     | '/pecas'
@@ -348,6 +360,7 @@ export interface FileRouteTypes {
     | '/_authenticated/maquinas'
     | '/_authenticated/marcacao-caneta'
     | '/_authenticated/nesting'
+    | '/_authenticated/nestor-producao'
     | '/_authenticated/operacoes'
     | '/_authenticated/orcamento'
     | '/_authenticated/pecas'
@@ -491,6 +504,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedNestingRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/nestor-producao': {
+      id: '/_authenticated/nestor-producao'
+      path: '/nestor-producao'
+      fullPath: '/nestor-producao'
+      preLoaderRoute: typeof AuthenticatedNestorProducaoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/operacoes': {
       id: '/_authenticated/operacoes'
       path: '/operacoes'
@@ -585,6 +605,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedMaquinasRoute: typeof AuthenticatedMaquinasRoute
   AuthenticatedMarcacaoCanetaRoute: typeof AuthenticatedMarcacaoCanetaRoute
   AuthenticatedNestingRoute: typeof AuthenticatedNestingRoute
+  AuthenticatedNestorProducaoRoute: typeof AuthenticatedNestorProducaoRoute
   AuthenticatedOperacoesRoute: typeof AuthenticatedOperacoesRoute
   AuthenticatedOrcamentoRoute: typeof AuthenticatedOrcamentoRoute
   AuthenticatedPecasRoute: typeof AuthenticatedPecasRoute
@@ -611,6 +632,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedMaquinasRoute: AuthenticatedMaquinasRoute,
   AuthenticatedMarcacaoCanetaRoute: AuthenticatedMarcacaoCanetaRoute,
   AuthenticatedNestingRoute: AuthenticatedNestingRoute,
+  AuthenticatedNestorProducaoRoute: AuthenticatedNestorProducaoRoute,
   AuthenticatedOperacoesRoute: AuthenticatedOperacoesRoute,
   AuthenticatedOrcamentoRoute: AuthenticatedOrcamentoRoute,
   AuthenticatedPecasRoute: AuthenticatedPecasRoute,
