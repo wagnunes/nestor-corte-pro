@@ -49,8 +49,8 @@ export function previewOperationApplication(
 ): ApplicationPreview {
   const source = pieces.find((p) => p.id === selectedPieceId);
   if (!source) return { targets: [], pending: [], skipped: [] };
-  // A opção em lote é exclusiva da face A; face B é descartada no CNC.
-  const targets = scope === "equal" && operation.face === "TOP"
+  // Copia também operações na face B; a regra CNC de não exportá-las permanece intacta.
+  const targets = scope === "equal"
     ? matchingPieces(pieces, selectedPieceId) : [source];
   return {
     targets,
@@ -92,4 +92,22 @@ export function applyOperationToPieces(
     skipped: preview.skipped.length,
     affectedCodes,
   };
+}
+
+/** Aplica um gabarito de várias operações numa única transação/Desfazer. */
+export function applyOperationsToPieces(
+  pieces: Piece[], selectedPieceId: string, operations: CNCOperation[],
+  scope: OperationApplyScope, createId: () => string,
+): ApplicationResult {
+  let current = pieces;
+  let added = 0, skipped = 0;
+  const codes = new Set<string>();
+  for (const operation of operations) {
+    const result = applyOperationToPieces(current, selectedPieceId, operation, scope, createId);
+    current = result.pieces;
+    added += result.added;
+    skipped += result.skipped;
+    result.affectedCodes.forEach((code) => codes.add(code));
+  }
+  return { pieces: current, added, skipped, affectedCodes: [...codes] };
 }

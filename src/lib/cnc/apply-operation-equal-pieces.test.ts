@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyOperationToPieces, matchingPieces, previewOperationApplication, sameMachining,
+  applyOperationToPieces, applyOperationsToPieces, matchingPieces, previewOperationApplication, sameMachining,
 } from "./apply-operation-equal-pieces";
 import type { CNCOperation, Piece } from "./types";
 
@@ -92,12 +92,12 @@ describe("aplicar operação em todas as peças iguais", () => {
     expect(sameMachining(channel({ x: 10 }), channel({ x: 11 }))).toBe(false);
   });
 
-  it("Face B não se propaga em lote — regra CNC de Face A somente", () => {
+  it("Face B pode ser replicada, mantendo exportação CNC condicionada ao giro da chapa", () => {
     const p = [piece("a"), piece("b")];
     const res = applyOperationToPieces(p, "a", channel({ face: "BOTTOM" }), "equal", ids());
-    expect(res.added).toBe(1);
+    expect(res.added).toBe(2);
     expect(res.pieces[0]?.operations).toHaveLength(1);
-    expect(res.pieces[1]?.operations).toHaveLength(0);
+    expect(res.pieces[1]?.operations).toHaveLength(1);
   });
 
   it("não copia operações quando a peça de origem não existe", () => {
@@ -105,5 +105,26 @@ describe("aplicar operação em todas as peças iguais", () => {
     const res = applyOperationToPieces(p, "inexistente", channel(), "equal", ids());
     expect(res.added).toBe(0);
     expect(res.pieces).toBe(p);
+  });
+});
+
+describe("gabarito e operações de qualquer face em peças semelhantes", () => {
+  it("copia operações da Face B sem alterar a regra de exportação", () => {
+    const op = channel({ face: "BOTTOM" });
+    const result = applyOperationToPieces([piece("a"), piece("b")], "a", op, "equal", ids());
+    expect(result.added).toBe(2);
+    expect(result.pieces.map(p => p.operations[0]?.face)).toEqual(["BOTTOM", "BOTTOM"]);
+  });
+  it("aplica várias furações do gabarito sem duplicar as existentes", () => {
+    const first = channel({ type: "BLIND_HOLE", x: 10, width: null, height: null, diameter: 35 });
+    const second = channel({ type: "BLIND_HOLE", x: 90, width: null, height: null, diameter: 35 });
+    const a = piece("a");
+    const b = piece("b", { operations: [{ ...first, id: "original", pieceId: "b" }] });
+    const result = applyOperationsToPieces([a, b], "a", [first, second], "equal", ids());
+    expect(result.added).toBe(3);
+    expect(result.skipped).toBe(1);
+    expect(result.pieces[0]?.operations).toHaveLength(2);
+    expect(result.pieces[1]?.operations).toHaveLength(2);
+    expect(result.affectedCodes).toEqual(["COD-a", "COD-b"]);
   });
 });

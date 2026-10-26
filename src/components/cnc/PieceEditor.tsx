@@ -554,6 +554,7 @@ export function OperationsPanel({
   onSelectOperation,
   onUpdate,
   onAdd,
+  onAddMany,
   onRemove,
   onSwitchContourRole,
 }: {
@@ -563,6 +564,7 @@ export function OperationsPanel({
   onSelectOperation: (opId: string) => void;
   onUpdate: (opId: string, patch: Partial<CNCOperation>) => void;
   onAdd: (op: CNCOperation, scope: OperationApplyScope) => void;
+  onAddMany: (ops: CNCOperation[], scope: OperationApplyScope) => void;
   onRemove: (opId: string) => void;
   onSwitchContourRole: (opId: string, role: "INNER_CUT" | "OUTER_CUT") => void;
 }) {
@@ -582,6 +584,8 @@ export function OperationsPanel({
   const [hardwareDia, setHardwareDia] = useState<number | null>(35);
   const [hardwareDepth, setHardwareDepth] = useState<number | null>(13);
   const [hardwareError, setHardwareError] = useState<string | null>(null);
+  const [hardwareScope, setHardwareScope] = useState<OperationApplyScope>("selected");
+  const equalPieces = matchingPieces(pieces, piece.id);
   const suggestedHardwareModel = HARDWARE_MODELS[hardwareBrand][hardwareKind];
   const hardwareConfig = hardwareKind === "door" ? {
     kind: "door" as const, brand: hardwareBrand, model: hardwareModel.trim(), face: hardwareFace, hingeEdge: hardwareFaceEdge,
@@ -593,13 +597,20 @@ export function OperationsPanel({
     diameter: hardwareDia ?? NaN, depth: hardwareDepth ?? NaN,
   };
   const hardwarePreview = buildHardwareTemplate(piece, hardwareConfig);
+  const effectiveHardwareScope: OperationApplyScope = hardwareScope === "equal" && equalPieces.length > 1 ? "equal" : "selected";
+  const hardwareTargets = effectiveHardwareScope === "equal" ? equalPieces : [piece];
+  const hardwarePending = hardwarePreview.operations.reduce((sum, op) =>
+    sum + previewOperationApplication(pieces, piece.id, op, effectiveHardwareScope).pending.length, 0);
   const applyHardware = () => {
     if (hardwarePreview.error) return setHardwareError(hardwarePreview.error);
-    if (!window.confirm(`Confirmar ${hardwarePreview.operations.length} furos em ${piece.code}, na face ${hardwareFace === "TOP" ? "superior" : "inferior"}, para ${hardwareBrand} / ${hardwareModel}? Confira modelo, posição, diâmetro e profundidade antes da fabricação.`)) return;
-    hardwarePreview.operations.forEach((op) => onAdd(op, "selected"));
+    if (hardwarePending === 0) return setHardwareError("Todas as furações já existem nas peças selecionadas.");
+    const codes = hardwareTargets.map((p) => p.code).join(", ");
+    if (!window.confirm(`Confirmar ${hardwarePreview.operations.length} furações em ${hardwareTargets.length} peça(s), face ${hardwareFace === "TOP" ? "superior" : "inferior"}, para ${hardwareBrand} / ${hardwareModel}?\nCódigos: ${codes}\nInclusões previstas: ${hardwarePending}. Confira modelo, posição, diâmetro e profundidade antes da fabricação.`)) return;
+    onAddMany(hardwarePreview.operations, effectiveHardwareScope);
     setHardwareOpen(false);
+    setHardwareScope("selected");
     setHardwareError(null);
-    toast.success("Furações do gabarito adicionadas. Refaça o nesting antes de exportar.");
+    toast.success(`Gabarito aplicado a ${hardwareTargets.length} peça(s). Refaça o nesting antes de exportar.`);
   };
   const [mode, setMode] = useState<"none" | "hole" | "groove">("none");
   const [x, setX] = useState<number | null>(null);
@@ -612,8 +623,7 @@ export function OperationsPanel({
   const [type, setType] = useState<OperationType>("HOLE");
   const [error, setError] = useState<string | null>(null);
   const [scope, setScope] = useState<OperationApplyScope>("selected");
-  const equalPieces = matchingPieces(pieces, piece.id);
-  const canApplyAll = equalPieces.length > 1 && face === "TOP";
+  const canApplyAll = equalPieces.length > 1;
   const effectiveScope: OperationApplyScope = canApplyAll && scope === "equal" ? "equal" : "selected";
   const draft: CNCOperation = {
     id: "preview", pieceId: piece.id, type, x, y,
@@ -734,6 +744,20 @@ export function OperationsPanel({
             <Num label="Profundidade (mm)" value={hardwareDepth} onChange={setHardwareDepth}/>
           </div>
           <p className="text-xs">Face de usinagem: {hardwareFace === "TOP" ? "superior" : "inferior"}. {hardwarePreview.error ? hardwarePreview.error : `Prévia: ${hardwarePreview.operations.map((o) => `X ${o.x} / Y ${o.y} — Ø${o.diameter}, Z ${o.depth}`).join(" · ")}`}</p>
+          <fieldset className="rounded border border-border p-2 text-xs">
+            <legend className="px-1 font-semibold">Onde aplicar este gabarito?</legend>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="hardware-scope" checked={effectiveHardwareScope === "selected"} onChange={() => setHardwareScope("selected")} />
+              Somente nesta peça
+            </label>
+            <label className="mt-2 flex items-center gap-2">
+              <input type="radio" name="hardware-scope" checked={effectiveHardwareScope === "equal"} disabled={equalPieces.length < 2} onChange={() => setHardwareScope("equal")} />
+              Em todas as peças semelhantes ({equalPieces.length})
+            </label>
+            {effectiveHardwareScope === "equal" && <p className="mt-2 text-muted-foreground">Mesmas dimensões, espessura e material, mesmo com códigos diferentes. Confira: {hardwareTargets.map((p) => p.code).join(", ")}.</p>}
+            {!hardwarePreview.error && <p className="mt-1 text-muted-foreground">{hardwarePending} inclusão(ões) prevista(s); operações existentes não são duplicadas.</p>}
+            {hardwareFace === "BOTTOM" && <p className="mt-1 text-warning">A Face B será copiada, mas não é exportada no TAP CNC sem virar a chapa.</p>}
+          </fieldset>
           {hardwareError && <p role="alert" className="text-xs text-critical">{hardwareError}</p>}
           <button type="button" disabled={!!hardwarePreview.error} onClick={applyHardware} className="rounded bg-accent px-3 py-2 text-xs font-semibold text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50">Conferir e aplicar gabarito</button>
         </div>
@@ -774,7 +798,7 @@ export function OperationsPanel({
               <span className="tech-label">Face</span>
               <select
                 value={face}
-                onChange={(e) => { setFace(e.target.value as Face); setScope("selected"); }}
+                onChange={(e) => setFace(e.target.value as Face)}
                 className="mt-1 w-full rounded border border-input bg-card px-2 py-1 text-sm"
               >
                 {["TOP", "BOTTOM", "unknown"].map((f) => (
@@ -795,13 +819,13 @@ export function OperationsPanel({
             <label className="mt-2 flex items-center gap-2 text-xs">
               <input type="radio" name="apply-operation-scope" checked={effectiveScope === "equal"}
                 disabled={!canApplyAll} onChange={() => setScope("equal")} />
-              Em todas as peças iguais
+              Em todas as peças semelhantes
             </label>
             {equalPieces.length > 1 && <p className="mt-2 text-[11px] text-muted-foreground">
               {equalPieces.length} peças com mesmas dimensões, espessura e material (códigos podem ser diferentes).
             </p>}
             {face !== "TOP" && <p className="mt-1 text-[11px] text-warning">
-              Aplicação em lote disponível apenas para a Face A (TOP). A Face B não é usinada no CNC.
+              Operações na Face B podem ser copiadas, mas não são incluídas no TAP CNC sem virar a chapa.
             </p>}
             {effectiveScope === "equal" && <details className="mt-2 text-xs">
               <summary className="cursor-pointer font-medium">

@@ -10,7 +10,7 @@ import type { Offcut } from "./offcuts";
 import { canPlaceAt, nextAllowedRotation, runNesting } from "./nesting";
 import { orientPieceToGrainY } from "./parser";
 import { actualArea } from "./nesting-shapes";
-import { applyOperationToPieces, type OperationApplyScope } from "./apply-operation-equal-pieces";
+import { applyOperationToPieces, applyOperationsToPieces, type OperationApplyScope } from "./apply-operation-equal-pieces";
 import { specForThickness } from "./import-sheet";
 
 import type { OcrValidationReport } from "./ocr-validation";
@@ -94,6 +94,7 @@ interface Ctx extends State {
   updateOperation: (pieceId: string, opId: string, patch: Partial<CNCOperation>) => void;
   addOperation: (pieceId: string, op: CNCOperation) => void;
   addOperationToMatchingPieces: (pieceId: string, op: CNCOperation, scope: OperationApplyScope) => void;
+  addOperationsToMatchingPieces: (pieceId: string, ops: CNCOperation[], scope: OperationApplyScope) => void;
   removeOperation: (pieceId: string, opId: string) => void;
   addPiece: (piece: Piece) => void;
   removePiece: (id: string) => void;
@@ -549,6 +550,19 @@ export function CncProvider({ children }: { children: ReactNode }) {
     addOperationToMatchingPieces: (pieceId, op, scope) =>
       setState((s) => {
         const applied = applyOperationToPieces(s.pieces, pieceId, op, scope, () => `manual_op_${crypto.randomUUID()}`);
+        if (!applied.added) return s;
+        pushUndo(s);
+        return {
+          ...s,
+          pieces: applied.pieces,
+          nestingStale: s.nesting !== null,
+          exportUnlocked: false,
+          exportUnlockReason: "",
+        };
+      }),
+    addOperationsToMatchingPieces: (pieceId, operations, scope) =>
+      setState((s) => {
+        const applied = applyOperationsToPieces(s.pieces, pieceId, operations, scope, () => `manual_op_${crypto.randomUUID()}`);
         if (!applied.added) return s;
         pushUndo(s);
         return {

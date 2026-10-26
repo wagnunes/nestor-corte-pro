@@ -30,7 +30,7 @@ export const Route = createFileRoute("/_authenticated/pecas_/editar/$pieceId")({
 
 function PieceEditorPage() {
   const { pieceId } = Route.useParams();
-  const { pieces, updatePiece, updateOperation, addOperationToMatchingPieces, removeOperation, removePiece, canUndo, undo } = useCnc();
+  const { pieces, updatePiece, updateOperation, addOperationToMatchingPieces, addOperationsToMatchingPieces, removeOperation, removePiece, canUndo, undo } = useCnc();
   const piece = pieces.find((p) => p.id === pieceId) ?? null;
 
   const [waiting, setWaiting] = useState(true);
@@ -115,6 +115,7 @@ function PieceEditorPage() {
               }
             }}
             onAdd={(op, scope) => addOperationToMatchingPieces(piece.id, op, scope)}
+            onAddMany={(ops, scope) => addOperationsToMatchingPieces(piece.id, ops, scope)}
             onRemove={(opId) => {
               if (selectedOperationId === opId) setSelectedOperationId(null);
               removeOperation(piece.id, opId);
