@@ -5,7 +5,7 @@ import { ClipboardList, Factory, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
 import { listProjects } from "@/lib/projects.functions";
-import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation, listProductionMembers, saveProductionMember, saveProductionStationAccess, scanPieceAtCut, getProductionDashboard, scanPieceAtEdge } from "@/lib/production.functions";
+import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation, listProductionMembers, saveProductionMember, saveProductionStationAccess, scanPieceAtCut, getProductionDashboard, scanPieceAtEdge, scanPieceAtCheck } from "@/lib/production.functions";
 
 export const Route = createFileRoute("/_authenticated/nestor-producao")({
   component: NestorProducaoPage,
@@ -32,6 +32,22 @@ function NestorProducaoPage() {
       if(selectedLot) setDashboard(await loadDashboard({data:{lotId:selectedLot}}));
     } catch(e) {setError(e instanceof Error?e.message:"Falha ao registrar borda.");}
     finally {setEdgeBusy(false);}
+  };
+  const checkScan = useServerFn(scanPieceAtCheck);
+  const [checkCode,setCheckCode] = useState("");
+  const [checkBusy,setCheckBusy] = useState(false);
+  const [checkResult,setCheckResult] = useState("");
+  const submitCheck = async () => {
+    if(checkBusy || !checkCode.trim()) return;
+    setCheckBusy(true);setError("");setCheckResult("");
+    try {
+      const result=await checkScan({data:{trackingCode:checkCode.trim(),eventKey:crypto.randomUUID()}});
+      setCheckResult("Limpeza e conferência registrada: "+result.lot_code+" · "+new Date(result.scanned_at).toLocaleString("pt-BR"));
+      setCheckCode("");
+      await refresh();
+      if(selectedLot) setDashboard(await loadDashboard({data:{lotId:selectedLot}}));
+    } catch(e) {setError(e instanceof Error?e.message:"Falha ao registrar conferência.");}
+    finally {setCheckBusy(false);}
   };
   const cutScan = useServerFn(scanPieceAtCut);
   const [cutCode,setCutCode] = useState("");
@@ -127,6 +143,16 @@ function NestorProducaoPage() {
       actions={<Button variant="outline" asChild><Link to="/producao">Baixa de sobras</Link></Button>} />
     {error && <p role="alert" className="rounded border border-destructive p-3 text-sm text-destructive">{error}</p>}
     {notice && <p role="status" className="rounded border border-primary p-3 text-sm">{notice}</p>}
+    <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><Factory className="size-5"/> Bipagem — entrada em Limpeza e conferência</h2>
+      <p className="text-xs text-muted-foreground">A peça precisa ter passado pela Colagem de borda. Operador autorizado e apenas uma entrada por peça.</p>
+      <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();void submitCheck();}}>
+        <input aria-label="Código rastreável para Limpeza e conferência" autoComplete="off" placeholder="NP1:..." value={checkCode}
+          onChange={e=>setCheckCode(e.target.value)} className="min-w-0 flex-1 rounded border border-input bg-card p-2 font-mono text-sm"/>
+        <Button type="submit" disabled={!checkCode.trim()||checkBusy}>{checkBusy?"Registrando...":"Registrar Limpeza e conferência"}</Button>
+      </form>
+      {checkResult && <p role="status" className="rounded border border-primary p-2 text-sm">{checkResult}</p>}
+    </section>
     <section className="panel space-y-3 p-4">
       <h2 className="flex items-center gap-2 font-semibold"><Factory className="size-5"/> Bipagem — entrada na Colagem de borda</h2>
       <p className="text-xs text-muted-foreground">Somente peças previamente registradas no Corte. O operador deve ter permissão para Colagem de borda. Uma entrada por peça.</p>
