@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Upload } from "lucide-react";
 import { useCnc } from "@/lib/cnc/store";
@@ -21,10 +21,10 @@ import {
   parsePromobJson,
   type PromobResult,
 } from "@/lib/cnc/promob";
-import { extractPdfLines, isPdfPieceList, parsePdfPieceList } from "@/lib/cnc/pdf-import";
+import { importPdfBatch } from "@/lib/cnc/pdf-batch";
 import { isBoardPartData, parseBoardPart } from "@/lib/cnc/board-part";
 import { detectRhexScale, isRhexData, parseRhex, parseRhexBatch } from "@/lib/cnc/rhex";
-import { validateOcrImport, type OcrValidationReport } from "@/lib/cnc/ocr-validation";
+import { type OcrValidationReport } from "@/lib/cnc/ocr-validation";
 import { NOT_INFORMED } from "@/lib/cnc/types";
 import { applyImportedSheet } from "@/lib/cnc/import-sheet";
 import { parseF4g } from "@/lib/cnc/f4g-import";
@@ -45,6 +45,7 @@ export function ImportPanel() {
     kind: "CSV" | "JSON" | "PDF" | "RHEX";
     res: PromobResult;
   } | null>(null);
+  const pdfImporting = useRef(false);
   const [pdfStatus, setPdfStatus] = useState<string | null>(null);
   const [dxfLayers] = useState(DEFAULT_DXF_IMPORT.contourLayers.join(", "));
   const [felderWarnings, setFelderWarnings] = useState<string[]>([]);
@@ -268,51 +269,32 @@ export function ImportPanel() {
     );
   };
 
-  const handlePdfFile = async (file: File) => {
-    setPdfStatus("Lendo PDF…");
+  const handlePdfFiles = async (files: File[]) => {
+    if (!files.length || pdfImporting.current) return;
+    pdfImporting.current = true;
+    setPdfStatus("Lendo PDFs…");
     try {
-      const buf = await file.arrayBuffer();
-      const extraction = await extractPdfLines(buf, setPdfStatus);
-      if (!isPdfPieceList(extraction.lines)) {
-        toast.error("PDF sem tabela de peças reconhecível (esperado: # / Compr. / Largura / Quant.).");
-        return;
-      }
-      const res = parsePdfPieceList(extraction.lines, file.name);
-      if (res.pieces.length === 0) {
-        toast.error("Nenhuma peça reconhecida no PDF.");
-        return;
-      }
-      res.warnings.unshift(
-        `Leitura por ${extraction.method} (${extraction.pages} página(s)). Confira as dimensões antes de gerar o DXF.`,
-      );
-      const report = validateOcrImport(
-        res.pieces,
-        { material: res.environment || NOT_INFORMED, thickness: res.sheet.thickness },
-        project.settings,
-        { file: file.name, method: extraction.method },
-      );
-      setOcrReport(report);
-      setPieces(res.pieces, "csv");
-      setPromob({ name: file.name, kind: "PDF", res });
+      const batch = await importPdfBatch(files, project.settings, setPdfStatus);
+      for (const error of batch.errors) toast.error(error);
+      if (!batch.result || !batch.report) return;
+      setOcrReport(batch.report);
+      setPieces(batch.result.pieces, "csv");
+      setPromob({ name: batch.name, kind: "PDF", res: batch.result });
       setTable(null);
-      // Material e espessura do cabeçalho do PDF passam para a chapa do projeto.
-      applySheet({ ...res, environment: "" });
-      registerFile({ name: file.name, kind: "CSV", size: file.size });
-      const mat = res.pieces[0]?.material;
-      toast.info(`Cabeçalho do PDF: material ${mat && mat !== NOT_INFORMED ? mat : NOT_INFORMED} · espessura ${res.sheet.thickness !== null ? `${res.sheet.thickness} mm` : NOT_INFORMED}.`);
-      if (report.blocking) {
-        toast.error(
-          `Validação pós-OCR reprovada: ${report.counts.CRITICAL} inconformidade(s) crítica(s). Exportação bloqueada.`,
-        );
+      // Each piece keeps its own PDF material/thickness; the first valid PDF
+      // supplies only the project's default sheet settings.
+      applySheet({ ...batch.result, environment: "" });
+      for (const { file } of batch.imported) registerFile({ name: file.name, kind: "CSV", size: file.size });
+      if (batch.report.blocking) {
+        toast.error(`${batch.result.pieces.length} peças importadas · ${batch.report.counts.CRITICAL} inconformidade(s) crítica(s). Exportação bloqueada.`);
       } else {
-        toast.success(
-          `PDF interpretado: ${res.pieces.length} peças · validação pós-OCR aprovada` +
-            (report.counts.WARNING ? ` com ${report.counts.WARNING} alerta(s).` : "."),
-        );
+        toast.success(`${batch.imported.length} PDF(s) importado(s): ${batch.result.pieces.length} peças · validação pós-OCR aprovada` +
+          (batch.report.counts.WARNING ? ` com ${batch.report.counts.WARNING} alerta(s).` : "."));
       }
-    } catch (e) {
-      toast.error(`Falha ao ler PDF: ${(e as Error).message}`);
+    } catch (error) {
+      toast.error(`Falha ao importar PDFs: ${error instanceof Error ? error.message : "Erro de leitura."}`);
     } finally {
+      pdfImporting.current = false;
       setPdfStatus(null);
     }
   };
@@ -372,11 +354,12 @@ export function ImportPanel() {
 
 
         <DropZone
-          title="Arquivo PDF (lista de corte)"
+          title="Arquivos PDF (listas de corte)"
           accept=".pdf"
-          hint="Tabela # / Compr. / Largura / Quant. / Rotação / Nome"
+          multiple
+          disabled={pdfStatus !== null}
           backgroundLogo={pdfLogo.url}
-          onFile={handlePdfFile}
+          onFiles={handlePdfFiles}
         />
       </div>
 
@@ -503,6 +486,7 @@ function DropZone({
   accept,
   hint,
   multiple,
+  disabled,
   backgroundLogo,
   onText,
   onFile,
@@ -512,6 +496,7 @@ function DropZone({
   accept: string;
   hint?: string;
   multiple?: boolean;
+  disabled?: boolean;
   backgroundLogo?: string;
   onText?: (text: string, name: string) => void;
   onFile?: (file: File) => void;
@@ -519,12 +504,13 @@ function DropZone({
 }) {
   const [over, setOver] = useState(false);
   const read = (files: File[]) => {
-    if (files.length === 0) return;
+    if (disabled || files.length === 0) return;
     if (onFiles) {
       onFiles(files);
       return;
     }
-    const file = files[0]!;
+    const file = files[0];
+    if (!file) return;
     if (onFile) {
       onFile(file);
       return;
@@ -559,8 +545,12 @@ function DropZone({
             type="file"
             accept={accept}
             multiple={multiple}
+            disabled={disabled}
             className="hidden"
-            onChange={(e) => read(Array.from(e.target.files ?? []))}
+            onChange={(e) => {
+              read(Array.from(e.target.files ?? []));
+              e.target.value = "";
+            }}
           />
         </label>
       </div>

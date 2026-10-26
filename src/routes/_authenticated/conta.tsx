@@ -11,7 +11,7 @@ import { updateProfileName } from "@/lib/saas.functions";
 import { ROLE_LABEL, useAccount } from "@/lib/use-account";
 
 export const Route = createFileRoute("/_authenticated/conta")({
-  head: () => ({ meta: [{ title: "Minha conta — Nestor Corte Pro" }, { name: "description", content: "Dados da sua conta no Nestor Corte Pro." }] }),
+  head: () => ({ meta: [{ title: "Minha conta — Nestor Corte Pro" }, { name: "description", content: "Dados da sua conta no Nestor Corte Pro." }, { property: "og:title", content: "Minha conta — Nestor Corte Pro" }, { property: "og:description", content: "Dados da sua conta no Nestor Corte Pro." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
   component: Conta,
 });
 

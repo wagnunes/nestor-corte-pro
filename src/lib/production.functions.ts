@@ -75,7 +75,9 @@ export const listProductionMembers = createServerFn({ method: "GET" })
     if (prod.error) throw new Error(prod.error.message);
     if (access.error) throw new Error(access.error.message);
     const roles = new Map((prod.data ?? []).map((m: any) => [m.user_id, m.role]));
-    const names = new Map((profiles.data ?? []).map((p: any) => [p.user_id, p]));
+    const names = new Map<string, { name: string | null; email: string | null }>(
+      (profiles.data ?? []).map((p: { user_id: string; name: string | null; email: string | null }) => [p.user_id, p]),
+    );
     return {
       members: (org.data ?? []).map((m: any) => ({
         userId: m.user_id as string,

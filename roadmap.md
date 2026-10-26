@@ -39,3 +39,4 @@
 - [x] Usar o projeto individual da planilha nas etiquetas Felder F4G, preservando o nome geral do lote e os demais importadores.
 - [x] Excluir da coluna direita do Nesting os painéis "Peça selecionada", "Mover peça para outra chapa" e o seletor "Qualidade do nesting"; conferido no módulo servido pelo servidor de desenvolvimento (a tela autenticada segue dependente do Supabase externo).
 - [x] Biblioteca de texturas com subpastas por importador (Felder F4G, SMART/Gabster .rhex, JSON, CSV, DXF, PDF/Promob, Outras), agrupadas pelo arquivo de origem das peças do projeto aberto — 5 testes passaram.
+- [x] Importar vários PDFs em uma seleção, consolidando peças e conferindo cada cabeçalho separadamente — 49 testes passaram; leitor real no navegador importou os três PDFs anexados (141 linhas, zero críticos). Seleção pela tela autenticada não conferida: Supabase externo sem sessão disponível.
