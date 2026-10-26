@@ -2,7 +2,7 @@
 CREATE TABLE public.production_lots (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
- source_project_id uuid NOT NULL REFERENCES public.projects(id) ON DELETE RESTRICT,
+ source_project_id uuid REFERENCES public.projects(id) ON DELETE SET NULL,
  code text NOT NULL,
  project_name text NOT NULL,
  client_name text,
