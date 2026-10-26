@@ -143,3 +143,32 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.release_production_lot(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.release_production_lot(uuid) TO authenticated;
+
+
+-- Cadastro de estações administrado por membros 'admin' da própria empresa.
+CREATE OR REPLACE FUNCTION public.manage_production_station(
+ p_station_id uuid, p_code text, p_name text, p_position integer, p_active boolean
+) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_org uuid := public.user_org_id(); v_id uuid;
+BEGIN
+ IF auth.uid() IS NULL OR v_org IS NULL
+   OR NOT public.has_org_role(v_org,ARRAY['admin']::public.org_role[]) THEN
+   RAISE EXCEPTION 'Somente administradores da empresa podem alterar estações';
+ END IF;
+ IF p_code IS NULL OR p_name IS NULL OR p_position IS NULL OR p_active IS NULL
+    OR length(trim(p_code)) NOT BETWEEN 1 AND 40
+    OR length(trim(p_name)) NOT BETWEEN 1 AND 120 OR p_position NOT BETWEEN 1 AND 100
+    THEN RAISE EXCEPTION 'Dados da estação inválidos'; END IF;
+ IF p_station_id IS NULL THEN
+  INSERT INTO public.production_stations(organization_id,code,name,position,active)
+  VALUES(v_org,upper(trim(p_code)),trim(p_name),p_position,p_active) RETURNING id INTO v_id;
+ ELSE
+  UPDATE public.production_stations SET code=upper(trim(p_code)), name=trim(p_name),
+   position=p_position,active=p_active
+  WHERE id=p_station_id AND organization_id=v_org RETURNING id INTO v_id;
+  IF v_id IS NULL THEN RAISE EXCEPTION 'Estação não encontrada'; END IF;
+ END IF;
+ RETURN v_id;
+END $$;
+REVOKE ALL ON FUNCTION public.manage_production_station(uuid,text,text,integer,boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.manage_production_station(uuid,text,text,integer,boolean) TO authenticated;
