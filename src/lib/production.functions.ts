@@ -216,3 +216,10 @@ export const addProductionVolumePiece=createServerFn({method:"POST"}).middleware
  const {data,error}=await (context.supabase as any).rpc("add_production_volume_piece",{p_volume_id:input.volumeId,p_tracking_code:input.trackingCode});
  if(error)throw new Error(error.message);return {id:data as string};
 });
+
+export const closeProductionVolume=createServerFn({method:"POST"}).middleware([requireSupabaseAuth])
+.inputValidator((d)=>z.object({volumeId:z.string().uuid()}).parse(d))
+.handler(async ({context,data:input})=>{
+ const {data,error}=await (context.supabase as any).rpc("close_production_volume",{p_volume_id:input.volumeId});
+ if(error)throw new Error(error.message);return {id:data as string};
+});
