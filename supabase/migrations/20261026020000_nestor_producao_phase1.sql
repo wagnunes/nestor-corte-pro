@@ -105,8 +105,45 @@ BEGIN
   WHERE project_id = p_project_id AND (
     COALESCE(data->>'id','') = '' OR COALESCE(data->>'code','') = ''
     OR COALESCE((data->>'quantity') ~ '^[0-9]+$' ,false) = false
-    OR COALESCE((data->>'quantity')::numeric,0) < 1
-    OR COALESCE((data->>'quantity')::numeric,0) > 10000
+    OR CASE WHEN (data->>'quantity') ~ '^[0-9]+
+  );
+ IF v_invalid > 0 THEN RAISE EXCEPTION 'Projeto tem % cadastro(s) de peça inválidos',v_invalid; END IF;
+ SELECT COALESCE(sum((data->>'quantity')::integer),0) INTO v_total
+ FROM public.project_pieces WHERE project_id = p_project_id;
+ IF v_total < 1 OR v_total > 50000 THEN
+   RAISE EXCEPTION 'Quantidade total de peças fora do limite (1 a 50000)';
+ END IF;
+ -- Um código opaco evita conflito entre empresas e projetos.
+ v_lot := gen_random_uuid();
+ v_code := 'NP-' || upper(substr(replace(v_lot::text,'-',''),1,12));
+ INSERT INTO public.production_lots
+   (id,organization_id,source_project_id,code,project_name,client_name,source_snapshot,released_by)
+ VALUES (v_lot,v_org,p_project_id,v_code,v_project.name,v_project.client,
+    jsonb_build_object('projectData',v_project.project_data,'settings',v_project.settings,
+                       'version',v_project.grain_y_axis_version),auth.uid());
+ INSERT INTO public.production_piece_units
+   (organization_id,lot_id,source_piece_id,source_piece_code,copy_number,tracking_code,piece_snapshot)
+ SELECT v_org,v_lot,pc.data->>'id',pc.data->>'code',serial.n,
+        'NP1:' || gen_random_uuid()::text,pc.data
+ FROM public.project_pieces pc
+ CROSS JOIN LATERAL generate_series(1,(pc.data->>'quantity')::integer) AS serial(n)
+ WHERE pc.project_id = p_project_id;
+ -- Estados iniciais das estações, sem exigir registro de bipagem nesta fase.
+ INSERT INTO public.production_stations(organization_id,code,name,position)
+ SELECT v_org,s.code,s.name,s.position
+ FROM (VALUES ('CORTE','Corte',1),('BORDA','Colagem de borda',2),
+              ('CONFERENCIA','Limpeza e conferência',3),('EMBALAGEM','Embalagem',4),
+              ('EXPEDICAO','Expedição',5)) s(code,name,position)
+ WHERE NOT EXISTS (SELECT 1 FROM public.production_stations WHERE organization_id = v_org)
+ ON CONFLICT (organization_id,code) DO NOTHING;
+ RETURN v_lot;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.release_production_lot(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.release_production_lot(uuid) TO authenticated;
+ THEN
+       (data->>'quantity')::numeric NOT BETWEEN 1 AND 10000
+       ELSE true END
   );
  IF v_invalid > 0 THEN RAISE EXCEPTION 'Projeto tem % cadastro(s) de peça inválidos',v_invalid; END IF;
  SELECT COALESCE(sum((data->>'quantity')::integer),0) INTO v_total
