@@ -35,3 +35,28 @@ export const releaseProductionLot = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { lotId: data as string };
   });
+
+export const listProductionStations = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await (context.supabase as any).from("production_stations")
+      .select("id,code,name,position,active").order("position");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as Array<{ id: string; code: string; name: string; position: number; active: boolean }>;
+  });
+
+export const saveProductionStation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    id: z.string().uuid().nullable(), code: z.string().trim().min(1).max(40),
+    name: z.string().trim().min(1).max(120), position: z.number().int().min(1).max(100),
+    active: z.boolean(),
+  }).parse(d))
+  .handler(async ({ context, data: input }) => {
+    const { data, error } = await (context.supabase as any).rpc("manage_production_station", {
+      p_station_id: input.id, p_code: input.code, p_name: input.name,
+      p_position: input.position, p_active: input.active,
+    });
+    if (error) throw new Error(error.message);
+    return { id: data as string };
+  });
