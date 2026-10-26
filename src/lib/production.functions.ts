@@ -128,3 +128,37 @@ export const scanPieceAtCut = createServerFn({ method: "POST" })
     if(error) throw new Error(error.message);
     return data?.[0] as {event_id:string;scanned_at:string;piece_unit_id:string;lot_code:string};
   });
+
+/** Resumo por estação do lote. Consulta apenas linhas acessíveis via RLS. */
+export const getProductionDashboard = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ lotId: z.string().uuid() }).parse(d))
+  .handler(async ({context,data:input}) => {
+    const db = context.supabase as any;
+    const [{count:total,error:unitError},{data:stations,error:stationError}] = await Promise.all([
+      db.from("production_piece_units").select("id",{count:"exact",head:true}).eq("lot_id",input.lotId),
+      db.from("production_stations").select("id,code,name,position,active").order("position")
+    ]);
+    if(unitError) throw new Error(unitError.message);
+    if(stationError) throw new Error(stationError.message);
+    const counts = new Map<string, Set<string>>();
+    for (const station of stations ?? []) counts.set(station.id, new Set<string>());
+    // Paginação evita truncamento silencioso do PostgREST.
+    for (let start=0; start<50000; start+=1000) {
+      const {data,error} = await db.from("production_events")
+        .select("piece_unit_id,station_id,event_type").eq("lot_id",input.lotId)
+        .range(start,start+999);
+      if(error) throw new Error(error.message);
+      for(const event of data ?? []) {
+        if(event.piece_unit_id && event.station_id && counts.has(event.station_id))
+          counts.get(event.station_id)!.add(event.piece_unit_id);
+      }
+      if((data ?? []).length<1000) break;
+      if(start===49000) throw new Error("Limite de eventos excedido; painel requer paginação adicional.");
+    }
+    return {total:total ?? 0,stations:(stations ?? []).map((s:any) => ({
+      id:s.id as string,code:s.code as string,name:s.name as string,
+      position:s.position as number,active:s.active as boolean,
+      processed:counts.get(s.id)?.size ?? 0
+    }))};
+  });
