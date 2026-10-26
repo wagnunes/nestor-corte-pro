@@ -113,3 +113,18 @@ export const saveProductionStationAccess = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+/** Registra a primeira passagem física de uma peça pelo Corte. */
+export const scanPieceAtCut = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    trackingCode: z.string().trim().min(1).max(150),
+    eventKey: z.string().uuid(),
+  }).parse(d))
+  .handler(async ({context,data:input}) => {
+    const {data,error} = await (context.supabase as any).rpc("register_cut_scan",{
+      p_tracking_code:input.trackingCode, p_event_key:input.eventKey
+    });
+    if(error) throw new Error(error.message);
+    return data?.[0] as {event_id:string;scanned_at:string;piece_unit_id:string;lot_code:string};
+  });
