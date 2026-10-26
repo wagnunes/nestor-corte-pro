@@ -1,0 +1,130 @@
+/* Fase 1 — leitura de lotes e liberação transacional no banco. */
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+export const listProductionLots = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await (context.supabase as any)
+      .from("production_lots")
+      .select("id,code,project_name,client_name,status,released_at,source_project_id")
+      .order("released_at", { ascending: false }).limit(100);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as Array<{ id: string; code: string; project_name: string; client_name: string | null; status: string; released_at: string; source_project_id: string }>;
+  });
+
+export const listProductionUnits = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ lotId: z.string().uuid() }).parse(d))
+  .handler(async ({ context, data: input }) => {
+    const { data, error } = await (context.supabase as any)
+      .from("production_piece_units")
+      .select("id,source_piece_id,source_piece_code,copy_number,tracking_code,piece_snapshot")
+      .eq("lot_id", input.lotId).order("source_piece_code").order("copy_number").limit(5000);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
+
+export const releaseProductionLot = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ projectId: z.string().uuid() }).parse(d))
+  .handler(async ({ context, data: input }) => {
+    const { data, error } = await (context.supabase as any)
+      .rpc("release_production_lot", { p_project_id: input.projectId });
+    if (error) throw new Error(error.message);
+    return { lotId: data as string };
+  });
+
+export const listProductionStations = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await (context.supabase as any).from("production_stations")
+      .select("id,code,name,position,active").order("position");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as Array<{ id: string; code: string; name: string; position: number; active: boolean }>;
+  });
+
+export const saveProductionStation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    id: z.string().uuid().nullable(), code: z.string().trim().min(1).max(40),
+    name: z.string().trim().min(1).max(120), position: z.number().int().min(1).max(100),
+    active: z.boolean(),
+  }).parse(d))
+  .handler(async ({ context, data: input }) => {
+    const { data, error } = await (context.supabase as any).rpc("manage_production_station", {
+      p_station_id: input.id, p_code: input.code, p_name: input.name,
+      p_position: input.position, p_active: input.active,
+    });
+    if (error) throw new Error(error.message);
+    return { id: data as string };
+  });
+
+export const listProductionMembers = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const [org, profiles, prod, access] = await Promise.all([
+      (context.supabase as any).from("organization_members").select("user_id,role"),
+      (context.supabase as any).from("profiles").select("user_id,name,email"),
+      (context.supabase as any).from("production_members").select("user_id,role"),
+      (context.supabase as any).from("production_station_access").select("station_id,user_id"),
+    ]);
+    if (org.error) throw new Error(org.error.message);
+    if (profiles.error) throw new Error(profiles.error.message);
+    if (prod.error) throw new Error(prod.error.message);
+    if (access.error) throw new Error(access.error.message);
+    const roles = new Map((prod.data ?? []).map((m: any) => [m.user_id, m.role]));
+    const names = new Map((profiles.data ?? []).map((p: any) => [p.user_id, p]));
+    return {
+      members: (org.data ?? []).map((m: any) => ({
+        userId: m.user_id as string,
+        orgRole: m.role as string,
+        name: (names.get(m.user_id)?.name ?? "") as string,
+        email: (names.get(m.user_id)?.email ?? "") as string,
+        productionRole: (roles.get(m.user_id) ?? null) as "ADMIN" | "SUPERVISOR" | "OPERADOR" | null,
+      })),
+      access: (access.data ?? []) as Array<{station_id:string;user_id:string}>,
+    };
+  });
+
+export const saveProductionMember = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    userId: z.string().uuid(), role: z.enum(["ADMIN","SUPERVISOR","OPERADOR"]),
+  }).parse(d))
+  .handler(async ({ context, data: input }) => {
+    const { error } = await (context.supabase as any).rpc("manage_production_member", {
+      p_user_id: input.userId, p_role: input.role,
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const saveProductionStationAccess = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    stationId: z.string().uuid(), userId: z.string().uuid(), allowed: z.boolean(),
+  }).parse(d))
+  .handler(async ({ context, data: input }) => {
+    const { error } = await (context.supabase as any).rpc("manage_production_station_access", {
+      p_station_id: input.stationId, p_user_id: input.userId, p_allowed: input.allowed,
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+/** Registra a primeira passagem física de uma peça pelo Corte. */
+export const scanPieceAtCut = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    trackingCode: z.string().trim().min(1).max(150),
+    eventKey: z.string().uuid(),
+  }).parse(d))
+  .handler(async ({context,data:input}) => {
+    const {data,error} = await (context.supabase as any).rpc("register_cut_scan",{
+      p_tracking_code:input.trackingCode, p_event_key:input.eventKey
+    });
+    if(error) throw new Error(error.message);
+    return data?.[0] as {event_id:string;scanned_at:string;piece_unit_id:string;lot_code:string};
+  });

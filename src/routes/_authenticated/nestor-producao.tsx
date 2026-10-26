@@ -1,0 +1,184 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useEffect, useState } from "react";
+import { ClipboardList, Factory, ShieldCheck } from "lucide-react";
+import { PageHeader } from "@/components/cnc/AppShell";
+import { Button } from "@/components/ui/button";
+import { listProjects } from "@/lib/projects.functions";
+import { listProductionLots, listProductionUnits, releaseProductionLot, listProductionStations, saveProductionStation, listProductionMembers, saveProductionMember, saveProductionStationAccess, scanPieceAtCut } from "@/lib/production.functions";
+
+export const Route = createFileRoute("/_authenticated/nestor-producao")({
+  component: NestorProducaoPage,
+  head: () => ({ meta: [{ title: "Nestor Produção — Lotes" }] }),
+});
+
+type Lot = { id: string; code: string; project_name: string; client_name: string | null; status: string; released_at: string; source_project_id: string };
+type Project = { id: string; name: string; client: string | null };
+type Unit = { id: string; source_piece_code: string; copy_number: number; tracking_code: string };
+
+function NestorProducaoPage() {
+  const cutScan = useServerFn(scanPieceAtCut);
+  const [cutCode,setCutCode] = useState("");
+  const [cutBusy,setCutBusy] = useState(false);
+  const [cutResult,setCutResult] = useState("");
+  const submitCut = async () => {
+    if(cutBusy || !cutCode.trim()) return;
+    setCutBusy(true);setError("");setCutResult("");
+    try {
+      const result = await cutScan({data:{trackingCode:cutCode.trim(),eventKey:crypto.randomUUID()}});
+      setCutResult("Corte registrado: " + result.lot_code + " · " + new Date(result.scanned_at).toLocaleString("pt-BR"));
+      setCutCode("");
+      await refresh();
+    } catch(e) {setError(e instanceof Error ? e.message:"Falha na bipagem.");}
+    finally {setCutBusy(false);}
+  };
+  const getProjects = useServerFn(listProjects);
+  const getLots = useServerFn(listProductionLots);
+  const getUnits = useServerFn(listProductionUnits);
+  const release = useServerFn(releaseProductionLot);
+  const getStations = useServerFn(listProductionStations);
+  const saveStation = useServerFn(saveProductionStation);
+  const getMembers = useServerFn(listProductionMembers);
+  const updateMember = useServerFn(saveProductionMember);
+  const updateAccess = useServerFn(saveProductionStationAccess);
+  const [members, setMembers] = useState<Array<{userId:string;orgRole:string;name:string;email:string;productionRole:"ADMIN"|"SUPERVISOR"|"OPERADOR"|null}>>([]);
+  const [stationAccess, setStationAccess] = useState<Array<{station_id:string;user_id:string}>>([]);
+  const [stations, setStations] = useState<Array<{id:string;code:string;name:string;position:number;active:boolean}>>([]);
+  const [stationName, setStationName] = useState("");
+  const [stationCode, setStationCode] = useState("");
+  const [stationPosition, setStationPosition] = useState(6);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [lots, setLots] = useState<Lot[]>([]);
+  const [projectId, setProjectId] = useState("");
+  const [selectedLot, setSelectedLot] = useState("");
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const refresh = async () => {
+    const [p, l, st, crew] = await Promise.all([getProjects(), getLots(), getStations(), getMembers()]);
+    setMembers(crew.members); setStationAccess(crew.access);
+    setStations(st);
+    setProjects(p);
+    setLots(l);
+  };
+  useEffect(() => { void refresh().catch(e => setError(e instanceof Error ? e.message : "Falha ao carregar produção.")); }, []);
+  const create = async () => {
+    if (!projectId || busy || !window.confirm("Liberar este projeto para produção? As peças serão congeladas e receberão IDs individuais.")) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const res = await release({ data: { projectId } });
+      setNotice("Lote liberado: " + res.lotId);
+      await refresh();
+      setSelectedLot(res.lotId);
+      setUnits(await getUnits({ data: { lotId: res.lotId } }));
+    } catch(e) { setError(e instanceof Error ? e.message : "Não foi possível liberar o lote."); }
+    finally { setBusy(false); }
+  };
+  const inspect = async (lotId: string) => {
+    setSelectedLot(lotId); setError("");
+    try { setUnits(await getUnits({ data: { lotId } })); }
+    catch(e) { setError(e instanceof Error ? e.message : "Falha ao consultar unidades."); }
+  };
+  const createStation = async () => {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await saveStation({ data: { id: null, code: stationCode, name: stationName, position: stationPosition, active: true } });
+      setStationCode(""); setStationName("");
+      await refresh();
+      setNotice("Estação cadastrada com sucesso.");
+    } catch(e) { setError(e instanceof Error ? e.message : "Falha ao cadastrar estação."); }
+    finally { setBusy(false); }
+  };
+  return <div className="space-y-4">
+    <PageHeader title="Nestor Produção · Fase 1" description="Cadastre lotes com identificadores individuais, separados do projeto editável e das operações CNC."
+      actions={<Button variant="outline" asChild><Link to="/producao">Baixa de sobras</Link></Button>} />
+    {error && <p role="alert" className="rounded border border-destructive p-3 text-sm text-destructive">{error}</p>}
+    {notice && <p role="status" className="rounded border border-primary p-3 text-sm">{notice}</p>}
+    <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><Factory className="size-5"/> Bipagem — entrada no Corte</h2>
+      <p className="text-xs text-muted-foreground">Leia com o scanner o código NP1 da peça ou digite-o. O usuário precisa estar cadastrado e autorizado para Corte. Cada peça só pode entrar uma vez.</p>
+      <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();void submitCut();}}>
+        <input aria-label="Código rastreável da peça" autoComplete="off" placeholder="NP1:..." value={cutCode} onChange={e=>setCutCode(e.target.value)}
+          className="min-w-0 flex-1 rounded border border-input bg-card p-2 font-mono text-sm"/>
+        <Button type="submit" disabled={!cutCode.trim()||cutBusy}>{cutBusy?"Registrando...":"Registrar Corte"}</Button>
+      </form>
+      {cutResult && <p role="status" className="rounded border border-primary p-2 text-sm">{cutResult}</p>}
+    </section>
+    <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><Factory className="size-5" /> Liberar projeto para fabricação</h2>
+      <p className="text-xs text-muted-foreground">Somente projetos salvos na nuvem. Um lote por projeto; liberar novamente retorna o mesmo lote, sem duplicar peças.</p>
+      <label className="block text-sm">Projeto salvo
+        <select className="mt-2 w-full rounded border border-input bg-card p-2" value={projectId} onChange={e => setProjectId(e.target.value)}>
+          <option value="">Selecione o projeto...</option>
+          {projects.map(p => <option key={p.id} value={p.id}>{p.name}{p.client ? " · " + p.client : ""}</option>)}
+        </select>
+      </label>
+      <Button disabled={!projectId || busy} onClick={create}>{busy ? "Liberando..." : "Liberar lote de produção"}</Button>
+    </section>
+    <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><ClipboardList className="size-5" /> Lotes liberados</h2>
+      {!lots.length && <p className="text-sm text-muted-foreground">Nenhum lote liberado.</p>}
+      {lots.map(l => <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border p-3 text-sm">
+        <div><strong>{l.code}</strong> · {l.project_name}<p className="text-xs text-muted-foreground">{l.client_name ?? "Cliente não informado"} · {l.status}</p></div>
+        <Button variant="outline" size="sm" onClick={() => void inspect(l.id)}>Consultar peças</Button>
+      </div>)}
+    </section>
+    <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><Factory className="size-5"/> Estações de produção</h2>
+      <p className="text-xs text-muted-foreground">O cadastro de estações é restrito a administradores da empresa. Nomes e ordens podem ser ajustados em etapas posteriores.</p>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <input aria-label="Código da estação" placeholder="Código (ex.: LIXA)" value={stationCode} onChange={e=>setStationCode(e.target.value)} className="rounded border border-input bg-card p-2 text-sm"/>
+        <input aria-label="Nome da estação" placeholder="Nome da estação" value={stationName} onChange={e=>setStationName(e.target.value)} className="rounded border border-input bg-card p-2 text-sm"/>
+        <input aria-label="Ordem da estação" type="number" min="1" max="100" value={stationPosition} onChange={e=>setStationPosition(Number(e.target.value))} className="rounded border border-input bg-card p-2 text-sm"/>
+      </div>
+      <Button variant="outline" disabled={busy || !stationCode.trim() || !stationName.trim()} onClick={createStation}>Cadastrar estação</Button>
+      <div className="flex flex-wrap gap-2">{stations.map(st=><span key={st.id} className="rounded border border-border px-3 py-2 text-xs">{st.position}. {st.name} ({st.code}){!st.active ? " · Inativa":""}</span>)}</div>
+    </section>
+    <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-5"/> Operadores e permissões</h2>
+      <p className="text-xs text-muted-foreground">Somente usuários que já pertencem à empresa podem receber acesso ao Nestor Produção.</p>
+      {members.map(member => <div key={member.userId} className="space-y-2 rounded border border-border p-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><strong>{member.name || member.email || member.userId}</strong><p className="text-xs text-muted-foreground">{member.email} · Empresa: {member.orgRole}</p></div>
+          <select aria-label="Perfil de produção" className="rounded border border-input bg-card p-2 text-xs"
+            value={member.productionRole ?? ""} disabled={busy}
+            onChange={async e => {
+              const role = e.target.value as "ADMIN"|"SUPERVISOR"|"OPERADOR";
+              if (!role || !window.confirm("Confirmar alteração de perfil para " + role + "?")) return;
+              setBusy(true); setError("");
+              try { await updateMember({data:{userId:member.userId,role}}); await refresh(); }
+              catch(err) { setError(err instanceof Error ? err.message : "Falha na permissão."); }
+              finally { setBusy(false); }
+            }}>
+            <option value="">Não cadastrado</option>
+            <option value="ADMIN">Administrador</option>
+            <option value="SUPERVISOR">Supervisor</option>
+            <option value="OPERADOR">Operador</option>
+          </select>
+        </div>
+        {member.productionRole && <div className="flex flex-wrap gap-3">
+          {stations.map(st => <label key={st.id} className="flex items-center gap-1 text-xs">
+            <input type="checkbox" disabled={busy} checked={stationAccess.some(a=>a.user_id===member.userId&&a.station_id===st.id)}
+              onChange={async e => {
+                setBusy(true); setError("");
+                try { await updateAccess({data:{stationId:st.id,userId:member.userId,allowed:e.target.checked}}); await refresh(); }
+                catch(err) { setError(err instanceof Error ? err.message : "Falha ao atribuir estação."); }
+                finally { setBusy(false); }
+              }}/>
+            {st.name}
+          </label>)}
+        </div>}
+      </div>)}
+    </section>
+    {selectedLot && <section className="panel space-y-3 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-5" /> Unidades individuais · {units.length} exibidas</h2>
+      <p className="text-xs text-muted-foreground">Identificadores NP1 exclusivos. Consulta limitada às primeiras 5.000 unidades.</p>
+      <div className="max-h-80 overflow-auto">
+        <table className="w-full text-left text-xs"><thead><tr><th className="p-2">Código original</th><th className="p-2">Unidade</th><th className="p-2">Código rastreável</th></tr></thead>
+          <tbody>{units.map(u => <tr key={u.id} className="border-t border-border"><td className="p-2">{u.source_piece_code}</td><td className="p-2">{u.copy_number}</td><td className="break-all p-2 font-mono">{u.tracking_code}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </section>}
+  </div>;
+}
