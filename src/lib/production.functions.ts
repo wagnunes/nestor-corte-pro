@@ -186,3 +186,33 @@ export const scanPieceAtCheck = createServerFn({method:"POST"})
    if(error) throw new Error(error.message);
    return data?.[0] as {event_id:string;scanned_at:string;piece_unit_id:string;lot_code:string};
  });
+
+export const scanPieceAtPack=createServerFn({method:"POST"}).middleware([requireSupabaseAuth])
+.inputValidator((d)=>z.object({trackingCode:z.string().trim().min(1).max(150),eventKey:z.string().uuid()}).parse(d))
+.handler(async ({context,data:input})=>{
+ const {data,error}=await (context.supabase as any).rpc("register_pack_scan",{p_tracking_code:input.trackingCode,p_event_key:input.eventKey});
+ if(error)throw new Error(error.message);
+ return data?.[0] as {event_id:string;scanned_at:string;piece_unit_id:string;lot_code:string};
+});
+export const listProductionVolumes=createServerFn({method:"POST"}).middleware([requireSupabaseAuth])
+.inputValidator((d)=>z.object({lotId:z.string().uuid()}).parse(d))
+.handler(async ({context,data:input})=>{
+ const db=context.supabase as any;
+ const [v,i]=await Promise.all([
+ db.from("production_volumes").select("id,module_code,volume_number,status,created_at").eq("lot_id",input.lotId).order("volume_number"),
+ db.from("production_volume_items").select("volume_id,piece_unit_id").eq("lot_id",input.lotId)]);
+ if(v.error)throw new Error(v.error.message);if(i.error)throw new Error(i.error.message);
+ return (v.data??[]).map((x:any)=>({...x,pieceCount:(i.data??[]).filter((y:any)=>y.volume_id===x.id).length}));
+});
+export const createProductionVolume=createServerFn({method:"POST"}).middleware([requireSupabaseAuth])
+.inputValidator((d)=>z.object({lotId:z.string().uuid(),moduleCode:z.string().trim().min(1).max(120)}).parse(d))
+.handler(async ({context,data:input})=>{
+ const {data,error}=await (context.supabase as any).rpc("create_production_volume",{p_lot_id:input.lotId,p_module_code:input.moduleCode});
+ if(error)throw new Error(error.message);return {id:data as string};
+});
+export const addProductionVolumePiece=createServerFn({method:"POST"}).middleware([requireSupabaseAuth])
+.inputValidator((d)=>z.object({volumeId:z.string().uuid(),trackingCode:z.string().trim().min(1).max(150)}).parse(d))
+.handler(async ({context,data:input})=>{
+ const {data,error}=await (context.supabase as any).rpc("add_production_volume_piece",{p_volume_id:input.volumeId,p_tracking_code:input.trackingCode});
+ if(error)throw new Error(error.message);return {id:data as string};
+});
