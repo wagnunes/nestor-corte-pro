@@ -208,6 +208,34 @@ function prune(rects: Rect[]): Rect[] {
   return out;
 }
 
+/** Penaliza deslocamento relativo ao canto inferior esquerdo do espaço útil.
+ * O peso tem escala de milímetros e desempata encaixes que antes subiam na chapa. */
+function originGravity(x: number, y: number, usable: Rect): number {
+  const dx = Math.max(0, x - usable.x) / Math.max(1, usable.width);
+  const dy = Math.max(0, y - usable.y) / Math.max(1, usable.height);
+  return 1.4 * dy + 0.6 * dx;
+}
+
+/** Barras finas: favorece contato lateral com barras paralelas existentes.
+ * Não muda orientação permitida pelo veio nem interfere na checagem de colisões. */
+function stripAlignment(s: MaxRectsSheet, x: number, y: number, w: number, h: number, gap: number): number {
+  const thin = Math.min(w, h), long = Math.max(w, h);
+  if (long < thin * 2.8 || thin > 450) return 0;
+  let affinity = 0;
+  for (const p of s.placed) {
+    const pt = Math.min(p.width, p.height), pl = Math.max(p.width, p.height);
+    if (pl < pt * 2.8 || (w >= h) !== (p.width >= p.height)) continue;
+    const parallelOverlap = w >= h
+      ? Math.max(0, Math.min(x + w, p.x + p.width) - Math.max(x, p.x))
+      : Math.max(0, Math.min(y + h, p.y + p.height) - Math.max(y, p.y));
+    const sideDistance = w >= h
+      ? Math.min(Math.abs(y - (p.y + p.height + gap)), Math.abs(p.y - (y + h + gap)))
+      : Math.min(Math.abs(x - (p.x + p.width + gap)), Math.abs(p.x - (x + w + gap)));
+    if (sideDistance < 0.01) affinity += parallelOverlap / Math.max(1, long);
+  }
+  return Math.min(2, affinity);
+}
+
 type Heuristic = "BSSF" | "BLSF" | "BAF" | "BL";
 type OrderedHeuristic = Heuristic | "CP";
 
@@ -232,9 +260,14 @@ function packSheetOrdered(remaining: Instance[], usable: Rect, gap: number, h: O
         const fitsW = w <= f.width + 1e-9 || (pw <= f.width + 1e-9 && Math.abs(f.x + f.width - (usable.x + usable.width)) < 1e-6);
         const fitsH = hh <= f.height + 1e-9 || (ph <= f.height + 1e-9 && Math.abs(f.y + f.height - (usable.y + usable.height)) < 1e-6);
         if (!fitsW || !fitsH) continue;
-        const key = h === "CP"
-          ? [-s.contact(f.x, f.y, pw, ph), Math.min(f.width - w, f.height - hh), f.y, f.x]
-          : scoreFor(h, f, w, hh);
+        const gravity = originGravity(f.x, f.y, usable);
+        const align = stripAlignment(s, f.x, f.y, pw, ph, gap);
+        const fit = scoreFor(h === "CP" ? "BSSF" : h, f, w, hh);
+        // Gravidade atua em todas as estratégias; contato/agrupamento
+        // favorece faixas compactas, sem deslocar peças para o topo.
+        const key = [gravity - Math.min(0.22, align * 0.11),
+          h === "CP" ? -s.contact(f.x, f.y, pw, ph) : fit[0]!,
+          ...fit, f.y, f.x];
         if (!best || lex(key, best.key) < 0) best = { x: f.x, y: f.y, rotated, key };
       }
     }
@@ -278,7 +311,9 @@ function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristi
         const hh = (rotated ? inst.width : inst.height) + gap;
         for (const f of s.free) {
           if (w > f.width + 1e-9 || hh > f.height + 1e-9) continue;
-          const key = scoreFor(h, f, w, hh);
+          const pw = w - gap, ph = hh - gap;
+          const key = [originGravity(f.x, f.y, usable) - Math.min(0.22, stripAlignment(s, f.x, f.y, pw, ph, gap) * 0.11),
+            ...scoreFor(h, f, w, hh), f.y, f.x];
           if (!best || lex(key, best.key) < 0) best = { idx: i, rotated, key };
         }
       }
@@ -316,6 +351,16 @@ const SORTERS: Sorter[] = [
   (a, b) => b.height - a.height || b.width - a.width,
   (a, b) => b.width - a.width || b.height - a.height,
   (a, b) => b.width + b.height - (a.width + a.height),
+  // Ordena primeiro réguas/travessas esguias de dimensão semelhante,
+  // permitindo encaixá-las em faixas paralelas antes de fragmentar a chapa.
+  (a, b) => {
+    const slender = (v: Instance) => Math.max(v.width, v.height) / Math.max(1, Math.min(v.width, v.height)) >= 2.8;
+    const sa = slender(a), sb = slender(b);
+    if (sa !== sb) return sa ? -1 : 1;
+    if (sa) return Math.min(a.width, a.height) - Math.min(b.width, b.height)
+      || Math.max(b.width, b.height) - Math.max(a.width, a.height);
+    return b.width * b.height - a.width * a.height;
+  },
 ];
 
 const HEURISTICS: Heuristic[] = ["BSSF", "BLSF", "BAF", "BL"];
@@ -583,8 +628,14 @@ function runNestingGroup(
     const totalUsed = sheets.reduce((a, s) => a + area(s), 0);
     const placedCount = sheets.reduce((a, s) => a + s.placed.length, 0);
     const last = sheets[sheets.length - 1];
-    // menos peças perdidas → menos chapas → última chapa mais vazia (sobra maior) → mais área
-    return { sheets, key: [feasible.length - placedCount, sheets.length, last ? area(last) : 0, -totalUsed] };
+    // Sobra útil: MaxRects mantém retângulos livres válidos sem peças no interior.
+    // Priorizamos o maior retângulo contínuo na última chapa, sem abrir chapa extra.
+    const maxResidual = last ? last.free.reduce((max, f) => Math.max(max, f.width * f.height), 0) : 0;
+    const usefulResidual = last ? maxResidual / Math.max(1, last.usableArea) : 0;
+    const distance = sheets.reduce((sum, sh) => sum + sh.placed.reduce((n, p) =>
+      n + originGravity(p.x, p.y, usable), 0), 0);
+    return { sheets, key: [feasible.length - placedCount, sheets.length,
+      -usefulResidual, last ? area(last) : 0, distance, -totalUsed] };
   };
   const combos = SORTERS.length * (HEURISTICS.length + ORDERED_H.length);
   let done = 0;
