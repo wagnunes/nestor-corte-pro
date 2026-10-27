@@ -303,7 +303,7 @@ function scoreFor(h: Heuristic, f: Rect, w: number, h2: number) {
 function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristic): MaxRectsSheet {
   const s = new MaxRectsSheet(usable, gap);
   for (;;) {
-    let best: { idx: number; rotated: boolean; key: number[] } | null = null;
+    let best: { idx: number; rotated: boolean; x: number; y: number; key: number[] } | null = null;
     for (let i = 0; i < remaining.length; i++) {
       const inst = remaining[i]!;
       for (const rotated of inst.allowRotation ? [false, true] : [false]) {
@@ -314,7 +314,7 @@ function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristi
           const pw = w - gap, ph = hh - gap;
           const key = [originGravity(f.x, f.y, usable) - Math.min(0.22, stripAlignment(s, f.x, f.y, pw, ph, gap) * 0.11),
             ...scoreFor(h, f, w, hh), f.y, f.x];
-          if (!best || lex(key, best.key) < 0) best = { idx: i, rotated, key };
+          if (!best || lex(key, best.key) < 0) best = { idx: i, rotated, x: f.x, y: f.y, key };
         }
       }
     }
@@ -323,7 +323,7 @@ function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristi
     const placedInst: Instance = best.rotated
       ? { ...inst, width: inst.height, height: inst.width, allowRotation: false }
       : { ...inst, allowRotation: false };
-    const placed = s.tryPlace(placedInst);
+    const placed = s.placeAt(placedInst, best.x, best.y, false);
     if (!placed) break;
     if (best.rotated) {
       placed.rotation = ((inst.baseRotation + 90) % 360) as Rotation;
