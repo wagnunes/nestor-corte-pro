@@ -701,6 +701,7 @@ export function parseRhex(data: unknown, fileName: string, options: RhexOptions 
       operations,
       contour: contour && !contour.rectangular ? contour.points : null,
       origin: { file: fileName, line: null, jsonPath: `Parts[${index}]` },
+      felderLabelProject: (part.Project ?? "").trim() || null,
     }));
   });
 
