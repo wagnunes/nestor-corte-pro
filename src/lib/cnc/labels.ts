@@ -275,6 +275,46 @@ export function buildLabels(project: Project, pieces: Piece[], nesting: NestingR
   return out;
 }
 
+/** Ordena a impressão para acompanhar a retirada das peças na chapa:
+ * chapas em ordem, faixas horizontais desde Y mínimo, e X crescente na faixa.
+ * Usa a chave física da instância, sem alterar ID, código ou conteúdo da etiqueta.
+ * Etiquetas de sobras seguem ao fim da respectiva chapa. */
+export function orderLabelsByCutLayout(labels: LabelData[], nesting: NestingResult | null): LabelData[] {
+  if (!nesting?.sheets?.length) return labels;
+  const positions = new Map<string, { sheet: number; x: number; y: number; height: number }>();
+  for (const sheet of nesting.sheets) {
+    for (const item of sheet.items) {
+      positions.set(`${sheet.index}-${item.instanceId}`, {
+        sheet: sheet.index, x: item.x, y: item.y, height: item.height,
+      });
+    }
+  }
+  const sheetFor = (label: LabelData) => {
+    const pos = positions.get(label.key);
+    if (pos) return pos.sheet;
+    const index = Number(label.key.split("-")[0]);
+    return Number.isFinite(index) ? index : Number.MAX_SAFE_INTEGER;
+  };
+  // A posição Y é medida em mm; diferenças pequenas correspondem à mesma
+  // faixa de recolhimento, que deve ser percorrida da esquerda para direita.
+  const row = (y: number) => Math.floor((y + 0.001) / 30);
+  return labels.map((label, index) => ({ label, index }))
+    .sort((a, b) => {
+      const as = sheetFor(a.label), bs = sheetFor(b.label);
+      if (as !== bs) return as - bs;
+      const ap = positions.get(a.label.key), bp = positions.get(b.label.key);
+      if (!ap && bp) return 1;
+      if (ap && !bp) return -1;
+      if (ap && bp) {
+        const dy = row(ap.y) - row(bp.y);
+        if (dy) return dy;
+        if (Math.abs(ap.x - bp.x) > 0.001) return ap.x - bp.x;
+        if (Math.abs(ap.y - bp.y) > 0.001) return ap.y - bp.y;
+      }
+      return a.index - b.index;
+    }).map((item) => item.label);
+}
+
 const W = 1000;
 
 /** Altura do canvas SVG proporcional à etiqueta física (largura fixa em 1000 unidades). */
