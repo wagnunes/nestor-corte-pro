@@ -5,7 +5,7 @@ import { Check, ChevronDown, ChevronUp, Download, ImagePlus, Printer, RotateCcw,
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
-import { buildLabels, labelSvg, labelsHtml, DEFAULT_LABEL_SIZE, DEFAULT_LABEL_SIZES, normalizeLabelSizes, LABEL_ELEMENTS, LABEL_FIELDS, type LabelElement, type LabelField, type LabelSizesConfig } from "@/lib/cnc/labels";
+import { buildLabels, orderLabelsByCutLayout, labelSvg, labelsHtml, DEFAULT_LABEL_SIZE, DEFAULT_LABEL_SIZES, normalizeLabelSizes, LABEL_ELEMENTS, LABEL_FIELDS, type LabelElement, type LabelField, type LabelSizesConfig } from "@/lib/cnc/labels";
 import { downloadBlob } from "@/lib/cnc/exporters";
 
 export const Route = createFileRoute("/_authenticated/etiquetas")({
@@ -111,6 +111,7 @@ function EtiquetasPage() {
   const [company, setCompany] = useState("");
   const [filter, setFilter] = useState("");
   const [selectedMaterial, setSelectedMaterial] = useState("");
+  const [printOrder, setPrintOrder] = useState<"original" | "layout">("original");
   const [widthMm, setWidthMm] = useState<number>(DEFAULT_LABEL_SIZE.widthMm);
   const [heightMm, setHeightMm] = useState<number>(DEFAULT_LABEL_SIZE.heightMm);
   const [logoDataUrl, setLogoDataUrl] = useState("");
@@ -216,13 +217,14 @@ function EtiquetasPage() {
   const materialOptions = useMemo(() => [...new Set(labels.map((l) => l.material))].sort((a, b) => a.localeCompare(b, "pt-BR")), [labels]);
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    return labels.filter((l) =>
+    const ordered = printOrder === "layout" ? orderLabelsByCutLayout(labels, nesting) : labels;
+    return ordered.filter((l) =>
       (!selectedMaterial || l.material === selectedMaterial) &&
       (!q || l.piece.toLowerCase().includes(q) ||
         l.module.toLowerCase().includes(q) ||
         l.sheetLabel.toLowerCase().includes(q)),
     );
-  }, [labels, filter, selectedMaterial]);
+  }, [labels, nesting, printOrder, filter, selectedMaterial]);
 
   const options = {
     showSketch,
@@ -349,6 +351,16 @@ function EtiquetasPage() {
             ))}
           </select>
         </label>
+        <label className="flex items-center gap-2">
+          Sequência de impressão
+          <select aria-label="Sequência de impressão das etiquetas" value={printOrder}
+            onChange={(e) => setPrintOrder(e.target.value as "original" | "layout")}
+            className="rounded border border-border bg-card px-2 py-1">
+            <option value="original">Ordem atual</option>
+            <option value="layout" disabled={!nesting}>Layout da chapa (base → topo, esquerda → direita)</option>
+          </select>
+        </label>
+        {printOrder === "layout" && <span className="text-xs text-muted-foreground">Etiquetas na ordem das peças do plano; sobras ao final de cada chapa.</span>}
         {selectedMaterial && <span className="text-xs text-muted-foreground">Somente etiquetas de {selectedMaterial} serão impressas ou baixadas.</span>}
         {!nesting && <span className="text-xs text-warning">Sem nesting — chapa de origem indefinida.</span>}
       </div>
