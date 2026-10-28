@@ -1,3 +1,4 @@
+import { duplicateOperation } from "@/lib/cnc/operation-duplicate";
 import { useEffect, useRef, useState } from "react";
 import { buildHardwareTemplate, detectHardwareKind, HARDWARE_BRANDS, HARDWARE_MODELS, type HardwareBrand, type HardwareKind } from "@/lib/cnc/hardware-templates";
 import { toast } from "sonner";
