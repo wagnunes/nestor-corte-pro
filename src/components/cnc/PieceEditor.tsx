@@ -613,6 +613,7 @@ export function OperationsPanel({
     toast.success(`Gabarito aplicado a ${hardwareTargets.length} peça(s). Refaça o nesting antes de exportar.`);
   };
   const [mode, setMode] = useState<"none" | "hole" | "groove">("none");
+  const [dup, setDup] = useState<{ id: string; dx: number; dy: number; count: number } | null>(null);
   const [x, setX] = useState<number | null>(null);
   const [y, setY] = useState<number | null>(null);
   const [diameter, setDiameter] = useState<number | null>(8);
@@ -873,6 +874,12 @@ export function OperationsPanel({
               <div className="flex items-center gap-2">
                 <span className="tech-label">{op.face}</span>
                 <button
+                  onClick={() => setDup(dup?.id === op.id ? null : { id: op.id, dx: 0, dy: 0, count: 1 })}
+                  className="rounded border border-info/50 px-1.5 py-0.5 text-[10px] text-info hover:bg-info/10"
+                >
+                  duplicar
+                </button>
+                <button
                   onClick={() => {
                     onRemove(op.id);
                     toast.success("Operação removida.");
@@ -883,6 +890,33 @@ export function OperationsPanel({
                 </button>
               </div>
             </div>
+            {dup?.id === op.id && (
+              <div className="mb-2 rounded border border-info/40 bg-info/5 p-2">
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([["dx", "Desloc. X (mm)"], ["dy", "Desloc. Y (mm)"], ["count", "Cópias"]] as const).map(([k, l]) => (
+                    <label key={k} className="block">
+                      <span className="tech-label">{l}</span>
+                      <input type="number" step={k === "count" ? 1 : 0.01} value={dup[k]}
+                        onChange={(e) => setDup({ ...dup, [k]: Number(e.target.value) })}
+                        className="num w-full rounded border border-input bg-background px-1 py-0.5 text-xs" />
+                    </label>
+                  ))}
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <button type="button" onClick={() => {
+                    const r = duplicateOperation(op, dup.dx, dup.dy, dup.count, piece);
+                    if (r.error) return toast.error(r.error);
+                    onAddMany(r.ops, "selected");
+                    setDup(null);
+                    const last = r.ops[r.ops.length - 1];
+                    if (last) onSelectOperation(last.id);
+                    toast.success(r.ops.length > 1 ? `${r.ops.length} cópias criadas.` : "Operação duplicada.");
+                  }} className="rounded border border-info bg-info/15 px-2 py-1 text-xs text-info hover:bg-info/25">Confirmar</button>
+                  <button type="button" onClick={() => setDup(null)}
+                    className="rounded border border-border bg-card px-2 py-1 text-xs hover:bg-secondary">Cancelar</button>
+                </div>
+              </div>
+            )}
             {op.metadata?.["source"] === "f4g" && (op.type === "INNER_CUT" || (op.type === "OUTER_CUT" && op.metadata?.["manualOuter"] === true)) && (
               <label className="mb-2 block text-xs">
                 <span className="tech-label">Tipo de contorno (F4G)</span>
