@@ -906,7 +906,7 @@ export function OperationsPanel({
                 <div className="mt-2 flex gap-2">
                   <button type="button" onClick={() => {
                     const r = duplicateOperation(op, dup.dx, dup.dy, dup.count, piece);
-                    if (r.error) return toast.error(r.error);
+                    if (r.error) { toast.error(r.error); return; }
                     onAddMany(r.ops, "selected");
                     setDup(null);
                     const last = r.ops[r.ops.length - 1];
