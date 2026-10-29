@@ -30,7 +30,8 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   const names = new Set<string>();
   for (const p of pieces) {
     const length = p.width, width = p.height, t = p.thickness;
-    if (![length, width, t].every(n => typeof n === "number" && Number.isFinite(n) && n > 0)) {
+    if (length === null || width === null || t === null ||
+        ![length, width, t].every(n => Number.isFinite(n) && n > 0)) {
       blocked.push({ code: p.code, reason: "Dimensões ou espessura inválidas" }); continue;
     }
     const contourW = format4ContourW(length!, width!, t!);
@@ -43,7 +44,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       !["HOLE", "DRILLING", "BLIND_HOLE"].includes(op.type) ||
       op.face !== "TOP" || op.x === null || op.y === null ||
       !Number.isFinite(op.x) || !Number.isFinite(op.y) ||
-      op.angle !== null && (!Number.isFinite(op.angle) || Math.abs(op.angle) > 1e-6) ||
+      op.angle != null && (!Number.isFinite(op.angle) || Math.abs(op.angle) > 1e-6) ||
       op.diameter === null || !Number.isFinite(op.diameter) || op.diameter <= 0 ||
       op.depth === null || !Number.isFinite(op.depth) || op.depth <= 0 ||
       op.depth >= t! ||
@@ -73,7 +74,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       '{chapa}=(" ");', '{obs}=(" ");',
       `{mod}=("${safe([p.module?.number, p.module?.description].filter(Boolean).join(" - "))}");`,
       '{programaa}=(" ");', '{programab}=(" ");', '{imagema}=(" ")', "",
-      // Comando da amostra original. Ferramenta e template devem ser confirmados no woodFlash.
+      // Contorno de referência: conferir T1004 e W na simulação F4Integrate.
       `M21G241T1004Z(-t-0,2);(-t-0,2)D0I10J0K1V1${contourW}S0B1`,
       ...p.operations.map(op =>
         `G90G81D${number(op.diameter!)};0X${number(op.x!)}Y${number(op.y!)}Z-${number(op.depth!)}F2000U0S6000`),
@@ -83,7 +84,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     if (names.has(filename.toLowerCase())) { blocked.push({code:p.code,reason:"Nome de programa F4G duplicado"});continue; }
     names.add(filename.toLowerCase());
     programs.push({ filename, text: lines.join("\r\n") + "\r\n", warnings: [
-      "PILOTO: exige simulação no woodFlash/Format4 antes da execução.",
+      "PILOTO: exige importação e simulação no F4Integrate antes da execução.",
       "Validar no F4Integrate: TemplateDivinize, G241, W, ferramenta T1004, G81, origem, profundidades e parâmetros de avanço.",
       "Furação piloto G90G81D...;0 somente para furos TOP não passantes. Sem calibração automática do F4Toolbox.",
       ...p.operations.filter(op => ![4,5,8,15].includes(op.diameter ?? -1))
@@ -102,7 +103,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "status;arquivo;aviso_ou_motivo",
     ...result.programs.flatMap(p => p.warnings.map(w => ["GERADO", p.filename, w].map(csv).join(";"))),
     ...result.blocked.map(b => ["BLOQUEADO", b.code, b.reason].map(csv).join(";")),
-  ].join("\\r\\n"));
+  ].join("\r\n"));
   zip.file("LEIA_ANTES_DE_USAR.txt", [
     "FORMAT-4 PROFIT H100 — EXPORTAÇÃO PILOTO NÃO VALIDADA PARA PRODUÇÃO",
     "Destino: F4Integrate/F4Create. Não executar diretamente na máquina: importar e simular.",
