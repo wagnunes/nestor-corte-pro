@@ -18,6 +18,24 @@ export function format4ContourW(length: number, width: number, thickness: number
   return null;
 }
 
+/** G241 deste perfil serve somente para contorno retangular. */
+function isRectangularContour(contour: Piece["contour"], length: number, width: number): boolean {
+  if (!contour?.length) return true;
+  const points = [...contour];
+  if (points.length === 5 && Math.hypot(points[0]!.x - points[4]!.x, points[0]!.y - points[4]!.y) < 0.01) points.pop();
+  if (points.length !== 4) return false;
+  const eps = 0.05;
+  const corners = [[0,0],[length,0],[length,width],[0,width]];
+  const seen = new Set<number>();
+  for (const pt of points) {
+    if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return false;
+    const corner = corners.findIndex(([x,y])=>Math.abs(pt.x-x)<eps && Math.abs(pt.y-y)<eps);
+    if (corner < 0 || seen.has(corner)) return false;
+    seen.add(corner);
+  }
+  return seen.size===4;
+}
+
 export interface F4gProgram { filename: string; text: string; warnings: string[] }
 export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[] }
 
@@ -33,6 +51,9 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     if (length === null || width === null || t === null ||
         ![length, width, t].every(n => Number.isFinite(n) && n > 0)) {
       blocked.push({ code: p.code, reason: "Dimensões ou espessura inválidas" }); continue;
+    }
+    if (!isRectangularContour(p.contour, length, width)) {
+      blocked.push({code:p.code,reason:"Contorno irregular sem mapeamento F4G seguro (G241 só para retângulos)"}); continue;
     }
     const contourW = format4ContourW(length!, width!, t!);
     if (contourW === null) {
