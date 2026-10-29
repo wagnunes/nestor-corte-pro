@@ -25,7 +25,7 @@ function isRectangularContour(contour: Piece["contour"], length: number, width: 
   if (points.length === 5 && Math.hypot(points[0]!.x - points[4]!.x, points[0]!.y - points[4]!.y) < 0.01) points.pop();
   if (points.length !== 4) return false;
   const eps = 0.05;
-  const corners = [[0,0],[length,0],[length,width],[0,width]];
+  const corners: [number,number][] = [[0,0],[length,0],[length,width],[0,width]];
   const seen = new Set<number>();
   for (const pt of points) {
     if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return false;
