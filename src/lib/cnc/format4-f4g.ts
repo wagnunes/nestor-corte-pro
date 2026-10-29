@@ -8,6 +8,16 @@ import type { Piece, Project } from "./types";
 
 const number = (n: number) => Number(n.toFixed(3)).toString();
 const safe = (s: string) => s.replace(/[\r\n"();{}]/g, " ").trim().slice(0, 120);
+/** Perfil observado nos 376 F4G originais: o parâmetro W só aparece
+ * em peças com lado menor <= 70 mm. Não inferir W para outras espessuras. */
+export function format4ContourW(length: number, width: number, thickness: number): string | null {
+  if (![length, width, thickness].every(n => Number.isFinite(n) && n > 0)) return null;
+  if (Math.min(length, width) > 70.0001) return "";
+  if (thickness === 15) return "W13";
+  if (thickness === 18) return "W16";
+  return null;
+}
+
 export interface F4gProgram { filename: string; text: string; warnings: string[] }
 export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[] }
 
@@ -20,15 +30,26 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   const names = new Set<string>();
   for (const p of pieces) {
     const length = p.width, width = p.height, t = p.thickness;
-    if (!(length && width && t && length > 0 && width > 0 && t > 0)) {
+    if (![length, width, t].every(n => typeof n === "number" && Number.isFinite(n) && n > 0)) {
       blocked.push({ code: p.code, reason: "Dimensões ou espessura inválidas" }); continue;
     }
+    const contourW = format4ContourW(length!, width!, t!);
+    if (contourW === null) {
+      blocked.push({code:p.code,reason:"Parâmetro de contorno W não mapeado para peça estreita nesta espessura"}); continue;
+    }
     const unsupported = p.operations.find((op) =>
-      !["HOLE", "DRILLING", "BLIND_HOLE", "THROUGH_HOLE"].includes(op.type) ||
+      // O ;1 da amostra representa uma família diferente de furação (com Z+...).
+      // Não tratar furos passantes como blindados até confirmar no F4Integrate.
+      !["HOLE", "DRILLING", "BLIND_HOLE"].includes(op.type) ||
       op.face !== "TOP" || op.x === null || op.y === null ||
       !Number.isFinite(op.x) || !Number.isFinite(op.y) ||
-      op.diameter === null || op.diameter <= 0 || op.depth === null || op.depth <= 0 ||
-      op.x < 0 || op.y < 0 || op.x > length || op.y > width);
+      op.angle !== null && (!Number.isFinite(op.angle) || Math.abs(op.angle) > 1e-6) ||
+      op.diameter === null || !Number.isFinite(op.diameter) || op.diameter <= 0 ||
+      op.depth === null || !Number.isFinite(op.depth) || op.depth <= 0 ||
+      op.depth >= t! ||
+      op.x - op.diameter / 2 < -1e-6 || op.y - op.diameter / 2 < -1e-6 ||
+      op.x + op.diameter / 2 > length! + 1e-6 ||
+      op.y + op.diameter / 2 > width! + 1e-6);
     if (unsupported) {
       blocked.push({ code: p.code, reason: `Operação ${unsupported.type} sem conversão F4G segura (${unsupported.id})` }); continue;
     }
@@ -53,7 +74,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       `{mod}=("${safe([p.module?.number, p.module?.description].filter(Boolean).join(" - "))}");`,
       '{programaa}=(" ");', '{programab}=(" ");', '{imagema}=(" ")', "",
       // Comando da amostra original. Ferramenta e template devem ser confirmados no woodFlash.
-      "M21G241T1004Z(-t-0,2);(-t-0,2)D0I10J0K1V1W13S0B1",
+      `M21G241T1004Z(-t-0,2);(-t-0,2)D0I10J0K1V1${contourW}S0B1`,
       ...p.operations.map(op =>
         `G90G81D${number(op.diameter!)};0X${number(op.x!)}Y${number(op.y!)}Z-${number(op.depth!)}F2000U0S6000`),
     ];
@@ -63,7 +84,10 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     names.add(filename.toLowerCase());
     programs.push({ filename, text: lines.join("\r\n") + "\r\n", warnings: [
       "PILOTO: exige simulação no woodFlash/Format4 antes da execução.",
-      "TemplateDivinize, ferramenta T1004, G241, G81 e parâmetros de avanço exigem validação na máquina.",
+      "Validar no F4Integrate: TemplateDivinize, G241, W, ferramenta T1004, G81, origem, profundidades e parâmetros de avanço.",
+      "Furação piloto G90G81D...;0 somente para furos TOP não passantes. Sem calibração automática do F4Toolbox.",
+      ...p.operations.filter(op => ![4,5,8,15].includes(op.diameter ?? -1))
+        .map(op => `Diâmetro ${op.diameter} mm não consta das amostras G81; conferir ferramenta no F4Toolbox.`),
       ...(p.quantity > 1 ? [`Programa reutilizado para ${p.quantity} unidades; configurar quantidade na máquina.`] : []),
     ]});
   }
@@ -73,9 +97,15 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
 export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   const zip = new JSZip();
   for (const p of result.programs) zip.file("F4G/" + p.filename, p.text);
+  const csv = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  zip.file("F4G_MANIFESTO.csv", [
+    "status;arquivo;aviso_ou_motivo",
+    ...result.programs.flatMap(p => p.warnings.map(w => ["GERADO", p.filename, w].map(csv).join(";"))),
+    ...result.blocked.map(b => ["BLOQUEADO", b.code, b.reason].map(csv).join(";")),
+  ].join("\\r\\n"));
   zip.file("LEIA_ANTES_DE_USAR.txt", [
     "FORMAT-4 PROFIT H100 — EXPORTAÇÃO PILOTO NÃO VALIDADA PARA PRODUÇÃO",
-    "Não executar diretamente na máquina: abrir no software FORMAT-4, simular e validar ferramentas,",
+    "Destino: F4Integrate/F4Create. Não executar diretamente na máquina: importar e simular.",
     "template TemplateDivinize, perfil, coordenadas, profundidades e colisões.",
     "Peças bloqueadas são omitidas e listadas abaixo.",
     ...result.blocked.map(b => `${b.code}: ${b.reason}`),
