@@ -61,6 +61,20 @@ describe("F4G FORMAT-4 piloto",()=>{
   expect(r.programs).toHaveLength(0);
   expect(r.blocked).toHaveLength(1);
  });
+ it("bloqueia contorno em L para não usinar seu retângulo envolvente",()=>{
+  const r=buildFormat4ProfitH100(defaultProject(),[piece({width:200,height:200,contour:[
+    {x:0,y:0},{x:200,y:0},{x:200,y:60},{x:60,y:60},{x:60,y:200},{x:0,y:200}
+  ]})]);
+  expect(r.programs).toHaveLength(0);
+  expect(r.blocked[0]?.reason).toContain("Contorno irregular");
+ });
+ it("aceita contorno retangular explícito",()=>{
+  const r=buildFormat4ProfitH100(defaultProject(),[piece({width:200,height:200,contour:[
+    {x:0,y:0},{x:200,y:0},{x:200,y:200},{x:0,y:200}
+  ]})]);
+  expect(r.blocked).toHaveLength(0);
+  expect(r.programs).toHaveLength(1);
+ });
  it("adiciona manifesto CSV ao ZIP de validação do F4Integrate",async()=>{
   const r=buildFormat4ProfitH100(defaultProject(),[piece()]);
   const z=await JSZip.loadAsync(await format4ProfitH100Zip(r));
