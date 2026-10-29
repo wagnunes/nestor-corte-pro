@@ -1,0 +1,84 @@
+/** Exportador piloto F4G — FORMAT-4 profit H100.
+ * Estrutura reproduzida de programas originais enviados pelo usuário.
+ * Programas devem ser simulados/verificados no ambiente Format4 ANTES da máquina.
+ * Fail closed: operações sem mapeamento validado nunca são descartadas.
+ */
+import JSZip from "jszip";
+import type { Piece, Project } from "./types";
+
+const number = (n: number) => Number(n.toFixed(3)).toString();
+const safe = (s: string) => s.replace(/[\r\n"();{}]/g, " ").trim().slice(0, 120);
+export interface F4gProgram { filename: string; text: string; warnings: string[] }
+export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[] }
+
+/** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
+ * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
+ */
+export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gExport {
+  const programs: F4gProgram[] = [];
+  const blocked: F4gExport["blocked"] = [];
+  const names = new Set<string>();
+  for (const p of pieces) {
+    const length = p.width, width = p.height, t = p.thickness;
+    if (!(length && width && t && length > 0 && width > 0 && t > 0)) {
+      blocked.push({ code: p.code, reason: "Dimensões ou espessura inválidas" }); continue;
+    }
+    const unsupported = p.operations.find((op) =>
+      !["HOLE", "DRILLING", "BLIND_HOLE", "THROUGH_HOLE"].includes(op.type) ||
+      op.face !== "TOP" || op.x === null || op.y === null ||
+      !Number.isFinite(op.x) || !Number.isFinite(op.y) ||
+      op.diameter === null || op.diameter <= 0 || op.depth === null || op.depth <= 0 ||
+      op.x < 0 || op.y < 0 || op.x > length || op.y > width);
+    if (unsupported) {
+      blocked.push({ code: p.code, reason: `Operação ${unsupported.type} sem conversão F4G segura (${unsupported.id})` }); continue;
+    }
+    const name = p.code.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48) || "PECA";
+    const lines = [
+      "[version]", 'versioninfo="1.7.5.185"', "[/version]", "[header]",
+      `l=${number(length)}`, `h=${number(width)}`, `t=${number(t)}`,
+      "isinch=0", 'area="AD1"', "offsetx=0", "offsety=0", "offsetz=0",
+      "rawxm=0", "rawym=0", "rawzm=0", "rawxp=0", "rawyp=0", "rawzp=0",
+      'outfit="Default"', "microlinearfilter=0", 'comment=""',
+      'sequenceorder="ProgramSequences"', "[/header]", "",
+      `G107P"TemplateDivinize"X(${number(length)}/2)Y(${number(width)}/2)V1W0S0Q0:`,
+      '{Material}=(" ");', '{ProgramName}=(" ");', '{Mirror}=(" ");',
+      '{Quantity}=(" ");', '{OptQuantity}=(" ");', '{Angle}=(" ");',
+      '{Length}=(" ");', '{Width}=(" ");',
+      `{projeto}=("${safe(project.name)}");`,
+      `{cliente}=("${safe(project.client)}");`,
+      `{id}=("${safe(p.id)}");`,
+      `{peca}=("${safe(p.code)}");`,
+      `{dimensao}=("${number(length)} x ${number(width)} x ${number(t)}");`,
+      '{chapa}=(" ");', '{obs}=(" ");',
+      `{mod}=("${safe([p.module?.number, p.module?.description].filter(Boolean).join(" - "))}");`,
+      '{programaa}=(" ");', '{programab}=(" ");', '{imagema}=(" ")', "",
+      // Comando da amostra original. Ferramenta e template devem ser confirmados no woodFlash.
+      "M21G241T1004Z(-t-0,2);(-t-0,2)D0I10J0K1V1W13S0B1",
+      ...p.operations.map(op =>
+        `G90G81D${number(op.diameter!)};0X${number(op.x!)}Y${number(op.y!)}Z-${number(op.depth!)}F2000U0S6000`),
+    ];
+    let filename = `${name}.f4g`;
+    if (names.has(filename.toLowerCase())) filename = `${name}_${p.id.replace(/[^a-zA-Z0-9]/g,"").slice(0,12)}.f4g`;
+    if (names.has(filename.toLowerCase())) { blocked.push({code:p.code,reason:"Nome de programa F4G duplicado"});continue; }
+    names.add(filename.toLowerCase());
+    programs.push({ filename, text: lines.join("\r\n") + "\r\n", warnings: [
+      "PILOTO: exige simulação no woodFlash/Format4 antes da execução.",
+      "TemplateDivinize, ferramenta T1004, G241, G81 e parâmetros de avanço exigem validação na máquina.",
+      ...(p.quantity > 1 ? [`Programa reutilizado para ${p.quantity} unidades; configurar quantidade na máquina.`] : []),
+    ]});
+  }
+  return { programs, blocked };
+}
+
+export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
+  const zip = new JSZip();
+  for (const p of result.programs) zip.file("F4G/" + p.filename, p.text);
+  zip.file("LEIA_ANTES_DE_USAR.txt", [
+    "FORMAT-4 PROFIT H100 — EXPORTAÇÃO PILOTO NÃO VALIDADA PARA PRODUÇÃO",
+    "Não executar diretamente na máquina: abrir no software FORMAT-4, simular e validar ferramentas,",
+    "template TemplateDivinize, perfil, coordenadas, profundidades e colisões.",
+    "Peças bloqueadas são omitidas e listadas abaixo.",
+    ...result.blocked.map(b => `${b.code}: ${b.reason}`),
+  ].join("\r\n"));
+  return zip.generateAsync({type:"blob"});
+}
