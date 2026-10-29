@@ -8,6 +8,7 @@ import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, P
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
+import { buildFormat4ProfitH100, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
 import { estimateMachining, formatDuration, preflightChecks, preflightStatus } from "@/lib/cnc/cnc/preflight";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { evaluateManufacturingGate } from "@/lib/cnc/manufacturing-gate";
@@ -380,6 +381,20 @@ function CncPage() {
   return (
     <div className="cnc-page sheet-workspace-page flex min-h-0 flex-col">
       <PageHeader title="Exportar para CNC" />
+      <section className="panel mb-4 space-y-2 p-4">
+        <h2 className="font-semibold">FORMAT-4 profit H100 — F4G (piloto)</h2>
+        <p className="text-sm text-muted-foreground">Exportação experimental por peça, baseada nos F4G de referência. Ainda não validada para execução: confirmar no woodFlash/ambiente FORMAT-4 o template, ferramenta T1004, origem, furações e segurança antes de operar.</p>
+        <Button variant="outline" disabled={!pieces.length} onClick={async()=>{
+          const result=buildFormat4ProfitH100(project,pieces);
+          if(!result.programs.length){toast.error("Nenhum programa F4G apto. Verifique dimensões e operações.");return;}
+          const zip=await format4ProfitH100Zip(result);
+          downloadBlob(zip,"FORMAT4_PROFIT_H100_F4G_PILOTO.zip","application/zip");
+          if(result.blocked.length)toast.warning(`${result.programs.length} F4G gerados; ${result.blocked.length} peça(s) bloqueada(s). Veja LEIA_ANTES_DE_USAR.txt no ZIP.`);
+          else toast.success(`${result.programs.length} F4G piloto gerados. Simule antes de usar.`);
+        }}>
+          <Download className="size-4"/> Baixar F4G piloto (ZIP)
+        </Button>
+      </section>
       <div className="flex items-center gap-1 border-b border-border px-1" role="tablist" aria-label="Guias da tela CNC">
         {([
           ["simulacao", "Simulação e exportação"],
