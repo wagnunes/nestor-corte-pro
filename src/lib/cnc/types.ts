@@ -109,6 +109,9 @@ export interface Piece {
   module?: { number: string | null; description: string | null } | null;
   /** Projeto individual declarado na planilha Felder, exclusivo das etiquetas F4G. */
   felderLabelProject?: string | null;
+  /** Código Angle e etiquetas XLSX originais para exportar sem perder a configuração Felder. */
+  felderSheetAngle?: number | null;
+  felderSheetLabels?: Record<string, string | null>;
   face: Face;
   operations: CNCOperation[];
   /**

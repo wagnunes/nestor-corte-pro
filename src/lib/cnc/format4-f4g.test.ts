@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultProject } from "./demo";
-import { buildFormat4ProfitH100 } from "./format4-f4g";
+import { buildFormat4ProfitH100, format4ContourW, format4ProfitH100Zip } from "./format4-f4g";
+import JSZip from "jszip";
 import type { Piece } from "./types";
 const piece = (overrides: Partial<Piece> = {}): Piece => ({
  id:"id1",code:"1454752A",name:"Peça",material:"MDF",thickness:15,width:645.8,height:39.47,
@@ -23,5 +24,117 @@ describe("F4G FORMAT-4 piloto",()=>{
   }]})]);
   expect(r.programs).toHaveLength(0);
   expect(r.blocked).toHaveLength(1);
+ });
+ it("aplica W13 somente às peças estreitas de 15 mm",()=>{
+  const r=buildFormat4ProfitH100(defaultProject(),[piece()]);
+  expect(format4ContourW(645.8,39.47,15)).toBe("W13");
+  expect(r.programs[0]?.text).toContain("K1V1W13S0B1");
+ });
+ it("aplica W16 a réguas de 18 mm, independentemente da orientação",()=>{
+  expect(format4ContourW(2402,50,18)).toBe("W16");
+  expect(format4ContourW(50,2402,18)).toBe("W16");
+ });
+ it("omite W nos painéis com lado menor acima de 70 mm",()=>{
+  const r=buildFormat4ProfitH100(defaultProject(),[piece({width:745,height:395.5})]);
+  expect(r.programs[0]?.text).toContain("K1V1S0B1");
+  expect(r.programs[0]?.text).not.toContain("W13S0B1");
+  expect(r.programs[0]?.text).not.toContain("W16S0B1");
+ });
+ it("bloqueia contornos de réguas em espessuras sem regra de referência",()=>{
+  const r=buildFormat4ProfitH100(defaultProject(),[piece({thickness:6,width:40,height:900})]);
+  expect(r.programs).toHaveLength(0);
+  expect(r.blocked[0]?.reason).toContain("W não mapeado");
+ });
+ it("gera G81 ;0 para furos cegos verticais válidos",()=>{
+  const r=buildFormat4ProfitH100(defaultProject(),[piece({operations:[{
+    id:"f1",pieceId:"id1",type:"BLIND_HOLE",face:"TOP",x:7,y:7,
+    diameter:5,depth:3,width:null,height:null,angle:null,tool:null,metadata:{}
+  }]})]);
+  expect(r.blocked).toHaveLength(0);
+  expect(r.programs[0]?.text).toContain("G90G81D5;0X7Y7Z-3F2000U0S6000");
+ });
+ it("bloqueia furo passante que exige sintaxe diferente da furação cega",()=>{
+  const r=buildFormat4ProfitH100(defaultProject(),[piece({operations:[{
+    id:"f2",pieceId:"id1",type:"THROUGH_HOLE",face:"TOP",x:7,y:7,
+    diameter:4,depth:15.3,width:null,height:null,angle:null,tool:null,metadata:{}
+  }]})]);
+  expect(r.programs).toHaveLength(0);
+  expect(r.blocked).toHaveLength(1);
+ });
+ it("bloqueia contorno em L para não usinar seu retângulo envolvente",()=>{
+  const r=buildFormat4ProfitH100(defaultProject(),[piece({width:200,height:200,contour:[
+    {x:0,y:0},{x:200,y:0},{x:200,y:60},{x:60,y:60},{x:60,y:200},{x:0,y:200}
+  ]})]);
+  expect(r.programs).toHaveLength(0);
+  expect(r.blocked[0]?.reason).toContain("Contorno irregular");
+ });
+ it("aceita contorno retangular explícito",()=>{
+  const r=buildFormat4ProfitH100(defaultProject(),[piece({width:200,height:200,contour:[
+    {x:0,y:0},{x:200,y:0},{x:200,y:200},{x:0,y:200}
+  ]})]);
+  expect(r.blocked).toHaveLength(0);
+  expect(r.programs).toHaveLength(1);
+ });
+ it("inclui XLSX no mesmo diretório dos F4G e liga ProgramName à peça",async()=>{
+  const project=defaultProject();
+  project.name="Suite 4"; project.client="Cliente de teste";
+  const p=piece({quantity:2,module:{number:"17",description:"Gaveta"},name:"Contra frente",
+    felderLabelProject:"232797-Suite 4"});
+  const result=buildFormat4ProfitH100(project,[p]);
+  const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+  const path="F4G/Lista de pecas Felder.xlsx";
+  expect(zip.file(path)).not.toBeNull();
+  expect(zip.file("F4G/1454752A.f4g")).not.toBeNull();
+  const XLSX=await import("xlsx");
+  const bytes=await zip.file(path)!.async("uint8array");
+  const book=XLSX.read(bytes,{type:"array"});
+  const sheet=book.Sheets[book.SheetNames[0]!]!;
+  const rows=XLSX.utils.sheet_to_json<Record<string,string|number>>(sheet);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    Material:"MDF",ProgramName:"1454752A.f4g",Mirror:0,Quantity:2,OptQuantity:0,
+    Angle:2,Length:645,Width:39,
+    LabelInfo1:'projeto="232797-Suite 4"',
+    LabelInfo2:'cliente="Cliente de teste"',
+    LabelInfo8:'mod="17 - Gaveta"',
+    LabelInfo9:'programaa="1454752A"',
+    LabelInfo10:'programab=""',
+  });
+  expect(result.programs[0]?.text).toContain('{id}=("1454752A");');
+ });
+ it("preserva Angle e dados extras da XLSX original no reexport",async()=>{
+  const imported=piece({
+    felderSheetAngle:1,
+    felderSheetLabels:{
+      chapa:"MDF Referencia 15.5mm",
+      obs:"1 comp com furos",
+      imagema:"\\\\servidor\\imagens\\peca.png",
+    },
+  });
+  const result=buildFormat4ProfitH100(defaultProject(),[imported]);
+  const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+  const XLSX=await import("xlsx");
+  const bytes=await zip.file("F4G/Lista de pecas Felder.xlsx")!.async("uint8array");
+  const book=XLSX.read(bytes,{type:"array"});
+  const rows=XLSX.utils.sheet_to_json<Record<string,string|number>>(book.Sheets[book.SheetNames[0]!]!);
+  expect(rows[0]?.Angle).toBe(1);
+  expect(rows[0]?.LabelInfo6).toBe('chapa="MDF Referencia 15.5mm"');
+  expect(rows[0]?.LabelInfo7).toBe('obs="1 comp com furos"');
+ });
+ it("gera XLSX com cabeçalho mesmo se nenhuma peça passar na validação",async()=>{
+  const result=buildFormat4ProfitH100(defaultProject(),[piece({width:0})]);
+  const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+  const XLSX=await import("xlsx");
+  const data=await zip.file("F4G/Lista de pecas Felder.xlsx")!.async("uint8array");
+  const wb=XLSX.read(data,{type:"array"});
+  const rows=XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]!]!,{header:1});
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toContain("ProgramName");
+ });
+ it("adiciona manifesto CSV ao ZIP de validação do F4Integrate",async()=>{
+  const r=buildFormat4ProfitH100(defaultProject(),[piece()]);
+  const z=await JSZip.loadAsync(await (await format4ProfitH100Zip(r)).arrayBuffer());
+  expect(z.file("F4G_MANIFESTO.csv")).not.toBeNull();
+  expect(await z.file("F4G_MANIFESTO.csv")!.async("string")).toContain("GERADO");
  });
 });
