@@ -118,19 +118,19 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     // Não criar referência programab a arquivo B que não tenha sido exportado.
     const sheetRow: F4gSheetRecord = [
       material, filename, 0, Math.max(1,Math.trunc(p.quantity)), 0,
-      p.grainDirection === "horizontal" ? 1 : 2,
+      p.felderSheetAngle === 1 || p.felderSheetAngle === 2 ? p.felderSheetAngle : (p.grainDirection === "horizontal" ? 1 : 2),
       l, w,
       label("projeto",p.felderLabelProject?.trim() || project.name),
       label("cliente",project.client),
       label("id",programId),
       label("peca",p.name || p.code),
       label("dimensao",`${l}x${w}x${thickness}`),
-      label("chapa",material),
-      label("obs",""),
+      label("chapa",p.felderSheetLabels?.["chapa"] ?? material),
+      label("obs",p.felderSheetLabels?.["obs"] ?? ""),
       label("mod",[p.module?.number,p.module?.description].filter(Boolean).join(" - ")),
       label("programaa",programId),
       label("programab",""),
-      label("imagema",""),
+      label("imagema",p.felderSheetLabels?.["imagema"] ?? ""),
     ];
     // Campos F4G e planilha usam o mesmo identificador do arquivo.
     const idLine = lines.findIndex(line => line.startsWith("{id}="));
@@ -143,7 +143,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       "Furação piloto G90G81D...;0 somente para furos TOP não passantes. Sem calibração automática do F4Toolbox.",
       ...p.operations.filter(op => ![4,5,8,15].includes(op.diameter ?? -1))
         .map(op => `Diâmetro ${op.diameter} mm não consta das amostras G81; conferir ferramenta no F4Toolbox.`),
-      "Ângulo da lista: código provisório (1 apenas quando veio horizontal explicitamente informado; demais peças 2). Confirmar no F4Integrate.",
+      "Ângulo da lista: preservado do XLSX importado quando disponível; caso contrário código provisório. Confirmar no F4Integrate.",
       "Comprimento/largura na XLSX são valores inteiros, como na amostra Felder; dimensões precisas permanecem no F4G.",
       ...(p.quantity > 1 ? [`Programa reutilizado para ${p.quantity} unidades; configurar quantidade na máquina.`] : []),
     ]});
