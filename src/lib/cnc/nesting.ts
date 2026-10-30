@@ -372,6 +372,24 @@ function groupKey(p: Piece, settings: ProjectSettings): string {
   return `${th === null ? "NA" : th.toFixed(2)}|${mat}`;
 }
 
+/** Chave de tamanho: mesma largura × altura (0,1 mm) e mesma regra de rotação. */
+export function sizeKey(i: { width: number; height: number; allowRotation: boolean }): string {
+  const r = (n: number) => Math.round(n * 10);
+  const [a, b] = i.allowRotation ? [Math.min(i.width, i.height), Math.max(i.width, i.height)] : [i.width, i.height];
+  return `${r(a)}x${r(b)}|${i.allowRotation ? "R" : "F"}`;
+}
+
+/** Mantém a ordem da estratégia, mas deixa instâncias do mesmo tamanho consecutivas. */
+function groupBySize<T extends { width: number; height: number; allowRotation: boolean }>(order: T[]): T[] {
+  const buckets = new Map<string, T[]>();
+  for (const it of order) {
+    const k = sizeKey(it);
+    const arr = buckets.get(k);
+    if (arr) arr.push(it); else buckets.set(k, [it]);
+  }
+  return [...buckets.values()].flat();
+}
+
 /** Reorienta o resultado físico do encaixe, mantendo o modelo em origem inferior esquerda.
  * Inverter a posição dos retângulos não inverte a geometria local da peça: somente
  * a rotação de 180° (quando permitida) altera furos, recortes e contornos locais.
@@ -640,9 +658,13 @@ function runNestingGroup(
   const combos = SORTERS.length * (HEURISTICS.length + ORDERED_H.length);
   let done = 0;
 
-  const advanced = !!options.advanced && feasible.length > 2;
+  const groupSet = new Set((settings.groupSameSizeMaterials ?? []).map((m) => m.trim().toUpperCase()));
+  const grouped = groupSet.has((groupMaterial ?? "").trim().toUpperCase());
+  // Agrupamento por tamanho: busca local embaralharia os blocos; fica desligada.
+  const advanced = !grouped && !!options.advanced && feasible.length > 2;
   for (const sorter of SORTERS) {
-    const order = [...feasible].sort(sorter);
+    const sorted = [...feasible].sort(sorter);
+    const order = grouped ? groupBySize(sorted) : sorted;
     const trials: [OrderedHeuristic, boolean][] = [
       ...HEURISTICS.map((h): [OrderedHeuristic, boolean] => [h, false]),
       ...ORDERED_H.map((h): [OrderedHeuristic, boolean] => [h, true]),
