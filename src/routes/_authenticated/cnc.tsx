@@ -10,6 +10,9 @@ import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildFormat4ProfitH100, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
+import { validateFormat4Export } from "@/lib/cnc/format4-validator";
+import { FORMAT4_H100_PROFILE } from "@/lib/cnc/format4-machine-profile";
+import { defaultFormat4ToolRegistry, normalizeFormat4ToolRegistry, countConfirmedFormat4Tools, type Format4ToolSlot } from "@/lib/cnc/format4-tool-registry";
 import { estimateMachining, formatDuration, preflightChecks, preflightStatus } from "@/lib/cnc/cnc/preflight";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { evaluateManufacturingGate } from "@/lib/cnc/manufacturing-gate";
@@ -96,6 +99,20 @@ function CncPage() {
     }
   };
   const cnc = cncSettingsOf(project.settings);
+  const f4gPreview = useMemo(()=>buildFormat4ProfitH100(project,pieces),[project,pieces]);
+  const f4gCheck = useMemo(()=>validateFormat4Export(f4gPreview),[f4gPreview]);
+  const [h100Registry,setH100Registry] = useState(defaultFormat4ToolRegistry);
+  useEffect(()=>{
+    try{
+      const saved=window.localStorage.getItem("cncnestpro.format4ToolRegistry");
+      if(saved) setH100Registry(normalizeFormat4ToolRegistry(JSON.parse(saved)));
+    }catch { /* Mantém cadastro vazio quando a preferência é inválida. */ }
+  },[]);
+  const changeH100Tool = (slot:string,patch:Partial<Format4ToolSlot>)=>
+    setH100Registry(prev=>normalizeFormat4ToolRegistry({...prev,
+      tools:prev.tools.map(tool=>tool.slot===slot?{...tool,...patch}:tool)}));
+
+
   const [idx, setIdx] = useState(0);
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
   const [brands, setBrands] = useState<MachineBrand[]>([]);
@@ -385,16 +402,92 @@ function CncPage() {
       <section className="panel mb-4 space-y-2 p-4">
         <h2 className="font-semibold">F4Integrate → FORMAT-4 profit H100 — F4G (piloto)</h2>
         <p className="text-sm text-muted-foreground">Exportação experimental por peça destinada à importação no F4Integrate/F4Create. O ZIP inclui a planilha XLSX Felder vinculada aos programas por ProgramName, além do manifesto de bloqueios e avisos. Confirmar ferramentas, origem, parâmetros W, profundidades, trajetórias e simulação antes da máquina.</p>
-        <Button variant="outline" disabled={!pieces.length} onClick={async()=>{
-          const result=buildFormat4ProfitH100(project,pieces);
-          if(!result.programs.length) toast.warning("Nenhum programa F4G apto. Baixe o relatório para consultar os bloqueios.");
-          const zip=await format4ProfitH100Zip(result);
-          downloadBlob(zip,"F4INTEGRATE_FORMAT4_H100_PILOTO.zip","application/zip");
-          if(result.blocked.length)toast.warning(`${result.programs.length} F4G gerados; ${result.blocked.length} peça(s) bloqueada(s). Veja F4G_MANIFESTO.csv no ZIP.`);
-          else toast.success(`${result.programs.length} F4G piloto gerados. Simule antes de usar.`);
-        }}>
-          <Download className="size-4"/> Baixar F4G + planilha XLSX Felder (ZIP piloto)
-        </Button>
+        <div className="flex flex-wrap gap-3 text-xs">
+          <span><strong>{f4gPreview.programs.length}</strong> F4G aptos para prévia</span>
+          <span><strong>{f4gPreview.blocked.length}</strong> peça(s) bloqueada(s)</span>
+          <span><strong>{f4gCheck.issues.filter(i=>i.severity==="ERROR").length}</strong> inconsistência(s) de vínculo F4G/XLSX</span>
+        </div>
+        <details className="rounded border border-border bg-card px-3 py-2 text-xs">
+          <summary className="cursor-pointer font-medium">Perfil da profit H100 (capturas, ainda não homologado)</summary>
+          <p className="mt-2">Cabeçote {FORMAT4_H100_PROFILE.drillingHead} · spindle {FORMAT4_H100_PROFILE.spindle}</p>
+          <p>Posições observadas: {FORMAT4_H100_PROFILE.drillingSlots.join(", ")}, {FORMAT4_H100_PROFILE.additionalSlots.join(", ")}.</p>
+          <p>Magazines observados: {FORMAT4_H100_PROFILE.magazinesObserved.join(", ")}.</p>
+          <p className="mt-1 text-muted-foreground">Diâmetros, ferramenta T1004, offsets e parâmetros da máquina ainda precisam ser confirmados no F4Toolbox/F4Parameter. Nenhum parâmetro das capturas é aplicado automaticamente ao programa.</p>
+          <ul className="mt-2 list-inside list-disc">
+            {FORMAT4_H100_PROFILE.measurements.map(m=><li key={m.id}>{m.description}: {m.displayValue} {m.unit} (valor observado, não aprovado)</li>)}
+          </ul>
+        </details>
+        <details className="rounded border border-border bg-card px-3 py-2 text-xs">
+          <summary className="cursor-pointer font-medium">Cadastrar ferramentas H100 para conferência ({countConfirmedFormat4Tools(h100Registry)}/{h100Registry.tools.length} verificadas)</summary>
+          <p className="my-2 text-muted-foreground">Informe dados conferidos diretamente no F4Toolbox. Cadastro local informativo: NÃO altera códigos T, diâmetros, velocidades nem trajetórias dos programas F4G.</p>
+          <div className="max-h-64 space-y-2 overflow-y-auto">
+            {h100Registry.tools.map(tool=>(
+              <div key={tool.slot} className="grid grid-cols-[55px_minmax(0,1fr)_76px_auto] items-center gap-2">
+                <span className="font-mono font-semibold">{tool.slot}</span>
+                <input aria-label={`Descrição da ferramenta ${tool.slot}`}
+                  className="min-w-0 rounded border border-border bg-background px-2 py-1"
+                  placeholder="Descrição / aplicação"
+                  value={tool.description}
+                  onChange={e=>changeH100Tool(tool.slot,{description:e.target.value,confirmedInToolbox:false})}/>
+                <input aria-label={`Diâmetro da ferramenta ${tool.slot} em milímetros`}
+                  type="number" min="0.1" max="100" step="0.1"
+                  className="w-full rounded border border-border bg-background px-2 py-1"
+                  placeholder="Ø mm" value={tool.diameterMm??""}
+                  onChange={e=>changeH100Tool(tool.slot,{
+                    diameterMm:e.target.value===""?null:Number(e.target.value),confirmedInToolbox:false,
+                  })}/>
+                <label className="flex items-center gap-1">
+                  <input type="checkbox" aria-label={`Ferramenta ${tool.slot} conferida no F4Toolbox`}
+                    checked={tool.confirmedInToolbox}
+                    disabled={!tool.description.trim()||(tool.slot.startsWith("V")&&!tool.diameterMm)}
+                    onChange={e=>changeH100Tool(tool.slot,{confirmedInToolbox:e.target.checked})}/>
+                  Conferida
+                </label>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={()=>{
+              try{window.localStorage.setItem("cncnestpro.format4ToolRegistry",
+                JSON.stringify(normalizeFormat4ToolRegistry(h100Registry)));
+                toast.success("Cadastro documental H100 salvo neste navegador.");
+              }catch{toast.error("Não foi possível salvar o cadastro neste navegador.");}
+            }}>Salvar cadastro local</Button>
+            <Button type="button" size="sm" variant="outline" onClick={()=>
+              downloadBlob(JSON.stringify(normalizeFormat4ToolRegistry(h100Registry),null,2),
+                "FORMAT4_H100_FERRAMENTAS_REFERENCIA.json","application/json;charset=utf-8")
+            }><Download className="size-3"/> Exportar cadastro JSON</Button>
+          </div>
+        </details>
+        {f4gCheck.hasBlockingErrors && (
+          <p role="alert" className="rounded border border-destructive p-2 text-sm text-destructive">
+            Exportação bloqueada: há inconsistências entre arquivos F4G e linhas da planilha XLSX.
+          </p>
+        )}
+        {f4gCheck.issues.filter(i=>i.severity==="ERROR").slice(0,5).map((issue,i)=>(
+          <p key={i} className="text-xs text-destructive">{issue.filename} · {issue.code}: {issue.message}</p>
+        ))}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" disabled={!pieces.length || f4gCheck.hasBlockingErrors} onClick={async()=>{
+            try{
+              if(!f4gPreview.programs.length) toast.warning("Sem programas aptos: o ZIP conterá apenas a lista vazia e os relatórios.");
+              const zip=await format4ProfitH100Zip(f4gPreview);
+              downloadBlob(zip,"F4INTEGRATE_FORMAT4_H100_PILOTO.zip","application/zip");
+              if(f4gPreview.blocked.length)toast.warning(`${f4gPreview.programs.length} F4G gerados; ${f4gPreview.blocked.length} peça(s) bloqueada(s). Consulte os relatórios no ZIP.`);
+              else toast.success("Pacote estruturalmente consistente. Testar abertura e simulação no F4Integrate.");
+            }catch(e){toast.error(e instanceof Error?e.message:"Falha na validação do pacote F4G.");}
+          }}>
+            <Download className="size-4"/> Baixar F4G + XLSX + validação (ZIP piloto)
+          </Button>
+          <Button variant="outline" type="button" disabled={!pieces.length} onClick={()=>{
+            const esc=(v:string)=>'"'+v.replace(/"/g,'""')+'"';
+            const lines=["severidade;codigo;arquivo;mensagem",...f4gCheck.issues.map(i=>
+              [i.severity,i.code,i.filename,i.message].map(esc).join(";"))];
+            downloadBlob(lines.join("\r\n"),"F4INTEGRATE_VALIDACAO.csv","text/csv;charset=utf-8");
+          }}>
+            <Download className="size-4"/> Baixar diagnóstico
+          </Button>
+        </div>
       </section>
       <div className="flex items-center gap-1 border-b border-border px-1" role="tablist" aria-label="Guias da tela CNC">
         {([

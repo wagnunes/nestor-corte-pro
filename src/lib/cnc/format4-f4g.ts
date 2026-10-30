@@ -4,6 +4,8 @@
  * Fail closed: operações sem mapeamento validado nunca são descartadas.
  */
 import JSZip from "jszip";
+import { validateFormat4Export } from "./format4-validator";
+import { FORMAT4_H100_PROFILE } from "./format4-machine-profile";
 import type { Piece, Project } from "./types";
 
 const number = (n: number) => Number(n.toFixed(3)).toString();
@@ -164,6 +166,10 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
 }
 
 export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
+  const validation = validateFormat4Export(result);
+  if (validation.hasBlockingErrors) {
+    throw new Error("Inconsistência entre F4G e XLSX: consulte os erros de validação antes de exportar.");
+  }
   const zip = new JSZip();
   for (const p of result.programs) zip.file("F4G/" + p.filename, p.text);
   // Planilha é parte essencial do lote F4Integrate: mesma pasta dos F4G.
@@ -179,6 +185,13 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   const workbookBytes = XLSX.write(workbook,{bookType:"xlsx",type:"array"});
   zip.file("F4G/Lista de pecas Felder.xlsx",workbookBytes);
   const csv = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  // Perfil informativo (não executável) e relatório de pré-validação.
+  zip.file("PERFIL_H100_REFERENCIA.json",JSON.stringify(FORMAT4_H100_PROFILE,null,2));
+  zip.file("VALIDACAO_F4INTEGRATE.csv",[
+    "severidade;codigo;arquivo;mensagem",
+    ...validation.issues.map(issue =>
+      [issue.severity,issue.code,issue.filename,issue.message].map(csv).join(";")),
+  ].join("\r\n"));
   zip.file("F4G_MANIFESTO.csv", [
     "status;arquivo;aviso_ou_motivo",
     ...result.programs.flatMap(p => p.warnings.map(w => ["GERADO", p.filename, w].map(csv).join(";"))),
@@ -187,7 +200,9 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   zip.file("LEIA_ANTES_DE_USAR.txt", [
     "FORMAT-4 PROFIT H100 — EXPORTAÇÃO PILOTO NÃO VALIDADA PARA PRODUÇÃO",
     "Destino: F4Integrate/F4Create. Na pasta F4G estão os programas e a lista XLSX vinculada por ProgramName.",
-    "Não executar diretamente na máquina: importar e simular.",
+    "NÃO HOMOLOGADO PARA USINAGEM: validação interna de XLSX/F4G não substitui simulação.",
+    "O perfil da profit H100 anexo deriva de capturas; não foi aplicado ao controlador.",
+    "Verificar VALIDACAO_F4INTEGRATE.csv, F4G_MANIFESTO.csv e ferramentas reais do F4Toolbox.",
     "template TemplateDivinize, perfil, coordenadas, profundidades e colisões.",
     "Peças bloqueadas são omitidas e listadas abaixo.",
     ...result.blocked.map(b => `${b.code}: ${b.reason}`),

@@ -1,0 +1,21 @@
+name: F4Integrate Pilot Validation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/lib/cnc/format4-*.ts"
+      - "src/routes/_authenticated/cnc.tsx"
+      - ".github/workflows/f4integrate-pilot.yml"
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Testar exportador e validador F4Integrate
+        run: bunx vitest run src/lib/cnc/format4-f4g.test.ts src/lib/cnc/format4-validator.test.ts src/lib/cnc/format4-tool-registry.test.ts --testTimeout=45000
+      - name: Compilar aplicativo completo
+        run: bun run build
