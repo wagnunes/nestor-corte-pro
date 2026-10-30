@@ -117,9 +117,9 @@ describe("F4G FORMAT-4 piloto",()=>{
   const bytes=await zip.file("F4G/Lista de pecas Felder.xlsx")!.async("uint8array");
   const book=XLSX.read(bytes,{type:"array"});
   const rows=XLSX.utils.sheet_to_json<Record<string,string|number>>(book.Sheets[book.SheetNames[0]!]!);
-  expect(rows[0]?.Angle).toBe(1);
-  expect(rows[0]?.LabelInfo6).toBe('chapa="MDF Referencia 15.5mm"');
-  expect(rows[0]?.LabelInfo7).toBe('obs="1 comp com furos"');
+  expect(rows[0]?.['Angle']).toBe(1);
+  expect(rows[0]?.['LabelInfo6']).toBe('chapa="MDF Referencia 15.5mm"');
+  expect(rows[0]?.['LabelInfo7']).toBe('obs="1 comp com furos"');
  });
  it("sincroniza a identificação vista no F4Integrate com cada linha XLSX",async()=>{
   const project=defaultProject();
