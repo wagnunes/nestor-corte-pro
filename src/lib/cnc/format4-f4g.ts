@@ -123,7 +123,9 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       cliente: safe(p.felderSheetLabels?.["cliente"] || project.client),
       id: safe(programId),
       peca: safe(p.felderSheetLabels?.["peca"] || p.name || p.code),
-      dimensao: `${l}x${w}x${thickness}`,
+      // LabelInfo5 é exibido pelo F4Integrate: não truncar medidas decimais.
+      // Length/Width numéricos da XLSX permanecem inteiros pelo padrão do lote Felder.
+      dimensao: `${number(length)}x${number(width)}x${thickness}`,
       chapa: safe(p.felderSheetLabels?.["chapa"] || material),
       obs: safe(p.felderSheetLabels?.["obs"] || ""),
       mod: safe(p.felderSheetLabels?.["mod"] ||
@@ -142,11 +144,9 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     for (const field of labelFields) {
       const index = lines.findIndex(line => line.startsWith(`{${field}}=`));
       if (index < 0) continue;
-      // No F4G ficam as dimensões reais. Na XLSX, o layout de referência
-      // usa Length/Width inteiros; não usar medidas truncadas para usinar.
-      const value = field === "dimensao"
-        ? `${number(length)} x ${number(width)} x ${number(t)}`
-        : metadata[field];
+      // Um único valor de etiqueta, com precisão física, em F4G e XLSX.
+      // Os campos de comprimento/largura numéricos da XLSX seguem a amostra.
+      const value = metadata[field];
       lines[index] = `{${field}}=("${safe(value)}")${field === "imagema" ? "" : ";"}`;
     }
     programs.push({ filename, sheetRow, text: lines.join("\r\n") + "\r\n", warnings: [
