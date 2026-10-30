@@ -82,7 +82,7 @@ describe("F4G FORMAT-4 piloto",()=>{
     felderLabelProject:"232797-Suite 4"});
   const result=buildFormat4ProfitH100(project,[p]);
   const zip=await JSZip.loadAsync(await format4ProfitH100Zip(result));
-  const path="F4G/Lista_de_pecas_Felder.xlsx";
+  const path="F4G/Lista de pecas Felder.xlsx";
   expect(zip.file(path)).not.toBeNull();
   expect(zip.file("F4G/1454752A.f4g")).not.toBeNull();
   const XLSX=await import("xlsx");
@@ -114,7 +114,7 @@ describe("F4G FORMAT-4 piloto",()=>{
   const result=buildFormat4ProfitH100(defaultProject(),[imported]);
   const zip=await JSZip.loadAsync(await format4ProfitH100Zip(result));
   const XLSX=await import("xlsx");
-  const bytes=await zip.file("F4G/Lista_de_pecas_Felder.xlsx")!.async("uint8array");
+  const bytes=await zip.file("F4G/Lista de pecas Felder.xlsx")!.async("uint8array");
   const book=XLSX.read(bytes,{type:"array"});
   const rows=XLSX.utils.sheet_to_json<Record<string,string|number>>(book.Sheets[book.SheetNames[0]!]!);
   expect(rows[0]?.Angle).toBe(1);
@@ -125,7 +125,7 @@ describe("F4G FORMAT-4 piloto",()=>{
   const result=buildFormat4ProfitH100(defaultProject(),[piece({width:0})]);
   const zip=await JSZip.loadAsync(await format4ProfitH100Zip(result));
   const XLSX=await import("xlsx");
-  const data=await zip.file("F4G/Lista_de_pecas_Felder.xlsx")!.async("uint8array");
+  const data=await zip.file("F4G/Lista de pecas Felder.xlsx")!.async("uint8array");
   const wb=XLSX.read(data,{type:"array"});
   const rows=XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]!]!,{header:1});
   expect(rows).toHaveLength(1);
