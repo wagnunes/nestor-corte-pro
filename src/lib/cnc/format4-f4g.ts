@@ -165,7 +165,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     ...Array.from({length:11},()=>({wch:32}))];
   XLSX.utils.book_append_sheet(workbook,worksheet,"Worksheet");
   const workbookBytes = XLSX.write(workbook,{bookType:"xlsx",type:"array"});
-  zip.file("F4G/Lista_de_pecas_Felder.xlsx",workbookBytes);
+  zip.file("F4G/Lista de pecas Felder.xlsx",workbookBytes);
   const csv = (value: string) => `"${value.replace(/"/g, '""')}"`;
   zip.file("F4G_MANIFESTO.csv", [
     "status;arquivo;aviso_ou_motivo",
