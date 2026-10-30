@@ -147,7 +147,7 @@ describe("F4G FORMAT-4 piloto",()=>{
   })) {
     expect(program.text).toContain(`{${key}}=("${value}");`);
   }
-  expect(program.text).toContain('{dimensao}=("795 x 360.5 x 18");');
+  expect(program.text).toContain('{dimensao}=("795x360.5x18");');
   const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
   const XLSX=await import("xlsx");
   const bytes=await zip.file("F4G/Lista de pecas Felder.xlsx")!.async("uint8array");
@@ -162,6 +162,7 @@ describe("F4G FORMAT-4 piloto",()=>{
     LabelInfo2:'cliente="JULIO"',
     LabelInfo3:'id="6078"',
     LabelInfo4:'peca="H_PTA_INF_NORMAL_ESQ"',
+    LabelInfo5:'dimensao="795x360.5x18"',
     LabelInfo6:'chapa="NEBLINA_18MM"',
     LabelInfo8:'mod="5269"',
   });
