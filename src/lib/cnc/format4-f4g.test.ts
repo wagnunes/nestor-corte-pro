@@ -102,6 +102,25 @@ describe("F4G FORMAT-4 piloto",()=>{
   });
   expect(result.programs[0]?.text).toContain('{id}=("1454752A");');
  });
+ it("preserva Angle e dados extras da XLSX original no reexport",async()=>{
+  const imported=piece({
+    felderSheetAngle:1,
+    felderSheetLabels:{
+      chapa:"MDF Referencia 15.5mm",
+      obs:"1 comp com furos",
+      imagema:"\\\\servidor\\imagens\\peca.png",
+    },
+  });
+  const result=buildFormat4ProfitH100(defaultProject(),[imported]);
+  const zip=await JSZip.loadAsync(await format4ProfitH100Zip(result));
+  const XLSX=await import("xlsx");
+  const bytes=await zip.file("F4G/Lista_de_pecas_Felder.xlsx")!.async("uint8array");
+  const book=XLSX.read(bytes,{type:"array"});
+  const rows=XLSX.utils.sheet_to_json<Record<string,string|number>>(book.Sheets[book.SheetNames[0]!]!);
+  expect(rows[0]?.Angle).toBe(1);
+  expect(rows[0]?.LabelInfo6).toBe('chapa="MDF Referencia 15.5mm"');
+  expect(rows[0]?.LabelInfo7).toBe('obs="1 comp com furos"');
+ });
  it("gera XLSX com cabeçalho mesmo se nenhuma peça passar na validação",async()=>{
   const result=buildFormat4ProfitH100(defaultProject(),[piece({width:0})]);
   const zip=await JSZip.loadAsync(await format4ProfitH100Zip(result));
