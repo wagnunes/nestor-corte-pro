@@ -21,30 +21,7 @@ export interface Format4ValidationReport {
 const labels = ["projeto","cliente","id","peca","dimensao","chapa",
   "obs","mod","programaa","programab","imagema"] as const;
 const numHeader = (source: string, key: string): number | null => {
-  const m = source.match(new RegExp(`^${key}=([-+]?\\d+(?:\\.\\d+)?)\\r?import type { F4gExport, F4gProgram } from "./format4-f4g";
-import { FORMAT4_H100_PROFILE } from "./format4-machine-profile";
-
-export type Format4ValidationSeverity = "ERROR" | "WARNING" | "INFO";
-export interface Format4ValidationIssue {
-  severity: Format4ValidationSeverity;
-  code: string;
-  filename: string;
-  message: string;
-}
-export interface Format4ValidationReport {
-  profileId: string;
-  programs: number;
-  rejectedPieces: number;
-  issues: Format4ValidationIssue[];
-  hasBlockingErrors: boolean;
-  /** Validação de estrutura NÃO equivale a homologação de usinagem. */
-  machiningApproved: false;
-}
-
-const labels = ["projeto","cliente","id","peca","dimensao","chapa",
-  "obs","mod","programaa","programab","imagema"] as const;
-const numHeader = (source: string, key: string): number | null => {
-  const m = source.match(, "m"));
+  const m = source.match(new RegExp(`^${key}=([-+]?\\d+(?:\\.\\d+)?)\\r?$`, "m"));
   return m && Number.isFinite(Number(m[1])) ? Number(m[1]) : null;
 };
 const variable = (source: string, key: string): string | null => {
