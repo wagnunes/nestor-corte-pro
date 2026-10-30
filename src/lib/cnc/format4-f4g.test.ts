@@ -75,6 +75,43 @@ describe("F4G FORMAT-4 piloto",()=>{
   expect(r.blocked).toHaveLength(0);
   expect(r.programs).toHaveLength(1);
  });
+ it("inclui XLSX no mesmo diretório dos F4G e liga ProgramName à peça",async()=>{
+  const project=defaultProject();
+  project.name="Suite 4"; project.client="Cliente de teste";
+  const p=piece({quantity:2,module:{number:"17",description:"Gaveta"},name:"Contra frente",
+    felderLabelProject:"232797-Suite 4"});
+  const result=buildFormat4ProfitH100(project,[p]);
+  const zip=await JSZip.loadAsync(await format4ProfitH100Zip(result));
+  const path="F4G/Lista_de_pecas_Felder.xlsx";
+  expect(zip.file(path)).not.toBeNull();
+  expect(zip.file("F4G/1454752A.f4g")).not.toBeNull();
+  const XLSX=await import("xlsx");
+  const bytes=await zip.file(path)!.async("uint8array");
+  const book=XLSX.read(bytes,{type:"array"});
+  const sheet=book.Sheets[book.SheetNames[0]!]!;
+  const rows=XLSX.utils.sheet_to_json<Record<string,string|number>>(sheet);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    Material:"MDF",ProgramName:"1454752A.f4g",Mirror:0,Quantity:2,OptQuantity:0,
+    Angle:2,Length:645,Width:39,
+    LabelInfo1:'projeto="232797-Suite 4"',
+    LabelInfo2:'cliente="Cliente de teste"',
+    LabelInfo8:'mod="17 - Gaveta"',
+    LabelInfo9:'programaa="1454752A"',
+    LabelInfo10:'programab=""',
+  });
+  expect(result.programs[0]?.text).toContain('{id}=("1454752A");');
+ });
+ it("gera XLSX com cabeçalho mesmo se nenhuma peça passar na validação",async()=>{
+  const result=buildFormat4ProfitH100(defaultProject(),[piece({width:0})]);
+  const zip=await JSZip.loadAsync(await format4ProfitH100Zip(result));
+  const XLSX=await import("xlsx");
+  const data=await zip.file("F4G/Lista_de_pecas_Felder.xlsx")!.async("uint8array");
+  const wb=XLSX.read(data,{type:"array"});
+  const rows=XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]!]!,{header:1});
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toContain("ProgramName");
+ });
  it("adiciona manifesto CSV ao ZIP de validação do F4Integrate",async()=>{
   const r=buildFormat4ProfitH100(defaultProject(),[piece()]);
   const z=await JSZip.loadAsync(await format4ProfitH100Zip(r));
