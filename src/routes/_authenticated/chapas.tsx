@@ -26,8 +26,7 @@ export const Route = createFileRoute("/_authenticated/chapas")({
 });
 
 function ChapasPage() {
-  const { nesting, nestingStale, pieces, project, validation, exportUnlocked } = useCnc();
-  const blocked = validation.counts.CRITICAL > 0 && !exportUnlocked;
+  const { nesting, nestingStale, pieces, project } = useCnc();
 
   return (
     <div>
@@ -77,10 +76,6 @@ function ChapasPage() {
                       <button
                         onClick={() => {
                           if (nestingStale) toast.warning("Plano desatualizado — DXF baixado com o plano atual da chapa.");
-                          if (blocked) {
-                            toast.error("EXPORTAÇÃO BLOQUEADA — existem erros críticos.");
-                            return;
-                          }
                           downloadBlob(
                             generateSheetDxf(s, pieces, project.settings),
                             `${sheetFileBase(s)}.dxf`,
