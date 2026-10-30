@@ -81,7 +81,7 @@ describe("F4G FORMAT-4 piloto",()=>{
   const p=piece({quantity:2,module:{number:"17",description:"Gaveta"},name:"Contra frente",
     felderLabelProject:"232797-Suite 4"});
   const result=buildFormat4ProfitH100(project,[p]);
-  const zip=await JSZip.loadAsync(await format4ProfitH100Zip(result));
+  const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
   const path="F4G/Lista de pecas Felder.xlsx";
   expect(zip.file(path)).not.toBeNull();
   expect(zip.file("F4G/1454752A.f4g")).not.toBeNull();
@@ -112,7 +112,7 @@ describe("F4G FORMAT-4 piloto",()=>{
     },
   });
   const result=buildFormat4ProfitH100(defaultProject(),[imported]);
-  const zip=await JSZip.loadAsync(await format4ProfitH100Zip(result));
+  const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
   const XLSX=await import("xlsx");
   const bytes=await zip.file("F4G/Lista de pecas Felder.xlsx")!.async("uint8array");
   const book=XLSX.read(bytes,{type:"array"});
@@ -123,7 +123,7 @@ describe("F4G FORMAT-4 piloto",()=>{
  });
  it("gera XLSX com cabeçalho mesmo se nenhuma peça passar na validação",async()=>{
   const result=buildFormat4ProfitH100(defaultProject(),[piece({width:0})]);
-  const zip=await JSZip.loadAsync(await format4ProfitH100Zip(result));
+  const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
   const XLSX=await import("xlsx");
   const data=await zip.file("F4G/Lista de pecas Felder.xlsx")!.async("uint8array");
   const wb=XLSX.read(data,{type:"array"});
@@ -133,7 +133,7 @@ describe("F4G FORMAT-4 piloto",()=>{
  });
  it("adiciona manifesto CSV ao ZIP de validação do F4Integrate",async()=>{
   const r=buildFormat4ProfitH100(defaultProject(),[piece()]);
-  const z=await JSZip.loadAsync(await format4ProfitH100Zip(r));
+  const z=await JSZip.loadAsync(await (await format4ProfitH100Zip(r)).arrayBuffer());
   expect(z.file("F4G_MANIFESTO.csv")).not.toBeNull();
   expect(await z.file("F4G_MANIFESTO.csv")!.async("string")).toContain("GERADO");
  });
