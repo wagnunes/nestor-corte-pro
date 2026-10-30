@@ -384,7 +384,7 @@ function CncPage() {
       <PageHeader title="Exportar para CNC" />
       <section className="panel mb-4 space-y-2 p-4">
         <h2 className="font-semibold">F4Integrate → FORMAT-4 profit H100 — F4G (piloto)</h2>
-        <p className="text-sm text-muted-foreground">Exportação experimental por peça destinada à importação no F4Integrate/F4Create. O arquivo ZIP inclui um manifesto com operações bloqueadas e avisos. Confirmar ferramentas, origem, parâmetros W, profundidades, trajetórias e simulação antes da máquina.</p>
+        <p className="text-sm text-muted-foreground">Exportação experimental por peça destinada à importação no F4Integrate/F4Create. O ZIP inclui a planilha XLSX Felder vinculada aos programas por ProgramName, além do manifesto de bloqueios e avisos. Confirmar ferramentas, origem, parâmetros W, profundidades, trajetórias e simulação antes da máquina.</p>
         <Button variant="outline" disabled={!pieces.length} onClick={async()=>{
           const result=buildFormat4ProfitH100(project,pieces);
           if(!result.programs.length) toast.warning("Nenhum programa F4G apto. Baixe o relatório para consultar os bloqueios.");
@@ -393,7 +393,7 @@ function CncPage() {
           if(result.blocked.length)toast.warning(`${result.programs.length} F4G gerados; ${result.blocked.length} peça(s) bloqueada(s). Veja F4G_MANIFESTO.csv no ZIP.`);
           else toast.success(`${result.programs.length} F4G piloto gerados. Simule antes de usar.`);
         }}>
-          <Download className="size-4"/> Baixar F4G piloto + diagnóstico (ZIP)
+          <Download className="size-4"/> Baixar F4G + planilha XLSX Felder (ZIP piloto)
         </Button>
       </section>
       <div className="flex items-center gap-1 border-b border-border px-1" role="tablist" aria-label="Guias da tela CNC">
