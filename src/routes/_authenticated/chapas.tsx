@@ -26,8 +26,7 @@ export const Route = createFileRoute("/_authenticated/chapas")({
 });
 
 function ChapasPage() {
-  const { nesting, nestingStale, pieces, project, validation, exportUnlocked } = useCnc();
-  const blocked = validation.counts.CRITICAL > 0 && !exportUnlocked;
+  const { nesting, nestingStale, pieces, project } = useCnc();
 
   return (
     <div>
