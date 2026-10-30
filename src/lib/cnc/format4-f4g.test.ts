@@ -121,6 +121,51 @@ describe("F4G FORMAT-4 piloto",()=>{
   expect(rows[0]?.LabelInfo6).toBe('chapa="MDF Referencia 15.5mm"');
   expect(rows[0]?.LabelInfo7).toBe('obs="1 comp com furos"');
  });
+ it("sincroniza a identificação vista no F4Integrate com cada linha XLSX",async()=>{
+  const project=defaultProject();
+  project.name="2_COZINHA";
+  project.client="JULIO";
+  const p=piece({
+    code:"6078",id:"uuid-6078",name:"H_PTA_INF_NORMAL_ESQ",
+    width:795,height:360.5,thickness:18,
+    felderLabelProject:"1_GOURMET",
+    felderSheetLabels:{
+      projeto:"1_GOURMET",cliente:"JULIO",peca:"H_PTA_INF_NORMAL_ESQ",
+      chapa:"NEBLINA_18MM",obs:"",mod:"5269",
+    },
+    module:{number:"5269",description:null},
+    material:"NEBLINA_18MM",
+  });
+  const result=buildFormat4ProfitH100(project,[p]);
+  expect(result.blocked).toEqual([]);
+  const program=result.programs[0]!;
+  expect(program.filename).toBe("6078.f4g");
+  for (const [key,value] of Object.entries({
+    projeto:"1_GOURMET",cliente:"JULIO",id:"6078",
+    peca:"H_PTA_INF_NORMAL_ESQ",chapa:"NEBLINA_18MM",
+    mod:"5269",programaa:"6078",
+  })) {
+    expect(program.text).toContain(`{${key}}=("${value}");`);
+  }
+  expect(program.text).toContain('{dimensao}=("795 x 360.5 x 18");');
+  const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+  const XLSX=await import("xlsx");
+  const bytes=await zip.file("F4G/Lista de pecas Felder.xlsx")!.async("uint8array");
+  const workbook=XLSX.read(bytes,{type:"array"});
+  const row=XLSX.utils.sheet_to_json<Record<string,string|number>>(
+    workbook.Sheets[workbook.SheetNames[0]!]!
+  )[0]!;
+  expect(row).toMatchObject({
+    Material:"NEBLINA_18MM",ProgramName:"6078.f4g",
+    Length:795,Width:360,Angle:2,
+    LabelInfo1:'projeto="1_GOURMET"',
+    LabelInfo2:'cliente="JULIO"',
+    LabelInfo3:'id="6078"',
+    LabelInfo4:'peca="H_PTA_INF_NORMAL_ESQ"',
+    LabelInfo6:'chapa="NEBLINA_18MM"',
+    LabelInfo8:'mod="5269"',
+  });
+ });
  it("gera XLSX com cabeçalho mesmo se nenhuma peça passar na validação",async()=>{
   const result=buildFormat4ProfitH100(defaultProject(),[piece({width:0})]);
   const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
