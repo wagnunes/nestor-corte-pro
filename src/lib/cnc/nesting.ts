@@ -21,6 +21,8 @@ interface Instance {
   height: number;
   allowRotation: boolean;
   baseRotation: Rotation;
+  /** Bloco de peças do mesmo tamanho, enfileiradas em X com GAP (agrupamento). */
+  members?: Instance[];
 }
 
 function allowedRotations(p: Piece, settings: ProjectSettings): Rotation[] {
@@ -372,6 +374,56 @@ function groupKey(p: Piece, settings: ProjectSettings): string {
   return `${th === null ? "NA" : th.toFixed(2)}|${mat}`;
 }
 
+/** Chave de tamanho: mesma largura × altura (0,1 mm) e mesma regra de rotação. */
+export function sizeKey(i: { width: number; height: number; allowRotation: boolean }): string {
+  const r = (n: number) => Math.round(n * 10);
+  const [a, b] = i.allowRotation ? [Math.min(i.width, i.height), Math.max(i.width, i.height)] : [i.width, i.height];
+  return `${r(a)}x${r(b)}|${i.allowRotation ? "R" : "F"}`;
+}
+
+/** Junta cópias do mesmo tamanho em blocos (fileira em X com GAP) que cabem na área útil. */
+function makeSizeBlocks(list: Instance[], usable: Rect, gap: number): Instance[] {
+  const buckets = new Map<string, Instance[]>();
+  for (const it of list) {
+    const k = `${Math.round(it.width * 10)}x${Math.round(it.height * 10)}|${it.allowRotation ? "R" : "F"}|${it.baseRotation}`;
+    const arr = buckets.get(k);
+    if (arr) arr.push(it); else buckets.set(k, [it]);
+  }
+  const out: Instance[] = [];
+  let seq = 0;
+  for (const arr of buckets.values()) {
+    const w = arr[0]!.width, h = arr[0]!.height;
+    const fitsX = (k: number) => k * w + (k - 1) * gap <= usable.width + 1e-9 && h <= usable.height + 1e-9;
+    const fitsY = (k: number) => arr[0]!.allowRotation && h <= usable.width + 1e-9 && k * w + (k - 1) * gap <= usable.height + 1e-9;
+    let kmax = 1;
+    while (kmax < arr.length && (fitsX(kmax + 1) || fitsY(kmax + 1))) kmax++;
+    if (arr.length < 2 || kmax < 2) { out.push(...arr); continue; }
+    for (let i = 0; i < arr.length; i += kmax) {
+      const members = arr.slice(i, i + kmax);
+      if (members.length === 1) { out.push(members[0]!); continue; }
+      const k = members.length;
+      out.push({ ...members[0]!, copyIndex: -(++seq), width: k * w + (k - 1) * gap, height: h,
+        allowRotation: members[0]!.allowRotation && !fitsX(k) ? true : members[0]!.allowRotation, members });
+    }
+  }
+  return out;
+}
+
+/** Desfaz um bloco posicionado: membros lado a lado (ou empilhados se o bloco girou 90°). */
+function explodeBlock(p: PlacedPiece, block: Instance | undefined, gap: number): PlacedPiece[] {
+  if (!block?.members) return [p];
+  const rotated = p.rotation !== block.baseRotation;
+  const mw = block.members[0]!.width, mh = block.members[0]!.height;
+  return block.members.map((m, k) => ({
+    instanceId: `${m.pieceId}#${m.copyIndex}`, pieceId: m.pieceId, code: m.code, copyIndex: m.copyIndex,
+    rotation: p.rotation,
+    x: rotated ? p.x : p.x + k * (mw + gap),
+    y: rotated ? p.y + k * (mw + gap) : p.y,
+    width: rotated ? mh : mw,
+    height: rotated ? mw : mh,
+  }));
+}
+
 /** Reorienta o resultado físico do encaixe, mantendo o modelo em origem inferior esquerda.
  * Inverter a posição dos retângulos não inverte a geometria local da peça: somente
  * a rotação de 180° (quando permitida) altera furos, recortes e contornos locais.
@@ -640,7 +692,11 @@ function runNestingGroup(
   const combos = SORTERS.length * (HEURISTICS.length + ORDERED_H.length);
   let done = 0;
 
-  const advanced = !!options.advanced && feasible.length > 2;
+  const groupSet = new Set((settings.groupSameSizeMaterials ?? []).map((m) => m.trim().toUpperCase()));
+  const grouped = groupSet.has((groupMaterial ?? "").trim().toUpperCase());
+  // Agrupamento por tamanho: busca local embaralharia os blocos; fica desligada.
+  const advanced = !grouped && !!options.advanced && feasible.length > 2;
+  if (grouped && !hasContours) feasible = makeSizeBlocks(feasible, usable, sheet.gap);
   for (const sorter of SORTERS) {
     const order = [...feasible].sort(sorter);
     const trials: [OrderedHeuristic, boolean][] = [
@@ -700,6 +756,11 @@ function runNestingGroup(
   }
 
   const sheetsOut = bestSheets ?? [];
+  if (grouped && !hasContours) {
+    const blocks = new Map(feasible.filter((f) => f.members).map((f) => [`${f.pieceId}#${f.copyIndex}`, f]));
+    for (const s of sheetsOut) s.placed = s.placed.flatMap((p) => explodeBlock(p, blocks.get(p.instanceId), sheet.gap));
+    feasible = feasible.flatMap((f) => f.members ?? [f]);
+  }
   if (!hasContours) consolidateLastSheets(sheetsOut, byId, settings);
   if (hasContours) {
     // The MaxRects result remains a safe baseline; contour candidates may add

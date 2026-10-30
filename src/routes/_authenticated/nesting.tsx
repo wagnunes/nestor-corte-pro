@@ -217,6 +217,27 @@ function NestingPage() {
                 ))}
               </select>
             </label>
+            <fieldset className="mt-3 text-xs text-muted-foreground">
+              <legend>Agrupar peças do mesmo tamanho</legend>
+              {(() => {
+                const mats = [...new Set(pieces.map((p) => (p.material || project.settings.sheet.material || "").trim()).filter(Boolean))].sort();
+                const sel = new Set((project.settings.groupSameSizeMaterials ?? []).map((m) => m.toUpperCase()));
+                if (!mats.length) return <p className="mt-1">Nenhum material no lote.</p>;
+                return mats.map((m) => (
+                  <label key={m} className="mt-1 flex items-center gap-2 text-foreground">
+                    <input type="checkbox" checked={sel.has(m.toUpperCase())}
+                      onChange={(e) => {
+                        const next = new Set(project.settings.groupSameSizeMaterials ?? []);
+                        for (const x of [...next]) if (x.toUpperCase() === m.toUpperCase()) next.delete(x);
+                        if (e.target.checked) next.add(m);
+                        setProject({ ...project, settings: { ...project.settings, groupSameSizeMaterials: [...next] } });
+                      }} />
+                    <span className="truncate">{m}</span>
+                  </label>
+                ));
+              })()}
+              <p className="mt-1">Vale ao gerar/reprocessar o plano.</p>
+            </fieldset>
             <Button onClick={run} className="mt-3 w-full" disabled={progress !== null}>
               <Play className="size-4" /> {nesting ? "Reprocessar" : "Gerar plano de corte"}
             </Button>
