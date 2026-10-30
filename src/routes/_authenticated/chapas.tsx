@@ -76,10 +76,6 @@ function ChapasPage() {
                       <button
                         onClick={() => {
                           if (nestingStale) toast.warning("Plano desatualizado — DXF baixado com o plano atual da chapa.");
-                          if (blocked) {
-                            toast.error("EXPORTAÇÃO BLOQUEADA — existem erros críticos.");
-                            return;
-                          }
                           downloadBlob(
                             generateSheetDxf(s, pieces, project.settings),
                             `${sheetFileBase(s)}.dxf`,
