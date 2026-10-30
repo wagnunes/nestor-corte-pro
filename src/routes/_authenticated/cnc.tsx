@@ -12,6 +12,7 @@ import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildFormat4ProfitH100, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
 import { validateFormat4Export } from "@/lib/cnc/format4-validator";
 import { FORMAT4_H100_PROFILE } from "@/lib/cnc/format4-machine-profile";
+import { defaultFormat4ToolRegistry, normalizeFormat4ToolRegistry, countConfirmedFormat4Tools, type Format4ToolSlot } from "@/lib/cnc/format4-tool-registry";
 import { estimateMachining, formatDuration, preflightChecks, preflightStatus } from "@/lib/cnc/cnc/preflight";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { evaluateManufacturingGate } from "@/lib/cnc/manufacturing-gate";
@@ -100,6 +101,17 @@ function CncPage() {
   const cnc = cncSettingsOf(project.settings);
   const f4gPreview = useMemo(()=>buildFormat4ProfitH100(project,pieces),[project,pieces]);
   const f4gCheck = useMemo(()=>validateFormat4Export(f4gPreview),[f4gPreview]);
+  const [h100Registry,setH100Registry] = useState(defaultFormat4ToolRegistry);
+  useEffect(()=>{
+    try{
+      const saved=window.localStorage.getItem("cncnestpro.format4ToolRegistry");
+      if(saved) setH100Registry(normalizeFormat4ToolRegistry(JSON.parse(saved)));
+    }catch { /* Mantém cadastro vazio quando a preferência é inválida. */ }
+  },[]);
+  const changeH100Tool = (slot:string,patch:Partial<Format4ToolSlot>)=>
+    setH100Registry(prev=>normalizeFormat4ToolRegistry({...prev,
+      tools:prev.tools.map(tool=>tool.slot===slot?{...tool,...patch}:tool)}));
+
 
   const [idx, setIdx] = useState(0);
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
@@ -404,6 +416,48 @@ function CncPage() {
           <ul className="mt-2 list-inside list-disc">
             {FORMAT4_H100_PROFILE.measurements.map(m=><li key={m.id}>{m.description}: {m.displayValue} {m.unit} (valor observado, não aprovado)</li>)}
           </ul>
+        </details>
+        <details className="rounded border border-border bg-card px-3 py-2 text-xs">
+          <summary className="cursor-pointer font-medium">Cadastrar ferramentas H100 para conferência ({countConfirmedFormat4Tools(h100Registry)}/{h100Registry.tools.length} verificadas)</summary>
+          <p className="my-2 text-muted-foreground">Informe dados conferidos diretamente no F4Toolbox. Cadastro local informativo: NÃO altera códigos T, diâmetros, velocidades nem trajetórias dos programas F4G.</p>
+          <div className="max-h-64 space-y-2 overflow-y-auto">
+            {h100Registry.tools.map(tool=>(
+              <div key={tool.slot} className="grid grid-cols-[55px_minmax(0,1fr)_76px_auto] items-center gap-2">
+                <span className="font-mono font-semibold">{tool.slot}</span>
+                <input aria-label={`Descrição da ferramenta ${tool.slot}`}
+                  className="min-w-0 rounded border border-border bg-background px-2 py-1"
+                  placeholder="Descrição / aplicação"
+                  value={tool.description}
+                  onChange={e=>changeH100Tool(tool.slot,{description:e.target.value,confirmedInToolbox:false})}/>
+                <input aria-label={`Diâmetro da ferramenta ${tool.slot} em milímetros`}
+                  type="number" min="0.1" max="100" step="0.1"
+                  className="w-full rounded border border-border bg-background px-2 py-1"
+                  placeholder="Ø mm" value={tool.diameterMm??""}
+                  onChange={e=>changeH100Tool(tool.slot,{
+                    diameterMm:e.target.value===""?null:Number(e.target.value),confirmedInToolbox:false,
+                  })}/>
+                <label className="flex items-center gap-1">
+                  <input type="checkbox" aria-label={`Ferramenta ${tool.slot} conferida no F4Toolbox`}
+                    checked={tool.confirmedInToolbox}
+                    disabled={!tool.description.trim()||(tool.slot.startsWith("V")&&!tool.diameterMm)}
+                    onChange={e=>changeH100Tool(tool.slot,{confirmedInToolbox:e.target.checked})}/>
+                  Conferida
+                </label>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={()=>{
+              try{window.localStorage.setItem("cncnestpro.format4ToolRegistry",
+                JSON.stringify(normalizeFormat4ToolRegistry(h100Registry)));
+                toast.success("Cadastro documental H100 salvo neste navegador.");
+              }catch{toast.error("Não foi possível salvar o cadastro neste navegador.");}
+            }}>Salvar cadastro local</Button>
+            <Button type="button" size="sm" variant="outline" onClick={()=>
+              downloadBlob(JSON.stringify(normalizeFormat4ToolRegistry(h100Registry),null,2),
+                "FORMAT4_H100_FERRAMENTAS_REFERENCIA.json","application/json;charset=utf-8")
+            }><Download className="size-3"/> Exportar cadastro JSON</Button>
+          </div>
         </details>
         {f4gCheck.hasBlockingErrors && (
           <p role="alert" className="rounded border border-destructive p-2 text-sm text-destructive">
