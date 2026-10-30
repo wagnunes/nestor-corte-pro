@@ -116,27 +116,39 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     const l = Math.trunc(length), w = Math.trunc(width), thickness = number(t);
     // Exemplo de referência: 362 linhas principais, 14 programas B complementares.
     // Não criar referência programab a arquivo B que não tenha sido exportado.
+    // A planilha Felder e as variáveis visíveis no F4Integrate usam uma única
+    // fonte por peça. Lotes importados podem reunir projetos diferentes.
+    const metadata = {
+      projeto: safe(p.felderSheetLabels?.["projeto"] || p.felderLabelProject?.trim() || project.name),
+      cliente: safe(p.felderSheetLabels?.["cliente"] || project.client),
+      id: safe(programId),
+      peca: safe(p.felderSheetLabels?.["peca"] || p.name || p.code),
+      // LabelInfo5 é exibido pelo F4Integrate: não truncar medidas decimais.
+      // Length/Width numéricos da XLSX permanecem inteiros pelo padrão do lote Felder.
+      dimensao: `${number(length)}x${number(width)}x${thickness}`,
+      chapa: safe(p.felderSheetLabels?.["chapa"] || material),
+      obs: safe(p.felderSheetLabels?.["obs"] || ""),
+      mod: safe(p.felderSheetLabels?.["mod"] ||
+        [p.module?.number, p.module?.description].filter(Boolean).join(" - ")),
+      programaa: safe(programId),
+      programab: "",
+      imagema: safe(p.felderSheetLabels?.["imagema"] || ""),
+    };
+    const labelFields = ["projeto", "cliente", "id", "peca", "dimensao", "chapa",
+      "obs", "mod", "programaa", "programab", "imagema"] as const;
     const sheetRow: F4gSheetRecord = [
       material, filename, 0, Math.max(1,Math.trunc(p.quantity)), 0,
       p.felderSheetAngle === 1 || p.felderSheetAngle === 2 ? p.felderSheetAngle : (p.grainDirection === "horizontal" ? 1 : 2),
-      l, w,
-      label("projeto",p.felderLabelProject?.trim() || project.name),
-      label("cliente",project.client),
-      label("id",programId),
-      label("peca",p.name || p.code),
-      label("dimensao",`${l}x${w}x${thickness}`),
-      label("chapa",p.felderSheetLabels?.["chapa"] ?? material),
-      label("obs",p.felderSheetLabels?.["obs"] ?? ""),
-      label("mod",[p.module?.number,p.module?.description].filter(Boolean).join(" - ")),
-      label("programaa",programId),
-      label("programab",""),
-      label("imagema",p.felderSheetLabels?.["imagema"] ?? ""),
+      l, w, ...labelFields.map(field => label(field, metadata[field])),
     ];
-    // Campos F4G e planilha usam o mesmo identificador do arquivo.
-    const idLine = lines.findIndex(line => line.startsWith("{id}="));
-    if (idLine >= 0) lines[idLine] = `{id}=("${safe(programId)}");`;
-    const aLine = lines.findIndex(line => line.startsWith("{programaa}="));
-    if (aLine >= 0) lines[aLine] = `{programaa}=("${safe(programId)}");`;
+    for (const field of labelFields) {
+      const index = lines.findIndex(line => line.startsWith(`{${field}}=`));
+      if (index < 0) continue;
+      // Um único valor de etiqueta, com precisão física, em F4G e XLSX.
+      // Os campos de comprimento/largura numéricos da XLSX seguem a amostra.
+      const value = metadata[field];
+      lines[index] = `{${field}}=("${safe(value)}")${field === "imagema" ? "" : ";"}`;
+    }
     programs.push({ filename, sheetRow, text: lines.join("\r\n") + "\r\n", warnings: [
       "PILOTO: exige importação e simulação no F4Integrate antes da execução.",
       "Validar no F4Integrate: TemplateDivinize, G241, W, ferramenta T1004, G81, origem, profundidades e parâmetros de avanço.",
