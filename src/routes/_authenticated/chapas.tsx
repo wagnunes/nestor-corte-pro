@@ -76,7 +76,7 @@ function ChapasPage() {
                     <td className="border-b border-border p-2">
                       <button
                         onClick={() => {
-                          if (nestingStale) { toast.error("Plano desatualizado. Reprocesse o Nesting antes de exportar."); return; }
+                          if (nestingStale) toast.warning("Plano desatualizado — DXF baixado com o plano atual da chapa.");
                           if (blocked) {
                             toast.error("EXPORTAÇÃO BLOQUEADA — existem erros críticos.");
                             return;
