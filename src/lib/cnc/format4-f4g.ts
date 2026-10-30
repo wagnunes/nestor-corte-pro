@@ -36,7 +36,13 @@ function isRectangularContour(contour: Piece["contour"], length: number, width: 
   return seen.size===4;
 }
 
-export interface F4gProgram { filename: string; text: string; warnings: string[] }
+export const FORMAT4_XLSX_HEADERS = [
+  "Material", "ProgramName", "Mirror", "Quantity", "OptQuantity",
+  "Angle", "Length", "Width",
+  ...Array.from({length:11},(_,i)=>`LabelInfo${i+1}`),
+] as const;
+export type F4gSheetRecord = (string | number)[];
+export interface F4gProgram { filename: string; text: string; warnings: string[]; sheetRow: F4gSheetRecord }
 export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
@@ -104,12 +110,41 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     if (names.has(filename.toLowerCase())) filename = `${name}_${p.id.replace(/[^a-zA-Z0-9]/g,"").slice(0,12)}.f4g`;
     if (names.has(filename.toLowerCase())) { blocked.push({code:p.code,reason:"Nome de programa F4G duplicado"});continue; }
     names.add(filename.toLowerCase());
-    programs.push({ filename, text: lines.join("\r\n") + "\r\n", warnings: [
+    const programId = filename.replace(/\.f4g$/i, "");
+    const label = (key: string, value: string) => `${key}="${value.replace(/[\r\n"]/g," ").trim()}"`;
+    const material = (p.material || project.settings.sheet.material || "").trim();
+    const l = Math.trunc(length), w = Math.trunc(width), thickness = number(t);
+    // Exemplo de referência: 362 linhas principais, 14 programas B complementares.
+    // Não criar referência programab a arquivo B que não tenha sido exportado.
+    const sheetRow: F4gSheetRecord = [
+      material, filename, 0, Math.max(1,Math.trunc(p.quantity)), 0,
+      p.grainDirection === "horizontal" ? 1 : 2,
+      l, w,
+      label("projeto",p.felderLabelProject?.trim() || project.name),
+      label("cliente",project.client),
+      label("id",programId),
+      label("peca",p.name || p.code),
+      label("dimensao",`${l}x${w}x${thickness}`),
+      label("chapa",material),
+      label("obs",""),
+      label("mod",[p.module?.number,p.module?.description].filter(Boolean).join(" - ")),
+      label("programaa",programId),
+      label("programab",""),
+      label("imagema",""),
+    ];
+    // Campos F4G e planilha usam o mesmo identificador do arquivo.
+    const idLine = lines.findIndex(line => line.startsWith("{id}="));
+    if (idLine >= 0) lines[idLine] = `{id}=("${safe(programId)}");`;
+    const aLine = lines.findIndex(line => line.startsWith("{programaa}="));
+    if (aLine >= 0) lines[aLine] = `{programaa}=("${safe(programId)}");`;
+    programs.push({ filename, sheetRow, text: lines.join("\r\n") + "\r\n", warnings: [
       "PILOTO: exige importação e simulação no F4Integrate antes da execução.",
       "Validar no F4Integrate: TemplateDivinize, G241, W, ferramenta T1004, G81, origem, profundidades e parâmetros de avanço.",
       "Furação piloto G90G81D...;0 somente para furos TOP não passantes. Sem calibração automática do F4Toolbox.",
       ...p.operations.filter(op => ![4,5,8,15].includes(op.diameter ?? -1))
         .map(op => `Diâmetro ${op.diameter} mm não consta das amostras G81; conferir ferramenta no F4Toolbox.`),
+      "Ângulo da lista: código provisório (1 apenas quando veio horizontal explicitamente informado; demais peças 2). Confirmar no F4Integrate.",
+      "Comprimento/largura na XLSX são valores inteiros, como na amostra Felder; dimensões precisas permanecem no F4G.",
       ...(p.quantity > 1 ? [`Programa reutilizado para ${p.quantity} unidades; configurar quantidade na máquina.`] : []),
     ]});
   }
@@ -119,6 +154,18 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
 export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   const zip = new JSZip();
   for (const p of result.programs) zip.file("F4G/" + p.filename, p.text);
+  // Planilha é parte essencial do lote F4Integrate: mesma pasta dos F4G.
+  const XLSX = await import("xlsx");
+  const workbook = XLSX.utils.book_new();
+  const worksheet = XLSX.utils.aoa_to_sheet([
+    [...FORMAT4_XLSX_HEADERS],
+    ...result.programs.map(p=>p.sheetRow),
+  ]);
+  worksheet["!cols"] = [{wch:30},{wch:28},{wch:9},{wch:11},{wch:14},{wch:9},{wch:12},{wch:12},
+    ...Array.from({length:11},()=>({wch:32}))];
+  XLSX.utils.book_append_sheet(workbook,worksheet,"Worksheet");
+  const workbookBytes = XLSX.write(workbook,{bookType:"xlsx",type:"array"});
+  zip.file("F4G/Lista_de_pecas_Felder.xlsx",workbookBytes);
   const csv = (value: string) => `"${value.replace(/"/g, '""')}"`;
   zip.file("F4G_MANIFESTO.csv", [
     "status;arquivo;aviso_ou_motivo",
@@ -127,7 +174,8 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   ].join("\r\n"));
   zip.file("LEIA_ANTES_DE_USAR.txt", [
     "FORMAT-4 PROFIT H100 — EXPORTAÇÃO PILOTO NÃO VALIDADA PARA PRODUÇÃO",
-    "Destino: F4Integrate/F4Create. Não executar diretamente na máquina: importar e simular.",
+    "Destino: F4Integrate/F4Create. Na pasta F4G estão os programas e a lista XLSX vinculada por ProgramName.",
+    "Não executar diretamente na máquina: importar e simular.",
     "template TemplateDivinize, perfil, coordenadas, profundidades e colisões.",
     "Peças bloqueadas são omitidas e listadas abaixo.",
     ...result.blocked.map(b => `${b.code}: ${b.reason}`),
