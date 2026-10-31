@@ -5,6 +5,7 @@
  * com aviso — nunca inventados.
  */
 import { NOT_INFORMED, type CNCOperation, type Piece } from "./types";
+import { f4gOperationSignature } from "./format4-operation-proof";
 
 export interface F4gResult {
   piece: Piece;
@@ -94,8 +95,8 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     if (g.some((c) => IGNORED_CODES.has(c))) return;
     if (g.includes("210") && paths.channels.size) return; // aplicada ao contorno nomeado
     if (g.includes("81")) {
-      const x = num(line.match(/X(-?[\d.]+)/)?.[1]);
-      const y = num(line.match(/Y(-?[\d.]+)/)?.[1]);
+      const x = num(line.match(/X\s*(-?[\d.]+)/)?.[1]);
+      const y = num(line.match(/Y\s*(-?[\d.]+)/)?.[1]);
       const d = num(line.match(/G81D([\d.]+)/)?.[1]);
       const z = num(line.match(/Z([+-]?[\d.]+)/)?.[1]);
       if (x === null || y === null || d === null || z === null) {
@@ -120,13 +121,21 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     }
     if (g.includes("231")) {
       // Canal: X/Y = início no eixo do canal, K = comprimento (ao longo de X), P = largura, Z = profundidade.
-      const x = num(line.match(/X(-?[\d.]+)/)?.[1]);
-      const y = num(line.match(/Y(-?[\d.]+)/)?.[1]);
+      const x = num(line.match(/X\s*(-?[\d.]+)/)?.[1]);
+      const y = num(line.match(/Y\s*(-?[\d.]+)/)?.[1]);
       const z = num(line.match(/Z([+-]?[\d.]+)/)?.[1]);
       const k = num(line.match(/K([\d.]+)/)?.[1]);
       const p = num(line.match(/P([\d.]+)/)?.[1]);
       if (x === null || y === null || z === null || k === null || p === null || k <= 0 || p <= 0) {
-        warnings.push(`${fileName} linha ${i + 1}: canal G231 incompleto ignorado.`);
+        // Nunca descartar silenciosamente um canal ATIVO com expressões ou
+        // variante não interpretada: manter pendência para impedir exportação.
+        warnings.push(`${fileName} linha ${i + 1}: canal G231 não interpretado; exige revisão antes de exportar.`);
+        operations.push({
+          id:`${id}_op${operations.length+1}`,pieceId:id,type:"CUSTOM",
+          x:null,y:null,width:null,height:null,diameter:null,depth:null,angle:null,
+          face:"unknown",tool:null,
+          metadata:{source:"f4g",line:i+1,format4UnsupportedCommand:"G231"},
+        });
         return;
       }
       // G231 descreve a trajetória completa da ferramenta: não recortar à borda.
@@ -138,7 +147,7 @@ export function parseF4g(text: string, fileName: string): F4gResult {
         warnings.push(`${fileName} linha ${i + 1}: canal G231 totalmente fora da peça ignorado.`);
         return;
       }
-      operations.push({
+      const channel: CNCOperation = {
         id: `${id}_op${operations.length + 1}`,
         pieceId: id,
         type: "CHANNEL",
@@ -149,7 +158,14 @@ export function parseF4g(text: string, fileName: string): F4gResult {
         face: "TOP",
         tool: null,
         metadata: { source: "f4g", line: i + 1 },
-      });
+      };
+      // Guardar apenas o comando ATIVO, nunca linhas começadas com //.
+      // A assinatura torna inválida a reutilização após mover/editar/rotacionar.
+      if (!raw.trim().startsWith("//") && /^G90G231/i.test(raw.trim())) {
+        channel.metadata["format4RawCommand"] = raw.trim();
+        channel.metadata["format4OriginalSignature"] = f4gOperationSignature(channel);
+      }
+      operations.push(channel);
       return;
     }
     warnings.push(`${fileName} linha ${i + 1}: comando G${g[0]} não interpretado — ignorado.`);
@@ -276,7 +292,7 @@ function parseG100Paths(lines: string[], t: number | null, fileName: string, war
     if (/^ENDTRANSLATE/i.test(line)) { close(); return; }
     if (/G100(?!\d)/.test(line)) {
       close();
-      const x = num(line.match(/X(-?[\d.]+)/)?.[1]), y = num(line.match(/Y(-?[\d.]+)/)?.[1]);
+      const x = num(line.match(/X\s*(-?[\d.]+)/)?.[1]), y = num(line.match(/Y\s*(-?[\d.]+)/)?.[1]);
       const zm = line.match(ZRE);
       skip.add(i);
       if (x === null || y === null) { warnings.push(`${fileName} linha ${i + 1}: G100 sem X/Y ignorado.`); return; }
@@ -289,8 +305,8 @@ function parseG100Paths(lines: string[], t: number | null, fileName: string, war
     if (!mv) { close(); return; }
     skip.add(i);
     const prev = cur.points[cur.points.length - 1]!;
-    const x = num(line.match(/X(-?[\d.]+)/)?.[1]) ?? prev.x;
-    const y = num(line.match(/Y(-?[\d.]+)/)?.[1]) ?? prev.y;
+    const x = num(line.match(/X\s*(-?[\d.]+)/)?.[1]) ?? prev.x;
+    const y = num(line.match(/Y\s*(-?[\d.]+)/)?.[1]) ?? prev.y;
     const zm = line.match(ZRE);
     if (zm) { const z = zDepth(zm[1]!, t); if (z !== null) cur.z = cur.z === null ? z : Math.max(cur.z, z); }
     if (mv === "1") { cur.points.push({ x, y }); return; }

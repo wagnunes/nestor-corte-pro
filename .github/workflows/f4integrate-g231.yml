@@ -1,0 +1,21 @@
+name: F4Integrate G231 Channel Pilot
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/lib/cnc/format4-*.ts"
+      - "src/lib/cnc/f4g-import.ts"
+      - ".github/workflows/f4integrate-g231.yml"
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Testar G231, furos cegos e F4G
+        run: bunx vitest run src/lib/cnc/format4-operation-proof.test.ts src/lib/cnc/format4-f4g.test.ts src/lib/cnc/f4g-import.test.ts --testTimeout=45000
+      - name: Compilar Nestor Corte Pro
+        run: bun run build
