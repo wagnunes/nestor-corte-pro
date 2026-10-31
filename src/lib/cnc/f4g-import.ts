@@ -95,8 +95,8 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     if (g.some((c) => IGNORED_CODES.has(c))) return;
     if (g.includes("210") && paths.channels.size) return; // aplicada ao contorno nomeado
     if (g.includes("81")) {
-      const x = num(line.match(/X(-?[\d.]+)/)?.[1]);
-      const y = num(line.match(/Y(-?[\d.]+)/)?.[1]);
+      const x = num(line.match(/X\s*(-?[\d.]+)/)?.[1]);
+      const y = num(line.match(/Y\s*(-?[\d.]+)/)?.[1]);
       const d = num(line.match(/G81D([\d.]+)/)?.[1]);
       const z = num(line.match(/Z([+-]?[\d.]+)/)?.[1]);
       if (x === null || y === null || d === null || z === null) {
@@ -121,8 +121,8 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     }
     if (g.includes("231")) {
       // Canal: X/Y = início no eixo do canal, K = comprimento (ao longo de X), P = largura, Z = profundidade.
-      const x = num(line.match(/X(-?[\d.]+)/)?.[1]);
-      const y = num(line.match(/Y(-?[\d.]+)/)?.[1]);
+      const x = num(line.match(/X\s*(-?[\d.]+)/)?.[1]);
+      const y = num(line.match(/Y\s*(-?[\d.]+)/)?.[1]);
       const z = num(line.match(/Z([+-]?[\d.]+)/)?.[1]);
       const k = num(line.match(/K([\d.]+)/)?.[1]);
       const p = num(line.match(/P([\d.]+)/)?.[1]);
@@ -292,7 +292,7 @@ function parseG100Paths(lines: string[], t: number | null, fileName: string, war
     if (/^ENDTRANSLATE/i.test(line)) { close(); return; }
     if (/G100(?!\d)/.test(line)) {
       close();
-      const x = num(line.match(/X(-?[\d.]+)/)?.[1]), y = num(line.match(/Y(-?[\d.]+)/)?.[1]);
+      const x = num(line.match(/X\s*(-?[\d.]+)/)?.[1]), y = num(line.match(/Y\s*(-?[\d.]+)/)?.[1]);
       const zm = line.match(ZRE);
       skip.add(i);
       if (x === null || y === null) { warnings.push(`${fileName} linha ${i + 1}: G100 sem X/Y ignorado.`); return; }
@@ -305,8 +305,8 @@ function parseG100Paths(lines: string[], t: number | null, fileName: string, war
     if (!mv) { close(); return; }
     skip.add(i);
     const prev = cur.points[cur.points.length - 1]!;
-    const x = num(line.match(/X(-?[\d.]+)/)?.[1]) ?? prev.x;
-    const y = num(line.match(/Y(-?[\d.]+)/)?.[1]) ?? prev.y;
+    const x = num(line.match(/X\s*(-?[\d.]+)/)?.[1]) ?? prev.x;
+    const y = num(line.match(/Y\s*(-?[\d.]+)/)?.[1]) ?? prev.y;
     const zm = line.match(ZRE);
     if (zm) { const z = zDepth(zm[1]!, t); if (z !== null) cur.z = cur.z === null ? z : Math.max(cur.z, z); }
     if (mv === "1") { cur.points.push({ x, y }); return; }
