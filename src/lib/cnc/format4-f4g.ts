@@ -5,6 +5,7 @@
  */
 import JSZip from "jszip";
 import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-proof";
+import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
 import type { Piece, Project } from "./types";
 
 const number = (n: number) => Number(n.toFixed(3)).toString();
@@ -44,7 +45,7 @@ export const FORMAT4_XLSX_HEADERS = [
 ] as const;
 export type F4gSheetRecord = (string | number)[];
 export interface F4gProgram { filename: string; text: string; warnings: string[]; sheetRow: F4gSheetRecord }
-export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[] }
+export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -53,6 +54,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   const programs: F4gProgram[] = [];
   const blocked: F4gExport["blocked"] = [];
   const names = new Set<string>();
+  const drillFindings = reviewFormat4Drilling(pieces);
   for (const p of pieces) {
     const length = p.width, width = p.height, t = p.thickness;
     if (length === null || width === null || t === null ||
@@ -65,6 +67,14 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     const contourW = format4ContourW(length!, width!, t!);
     if (contourW === null) {
       blocked.push({code:p.code,reason:"Parâmetro de contorno W não mapeado para peça estreita nesta espessura"}); continue;
+    }
+    // Bloqueio conservador: se a profundidade excede TODO UL compatível
+    // cadastrado, não gerar F4G piloto silenciosamente para essa furação.
+    const pieceDrillFindings=reviewFormat4Drilling([p]);
+    const insufficientUl=pieceDrillFindings.find(issue=>issue.code==="DEPTH_EXCEEDS_REFERENCE_UL");
+    if(insufficientUl){
+      blocked.push({code:p.code,reason:`Operação ${insufficientUl.operationId}: ${insufficientUl.message}`});
+      continue;
     }
     // Não interromper uma peça por um motivo genérico: informar qual operação
     // e por que ela não pode ser convertida para este perfil F4Integrate.
@@ -150,6 +160,8 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       "PILOTO: exige importação e simulação no F4Integrate antes da execução.",
       "Validar no F4Integrate: TemplateDivinize, G241, W, ferramenta T1004, G81, origem, profundidades e parâmetros de avanço.",
       "Furação piloto G90G81D...;0 somente para furos TOP não passantes. Sem calibração automática do F4Toolbox.",
+      ...[...new Set(pieceDrillFindings.filter(issue=>issue.severity==="REVIEW")
+        .map(issue=>`${issue.code}: ${issue.message}`))],
       ...p.operations.filter(op=>op.metadata["f4gFaceReviewed"]===true).map(op=>
         `Face ${op.face} da operação ${op.id} confirmada manualmente apenas nesta exportação; validar novamente no F4Integrate.`),
       ...(p.operations.some(op=>op.type==="CHANNEL")
@@ -162,7 +174,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       ...(p.quantity > 1 ? [`Programa reutilizado para ${p.quantity} unidades; configurar quantidade na máquina.`] : []),
     ]});
   }
-  return { programs, blocked };
+  return { programs, blocked, drillFindings };
 }
 
 export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
@@ -181,6 +193,14 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   const workbookBytes = XLSX.write(workbook,{bookType:"xlsx",type:"array"});
   zip.file("F4G/Lista de pecas Felder.xlsx",workbookBytes);
   const csv = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  zip.file("F4G_VERIFICACAO_FURACAO.csv", [
+    "peca;operacao;tipo_broca;face;diametro_mm;profundidade_mm;gravidade;codigo;ferramentas_referencia;posicoes_referencia;observacao",
+    ...(result.drillFindings??[]).map(f=>[
+      f.pieceCode,f.operationId,f.kind,f.face,
+      f.diameterMm===null?"":String(f.diameterMm),f.depthMm===null?"":String(f.depthMm),
+      f.severity,f.code,f.referenceToolIds.join(","),f.observedSlots.join(","),f.message,
+    ].map(csv).join(";")),
+  ].join("\r\n"));
   zip.file("F4G_MANIFESTO.csv", [
     "status;arquivo;aviso_ou_motivo",
     ...result.programs.flatMap(p => p.warnings.map(w => ["GERADO", p.filename, w].map(csv).join(";"))),
@@ -191,6 +211,8 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "Destino: F4Integrate/F4Create. Na pasta F4G estão os programas e a lista XLSX vinculada por ProgramName.",
     "Não executar diretamente na máquina: importar e simular.",
     "template TemplateDivinize, perfil, coordenadas, profundidades e colisões.",
+    "A verificação documental de brocas não equivale a ferramenta montada nem Z0 homologado.",
+    "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
     "Peças bloqueadas são omitidas e listadas abaixo.",
     ...result.blocked.map(b => `${b.code}: ${b.reason}`),
   ].join("\r\n"));
