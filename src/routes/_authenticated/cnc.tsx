@@ -10,6 +10,8 @@ import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildFormat4ProfitH100, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
+import { reviewFormat4Drilling, format4DrillFindingCounts } from "@/lib/cnc/format4-drill-validator";
+import { FORMAT4_DRILL_REFERENCE } from "@/lib/cnc/format4-drill-reference";
 import { applyF4gFaceDecisions, f4gUnknownFaceCandidates, f4gFaceReviewStats, type F4gFaceDecisions } from "@/lib/cnc/format4-face-review";
 import { format4NestorChannelPreflight } from "@/lib/cnc/format4-channel-preflight";
 import { estimateMachining, formatDuration, preflightChecks, preflightStatus } from "@/lib/cnc/cnc/preflight";
@@ -106,6 +108,9 @@ function CncPage() {
   const f4gReviewedPieces=useMemo(()=>applyF4gFaceDecisions(pieces,f4gFaceDecisions),
     [pieces,f4gFaceDecisions]);
   const f4gChannelChecks=useMemo(()=>format4NestorChannelPreflight(pieces),[pieces]);
+  const f4gDrillFindings=useMemo(()=>reviewFormat4Drilling(f4gReviewedPieces),[f4gReviewedPieces]);
+  const f4gDrillStats=useMemo(()=>format4DrillFindingCounts(f4gDrillFindings),[f4gDrillFindings]);
+
   useEffect(()=>{setF4gFaceDecisions({});},[currentProjectId]);
 
   const [idx, setIdx] = useState(0);
@@ -396,7 +401,7 @@ function CncPage() {
       <PageHeader title="Exportar para CNC" />
       <section className="panel mb-4 space-y-2 p-4">
         <h2 className="font-semibold">F4Integrate → FORMAT-4 profit H100 — F4G (piloto)</h2>
-        <p className="text-sm text-muted-foreground">Exportação experimental por peça destinada à importação no F4Integrate/F4Create. O ZIP inclui a planilha XLSX Felder vinculada aos programas por ProgramName, além do manifesto de bloqueios e avisos. Confirmar ferramentas, origem, parâmetros W, profundidades, trajetórias e simulação antes da máquina.</p>
+        <p className="text-sm text-muted-foreground">Exportação experimental por peça destinada à importação no F4Integrate/F4Create. O ZIP inclui a planilha XLSX Felder vinculada por ProgramName, o manifesto de bloqueios e a verificação documental das brocas/UL/Z0. Confirmar ferramentas, origem, parâmetros W, profundidades, trajetórias e simulação antes da máquina.</p>
         <details className="rounded border border-border bg-card px-3 py-2 text-sm">
           <summary className="cursor-pointer font-medium">Conferência de faces dos furos ({f4gFaceStats.pending} pendentes / {f4gFaceStats.total} desconhecidas)</summary>
           <p className="my-2 text-xs text-muted-foreground">A face não é deduzida pelo Nestor. Selecione TOP ou BOTTOM SOMENTE após conferir o desenho e a orientação física. A escolha é individual, temporária e não altera o projeto. Furos BOTTOM permanecem bloqueados no F4G piloto.</p>
@@ -433,6 +438,35 @@ function CncPage() {
             ))}
             {!f4gUnknownFaces.length && <p className="text-muted-foreground">Não há furos com face desconhecida.</p>}
           </div>
+        </details>
+        <details className="rounded border border-border bg-card px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium">
+            Verificação das brocas H100 — {f4gDrillStats.blockedOperations} furo(s) com bloqueios, {f4gDrillStats.noLibraryTool} sem broca na biblioteca
+          </summary>
+          <p className="my-2 text-xs text-muted-foreground">
+            Referência de Tools.sqlite e Outfit.sqlite: tipo de broca, diâmetro, comprimento útil UL e posições observadas.
+            A referência Z0 e a instalação física NÃO foram homologadas. Este relatório não seleciona ferramentas nem ajusta o G81.
+          </p>
+          <p className="mb-2 text-xs">
+            {f4gDrillStats.reviewOperations} operação(ões) com avisos de revisão · Z0 validado: {FORMAT4_DRILL_REFERENCE.z0Validated?"sim":"não"}.
+          </p>
+          <div className="max-h-44 space-y-1 overflow-y-auto text-xs">
+            {f4gDrillFindings.filter(i=>i.code!=="Z0_UNVERIFIED").slice(0,80).map((i,idx)=>(
+              <p key={i.pieceId+"-"+i.operationId+"-"+i.code+"-"+idx}>
+                <strong>{i.pieceCode}</strong> · {i.kind} Ø{i.diameterMm??"?"} × {i.depthMm??"?"} mm · {i.severity}: {i.message}
+              </p>
+            ))}
+          </div>
+          <Button size="sm" variant="outline" type="button" disabled={!f4gDrillFindings.length}
+            onClick={()=>{
+              const esc=(v:string)=>'"'+v.replace(/"/g,'""')+'"';
+              const rows=["peca;operacao;tipo_broca;face;diametro_mm;profundidade_mm;gravidade;codigo;ferramentas_referencia;posicoes_referencia;observacao",
+                ...f4gDrillFindings.map(i=>[
+                  i.pieceCode,i.operationId,i.kind,i.face,String(i.diameterMm??""),String(i.depthMm??""),
+                  i.severity,i.code,i.referenceToolIds.join(","),i.observedSlots.join(","),i.message,
+                ].map(esc).join(";"))];
+              downloadBlob(rows.join("\r\n"),"F4G_VERIFICACAO_FURACAO.csv","text/csv;charset=utf-8");
+            }}><Download className="size-3"/> Baixar relatório de brocas (CSV)</Button>
         </details>
         <details className="rounded border border-border bg-card px-3 py-2 text-sm">
           <summary className="cursor-pointer font-medium">Triagem de canais Nestor ({f4gChannelChecks.length})</summary>
