@@ -53,7 +53,7 @@ describe("segurança de operações F4G G231 e G81",()=>{
   it("não troca canal com expressões ou variante diferente por parâmetros presumidos",()=>{
     const parsed=parseF4g(f4g(),"1454786A.f4g");
     const ch=parsed.piece.operations[0]!;
-    const expression=CNCOperation={...ch,metadata:{...ch.metadata,
+    const expression:CNCOperation={...ch,metadata:{...ch.metadata,
       format4RawCommand:"G90G231T1004X(x/2)Y 555.01Z-8U7K856P7R3O0W1S0;20",
     }};
     expect(validatedOriginalG231(expression)).toBeNull();
