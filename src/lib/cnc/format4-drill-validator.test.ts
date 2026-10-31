@@ -1,0 +1,83 @@
+import {describe,expect,it} from "vitest";
+import JSZip from "jszip";
+import {defaultProject} from "./demo";
+import type {CNCOperation,Piece} from "./types";
+import {buildFormat4ProfitH100,format4ProfitH100Zip} from "./format4-f4g";
+import {FORMAT4_REFERENCE_DRILLS,FORMAT4_REFERENCE_OUTFIT,FORMAT4_DRILL_REFERENCE} from "./format4-drill-reference";
+import {reviewFormat4Drilling,format4DrillFindingCounts} from "./format4-drill-validator";
+
+const drill=(patch:Partial<CNCOperation>={}):CNCOperation=>({
+  id:"op-1",pieceId:"p-1",type:"BLIND_HOLE",x:50,y:50,width:null,height:null,
+  diameter:8,depth:10,angle:null,face:"TOP",tool:null,metadata:{},
+  ...patch,
+});
+const part=(ops:CNCOperation[]=[drill()],patch:Partial<Piece>={}):Piece=>({
+  id:"p-1",code:"6078",name:"Peça",material:"MDF",width:300,height:200,
+  thickness:18,quantity:1,grainDirection:"none",rotationLocked:false,
+  face:"TOP",edgeBanding:{top:false,bottom:false,left:false,right:false},
+  operations:ops,origin:{file:"test",line:1,jsonPath:null},...patch,
+});
+
+describe("brocas F4Toolbox / F4Integrate: validação documental",()=>{
+  it("reflete diâmetro e UL/LL do Parameters sem aprovar usinagem",()=>{
+    const b=FORMAT4_REFERENCE_DRILLS.find(d=>d.id==="BD_8")!;
+    const t=FORMAT4_REFERENCE_DRILLS.find(d=>d.id==="TD_4")!;
+    expect(b).toMatchObject({kind:"BLIND",diameterMm:8,usableLengthMm:50,lancetLengthMm:null});
+    expect(t).toMatchObject({kind:"THROUGH",diameterMm:4,usableLengthMm:25,lancetLengthMm:5});
+    expect(FORMAT4_REFERENCE_OUTFIT.find(x=>x.slot==="V101")?.diameterMm).toBe(8);
+    expect(FORMAT4_DRILL_REFERENCE.actualMachineInventoryValidated).toBe(false);
+    expect(FORMAT4_DRILL_REFERENCE.z0Validated).toBe(false);
+  });
+  it("marca broca Ø8 cadastrada como referência, sem selecionar ferramenta",()=>{
+    const findings=reviewFormat4Drilling([part()]);
+    expect(findings.some(f=>f.code==="OUTFIT_NOT_VERIFIED"&&f.observedSlots.includes("V101"))).toBe(true);
+    expect(findings.some(f=>f.code==="Z0_UNVERIFIED")).toBe(true);
+    expect(findings.some(f=>f.severity==="BLOCK")).toBe(false);
+    const exported=buildFormat4ProfitH100(defaultProject(),[part()]);
+    expect(exported.programs).toHaveLength(1);
+    expect(exported.programs[0]?.text).toContain("G90G81D8;0X50Y50Z-10");
+    expect(exported.programs[0]?.text).not.toContain("V101");
+  });
+  it("avisa que Ø3 não foi encontrado na biblioteca, sem inventar ferramenta",()=>{
+    const results=reviewFormat4Drilling([part([drill({diameter:3})])]);
+    expect(results.some(f=>f.code==="NO_LIBRARY_DRILL")).toBe(true);
+    expect(results.some(f=>f.code==="TOOL_SELECTION_UNVERIFIED")).toBe(true);
+    expect(format4DrillFindingCounts(results).noLibraryTool).toBe(1);
+    const exported=buildFormat4ProfitH100(defaultProject(),[part([drill({diameter:3})])]);
+    expect(exported.programs[0]?.warnings.some(w=>w.includes("NO_LIBRARY_DRILL"))).toBe(true);
+  });
+  it("bloqueia profundidade superior ao UL de referência (50 mm, broca cega Ø8)",()=>{
+    const piece=part([drill({depth:55})],{thickness:80});
+    expect(reviewFormat4Drilling([piece]).some(f=>f.code==="DEPTH_EXCEEDS_REFERENCE_UL")).toBe(true);
+    const exported=buildFormat4ProfitH100(defaultProject(),[piece]);
+    expect(exported.programs).toHaveLength(0);
+    expect(exported.blocked[0]?.reason).toContain("UL de referência");
+  });
+  it("não confunde broca passante de Ø4 e broca cega de Ø4",()=>{
+    const piece=part([drill({type:"THROUGH_HOLE",diameter:4,depth:19})]);
+    const checks=reviewFormat4Drilling([piece]);
+    expect(checks.some(f=>f.code==="THROUGH_NOT_IMPLEMENTED"&&f.kind==="THROUGH")).toBe(true);
+    expect(checks.find(f=>f.code==="OUTFIT_NOT_VERIFIED")?.observedSlots).toContain("V104");
+    expect(checks.some(f=>f.code==="Z0_UNVERIFIED")).toBe(true);
+    expect(buildFormat4ProfitH100(defaultProject(),[piece]).programs).toHaveLength(0);
+  });
+  it("mantém face desconhecida/inferior bloqueada e exige confirmação",()=>{
+    for(const face of ["BOTTOM","unknown"] as const) {
+      const piece=part([drill({face})]);
+      expect(reviewFormat4Drilling([piece]).some(f=>f.code==="FACE_NOT_TOP"&&f.severity==="BLOCK")).toBe(true);
+      expect(buildFormat4ProfitH100(defaultProject(),[piece]).programs).toHaveLength(0);
+    }
+  });
+  it("inclui diagnóstico de peças bloqueadas e aptas no ZIP junto da planilha",async()=>{
+    const valid=part(),blocked=part([drill({id:"op-2",diameter:4,depth:55})],{id:"p-2",code:"6080",thickness:80});
+    const result=buildFormat4ProfitH100(defaultProject(),[valid,blocked]);
+    const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+    expect(zip.file("F4G/Lista de pecas Felder.xlsx")).not.toBeNull();
+    expect(zip.file("F4G_VERIFICACAO_FURACAO.csv")).not.toBeNull();
+    const text=await zip.file("F4G_VERIFICACAO_FURACAO.csv")!.async("string");
+    expect(text).toContain("6078");
+    expect(text).toContain("6080");
+    expect(text).toContain("Z0_UNVERIFIED");
+    expect(text).toContain("DEPTH_EXCEEDS_REFERENCE_UL");
+  });
+});
