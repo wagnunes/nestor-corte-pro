@@ -5,6 +5,7 @@
  * com aviso — nunca inventados.
  */
 import { NOT_INFORMED, type CNCOperation, type Piece } from "./types";
+import { f4gOperationSignature } from "./format4-operation-proof";
 
 export interface F4gResult {
   piece: Piece;
@@ -138,7 +139,7 @@ export function parseF4g(text: string, fileName: string): F4gResult {
         warnings.push(`${fileName} linha ${i + 1}: canal G231 totalmente fora da peça ignorado.`);
         return;
       }
-      operations.push({
+      const channel: CNCOperation = {
         id: `${id}_op${operations.length + 1}`,
         pieceId: id,
         type: "CHANNEL",
@@ -149,7 +150,14 @@ export function parseF4g(text: string, fileName: string): F4gResult {
         face: "TOP",
         tool: null,
         metadata: { source: "f4g", line: i + 1 },
-      });
+      };
+      // Guardar apenas o comando ATIVO, nunca linhas começadas com //.
+      // A assinatura torna inválida a reutilização após mover/editar/rotacionar.
+      if (!raw.trim().startsWith("//") && /^G90G231/i.test(raw.trim())) {
+        channel.metadata["format4RawCommand"] = raw.trim();
+        channel.metadata["format4OriginalSignature"] = f4gOperationSignature(channel);
+      }
+      operations.push(channel);
       return;
     }
     warnings.push(`${fileName} linha ${i + 1}: comando G${g[0]} não interpretado — ignorado.`);
