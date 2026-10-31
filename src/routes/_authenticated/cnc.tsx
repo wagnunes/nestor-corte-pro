@@ -10,6 +10,8 @@ import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildFormat4ProfitH100, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
+import { applyF4gFaceDecisions, f4gUnknownFaceCandidates, f4gFaceReviewStats, type F4gFaceDecisions } from "@/lib/cnc/format4-face-review";
+import { format4NestorChannelPreflight } from "@/lib/cnc/format4-channel-preflight";
 import { estimateMachining, formatDuration, preflightChecks, preflightStatus } from "@/lib/cnc/cnc/preflight";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { evaluateManufacturingGate } from "@/lib/cnc/manufacturing-gate";
@@ -96,6 +98,16 @@ function CncPage() {
     }
   };
   const cnc = cncSettingsOf(project.settings);
+  // Decisões apenas da exportação atual, NÃO alteram dados nem a produção.
+  const [f4gFaceDecisions,setF4gFaceDecisions] = useState<F4gFaceDecisions>({});
+  const f4gUnknownFaces=useMemo(()=>f4gUnknownFaceCandidates(pieces),[pieces]);
+  const f4gFaceStats=useMemo(()=>f4gFaceReviewStats(pieces,f4gFaceDecisions),
+    [pieces,f4gFaceDecisions]);
+  const f4gReviewedPieces=useMemo(()=>applyF4gFaceDecisions(pieces,f4gFaceDecisions),
+    [pieces,f4gFaceDecisions]);
+  const f4gChannelChecks=useMemo(()=>format4NestorChannelPreflight(pieces),[pieces]);
+  useEffect(()=>{setF4gFaceDecisions({});},[currentProjectId]);
+
   const [idx, setIdx] = useState(0);
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
   const [brands, setBrands] = useState<MachineBrand[]>([]);
@@ -385,13 +397,76 @@ function CncPage() {
       <section className="panel mb-4 space-y-2 p-4">
         <h2 className="font-semibold">F4Integrate → FORMAT-4 profit H100 — F4G (piloto)</h2>
         <p className="text-sm text-muted-foreground">Exportação experimental por peça destinada à importação no F4Integrate/F4Create. O ZIP inclui a planilha XLSX Felder vinculada aos programas por ProgramName, além do manifesto de bloqueios e avisos. Confirmar ferramentas, origem, parâmetros W, profundidades, trajetórias e simulação antes da máquina.</p>
+        <details className="rounded border border-border bg-card px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium">Conferência de faces dos furos ({f4gFaceStats.pending} pendentes / {f4gFaceStats.total} desconhecidas)</summary>
+          <p className="my-2 text-xs text-muted-foreground">A face não é deduzida pelo Nestor. Selecione TOP ou BOTTOM SOMENTE após conferir o desenho e a orientação física. A escolha é individual, temporária e não altera o projeto. Furos BOTTOM permanecem bloqueados no F4G piloto.</p>
+          <div className="mb-2 flex items-center gap-2 text-xs">
+            <span>{f4gFaceStats.top} confirmados TOP · {f4gFaceStats.bottom} confirmados BOTTOM</span>
+            <Button size="sm" variant="outline" type="button" disabled={!Object.keys(f4gFaceDecisions).length}
+              onClick={()=>setF4gFaceDecisions({})}>Limpar confirmações</Button>
+          </div>
+          <div className="max-h-72 space-y-2 overflow-y-auto">
+            {f4gUnknownFaces.map(candidate=>(
+              <div key={candidate.key} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border p-2 text-xs">
+                <span className="min-w-0 flex-1">
+                  <strong>Peça {candidate.pieceCode}</strong> · Ø{candidate.diameter??"?"} · prof. {candidate.depth??"?"} mm
+                  · X{candidate.x??"?"} Y{candidate.y??"?"} · esp. {candidate.thickness??"?"} mm
+                  <span className="block break-all text-muted-foreground">Operação {candidate.operationId} · {candidate.pieceName}</span>
+                </span>
+                <select aria-label={`Face confirmada da peça ${candidate.pieceCode} operação ${candidate.operationId}`}
+                  className="rounded border border-border bg-background px-2 py-1"
+                  value={f4gFaceDecisions[candidate.key]??""}
+                  onChange={event=>{
+                    const face=event.target.value;
+                    setF4gFaceDecisions(prev=>{
+                      const next={...prev};
+                      if(face==="TOP"||face==="BOTTOM")next[candidate.key]=face;
+                      else delete next[candidate.key];
+                      return next;
+                    });
+                  }}>
+                  <option value="">Não confirmada</option>
+                  <option value="TOP">Conferida: superior (TOP)</option>
+                  <option value="BOTTOM">Conferida: inferior (BOTTOM)</option>
+                </select>
+              </div>
+            ))}
+            {!f4gUnknownFaces.length && <p className="text-muted-foreground">Não há furos com face desconhecida.</p>}
+          </div>
+        </details>
+        <details className="rounded border border-border bg-card px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium">Triagem de canais Nestor ({f4gChannelChecks.length})</summary>
+          <p className="my-2 text-xs text-muted-foreground">
+            Os candidatos geométricos NÃO são exportados como G231. Precisamos validar ferramenta, offsets, orientação e parâmetros no F4Toolbox antes de gerar canais novos.
+          </p>
+          <div className="mb-2 text-xs">{f4gChannelChecks.filter(c=>c.status==="CANDIDATO_GEOMETRICO").length} candidato(s) geométrico(s); {f4gChannelChecks.filter(c=>c.status==="REVISAR_GEOMETRIA").length} pendente(s).</div>
+          <div className="max-h-48 space-y-1 overflow-y-auto text-xs">
+            {f4gChannelChecks.slice(0,80).map(c=><p key={c.pieceId+"-"+c.operationId}>
+              <strong>{c.pieceCode}</strong> · {c.operationType} · {c.status}: {c.reason}
+            </p>)}
+          </div>
+          <Button size="sm" variant="outline" type="button" disabled={!f4gChannelChecks.length}
+            onClick={()=>{
+              const esc=(value:string)=>'"'+value.replace(/"/g,'""')+'"';
+              const rows=["peca;operacao;tipo;status;motivo;X;Y;largura;altura;profundidade",
+                ...f4gChannelChecks.map(c=>[
+                  c.pieceCode,c.operationId,c.operationType,c.status,c.reason,
+                  c.x??"",c.y??"",c.width??"",c.height??"",c.depth??"",
+                ].map(v=>esc(String(v))).join(";"))];
+              downloadBlob(rows.join("\r\n"),"F4INTEGRATE_TRIAGEM_CANAIS.csv","text/csv;charset=utf-8");
+            }}>Baixar triagem de canais (CSV)</Button>
+        </details>
         <Button variant="outline" disabled={!pieces.length} onClick={async()=>{
-          const result=buildFormat4ProfitH100(project,pieces);
-          if(!result.programs.length) toast.warning("Nenhum programa F4G apto. Baixe o relatório para consultar os bloqueios.");
-          const zip=await format4ProfitH100Zip(result);
-          downloadBlob(zip,"F4INTEGRATE_FORMAT4_H100_PILOTO.zip","application/zip");
-          if(result.blocked.length)toast.warning(`${result.programs.length} F4G gerados; ${result.blocked.length} peça(s) bloqueada(s). Veja F4G_MANIFESTO.csv no ZIP.`);
-          else toast.success(`${result.programs.length} F4G piloto gerados. Simule antes de usar.`);
+          if(f4gFaceStats.top>0 &&
+            !window.confirm(`Confirma que conferiu fisicamente a face SUPERIOR de ${f4gFaceStats.top} furo(s)? As decisões valem apenas para este ZIP piloto, que exige simulação no F4Integrate.`)) return;
+          try {
+            const result=buildFormat4ProfitH100(project,f4gReviewedPieces);
+            if(!result.programs.length) toast.warning("Nenhum programa F4G apto. O pacote conterá os diagnósticos e a lista vazia.");
+            const zip=await format4ProfitH100Zip(result);
+            downloadBlob(zip,"F4INTEGRATE_FORMAT4_H100_PILOTO.zip","application/zip");
+            if(result.blocked.length)toast.warning(`${result.programs.length} F4G gerados; ${result.blocked.length} peça(s) bloqueada(s). Veja F4G_MANIFESTO.csv no ZIP.`);
+            else toast.success(`${result.programs.length} F4G piloto gerados. Simule antes de usar.`);
+          }catch(error){toast.error(error instanceof Error?error.message:"Falha na exportação F4G.");}
         }}>
           <Download className="size-4"/> Baixar F4G + planilha XLSX Felder (ZIP piloto)
         </Button>
