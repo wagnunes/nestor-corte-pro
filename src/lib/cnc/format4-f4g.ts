@@ -4,6 +4,7 @@
  * Fail closed: operações sem mapeamento validado nunca são descartadas.
  */
 import JSZip from "jszip";
+import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-proof";
 import type { Piece, Project } from "./types";
 
 const number = (n: number) => Number(n.toFixed(3)).toString();
@@ -65,21 +66,16 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     if (contourW === null) {
       blocked.push({code:p.code,reason:"Parâmetro de contorno W não mapeado para peça estreita nesta espessura"}); continue;
     }
-    const unsupported = p.operations.find((op) =>
-      // O ;1 da amostra representa uma família diferente de furação (com Z+...).
-      // Não tratar furos passantes como blindados até confirmar no F4Integrate.
-      !["HOLE", "DRILLING", "BLIND_HOLE"].includes(op.type) ||
-      op.face !== "TOP" || op.x === null || op.y === null ||
-      !Number.isFinite(op.x) || !Number.isFinite(op.y) ||
-      op.angle != null && (!Number.isFinite(op.angle) || Math.abs(op.angle) > 1e-6) ||
-      op.diameter === null || !Number.isFinite(op.diameter) || op.diameter <= 0 ||
-      op.depth === null || !Number.isFinite(op.depth) || op.depth <= 0 ||
-      op.depth >= t! ||
-      op.x - op.diameter / 2 < -1e-6 || op.y - op.diameter / 2 < -1e-6 ||
-      op.x + op.diameter / 2 > length! + 1e-6 ||
-      op.y + op.diameter / 2 > width! + 1e-6);
-    if (unsupported) {
-      blocked.push({ code: p.code, reason: `Operação ${unsupported.type} sem conversão F4G segura (${unsupported.id})` }); continue;
+    // Não interromper uma peça por um motivo genérico: informar qual operação
+    // e por que ela não pode ser convertida para este perfil F4Integrate.
+    const invalid = p.operations.map(op => ({op,reason:explainF4gOperation(op,length,width,t)}))
+      .find(entry=>entry.reason!==null);
+    if (invalid) {
+      blocked.push({
+        code:p.code,
+        reason:`Operação ${invalid.op.type} (${invalid.op.id}): ${invalid.reason}`,
+      });
+      continue;
     }
     const name = p.code.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48) || "PECA";
     const lines = [
@@ -103,8 +99,9 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       '{programaa}=(" ");', '{programab}=(" ");', '{imagema}=(" ")', "",
       // Contorno de referência: conferir T1004 e W na simulação F4Integrate.
       `M21G241T1004Z(-t-0,2);(-t-0,2)D0I10J0K1V1${contourW}S0B1`,
-      ...p.operations.map(op =>
-        `G90G81D${number(op.diameter!)};0X${number(op.x!)}Y${number(op.y!)}Z-${number(op.depth!)}F2000U0S6000`),
+      ...p.operations.map(op => op.type==="CHANNEL"
+        ? validatedOriginalG231(op)!
+        : `G90G81D${number(op.diameter!)};0X${number(op.x!)}Y${number(op.y!)}Z-${number(op.depth!)}F2000U0S6000`),
     ];
     let filename = `${name}.f4g`;
     if (names.has(filename.toLowerCase())) filename = `${name}_${p.id.replace(/[^a-zA-Z0-9]/g,"").slice(0,12)}.f4g`;
@@ -153,6 +150,9 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       "PILOTO: exige importação e simulação no F4Integrate antes da execução.",
       "Validar no F4Integrate: TemplateDivinize, G241, W, ferramenta T1004, G81, origem, profundidades e parâmetros de avanço.",
       "Furação piloto G90G81D...;0 somente para furos TOP não passantes. Sem calibração automática do F4Toolbox.",
+      ...(p.operations.some(op=>op.type==="CHANNEL")
+        ? ["Canais G231 ativos e inalterados preservados do F4G de origem; confirmar ferramenta T1004, face e trajetória no F4Integrate."]
+        : []),
       ...p.operations.filter(op => ![4,5,8,15].includes(op.diameter ?? -1))
         .map(op => `Diâmetro ${op.diameter} mm não consta das amostras G81; conferir ferramenta no F4Toolbox.`),
       "Ângulo da lista: preservado do XLSX importado quando disponível; caso contrário código provisório. Confirmar no F4Integrate.",
