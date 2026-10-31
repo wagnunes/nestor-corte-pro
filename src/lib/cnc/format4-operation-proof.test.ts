@@ -66,6 +66,19 @@ describe("segurança de operações F4G G231 e G81",()=>{
     expect(exported.programs).toHaveLength(0);
     expect(exported.blocked[0]?.reason).toContain("CUSTOM");
   });
+  it("lê furações originais G81 com espaço depois de Y, sem perder a operação",()=>{
+    const cmd="G90G81D5;0X638.8Y 4.55Z-3F2000U0S6000";
+    const parsed=parseF4g(f4g(cmd),"1454754A.f4g");
+    const op=parsed.piece.operations[0]!;
+    expect(op.type).toBe("BLIND_HOLE");
+    expect(op.x).toBe(638.8);
+    expect(op.y).toBe(4.55);
+    expect(op.diameter).toBe(5);
+    expect(op.depth).toBe(3);
+    const exported=buildFormat4ProfitH100(project,[parsed.piece]);
+    expect(exported.blocked).toEqual([]);
+    expect(exported.programs[0]?.text).toContain("G90G81D5;0X638.8Y4.55Z-3");
+  });
   it("diferencia furo cego válido de furo parcial, passante e face BOTTOM",()=>{
     const src=parseF4g(f4g(""),"test.f4g").piece;
     const op:CNCOperation={id:"f",pieceId:src.id,type:"BLIND_HOLE",face:"TOP",
