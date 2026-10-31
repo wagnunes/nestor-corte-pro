@@ -127,7 +127,15 @@ export function parseF4g(text: string, fileName: string): F4gResult {
       const k = num(line.match(/K([\d.]+)/)?.[1]);
       const p = num(line.match(/P([\d.]+)/)?.[1]);
       if (x === null || y === null || z === null || k === null || p === null || k <= 0 || p <= 0) {
-        warnings.push(`${fileName} linha ${i + 1}: canal G231 incompleto ignorado.`);
+        // Nunca descartar silenciosamente um canal ATIVO com expressões ou
+        // variante não interpretada: manter pendência para impedir exportação.
+        warnings.push(`${fileName} linha ${i + 1}: canal G231 não interpretado; exige revisão antes de exportar.`);
+        operations.push({
+          id:`${id}_op${operations.length+1}`,pieceId:id,type:"CUSTOM",
+          x:null,y:null,width:null,height:null,diameter:null,depth:null,angle:null,
+          face:"unknown",tool:null,
+          metadata:{source:"f4g",line:i+1,format4UnsupportedCommand:"G231"},
+        });
         return;
       }
       // G231 descreve a trajetória completa da ferramenta: não recortar à borda.
