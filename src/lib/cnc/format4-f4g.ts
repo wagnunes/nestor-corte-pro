@@ -150,6 +150,8 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       "PILOTO: exige importação e simulação no F4Integrate antes da execução.",
       "Validar no F4Integrate: TemplateDivinize, G241, W, ferramenta T1004, G81, origem, profundidades e parâmetros de avanço.",
       "Furação piloto G90G81D...;0 somente para furos TOP não passantes. Sem calibração automática do F4Toolbox.",
+      ...p.operations.filter(op=>op.metadata["f4gFaceReviewed"]===true).map(op=>
+        `Face ${op.face} da operação ${op.id} confirmada manualmente apenas nesta exportação; validar novamente no F4Integrate.`),
       ...(p.operations.some(op=>op.type==="CHANNEL")
         ? ["Canais G231 ativos e inalterados preservados do F4G de origem; confirmar ferramenta T1004, face e trajetória no F4Integrate."]
         : []),
