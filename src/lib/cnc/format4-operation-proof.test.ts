@@ -58,6 +58,14 @@ describe("segurança de operações F4G G231 e G81",()=>{
     }};
     expect(validatedOriginalG231(expression)).toBeNull();
   });
+  it("um G231 ativo com fórmulas vira pendência explícita, nunca desaparece da exportação",()=>{
+    const expr="G90G231T1004X(x/2)Y(11/2+242.5)Z-11U0K856P(253.5-242.5)O0W1S0;20";
+    const parsed=parseF4g(f4g(expr),"1454787A.f4g");
+    expect(parsed.piece.operations.some(x=>x.type==="CUSTOM" && x.metadata["format4UnsupportedCommand"]==="G231")).toBe(true);
+    const exported=buildFormat4ProfitH100(project,[parsed.piece]);
+    expect(exported.programs).toHaveLength(0);
+    expect(exported.blocked[0]?.reason).toContain("CUSTOM");
+  });
   it("diferencia furo cego válido de furo parcial, passante e face BOTTOM",()=>{
     const src=parseF4g(f4g(""),"test.f4g").piece;
     const op:CNCOperation={id:"f",pieceId:src.id,type:"BLIND_HOLE",face:"TOP",
