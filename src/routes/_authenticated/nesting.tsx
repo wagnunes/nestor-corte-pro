@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Magnet, Move, Play, Redo2, RotateCw, Trash2, Undo2 } from "lucide-react";
+import { Magnet, Move, PanelRightClose, PanelRightOpen, Play, Redo2, RotateCw, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/cnc/AppShell";
+import { cn } from "@/lib/utils";
 import { NestingCanvas } from "@/components/cnc/NestingCanvas";
 import { lazy, Suspense } from "react";
 import type { View3DStyle } from "@/components/cnc/Nesting3DViewer";
@@ -67,6 +68,7 @@ function NestingPage() {
     setProject,
   } = useCnc();
   const [sheetIdx, setSheetIdx] = useState(0);
+  const [sideOpen, setSideOpen] = useState(true);
   const [focusRequest, setFocusRequest] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ stage: string; pct: number } | null>(null);
@@ -140,9 +142,36 @@ function NestingPage() {
 
   return (
     <div className="nesting-page flex min-h-0 flex-col">
-      <PageHeader title="Nesting" />
-      <div className="nesting-workspace grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
-        <section className="nesting-center flex min-h-0 min-w-0 flex-col" aria-label="Visualização do nesting">
+      <PageHeader title="Nesting" actions={
+        <Button size="sm" variant="outline" onClick={() => setSideOpen((open) => !open)}
+          aria-expanded={sideOpen} aria-controls="nesting-inspector"
+          title={sideOpen ? "Recolher configurações e ampliar o desenho" : "Mostrar configurações do nesting"}>
+          {sideOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
+          <span>{sideOpen ? "Foco no desenho" : "Mostrar painel"}</span>
+        </Button>
+      } />
+      {nesting && (
+        <div className="nesting-kpi-strip mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Resumo do nesting">
+          {[
+            { label: "CHAPAS", value: String(nesting.sheets.length), note: "No plano atual" },
+            { label: "APROVEITAMENTO", value: `${nesting.averageUtilization.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`, note: "Média das chapas" },
+            { label: "PEÇAS NO PLANO", value: String(nesting.totalPieces), note: "Posicionadas" },
+            { label: "NÃO POSICIONADAS", value: String(nesting.unplaced.length), note: nesting.unplaced.length ? "Requerem revisão" : "Nenhuma pendência" },
+          ].map((metric) => (
+            <div key={metric.label} className="nesting-kpi flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border/75 bg-card px-3 py-2">
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold tracking-wider text-muted-foreground">{metric.label}</p>
+                <p className="mt-0.5 text-[10px] text-muted-foreground">{metric.note}</p>
+              </div>
+              <strong className={cn("num shrink-0 font-display text-xl tabular-nums text-foreground",
+                metric.label === "NÃO POSICIONADAS" && nesting.unplaced.length > 0 && "text-critical")}>{metric.value}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className={cn("nesting-workspace grid min-h-0 flex-1 gap-3",
+        sideOpen ? "lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]" : "lg:grid-cols-[minmax(0,1fr)]")}>
+        <section className="nesting-center flex min-h-0 min-w-0 flex-col rounded-xl border border-border/70 bg-card/45 p-2" aria-label="Visualização do nesting">
           {sheet && <div className="mb-2 flex flex-wrap items-center justify-between gap-2" role="toolbar" aria-label="Modo de visualização">
             <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant={mode3d ? "outline" : "default"} onClick={() => setMode3d(false)}>2D Técnico</Button>
@@ -204,9 +233,15 @@ function NestingPage() {
           ) : <div className="technical-viewer flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">Nenhum nesting executado. Carregue peças e clique em “Gerar plano de corte”.</div>}
         </section>
 
-        <aside className="nesting-side min-w-0 space-y-3 overflow-y-auto pl-1" aria-label="Configurações do nesting">
+        <aside id="nesting-inspector" className={cn("nesting-side min-w-0 space-y-3 overflow-y-auto rounded-xl border border-border/70 bg-card/75 p-3", !sideOpen && "hidden")} aria-label="Configurações do nesting">
+          <div className="flex items-center justify-between border-b border-border/70 pb-2">
+            <div>
+              <h2 className="font-display text-sm font-semibold">Configurações</h2>
+              <p className="text-[11px] text-muted-foreground">Parâmetros e validação do plano</p>
+            </div>
+          </div>
           <section className="border-b border-border pb-3">
-            <label className="mt-3 block text-xs text-muted-foreground">Ponto zero da chapa
+            <label className="block text-xs text-muted-foreground">Ponto zero da chapa
               <select aria-label="Ponto zero da chapa" value={project.settings.cnc?.sheetOrigin ?? "bl"}
                 onChange={(e) => {
                   const origin = e.target.value as SheetOrigin;
