@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { NestedSheet, Piece, ProjectSettings } from "@/lib/cnc/types";
 import { buildNestingPieceGeometry } from "@/lib/cnc/nesting-3d-geometry";
+import { buildNestingVisualOutlines } from "@/lib/cnc/nesting-3d-outlines";
 import { fetchNestingTextures, materialKey, type MaterialTexture } from "@/lib/cnc/material-textures";
 import { applyCalibration, hexRgb, sanitizeCalibrations, NEUTRAL_CALIBRATION } from "@/lib/cnc/scene-appearance";
 import { sheetName } from "@/lib/cnc/sheet-naming";
@@ -286,7 +287,9 @@ export function Nesting3DViewer(p: Props) {
         const mesh = new THREE.Mesh(geo, [mat, cutMat]);
         mesh.userData["instanceId"] = item.instanceId; sg.add(mesh);
         const isSel = item.instanceId === p.selected;
-        sg.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), isSel ? selMat : edgeMat));
+        // Contornos da forma física: não revelar diagonais de triangulação entre furos.
+        const outlines = buildNestingVisualOutlines(geo);
+        sg.add(new THREE.LineSegments(outlines, isSel ? selMat : edgeMat));
         if (isSel) { const hl = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: "#3b82f6", transparent: true, opacity: 0.35 })); hl.userData["instanceId"] = item.instanceId; sg.add(hl); }
       });
       ox += sheet.width + SHEET_SPACING;
