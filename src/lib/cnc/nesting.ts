@@ -577,6 +577,8 @@ export interface NestingOptions {
   timeLimitMs?: number;
   /** Permite comparação de regressão com a busca por contorno anterior. */
   contourMultiStart?: boolean;
+  /** Experimento controlado de busca combinatória limitada para 3 chapas. */
+  contourBeamSearch?: boolean;
 }
 
 /** PRNG determinístico: o mesmo lote gera sempre o mesmo resultado. */
@@ -589,6 +591,133 @@ function mulberry32(seed: number) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/**
+ * Tentativa experimental de encaixe em um número FIXO de chapas por busca
+ * limitada em largura (beam). Cada estado contém posicionamentos válidos;
+ * estados parciais NUNCA são utilizados como resultado de fabricação.
+ *
+ * Só atende grupos pequenos com contornos reais. O prazo é absoluto e todas
+ * as rotações, margens e pares de peças são novamente verificados antes da
+ * substituição do plano anterior.
+ */
+function searchContourTargetSheets(
+  instances: Instance[], byId: Map<string, Piece>, settings: ProjectSettings,
+  usable: Rect, target: number, deadline: number,
+): PlacedPiece[][] | null {
+  type State = { layouts: PlacedPiece[][]; areas: number[]; rank: number; serial: number };
+  const sheetArea = usable.width * usable.height;
+  const gap = settings.sheet.gap;
+  const physicalArea = (inst: Instance) => actualArea(byId.get(inst.pieceId)!);
+  const orders: Sorter[] = [
+    (a, b) => physicalArea(b) - physicalArea(a),
+    (a, b) => Math.max(b.width, b.height) - Math.max(a.width, a.height),
+    (a, b) => b.width * b.height - a.width * a.height,
+    (a, b) => (b.width * b.height - physicalArea(b)) - (a.width * a.height - physicalArea(a)),
+  ];
+  const sample = (values: number[]) => {
+    if (values.length <= 24) return values;
+    return [...values.slice(0, 15),
+      ...Array.from({ length: 9 }, (_, i) => values[Math.floor(15 + i * (values.length - 16) / 8)]!)];
+  };
+  const isValid = (item: PlacedPiece, piece: Piece, placed: PlacedPiece[]) =>
+    shapeWithinSheet(item, piece, usable.width + usable.x * 2, usable.height + usable.y * 2, usable.x)
+    && placed.every((other) => {
+      if (!checkCollision(item, other, gap)) return true;
+      const op = byId.get(other.pieceId);
+      return op ? shapesClear(item, piece, other, op, settings, gap) : false;
+    });
+  const itemArea = new Map(instances.map((i) => [`${i.pieceId}#${i.copyIndex}`, physicalArea(i)]));
+  let serial = 0;
+  for (const sorter of orders) {
+    if (Date.now() >= deadline) break;
+    const order = [...instances].sort(sorter);
+    let beam: State[] = [{
+      layouts: Array.from({ length: target }, (): PlacedPiece[] => []),
+      areas: Array(target).fill(0), rank: 0, serial: serial++,
+    }];
+    for (const inst of order) {
+      if (Date.now() >= deadline || !beam.length) { beam = []; break; }
+      const piece = byId.get(inst.pieceId)!;
+      const expanded: State[] = [];
+      for (const state of beam) {
+        if (Date.now() >= deadline) break;
+        const firstEmpty = state.layouts.findIndex((layout) => layout.length === 0);
+        const allowed = allowedRotations(piece, settings);
+        for (let sheetIndex = 0; sheetIndex < target; sheetIndex++) {
+          if (Date.now() >= deadline) break;
+          if (firstEmpty >= 0 && sheetIndex > firstEmpty) break;
+          if (state.areas[sheetIndex]! + physicalArea(inst) > sheetArea + 1e-6) continue;
+          const prior = state.layouts[sheetIndex]!;
+          for (const rotation of allowed) {
+            if (Date.now() >= deadline) break;
+            const turned = rotation === 90 || rotation === 270;
+            const width = turned ? inst.height : inst.width;
+            const height = turned ? inst.width : inst.height;
+            if (width > usable.width + 1e-6 || height > usable.height + 1e-6) continue;
+            const candidateInst = { ...inst, width, height };
+            const axes = contourCandidates(prior, byId, usable, candidateInst, "bl", gap,
+              piece, rotation);
+            const xs = sample(axes.orderedX), ys = sample(axes.orderedY);
+            let found = 0;
+            for (const y of ys) {
+              if (Date.now() >= deadline || found >= 2) break;
+              for (const x of xs) {
+                if (Date.now() >= deadline || found >= 2) break;
+                const candidate: PlacedPiece = {
+                  instanceId: `${inst.pieceId}#${inst.copyIndex}`, pieceId: inst.pieceId,
+                  code: inst.code, x, y, rotation, width, height, copyIndex: inst.copyIndex,
+                };
+                if (!isValid(candidate, piece, prior)) continue;
+                const layouts = [...state.layouts];
+                layouts[sheetIndex] = [...prior, candidate];
+                const areas = [...state.areas];
+                areas[sheetIndex] += physicalArea(inst);
+                const opened = layouts.filter((arr) => arr.length).length;
+                const spread = layouts.reduce((sum, sh) => {
+                  if (!sh.length) return sum;
+                  const right = Math.max(...sh.map((p) => p.x + p.width)) - usable.x;
+                  const top = Math.max(...sh.map((p) => p.y + p.height)) - usable.y;
+                  return sum + right * top / sheetArea;
+                }, 0);
+                expanded.push({ layouts, areas, rank: opened * 4 + spread, serial: serial++ });
+                found++;
+              }
+            }
+          }
+        }
+      }
+      // Keep multiple packing configurations instead of committing to the
+      // first fit, but bound memory/time independently of lot size.
+      expanded.sort((a, b) => a.rank - b.rank || a.serial - b.serial);
+      const next: State[] = [];
+      const seen = new Set<string>();
+      for (const candidate of expanded) {
+        const signature = candidate.layouts.map((layout) =>
+          layout.map((p) => `${p.instanceId}@${Math.round(p.x)}:${Math.round(p.y)}:${p.rotation}`).join(",")
+        ).join("|");
+        if (seen.has(signature)) continue;
+        seen.add(signature);
+        next.push(candidate);
+        if (next.length >= 8) break;
+      }
+      beam = next;
+    }
+    for (const state of beam) {
+      const placed = state.layouts.flat();
+      if (placed.length !== instances.length || placed.length !== itemArea.size ||
+          new Set(placed.map((p) => p.instanceId)).size !== placed.length ||
+          placed.some((p) => !itemArea.has(p.instanceId))) continue;
+      const valid = state.layouts.every((layout) => layout.every((item, index) => {
+        const piece = byId.get(item.pieceId);
+        return piece && allowedRotations(piece, settings).includes(item.rotation)
+          && isValid(item, piece, layout.slice(0, index));
+      }));
+      if (valid) return state.layouts.filter((layout) => layout.length);
+    }
+  }
+  return null;
 }
 
 export function runNesting(
@@ -876,6 +1005,29 @@ function runNestingGroup(
         || (candidate.length === sheetsOut.length
           && recoveredArea(candidate) > recoveredArea(sheetsOut) + 50_000);
       if (better) sheetsOut.splice(0, sheetsOut.length, ...candidate);
+    }
+  }
+
+  if (hasIrregularContour && options.contourBeamSearch === true &&
+      !offcutSheets.length && origin === "bl" &&
+      sheetsOut.length === 4 && feasible.length >= 4 && feasible.length <= 18) {
+    const candidate = searchContourTargetSheets(
+      feasible, byId, settings, usable, 3, Date.now() + 3000,
+    );
+    if (candidate && candidate.length === 3) {
+      const repacked = candidate.map((items) => {
+        const sh = new MaxRectsSheet(usable, sheet.gap);
+        sh.placed = items;
+        return sh;
+      });
+      // Never replace the old solution with a partial layout.
+      const originalIds = new Set(feasible.map((it) => `${it.pieceId}#${it.copyIndex}`));
+      const resultIds = repacked.flatMap((sh) => sh.placed.map((it) => it.instanceId));
+      if (resultIds.length === originalIds.size &&
+          resultIds.every((id) => originalIds.has(id)) &&
+          new Set(resultIds).size === originalIds.size) {
+        sheetsOut.splice(0, sheetsOut.length, ...repacked);
+      }
     }
   }
 
