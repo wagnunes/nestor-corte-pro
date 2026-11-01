@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Magnet, Move, Play, Redo2, RotateCw, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -135,7 +135,8 @@ function NestingPage() {
   const selectedItem = sheet?.items.find((i) => i.instanceId === selected) ?? null;
   const selectedPiece = pieces.find((p) => p.id === selectedItem?.pieceId) ?? null;
   const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet, pieces, project.settings);
-  const areaBounds = nesting ? calculateNestingAreaBounds(pieces, project.settings) : [];
+  // O cálculo pode percorrer centenas de contornos; não repetir ao mover/selecionar peças.
+  const areaBounds = useMemo(() => calculateNestingAreaBounds(pieces, project.settings), [pieces, project.settings]);
 
   return (
     <div className="nesting-page flex min-h-0 flex-col">
@@ -260,7 +261,7 @@ function NestingPage() {
               <ul className="mt-2 space-y-1">{clearanceValidation.issues.slice(0, 12).map((issue) => <li key={issue.id}>{issue.message}</li>)}</ul>
             </section>
           )}
-          {areaBounds.length > 0 && (
+          {nesting && areaBounds.length > 0 && (
             <section className="rounded border border-border p-3 text-xs" aria-label="Limite teórico de chapas por área">
               <h2 className="font-semibold text-foreground">Mínimo teórico por área</h2>
               <p className="mt-1 text-muted-foreground">
