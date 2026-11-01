@@ -482,8 +482,7 @@ function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usabl
   return { orderedX: merge(cx, gx, right, 40).slice(0, 80), orderedY: merge(cy, gy, top, 40).slice(0, 80) };
 }
 
-function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin): PlacedPiece[] {
-  const deadline = Date.now() + 4000;
+function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin, deadline = Date.now() + 4000): PlacedPiece[] {
   const out = [...placed];
   const gap = settings.sheet.gap;
   for (let i = 0; i < remaining.length && out.length <= 120;) {
@@ -539,6 +538,8 @@ export interface NestingOptions {
   advanced?: boolean;
   /** Tempo máximo total da busca avançada (ms). */
   timeLimitMs?: number;
+  /** Permite comparação de regressão com a busca por contorno anterior. */
+  contourMultiStart?: boolean;
 }
 
 /** PRNG determinístico: o mesmo lote gera sempre o mesmo resultado. */
@@ -782,6 +783,51 @@ function runNestingGroup(
       sheetsOut.splice(0, sheetsOut.length, ...contourSheets);
     }
   }
+  // Busca multissemente só para lotes pequenos com contornos válidos.
+  // Prioriza a quantidade de chapas, nunca desloca peças já aceitas sem
+  // primeiro provar que TODAS cabem, conservando geometria, GAP e veio.
+  // O resultado antigo continua sendo o fallback em todos os casos.
+  const hasIrregularContour = pieces.some((p) => (p.contour?.length ?? 0) >= 3);
+  if (hasContours && hasIrregularContour && options.contourMultiStart !== false
+    && sheetsOut.length > 1 && sheetsOut.length <= 5
+    && feasible.length >= 2 && feasible.length <= 25) {
+    const areaOf = (inst: Instance) => actualArea(byId.get(inst.pieceId)!);
+    const wasteOf = (inst: Instance) => inst.width * inst.height - areaOf(inst);
+    const sorters: Sorter[] = [
+      (a, b) => areaOf(a) - areaOf(b) || b.width * b.height - a.width * a.height,
+      (a, b) => wasteOf(b) - wasteOf(a) || areaOf(b) - areaOf(a),
+      (a, b) => wasteOf(a) - wasteOf(b) || areaOf(b) - areaOf(a),
+    ];
+    // Prazo total compartilhado entre as estratégias, nunca por peça.
+    const deadline = Date.now() + 1200;
+    const expected = new Set(feasible.map((inst) => `${inst.pieceId}#${inst.copyIndex}`));
+    for (const sorter of sorters) {
+      if (Date.now() >= deadline || sheetsOut.length <= 1) break;
+      const trial = [...feasible].sort(sorter);
+      const candidate: MaxRectsSheet[] = [];
+      while (trial.length && candidate.length < sheetsOut.length && Date.now() < deadline) {
+        const alternative = new MaxRectsSheet(usable, sheet.gap);
+        alternative.placed = fillByContour(trial, [], usable, settings, byId, origin, deadline);
+        if (!alternative.placed.length) break;
+        candidate.push(alternative);
+      }
+      if (trial.length || !candidate.length || candidate.length >= sheetsOut.length) continue;
+      const all = candidate.flatMap((s) => s.placed);
+      if (all.length !== expected.size || new Set(all.map((p) => p.instanceId)).size !== expected.size
+        || all.some((p) => !expected.has(p.instanceId))) continue;
+      const valid = candidate.every((sh) => sh.placed.every((p, i) => {
+        const piece = byId.get(p.pieceId);
+        return piece && allowedRotations(piece, settings).includes(p.rotation)
+          && shapeWithinSheet(p, piece, sheet.width, sheet.height, sheet.margin)
+          && sh.placed.slice(i + 1).every((other) => {
+            const otherPiece = byId.get(other.pieceId);
+            return otherPiece && shapesClear(p, piece, other, otherPiece, settings, sheet.gap);
+          });
+      }));
+      if (valid) sheetsOut.splice(0, sheetsOut.length, ...candidate);
+    }
+  }
+
   const placedIds = new Set([
     ...sheetsOut.flatMap((s) => s.placed.map((p) => p.instanceId)),
     ...offcutSheets.flatMap((o) => o.s.placed.map((p) => p.instanceId)),
