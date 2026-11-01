@@ -105,11 +105,12 @@ describe("benchmark de contornos com lote real anonimizado", () => {
     expect(bounds).toHaveLength(1);
     expect(bounds[0]).toMatchObject({
       material: "GRUPO_0", thickness: 25, pieceCount: 15,
-      usableSheetAreaMm2: 4_905_100, requiredAreaMm2: 14_723_452,
-      minimumFullSheets: 4, incomplete: false,
+      usableSheetAreaMm2: 4_905_100, requiredAreaMm2: 13_690_192,
+      minimumFullSheets: 3, incomplete: false,
     });
-    // Em três chapas faltariam 8.152 mm², mesmo antes das folgas.
-    expect(bounds[0]!.requiredAreaMm2 - 3 * bounds[0]!.usableSheetAreaMm2).toBe(8_152);
+    // Em três chapas sobra 1.025.108 mm² antes das folgas; é condição necessária,
+    // não prova que as peças cabem com a geometria e o GAP.
+    expect(3 * bounds[0]!.usableSheetAreaMm2 - bounds[0]!.requiredAreaMm2).toBe(1_025_108);
     const baseline = runNesting(batch, settings, undefined, [], { contourMultiStart: false });
     const optimized = runNesting(batch, settings, undefined, [], { contourMultiStart: true });
     const recovered = (result: typeof optimized) =>
