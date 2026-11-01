@@ -80,6 +80,38 @@ describe("encaixe de peças em L e curvas pelo contorno real", () => {
     const r = runNesting([a, b], s);
     for (const sh of r.sheets) for (const it of sh.items) expect([0, 180]).toContain(it.rotation);
   });
+  it("preserva peças, veio e folgas ao testar ordens alternativas em lotes irregulares", () => {
+    const s = settings();
+    s.sheet = { ...s.sheet, width: 1000, height: 1400, margin: 15, gap: 12 };
+    const a = L("A"), b = L("B"), c = piece("C");
+    c.width = 300; c.height = 300;
+    const groups = [
+      [a, b, c],
+      [a, b, { ...c, id: "D", code: "D", width: 250, height: 250 }, { ...c, id: "E", code: "E", width: 200, height: 200 }],
+    ];
+    for (const batch of groups) {
+      const baseline = runNesting(batch, s, undefined, [], { contourMultiStart: false });
+      const optimized = runNesting(batch, s, undefined, [], { contourMultiStart: true });
+      expect(optimized.sheets.length).toBeLessThanOrEqual(baseline.sheets.length);
+      expect(optimized.unplaced).toHaveLength(0);
+      expect(optimized.totalPieces).toBe(batch.length);
+      expect(new Set(optimized.sheets.flatMap((sheet) => sheet.items.map((i) => i.instanceId))).size).toBe(batch.length);
+      expect(validateNestingClearances(optimized, s.sheet, batch, s).issues).toHaveLength(0);
+      console.info("contour benchmark", batch.length, "baseline", baseline.sheets.length, "optimized", optimized.sheets.length);
+    }
+  });
+
+  it("mantém apenas 0°/180° quando o veio restringe o contorno", () => {
+    const s = settings();
+    s.sheet = { ...s.sheet, width: 1000, height: 1400, margin: 15, gap: 12 };
+    const batch = [L("G1"), L("G2"), { ...piece("R"), width: 320, height: 320 }];
+    for (const item of batch) item.grainDirection = "vertical";
+    const result = runNesting(batch, s, undefined, [], { contourMultiStart: true });
+    expect(result.unplaced).toHaveLength(0);
+    expect(result.sheets.flatMap((sheet) => sheet.items).every((p) => p.rotation === 0 || p.rotation === 180)).toBe(true);
+    expect(validateNestingClearances(result, s.sheet, batch, s).issues).toHaveLength(0);
+  });
+
   it("encaixa peça curva (semicírculo) usando o contorno discretizado", () => {
     const s = settings();
     s.sheet = { ...s.sheet, width: 600, height: 600, margin: 15, gap: 12 };
