@@ -7,7 +7,7 @@ import { compactCommonLines } from "./common-line";
 import { checkCollision, type Rect } from "./geometry";
 import { assignSheetMaterialIndexes } from "./sheet-naming";
 import type { NestedSheet, NestingResult, Piece, PlacedPiece, ProjectSettings, Rotation } from "./types";
-import { offcutKey, type Offcut } from "./offcuts";
+import { detectOffcuts, offcutKey, type Offcut } from "./offcuts";
 import type { SheetOrigin } from "./coordinates";
 import { specForThickness } from "./import-sheet";
 import { actualArea, outerContour, shapesClear, shapeWithinSheet } from "./nesting-shapes";
@@ -801,17 +801,25 @@ function runNestingGroup(
     // Prazo total compartilhado entre as estratégias, nunca por peça.
     const deadline = Date.now() + 1200;
     const expected = new Set(feasible.map((inst) => `${inst.pieceId}#${inst.copyIndex}`));
+    const recoveredArea = (layouts: MaxRectsSheet[]) => {
+      const temporary = layouts.map((layout, index): NestedSheet => ({
+        index: index + 1, materialIndex: index + 1, material: groupMaterial,
+        thickness: groupThickness, width: sheet.width, height: sheet.height,
+        items: layout.placed, usedArea: 0, usableArea: layout.usableArea, utilization: 0,
+      }));
+      return detectOffcuts(temporary, sheet).reduce((total, r) => total + r.width * r.height, 0);
+    };
     for (const sorter of sorters) {
       if (Date.now() >= deadline || sheetsOut.length <= 1) break;
       const trial = [...feasible].sort(sorter);
       const candidate: MaxRectsSheet[] = [];
-      while (trial.length && candidate.length < sheetsOut.length && Date.now() < deadline) {
+      while (trial.length && candidate.length <= sheetsOut.length && Date.now() < deadline) {
         const alternative = new MaxRectsSheet(usable, sheet.gap);
         alternative.placed = fillByContour(trial, [], usable, settings, byId, origin, deadline);
         if (!alternative.placed.length) break;
         candidate.push(alternative);
       }
-      if (trial.length || !candidate.length || candidate.length >= sheetsOut.length) continue;
+      if (trial.length || !candidate.length || candidate.length > sheetsOut.length) continue;
       const all = candidate.flatMap((s) => s.placed);
       if (all.length !== expected.size || new Set(all.map((p) => p.instanceId)).size !== expected.size
         || all.some((p) => !expected.has(p.instanceId))) continue;
@@ -824,7 +832,13 @@ function runNestingGroup(
             return otherPiece && shapesClear(p, piece, other, otherPiece, settings, sheet.gap);
           });
       }));
-      if (valid) sheetsOut.splice(0, sheetsOut.length, ...candidate);
+      if (!valid) continue;
+      // Never spend an extra sheet. With equal sheets, accept only a meaningful
+      // increase in verified reusable rectangular offcut area.
+      const better = candidate.length < sheetsOut.length
+        || (candidate.length === sheetsOut.length
+          && recoveredArea(candidate) > recoveredArea(sheetsOut) + 50_000);
+      if (better) sheetsOut.splice(0, sheetsOut.length, ...candidate);
     }
   }
 
