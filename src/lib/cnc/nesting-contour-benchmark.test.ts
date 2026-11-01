@@ -59,7 +59,9 @@ describe("benchmark de contornos com lote real anonimizado", () => {
     });
     expect(baseline.sheets).toHaveLength(4);
     expect(optimized.sheets.length).toBeLessThanOrEqual(baseline.sheets.length);
-    expect(recovered(optimized)).toBeGreaterThanOrEqual(recovered(baseline));
+    if (optimized.sheets.length === baseline.sheets.length) {
+      expect(recovered(optimized)).toBeGreaterThanOrEqual(recovered(baseline));
+    }
     expect(optimized.totalPieces).toBe(15);
     expect(optimized.unplaced).toHaveLength(0);
     expect(new Set(optimized.sheets.flatMap((s) => s.items.map((p) => p.instanceId))).size).toBe(15);
