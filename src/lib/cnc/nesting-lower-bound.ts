@@ -52,6 +52,7 @@ export function calculateNestingAreaBounds(pieces: Piece[], settings: ProjectSet
       };
       groups.set(key, group);
     }
+    if (!Number.isFinite(piece.quantity)) { group.incomplete = true; continue; }
     const quantity = Math.max(1, Math.floor(piece.quantity));
     group.pieceCount += quantity;
     if (piece.width === null || piece.height === null ||
