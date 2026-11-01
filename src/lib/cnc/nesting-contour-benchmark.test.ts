@@ -78,12 +78,21 @@ describe("benchmark de contornos com lote real anonimizado", () => {
       expect(validateNestingClearances(newer, settings.sheet, batch, settings).issues).toHaveLength(0);
       const recover = (result: typeof newer) => detectOffcuts(result.sheets, settings.sheet)
         .reduce((sum, offcut) => sum + offcut.width * offcut.height, 0);
-      console.info("contour scenario", w, h, leg, qtyL, size, qtyR, "sheets", old.sheets.length,
-        newer.sheets.length, "offcuts", recover(old), recover(newer));
+      const oldArea = recover(old), newArea = recover(newer);
+      if (w === 800 && h === 700 && leg === 210 && size === 320) {
+        // Regressão mensurável: mesma quantidade de chapas, mais sobras úteis.
+        expect(old.sheets).toHaveLength(2);
+        expect(newer.sheets).toHaveLength(2);
+        expect(newArea - oldArea).toBeGreaterThan(150_000);
+        const repeat = runNesting(batch, settings, undefined, [], { contourMultiStart: true });
+        expect(repeat.sheets.map((sh) => sh.items.map((p) =>
+          [p.instanceId, p.x, p.y, p.rotation]))).toEqual(newer.sheets.map((sh) => sh.items.map((p) =>
+          [p.instanceId, p.x, p.y, p.rotation])));
+      }
       if (newer.sheets.length < old.sheets.length ||
-          (newer.sheets.length === old.sheets.length && recover(newer) > recover(old))) gain++;
+          (newer.sheets.length === old.sheets.length && newArea > oldArea)) gain++;
     }
-    console.info("contour scenario gains", gain, "/", specs.length);
+    expect(gain).toBeGreaterThan(0);
   }, 45000);
 
   it("não piora as quatro chapas e mantém todas as 15 instâncias com GAP", () => {
