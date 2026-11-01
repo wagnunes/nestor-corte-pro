@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultProject } from "./demo";
 import { runNesting } from "./nesting";
+import { detectOffcuts } from "./offcuts";
 import { validateNestingClearances } from "./nesting-validation";
 import type { Piece } from "./types";
 
@@ -48,12 +49,17 @@ describe("benchmark de contornos com lote real anonimizado", () => {
       gap: 7, margin: 15, material: "GRUPO_0", thickness: 25 };
     const baseline = runNesting(batch, settings, undefined, [], { contourMultiStart: false });
     const optimized = runNesting(batch, settings, undefined, [], { contourMultiStart: true });
+    const recovered = (result: typeof optimized) =>
+      detectOffcuts(result.sheets, settings.sheet).reduce((sum, offcut) => sum + offcut.width * offcut.height, 0);
     console.info("benchmark grupo 0", {
       originalSheets: baseline.sheets.length, optimizedSheets: optimized.sheets.length,
+      recoveredOldM2: (recovered(baseline) / 1e6).toFixed(3),
+      recoveredNewM2: (recovered(optimized) / 1e6).toFixed(3),
       total: optimized.totalPieces, issues: validateNestingClearances(optimized, settings.sheet, batch, settings).issues.length,
     });
     expect(baseline.sheets).toHaveLength(4);
     expect(optimized.sheets.length).toBeLessThanOrEqual(baseline.sheets.length);
+    expect(recovered(optimized)).toBeGreaterThanOrEqual(recovered(baseline));
     expect(optimized.totalPieces).toBe(15);
     expect(optimized.unplaced).toHaveLength(0);
     expect(new Set(optimized.sheets.flatMap((s) => s.items.map((p) => p.instanceId))).size).toBe(15);
