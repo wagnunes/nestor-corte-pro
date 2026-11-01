@@ -21,14 +21,15 @@ export function validatedOriginalG231(op: CNCOperation): string | null {
       proof !== f4gOperationSignature(op) || raw.length>250) return null;
   const match=raw.match(channelGrammar);
   if (!match) return null; // Nunca reativar //, aceitar expressões ou instruções não reconhecidas.
-  const parts: (string | undefined)[] = match.slice(1);
-  if (parts.some((v) => v === undefined)) return null;
-  const [x,y,z,k,p]=parts.map((v) => Number((v as string).replace(",", ".")));
-  if (![x,y,z,k,p].every(v=>Number.isFinite(v)) ||
-      ![z,k,p].every(v=>v>0) || ![op.x,op.y,op.width,op.height,op.depth].every(v=>v!==null && Number.isFinite(v))) return null;
+  const parts = match.slice(1);
+  if (parts.length !== 5 || parts.some((v) => typeof v !== "string")) return null;
+  const nums = parts.map((v) => Number(v.replace(",", ".")));
+  const [x,y,z,k,p] = nums as [number, number, number, number, number];
+  if (!nums.every((v) => Number.isFinite(v)) ||
+      ![z,k,p].every((v) => v > 0) || ![op.x,op.y,op.width,op.height,op.depth].every((v) => v !== null && Number.isFinite(v))) return null;
   const same=(a:number,b:number)=>Math.abs(a-b)<0.005;
-  if (!same(op.x!,x!) || !same(op.y!+op.height!/2,y!) ||
-      !same(op.width!,k!) || !same(op.height!,p!) || !same(op.depth!,z!)) return null;
+  if (!same(op.x!,x) || !same(op.y!+op.height!/2,y) ||
+      !same(op.width!,k) || !same(op.height!,p) || !same(op.depth!,z)) return null;
   return raw;
 }
 
