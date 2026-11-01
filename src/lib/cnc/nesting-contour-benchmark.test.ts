@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { defaultProject } from "./demo";
 import { runNesting } from "./nesting";
 import { detectOffcuts } from "./offcuts";
+import { calculateNestingAreaBounds } from "./nesting-lower-bound";
 import { validateNestingClearances } from "./nesting-validation";
 import type { Piece } from "./types";
 
@@ -100,6 +101,15 @@ describe("benchmark de contornos com lote real anonimizado", () => {
     const settings = defaultProject().settings;
     settings.sheet = { ...settings.sheet, width: 1840, height: 2740,
       gap: 7, margin: 15, material: "GRUPO_0", thickness: 25 };
+    const bounds = calculateNestingAreaBounds(batch, settings);
+    expect(bounds).toHaveLength(1);
+    expect(bounds[0]).toMatchObject({
+      material: "GRUPO_0", thickness: 25, pieceCount: 15,
+      usableSheetAreaMm2: 4_905_100, requiredAreaMm2: 14_723_452,
+      minimumFullSheets: 4, incomplete: false,
+    });
+    // Em três chapas faltariam 8.152 mm², mesmo antes das folgas.
+    expect(bounds[0]!.requiredAreaMm2 - 3 * bounds[0]!.usableSheetAreaMm2).toBe(8_152);
     const baseline = runNesting(batch, settings, undefined, [], { contourMultiStart: false });
     const optimized = runNesting(batch, settings, undefined, [], { contourMultiStart: true });
     const recovered = (result: typeof optimized) =>
