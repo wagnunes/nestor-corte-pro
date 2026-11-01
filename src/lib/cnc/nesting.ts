@@ -653,8 +653,8 @@ function searchContourTargetSheets(
           for (const rotation of allowed) {
             if (Date.now() >= deadline) break;
             const turned = rotation === 90 || rotation === 270;
-            const width = turned ? inst.height : inst.width;
-            const height = turned ? inst.width : inst.height;
+            const width = turned ? piece.height! : piece.width!;
+            const height = turned ? piece.width! : piece.height!;
             if (width > usable.width + 1e-6 || height > usable.height + 1e-6) continue;
             const candidateInst = { ...inst, width, height };
             const axes = contourCandidates(prior, byId, usable, candidateInst, "bl", gap,
