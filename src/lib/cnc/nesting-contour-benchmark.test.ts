@@ -42,6 +42,50 @@ const pieces = (): Piece[] => demand.map(([width, height, kind, quantity], i) =>
   origin: { file: "lote-anonimizado", line: null, jsonPath: null },
 }));
 describe("benchmark de contornos com lote real anonimizado", () => {
+  it("compara outras geometrias mistas sem piorar chapas nem folgas", () => {
+    const specs: Array<[number, number, number, number, number, number, number]> = [
+      // L (largura, altura, perna), quantidade L, quadrado, qtd. quadrados, altura da chapa.
+      [660, 620, 190, 3, 300, 3, 1500],
+      [660, 620, 190, 3, 380, 3, 1500],
+      [720, 700, 200, 3, 350, 2, 1400],
+      [720, 700, 250, 3, 400, 2, 1400],
+      [800, 700, 150, 3, 300, 4, 1500],
+      [800, 700, 210, 3, 320, 3, 1500],
+      [850, 800, 250, 2, 450, 3, 1500],
+      [900, 900, 250, 2, 400, 3, 1500],
+    ];
+    let gain = 0;
+    for (const [w, h, leg, qtyL, size, qtyR, sheetHeight] of specs) {
+      const settings = defaultProject().settings;
+      settings.sheet = { ...settings.sheet, width: 1000, height: sheetHeight, margin: 15, gap: 12, thickness: 15, material: "MDF" };
+      const cont = [
+        { x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: leg },
+        { x: leg, y: leg }, { x: leg, y: h }, { x: 0, y: h },
+      ];
+      const mk = (id: string, width: number, height: number, quantity: number, contour?: typeof cont): Piece => ({
+        id, code: id, name: id, material: "MDF", thickness: 15, width, height, quantity,
+        grainDirection: "none", rotationLocked: false,
+        edgeBanding: { top: false, bottom: false, left: false, right: false },
+        face: "TOP", origin: { file: "geometria sintética", line: null, jsonPath: null },
+        operations: [], ...(contour ? { contour } : {}),
+      });
+      const batch = [mk("L", w, h, qtyL, cont), mk("R", size, size, qtyR)];
+      const old = runNesting(batch, settings, undefined, [], { contourMultiStart: false });
+      const newer = runNesting(batch, settings, undefined, [], { contourMultiStart: true });
+      expect(newer.sheets.length).toBeLessThanOrEqual(old.sheets.length);
+      expect(newer.totalPieces).toBe(qtyL + qtyR);
+      expect(newer.unplaced).toHaveLength(0);
+      expect(validateNestingClearances(newer, settings.sheet, batch, settings).issues).toHaveLength(0);
+      const recover = (result: typeof newer) => detectOffcuts(result.sheets, settings.sheet)
+        .reduce((sum, offcut) => sum + offcut.width * offcut.height, 0);
+      console.info("contour scenario", w, h, leg, qtyL, size, qtyR, "sheets", old.sheets.length,
+        newer.sheets.length, "offcuts", recover(old), recover(newer));
+      if (newer.sheets.length < old.sheets.length ||
+          (newer.sheets.length === old.sheets.length && recover(newer) > recover(old))) gain++;
+    }
+    console.info("contour scenario gains", gain, "/", specs.length);
+  }, 45000);
+
   it("não piora as quatro chapas e mantém todas as 15 instâncias com GAP", () => {
     const batch = pieces();
     const settings = defaultProject().settings;
