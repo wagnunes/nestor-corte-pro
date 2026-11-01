@@ -77,7 +77,7 @@ function NestingPage() {
   const [style3d, setStyle3d] = useState<View3DStyle>("textured");
   const [ortho, setOrtho] = useState(false);
   const [allSheets, setAllSheets] = useState(false);
-  const [view3d, setView3d] = useState<{ key: number; view: "iso" | "top" | "front" | "left" }>({ key: 0, view: "iso" });
+  const view3d = { key: 0, view: "iso" as const };
 
   const run = async () => {
     if (!pieces.length) {
