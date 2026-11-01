@@ -18,9 +18,9 @@ const sample = (overrides: Partial<Piece> = {}): Piece => ({
   ...overrides,
 });
 
-function result(origin?: SheetOrigin, piece = sample()) {
+function result(origin?: SheetOrigin, piece = sample(), sheetSize: { width: number; height: number } = { width: 1000, height: 1200 }) {
   const settings = defaultProject().settings;
-  settings.sheet = { ...settings.sheet, width: 1000, height: 1200, margin: 10, gap: 12, material: "MDF", thickness: 15 };
+  settings.sheet = { ...settings.sheet, width: sheetSize.width, height: sheetSize.height, margin: 10, gap: 12, material: "MDF", thickness: 15 };
   settings.cnc = { ...TEST_CNC_SETTINGS, ...(origin ? { sheetOrigin: origin } : {}) };
   settings.allowRotation = true;
   const sheet = runNesting([piece], settings).sheets[0];
@@ -81,7 +81,19 @@ describe("orientação física do nesting pelo ponto zero", () => {
         rotation: (original.rotation + 180) % 360,
       });
     }
-    expect(turned.sheet.items.some((item) => item.rotation === 270)).toBe(true);
+  });
+
+  it("transforma 90° em 270° quando a chapa exige a rotação original", () => {
+    // Na chapa padrão as duas peças podem caber a 0°; a rotação
+    // deve ser forçada pela geometria, não presumida pela heurística.
+    const piece = sample({ width: 850, height: 300, grainDirection: "none" });
+    const bl = result("bl", piece, { width: 500, height: 1200 });
+    const tr = result("tr", piece, { width: 500, height: 1200 });
+    expect(bl.item.rotation).toBe(90);
+    expect(tr.item.rotation).toBe(270);
+    expect(tr.item.instanceId).toBe(bl.item.instanceId);
+    expect(tr.item.x).toBe(tr.sheet.width - bl.item.x - bl.item.width);
+    expect(tr.item.y).toBe(tr.sheet.height - bl.item.y - bl.item.height);
   });
 
   it("posiciona também as sobras no canto escolhido, usando suas dimensões reais", () => {
