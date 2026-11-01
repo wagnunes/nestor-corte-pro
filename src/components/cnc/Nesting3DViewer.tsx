@@ -11,7 +11,7 @@ import mdfCoreAsset from "@/assets/cru_mdf.jpg.asset.json";
 import { MDF_CORE_COLOR } from "@/lib/cnc/visual-palette";
 import { nestingTextureRotation } from "@/lib/cnc/nesting-texture";
 import { NestingViewCube } from "./NestingViewCube";
-import { safeViewCubeDirection, type CubeDirection } from "./nesting-view-cube";
+import { orbitViewCubeOffset, safeViewCubeDirection, type CubeDirection } from "./nesting-view-cube";
 
 export type View3DStyle = "textured" | "solid" | "wire";
 
@@ -107,6 +107,21 @@ export function Nesting3DViewer(p: Props) {
     };
     cubeAnimation.current = requestAnimationFrame(step);
   };
+  /** Arrastar o cubo orbita a câmera ativa sem alterar o alvo nem o zoom. */
+  const rotateCube = (dx: number, dy: number) => {
+    const c = ctx.current;
+    if (!c) return;
+    cancelCubeAnimation();
+    const cam = c.controls.object as THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    const target = c.controls.target.clone();
+    const offset = cam.position.clone().sub(target);
+    cam.position.copy(target).add(orbitViewCubeOffset(offset, dx, dy));
+    cam.lookAt(target);
+    c.controls.update();
+    c.render();
+    setCubeOrientation(cam.quaternion.clone());
+  };
+
   const retainedTextures = useRef(new Set<THREE.Texture>());
   retainedTextures.current = new Set([...textures.values(), ...(coreTexture ? [coreTexture] : [])]);
   const propsRef = useRef(p);
@@ -301,7 +316,7 @@ export function Nesting3DViewer(p: Props) {
   return (
     <div className="technical-viewer relative min-h-[420px] w-full flex-1 overflow-hidden">
       <div ref={host} className="absolute inset-0" />
-      <NestingViewCube orientation={cubeOrientation} onNavigate={navigateCube} />
+      <NestingViewCube orientation={cubeOrientation} onNavigate={navigateCube} onRotate={rotateCube} />
     </div>
   );
 }

@@ -108,3 +108,25 @@ export function safeViewCubeDirection(direction: CubeDirection): THREE.Vector3 {
   if (Math.abs(vector.z) > 0.999999) vector.y = -0.0001;
   return vector.normalize();
 }
+
+/**
+ * Calcula a rotação livre pelo arrasto do ViewCube no sistema Z-up do Nesting.
+ * Move só a órbita da câmera: centro, distância, zoom e peças ficam intactos.
+ * A inclinação é limitada perto dos polos para evitar inversões bruscas.
+ */
+export function orbitViewCubeOffset(offset: THREE.Vector3, deltaX: number, deltaY: number): THREE.Vector3 {
+  const radius = offset.length();
+  if (radius <= 1e-9 || (!deltaX && !deltaY)) return offset.clone();
+  const sensitivity = 0.018;
+  const azimuth = Math.atan2(offset.y, offset.x) - deltaX * sensitivity;
+  const polar = THREE.MathUtils.clamp(
+    Math.acos(THREE.MathUtils.clamp(offset.z / radius, -1, 1)) + deltaY * sensitivity,
+    0.01, Math.PI - 0.01,
+  );
+  const horizontal = radius * Math.sin(polar);
+  return new THREE.Vector3(
+    horizontal * Math.cos(azimuth),
+    horizontal * Math.sin(azimuth),
+    radius * Math.cos(polar),
+  );
+}
