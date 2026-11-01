@@ -10,6 +10,8 @@ import { sheetName } from "@/lib/cnc/sheet-naming";
 import mdfCoreAsset from "@/assets/cru_mdf.jpg.asset.json";
 import { MDF_CORE_COLOR } from "@/lib/cnc/visual-palette";
 import { nestingTextureRotation } from "@/lib/cnc/nesting-texture";
+import { NestingViewCube } from "./NestingViewCube";
+import { safeViewCubeDirection, type CubeDirection } from "./nesting-view-cube";
 
 export type View3DStyle = "textured" | "solid" | "wire";
 
@@ -59,6 +61,52 @@ export function Nesting3DViewer(p: Props) {
   } | null>(null);
   const [textures, setTextures] = useState<Map<string, THREE.Texture>>(new Map());
   const [coreTexture, setCoreTexture] = useState<THREE.Texture | null>(null);
+  const [cubeOrientation, setCubeOrientation] = useState(() => {
+    const camera = new THREE.PerspectiveCamera();
+    camera.up.set(0, 0, 1);
+    camera.position.set(-0.6, -1, 0.9);
+    camera.lookAt(0, 0, 0);
+    return camera.quaternion.clone();
+  });
+  const cubeAnimation = useRef<number | null>(null);
+
+  const cancelCubeAnimation = () => {
+    if (cubeAnimation.current !== null) {
+      cancelAnimationFrame(cubeAnimation.current);
+      cubeAnimation.current = null;
+    }
+  };
+
+  /** Orbit the existing active camera, keeping the current target and zoom distance. */
+  const navigateCube = (direction: CubeDirection) => {
+    const c = ctx.current;
+    if (!c) return;
+    cancelCubeAnimation();
+    const cam = c.controls.object as THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    const target = c.controls.target.clone();
+    const offset = cam.position.clone().sub(target);
+    const radius = Math.max(1, offset.length());
+    const start = offset.normalize();
+    const end = safeViewCubeDirection(direction);
+    const rotation = new THREE.Quaternion().setFromUnitVectors(start, end);
+    const identity = new THREE.Quaternion();
+    const stepRotation = new THREE.Quaternion();
+    const started = performance.now();
+    const duration = 380;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - started) / duration);
+      const smooth = t * t * (3 - 2 * t);
+      stepRotation.slerpQuaternions(identity, rotation, smooth);
+      cam.position.copy(target).add(start.clone().applyQuaternion(stepRotation).multiplyScalar(radius));
+      cam.lookAt(target);
+      c.controls.update();
+      c.render();
+      setCubeOrientation(cam.quaternion.clone());
+      if (t < 1) cubeAnimation.current = requestAnimationFrame(step);
+      else cubeAnimation.current = null;
+    };
+    cubeAnimation.current = requestAnimationFrame(step);
+  };
   const retainedTextures = useRef(new Set<THREE.Texture>());
   retainedTextures.current = new Set([...textures.values(), ...(coreTexture ? [coreTexture] : [])]);
   const propsRef = useRef(p);
@@ -135,7 +183,15 @@ export function Nesting3DViewer(p: Props) {
       c.render();
     };
     const ro = new ResizeObserver(resize); ro.observe(el); resize();
-    controls.addEventListener("change", c.render);
+    const syncOrientation = () => {
+      c.render();
+      setCubeOrientation(controls.object.quaternion.clone());
+    };
+    controls.addEventListener("change", syncOrientation);
+    // Manual orbit/pan or wheel input takes priority over a cube animation.
+    const stopAnimation = () => cancelCubeAnimation();
+    renderer.domElement.addEventListener("pointerdown", stopAnimation);
+    renderer.domElement.addEventListener("wheel", stopAnimation);
     // seleção por clique (sem arrasto)
     let down: [number, number] | null = null;
     const onDown = (e: PointerEvent) => { down = [e.clientX, e.clientY]; };
@@ -150,7 +206,12 @@ export function Nesting3DViewer(p: Props) {
     renderer.domElement.addEventListener("pointerdown", onDown);
     renderer.domElement.addEventListener("pointerup", onUp);
     return () => {
-      ro.disconnect(); controls.dispose(); disposeGroup(group, retainedTextures.current); renderer.dispose(); el.removeChild(renderer.domElement); ctx.current = null;
+      cancelCubeAnimation();
+      ro.disconnect();
+      controls.removeEventListener("change", syncOrientation);
+      renderer.domElement.removeEventListener("pointerdown", stopAnimation);
+      renderer.domElement.removeEventListener("wheel", stopAnimation);
+      controls.dispose(); disposeGroup(group, retainedTextures.current); renderer.dispose(); el.removeChild(renderer.domElement); ctx.current = null;
     };
   }, []);
 
@@ -223,6 +284,7 @@ export function Nesting3DViewer(p: Props) {
   const fitKey = `${p.showAll}|${p.activeIndex}|${p.sheets.length}`;
   useEffect(() => {
     const c = ctx.current; if (!c || c.box.isEmpty()) return;
+    cancelCubeAnimation();
     const center = c.box.getCenter(new THREE.Vector3()), size = c.box.getSize(new THREE.Vector3());
     const r = Math.max(size.x, size.y, 500);
     const dir = { iso: [-0.6, -1, 0.9], top: [0, -0.0001, 1], front: [0, -1, 0.0001], left: [-1, 0, 0.0001] }[p.viewKey.view];
@@ -236,5 +298,10 @@ export function Nesting3DViewer(p: Props) {
     c.controls.target.copy(center); c.controls.update(); c.render();
   }, [p.viewKey.key, p.viewKey.view, p.ortho, fitKey]);
 
-  return <div ref={host} className="technical-viewer relative min-h-[420px] w-full flex-1 overflow-hidden" />;
+  return (
+    <div className="technical-viewer relative min-h-[420px] w-full flex-1 overflow-hidden">
+      <div ref={host} className="absolute inset-0" />
+      <NestingViewCube orientation={cubeOrientation} onNavigate={navigateCube} />
+    </div>
+  );
 }
