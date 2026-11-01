@@ -21,7 +21,8 @@ export function NestingViewCube({ orientation, onNavigate, onRotate }: Props) {
       id: event.pointerId, startX: event.clientX, startY: event.clientY,
       x: event.clientX, y: event.clientY, moved: false,
     };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    // Capture only after an actual drag: capturing immediately would retarget
+    // the click from polygon/edge/corner to <svg> and break face navigation.
   };
   const moveDrag = (event: PointerEvent<SVGSVGElement>) => {
     const current = drag.current;
@@ -29,7 +30,10 @@ export function NestingViewCube({ orientation, onNavigate, onRotate }: Props) {
     const dx = event.clientX - current.x, dy = event.clientY - current.y;
     current.x = event.clientX; current.y = event.clientY;
     if (!current.moved && Math.hypot(current.x - current.startX, current.y - current.startY) <= 4) return;
-    current.moved = true;
+    if (!current.moved) {
+      current.moved = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
     suppressClick.current = true;
     if (dx || dy) onRotate(dx, dy);
   };
