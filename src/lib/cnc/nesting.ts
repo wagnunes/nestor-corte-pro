@@ -625,9 +625,19 @@ function searchContourTargetSheets(
     (a, b) => (b.width * b.height - physicalArea(b)) - (a.width * a.height - physicalArea(a)),
   ];
   const sample = (values: number[]) => {
-    if (values.length <= 24) return values;
-    return [...values.slice(0, 15),
-      ...Array.from({ length: 9 }, (_, i) => values[Math.floor(15 + i * (values.length - 16) / 8)]!)];
+    const sorted = values.length <= 24 ? values : [
+      ...values.slice(0, 15),
+      ...Array.from({ length: 9 }, (_, i) =>
+        values[Math.floor(15 + i * (values.length - 16) / 8)]!),
+    ];
+    // Test corners and distant positions before nearby variants. Otherwise
+    // the first-fit choice prunes paths whose initial placement is not compact.
+    const result: number[] = [];
+    for (let left = 0, right = sorted.length - 1; left <= right; left++, right--) {
+      result.push(sorted[left]!);
+      if (right !== left) result.push(sorted[right]!);
+    }
+    return result;
   };
   const isValid = (item: PlacedPiece, piece: Piece, placed: PlacedPiece[]) =>
     shapeWithinSheet(item, piece, usable.width + usable.x * 2, usable.height + usable.y * 2, usable.x)
@@ -669,15 +679,19 @@ function searchContourTargetSheets(
               piece, rotation);
             const xs = sample(axes.orderedX), ys = sample(axes.orderedY);
             let found = 0;
+            const foundPositions: { x: number; y: number }[] = [];
             for (const y of ys) {
-              if (Date.now() >= deadline || found >= 2) break;
+              if (Date.now() >= deadline || found >= 4) break;
               for (const x of xs) {
-                if (Date.now() >= deadline || found >= 2) break;
+                if (Date.now() >= deadline || found >= 4) break;
                 const candidate: PlacedPiece = {
                   instanceId: `${inst.pieceId}#${inst.copyIndex}`, pieceId: inst.pieceId,
                   code: inst.code, x, y, rotation, width, height, copyIndex: inst.copyIndex,
                 };
+                if (foundPositions.some((p) =>
+                  Math.abs(p.x - x) < 120 && Math.abs(p.y - y) < 120)) continue;
                 if (!isValid(candidate, piece, prior)) continue;
+                foundPositions.push({ x, y });
                 const layouts = [...state.layouts];
                 layouts[sheetIndex] = [...prior, candidate];
                 const areas = [...state.areas];
@@ -709,15 +723,16 @@ function searchContourTargetSheets(
         seen.add(signature);
         const opened = candidate.layouts.filter((layout) => layout.length).length;
         const bucket = byOpened.get(opened) ?? [];
-        if (bucket.length < 4) {
-          bucket.push(candidate);
-          byOpened.set(opened, bucket);
-        }
+        bucket.push(candidate);
+        byOpened.set(opened, bucket);
       }
-      // Preserve partial packings with different numbers of opened sheets:
-      // selecting only the most compact first sheet makes it impossible to
-      // explore balanced three-sheet distributions before the first fills.
-      beam = [...byOpened.values()].flat().slice(0, 12);
+      // Keep both compact and noncompact partial packings; otherwise beams
+      // collapse into almost identical placements near the origin.
+      beam = [...byOpened.values()].flatMap((bucket) => {
+        const n = bucket.length;
+        return [...new Set([0, Math.floor(n / 3), Math.floor(2 * n / 3), n - 1])]
+          .map((i) => bucket[i]!);
+      }).slice(0, 12);
     }
     for (const state of beam) {
       const placed = state.layouts.flat();
@@ -1027,7 +1042,7 @@ function runNestingGroup(
       !offcutSheets.length && origin === "bl" &&
       sheetsOut.length === 4 && feasible.length >= 4 && feasible.length <= 18) {
     const candidate = searchContourTargetSheets(
-      feasible, byId, settings, usable, 3, Date.now() + 3000,
+      feasible, byId, settings, usable, 3, Date.now() + 8500,
     );
     if (candidate && candidate.length === 3) {
       const repacked = candidate.map((items) => {
