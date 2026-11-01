@@ -609,7 +609,15 @@ function searchContourTargetSheets(
   type State = { layouts: PlacedPiece[][]; areas: number[]; rank: number; serial: number };
   const sheetArea = usable.width * usable.height;
   const gap = settings.sheet.gap;
-  const physicalArea = (inst: Instance) => actualArea(byId.get(inst.pieceId)!);
+  const areaCache = new Map<string, number>();
+  const physicalArea = (inst: Instance) => {
+    let value = areaCache.get(inst.pieceId);
+    if (value === undefined) {
+      value = actualArea(byId.get(inst.pieceId)!);
+      areaCache.set(inst.pieceId, value);
+    }
+    return value;
+  };
   const orders: Sorter[] = [
     (a, b) => physicalArea(b) - physicalArea(a),
     (a, b) => Math.max(b.width, b.height) - Math.max(a.width, a.height),
@@ -691,18 +699,25 @@ function searchContourTargetSheets(
       // Keep multiple packing configurations instead of committing to the
       // first fit, but bound memory/time independently of lot size.
       expanded.sort((a, b) => a.rank - b.rank || a.serial - b.serial);
-      const next: State[] = [];
       const seen = new Set<string>();
+      const byOpened = new Map<number, State[]>();
       for (const candidate of expanded) {
         const signature = candidate.layouts.map((layout) =>
           layout.map((p) => `${p.instanceId}@${Math.round(p.x)}:${Math.round(p.y)}:${p.rotation}`).join(",")
         ).join("|");
         if (seen.has(signature)) continue;
         seen.add(signature);
-        next.push(candidate);
-        if (next.length >= 8) break;
+        const opened = candidate.layouts.filter((layout) => layout.length).length;
+        const bucket = byOpened.get(opened) ?? [];
+        if (bucket.length < 4) {
+          bucket.push(candidate);
+          byOpened.set(opened, bucket);
+        }
       }
-      beam = next;
+      // Preserve partial packings with different numbers of opened sheets:
+      // selecting only the most compact first sheet makes it impossible to
+      // explore balanced three-sheet distributions before the first fills.
+      beam = [...byOpened.values()].flat().slice(0, 12);
     }
     for (const state of beam) {
       const placed = state.layouts.flat();
