@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type KeyboardEvent, useMemo, useState } from "react";
 import * as THREE from "three";
 import { projectViewCube, type CubeDirection, type CubeFaceId } from "./nesting-view-cube";
 
@@ -17,7 +17,7 @@ export function NestingViewCube({ orientation, onNavigate }: Props) {
     left: "#afbdca", right: "#becbd5",
   };
   const go = (direction: CubeDirection) => onNavigate(direction);
-  const keyboard = (event: React.KeyboardEvent, direction: CubeDirection) => {
+  const keyboard = (event: KeyboardEvent, direction: CubeDirection) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       go(direction);
