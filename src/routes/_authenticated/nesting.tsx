@@ -149,10 +149,9 @@ function NestingPage() {
             <Button size="sm" variant={mode3d ? "default" : "outline"} onClick={() => setMode3d(true)}>3D Realista</Button>
             {mode3d && <>
               <span className="mx-1 h-5 w-px bg-border" />
-              {(["textured", "solid", "wire"] as View3DStyle[]).map((s) => <Button key={s} size="sm" variant={style3d === s ? "secondary" : "ghost"} onClick={() => setStyle3d(s)}>{s === "textured" ? "Texturizado" : s === "solid" ? "Sólido" : "Aramado"}</Button>)}
+              {(["textured", "solid"] as View3DStyle[]).map((s) => <Button key={s} size="sm" variant={style3d === s ? "secondary" : "ghost"} onClick={() => setStyle3d(s)}>{s === "textured" ? "Texturizado" : "Sólido"}</Button>)}
               <span className="mx-1 h-5 w-px bg-border" />
               <Button size="sm" variant="ghost" onClick={() => setOrtho(!ortho)}>{ortho ? "Ortogonal" : "Perspectiva"}</Button>
-              {(["iso", "top", "front", "left"] as const).map((v) => <Button key={v} size="sm" variant="ghost" onClick={() => setView3d({ key: view3d.key + 1, view: v })}>{v === "iso" ? "Iso" : v === "top" ? "Topo" : v === "front" ? "Frente" : "Lateral"}</Button>)}
               <span className="mx-1 h-5 w-px bg-border" />
               <Button size="sm" variant={allSheets ? "secondary" : "ghost"} onClick={() => setAllSheets(!allSheets)}>{allSheets ? "Todas as chapas" : "Chapa atual"}</Button>
               {!allSheets && nesting && nesting.sheets.length > 1 && <select aria-label="Chapa" value={activeSheetIdx} onChange={(e) => setSheetIdx(Number(e.target.value))} className="num rounded border border-border bg-card px-2 py-1 text-xs">{nesting.sheets.map((s, i) => <option key={s.index} value={i}>{sheetName(s)}</option>)}</select>}
