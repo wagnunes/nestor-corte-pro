@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { projectViewCube, safeViewCubeDirection, VIEW_CUBE_FACES } from "./nesting-view-cube";
+import { orbitViewCubeOffset, projectViewCube, safeViewCubeDirection, VIEW_CUBE_FACES } from "./nesting-view-cube";
 
 const cameraFacing = (x: number, y: number, z: number) => {
   const camera = new THREE.PerspectiveCamera();
@@ -40,6 +40,29 @@ describe("ViewCube 3D do nesting", () => {
       expect(corner.direction.every((v) => Math.abs(v) === 1)).toBe(true);
       expect(corner.description).toMatch(/^Vista /);
     }
+  });
+
+  it("arrastar o cubo gira em X e Y sem mudar distância nem centro da câmera", () => {
+    const offset = new THREE.Vector3(-600, -1000, 900);
+    const rotated = orbitViewCubeOffset(offset, 35, -20);
+    expect(rotated.distanceTo(offset)).toBeGreaterThan(20);
+    expect(rotated.length()).toBeCloseTo(offset.length(), 8);
+    expect(rotated.x).not.toBeCloseTo(offset.x, 4);
+    expect(rotated.z).not.toBeCloseTo(offset.z, 4);
+    expect(orbitViewCubeOffset(offset, 0, 0)).toEqual(offset);
+  });
+
+  it("limita a inclinação vertical nos polos e preserva raio no arraste grande", () => {
+    const original = new THREE.Vector3(0, -10, 1000);
+    const top = orbitViewCubeOffset(original, 0, -50_000);
+    const bottom = orbitViewCubeOffset(original, 0, 50_000);
+    expect(top.length()).toBeCloseTo(original.length(), 8);
+    expect(bottom.length()).toBeCloseTo(original.length(), 8);
+    expect(top.z).toBeGreaterThan(0);
+    expect(bottom.z).toBeLessThan(0);
+    expect(Math.abs(top.z)).toBeLessThan(original.length());
+    expect(Math.abs(bottom.z)).toBeLessThan(original.length());
+    expect([top.x, top.y, top.z, bottom.x, bottom.y, bottom.z].every(Number.isFinite)).toBe(true);
   });
 
   it("protege a vista superior/inferior de singularidades de câmera", () => {
