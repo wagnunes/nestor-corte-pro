@@ -1225,3 +1225,74 @@
     transition: none;
   }
 }
+
+
+/*
+ * CNC — refinamento visual da bancada de simulação.
+ * Mantém a geometria SVG, cores funcionais das trajetórias, layouts,
+ * valores e comandos de fabricação absolutamente inalterados.
+ */
+.cnc-page .cnc-console {
+  border-color: color-mix(in oklab, var(--color-primary) 20%, var(--color-border));
+  box-shadow: 0 3px 16px -12px color-mix(in oklab, var(--color-foreground) 24%, transparent);
+}
+.cnc-page .cnc-console > div.border-b.bg-card {
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--color-secondary) 35%, transparent),
+    transparent
+  );
+}
+.cnc-page [role="tablist"] button[aria-selected="true"] {
+  text-shadow: 0 0 0.01px currentColor;
+}
+.cnc-page [role="tablist"] button:focus-visible,
+.cnc-page .cnc-console :where(button, select, input):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+.cnc-page .technical-viewer__bar {
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--color-secondary) 32%, transparent),
+    transparent
+  );
+  border-bottom-color: color-mix(in oklab, var(--color-primary) 22%, var(--color-border));
+}
+.cnc-page .technical-viewer__bar button:hover:not(:disabled),
+.cnc-page .technical-viewer__bar select:hover:not(:disabled) {
+  box-shadow: 0 2px 8px -6px color-mix(in oklab, var(--color-foreground) 31%, transparent);
+}
+.cnc-page [aria-label="Informações da simulação"] .tech-label,
+.cnc-page .cnc-console .tech-label {
+  letter-spacing: 0.065em;
+}
+.cnc-page [aria-label="Sequência de operações"] button[aria-current="step"] {
+  background-color: color-mix(in oklab, var(--color-primary) 10%, var(--color-card));
+  box-shadow: inset 3px 0 var(--color-primary);
+  color: var(--color-card-foreground);
+  font-weight: 650;
+}
+.cnc-page [aria-label="Sequência de operações"] button:not([aria-current="step"]):hover {
+  background-color: color-mix(in oklab, var(--color-primary) 6%, var(--color-card));
+}
+.cnc-page [aria-label="Informações da simulação"] [aria-live="polite"][aria-atomic="true"] {
+  border-color: color-mix(in oklab, var(--color-primary) 35%, var(--color-border));
+  box-shadow: inset 3px 0 color-mix(in oklab, var(--color-primary) 72%, transparent);
+}
+.cnc-page [aria-label="Informações da simulação"] [aria-live="polite"][aria-atomic="true"] .num {
+  font-variant-numeric: tabular-nums;
+}
+.cnc-page .cnc-canvas {
+  border-color: color-mix(in oklab, var(--color-primary) 20%, var(--color-border));
+}
+.cnc-page .cnc-canvas > .pointer-events-none.rounded {
+  border-color: color-mix(in oklab, var(--color-primary) 23%, var(--color-border));
+  box-shadow: 0 2px 11px -9px color-mix(in oklab, var(--color-foreground) 35%, transparent);
+}
+/* Gráficos e percursos não são estilizados: apenas controles ao redor do SVG. */
+@media (prefers-reduced-motion: reduce) {
+  .cnc-page [aria-label="Sequência de operações"] button {
+    transition: none;
+  }
+}
