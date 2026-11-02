@@ -29,7 +29,7 @@ function ChapasPage() {
   const { nesting, nestingStale, pieces, project } = useCnc();
 
   return (
-    <div>
+    <div className="sheets-page">
       <PageHeader
         title="Chapas"
         description="Aproveitamento = área das peças ÷ área útil da chapa × 100."
@@ -38,7 +38,7 @@ function ChapasPage() {
         <p className="panel p-4 text-sm text-muted-foreground">Execute o nesting para visualizar as chapas.</p>
       ) : (
         <div className="panel overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
+          <table className="sheet-metrics-table w-full border-collapse text-sm">
             <thead>
               <tr className="bg-secondary">
                 {["Chapa", "Dimensão", "Espessura", "Material", "Peças", "Área chapa", "Área útil", "Área ocupada", "Desperdício", "Aproveitamento", "Status", "DXF"].map(
@@ -71,7 +71,7 @@ function ChapasPage() {
                     <td className="border-b border-border p-2">{round(used, 3)} m²</td>
                     <td className="border-b border-border p-2">{round(100 - s.utilization, 2)}%</td>
                     <td className="border-b border-border p-2 text-success">{round(s.utilization, 2)}%</td>
-                    <td className="border-b border-border p-2">{s.items.length ? "OK" : "VAZIA"}</td>
+                    <td className="border-b border-border p-2"><span className="sheet-occupancy" data-state={s.items.length ? "occupied" : "empty"}>{s.items.length ? "OK" : "VAZIA"}</span></td>
                     <td className="border-b border-border p-2">
                       <button
                         onClick={() => {
