@@ -865,3 +865,67 @@
     transform: none;
   }
 }
+
+
+/*
+ * Nesting — legibilidade visual refinada, sem qualquer alteração de layout.
+ * A estrutura original do ribbon, barras, inspetor e visualizadores é preservada.
+ * Escopo: somente cores semânticas, fundo, sombras e estados de foco/hover.
+ */
+.nesting-page [role="toolbar"][aria-label="Modo de visualização"] {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--color-card) 42%, transparent),
+    transparent
+  );
+  box-shadow: inset 0 -1px color-mix(in oklab, var(--color-primary) 17%, transparent);
+}
+.nesting-page [role="toolbar"][aria-label="Modo de visualização"] button:not(:disabled) {
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+.nesting-page [role="toolbar"][aria-label="Modo de visualização"] button:not(:disabled):hover {
+  box-shadow: 0 2px 8px -6px color-mix(in oklab, var(--color-foreground) 30%, transparent);
+}
+.nesting-page .technical-viewer__bar {
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--color-card) 34%, transparent),
+    transparent
+  );
+}
+.nesting-page .technical-viewer__bar .tech-label {
+  color: var(--color-card-foreground);
+  font-weight: 650;
+}
+.nesting-page .technical-viewer__bar .num {
+  color: color-mix(in oklab, var(--color-card-foreground) 76%, var(--color-muted-foreground));
+  font-weight: 600;
+}
+.nesting-page .technical-viewer__legend {
+  background-color: color-mix(in oklab, var(--color-card) 72%, var(--color-muted));
+  border-top-color: color-mix(in oklab, var(--color-primary) 19%, var(--color-border));
+}
+.nesting-page .technical-viewer__legend-item {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.nesting-page .technical-viewer__swatch {
+  box-shadow: 0 0 0 1px color-mix(in oklab, currentColor 22%, transparent);
+}
+.nesting-page .nesting-side > section {
+  border-color: color-mix(in oklab, var(--color-primary) 14%, var(--color-border));
+}
+.nesting-page .nesting-side h2 {
+  color: var(--color-card-foreground);
+}
+.nesting-page .nesting-side select {
+  box-shadow: inset 0 1px 2px color-mix(in oklab, var(--color-foreground) 6%, transparent);
+}
+.nesting-page .nesting-side select:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--color-primary) 38%, var(--color-border));
+}
+@media (prefers-reduced-motion: reduce) {
+  .nesting-page [role="toolbar"][aria-label="Modo de visualização"] button:not(:disabled) {
+    transition: none;
+  }
+}
