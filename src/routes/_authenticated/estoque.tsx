@@ -309,7 +309,7 @@ function EstoquePage() {
   }
 
   return (
-    <div>
+    <div className="offcut-stock-page">
       <PageHeader
         title="Estoque de sobras"
         description="Sobras cadastradas, reservas do nesting e baixas por bipagem na produção."
@@ -446,7 +446,7 @@ function EstoquePage() {
         </DialogContent>
       </Dialog>
 
-      <section className="panel mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
+      <section className="panel stock-filters mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
         <div>
           <Label htmlFor="es-mat">Material</Label>
           <Input id="es-mat" placeholder="Buscar material…" maxLength={200} value={q} onChange={(e) => setQ(e.target.value)} />
@@ -491,7 +491,7 @@ function EstoquePage() {
         </div>
       </section>
 
-      <p className="num mb-3 text-sm text-muted-foreground">
+      <p className="num stock-summary mb-3 text-sm text-muted-foreground">
         {sorted.length} sobra(s) · área listada {fmt(totalArea, 3)} m² · área disponível {fmt(availableArea, 3)} m²
       </p>
 
@@ -503,7 +503,7 @@ function EstoquePage() {
         <p className="panel p-4 text-sm text-muted-foreground">Nenhuma sobra corresponde aos filtros.</p>
       ) : (
         <div className="panel overflow-x-auto">
-          <table className="num w-full border-collapse text-sm">
+          <table className="offcut-stock-table num w-full border-collapse text-sm">
             <thead>
               <tr className="bg-secondary">
                 <Th label="Material" k="material" />
@@ -528,7 +528,7 @@ function EstoquePage() {
                   <td className="border-b border-border p-2">{fmt((r.width * r.height) / 1e6, 3)} m²</td>
                   <td className="border-b border-border p-2">{r.source === "auto" ? "Automática" : "Manual"}</td>
                   <td className="border-b border-border p-2">
-                    {r.consumed_at ? "Consumida" : r.reserved_project_id ? "Reservada" : "Disponível"}
+                    <span className="stock-state" data-state={r.consumed_at ? "consumed" : r.reserved_project_id ? "reserved" : "available"}>{r.consumed_at ? "Consumida" : r.reserved_project_id ? "Reservada" : "Disponível"}</span>
                   </td>
                   <td className="border-b border-border p-2">{new Date(r.created_at).toLocaleDateString("pt-BR")}</td>
                   <td className="border-b border-border p-2 max-w-64 truncate text-muted-foreground" title={r.notes ?? undefined}>
