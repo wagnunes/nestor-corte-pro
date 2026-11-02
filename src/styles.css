@@ -1057,3 +1057,78 @@
     transition: none;
   }
 }
+
+
+/*
+ * Etiquetas — refinamento da interface de configuração e da moldura da prévia.
+ * O SVG da etiqueta e o HTML/PDF de impressão NÃO recebem estes estilos.
+ * Preserva dimensões, espaçamentos, campos, códigos e posição dos elementos.
+ */
+.labels-page .labels-toolbar {
+  border-color: color-mix(in oklab, var(--color-primary) 15%, var(--color-border));
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--color-card) 80%, var(--color-muted)),
+    var(--color-card)
+  );
+}
+.labels-page .labels-count {
+  border-color: color-mix(in oklab, var(--color-primary) 32%, var(--color-border));
+  background-color: color-mix(in oklab, var(--color-primary) 8%, var(--color-card));
+  color: var(--color-card-foreground);
+  font-weight: 600;
+}
+.labels-page .labels-count .num {
+  color: var(--color-primary);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.labels-page .labels-toolbar :where(input:not([type="checkbox"]), select),
+.labels-page .labels-settings :where(input:not([type="checkbox"]):not([type="file"]), select) {
+  box-shadow: inset 0 1px 2px color-mix(in oklab, var(--color-foreground) 5%, transparent);
+}
+.labels-page .labels-toolbar :where(input, select):hover:not(:disabled),
+.labels-page .labels-settings :where(input, select):hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--color-primary) 36%, var(--color-border));
+}
+.labels-page .labels-settings {
+  border-color: color-mix(in oklab, var(--color-primary) 16%, var(--color-border));
+}
+.labels-page .labels-settings > div:first-child {
+  box-shadow: inset 0 -1px color-mix(in oklab, var(--color-primary) 15%, var(--color-border));
+}
+.labels-page .labels-settings .tech-label,
+.labels-page .labels-preview-heading {
+  color: color-mix(in oklab, var(--color-card-foreground) 87%, var(--color-muted-foreground));
+  font-weight: 700;
+  letter-spacing: 0.055em;
+}
+.labels-page .labels-settings fieldset {
+  border-top-color: color-mix(in oklab, var(--color-primary) 18%, var(--color-border));
+}
+.labels-page .labels-settings input[type="checkbox"] {
+  accent-color: var(--color-primary);
+}
+.labels-page .labels-preview-heading {
+  box-shadow: inset 0 -1px color-mix(in oklab, var(--color-primary) 19%, var(--color-border));
+}
+.labels-page .labels-preview-card {
+  border-color: color-mix(in oklab, var(--color-primary) 19%, var(--color-border));
+  background: var(--color-card);
+  box-shadow: 0 3px 14px -10px color-mix(in oklab, var(--color-foreground) 28%, transparent);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.labels-page .labels-preview-card:hover {
+  border-color: color-mix(in oklab, var(--color-primary) 40%, var(--color-border));
+  box-shadow: 0 5px 17px -10px color-mix(in oklab, var(--color-foreground) 32%, transparent);
+}
+/* Preserve the actual label's generated SVG: no font, color or scale overrides. */
+.labels-page :where(button, input, select, a):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .labels-page .labels-preview-card {
+    transition: none;
+  }
+}
