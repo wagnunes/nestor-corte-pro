@@ -1132,3 +1132,96 @@
     transition: none;
   }
 }
+
+
+/*
+ * Chapas e Estoque de Sobras — acabamento visual, sem alterar disposição,
+ * dados, medidas, ordem, filtros, reservas ou operações de fabricação.
+ * Todos os estados continuam identificados também por texto.
+ */
+.sheets-page .sheet-metrics-table,
+.offcut-stock-page .offcut-stock-table {
+  font-variant-numeric: tabular-nums;
+}
+.sheets-page .sheet-metrics-table thead,
+.offcut-stock-page .offcut-stock-table thead {
+  box-shadow: inset 0 -2px color-mix(in oklab, var(--color-primary) 23%, var(--color-border));
+}
+.sheets-page .sheet-metrics-table thead th,
+.offcut-stock-page .offcut-stock-table thead th {
+  color: color-mix(in oklab, var(--color-card-foreground) 85%, var(--color-muted-foreground));
+  font-weight: 700;
+}
+.sheets-page .sheet-metrics-table tbody tr,
+.offcut-stock-page .offcut-stock-table tbody tr {
+  transition: background-color 140ms ease;
+}
+.sheets-page .sheet-metrics-table tbody tr:hover,
+.offcut-stock-page .offcut-stock-table tbody tr:hover {
+  background: color-mix(in oklab, var(--color-primary) 6%, var(--color-card));
+}
+.sheets-page .sheet-metrics-table tbody td:first-child,
+.offcut-stock-page .offcut-stock-table tbody td:first-child {
+  color: var(--color-card-foreground);
+  font-weight: 650;
+}
+.sheets-page .sheet-metrics-table tbody td:nth-child(2),
+.sheets-page .sheet-metrics-table tbody td:nth-child(3),
+.offcut-stock-page .offcut-stock-table tbody td:nth-child(2),
+.offcut-stock-page .offcut-stock-table tbody td:nth-child(3),
+.offcut-stock-page .offcut-stock-table tbody td:nth-child(4) {
+  color: color-mix(in oklab, var(--color-foreground) 87%, var(--color-muted-foreground));
+}
+.sheets-page .sheet-occupancy,
+.offcut-stock-page .stock-state {
+  display: inline-block;
+  border-radius: 0.35rem;
+  border: 1px solid var(--color-border);
+  padding: 0.125rem 0.35rem;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sheets-page .sheet-occupancy[data-state="occupied"],
+.offcut-stock-page .stock-state[data-state="available"] {
+  border-color: color-mix(in oklab, var(--color-success) 36%, var(--color-border));
+  background-color: color-mix(in oklab, var(--color-success) 9%, var(--color-card));
+  color: var(--color-success);
+}
+.sheets-page .sheet-occupancy[data-state="empty"],
+.offcut-stock-page .stock-state[data-state="reserved"] {
+  border-color: color-mix(in oklab, var(--color-warning) 43%, var(--color-border));
+  background-color: color-mix(in oklab, var(--color-warning) 10%, var(--color-card));
+  color: var(--color-warning);
+}
+.offcut-stock-page .stock-state[data-state="consumed"] {
+  border-color: var(--color-border);
+  background-color: var(--color-secondary);
+  color: var(--color-muted-foreground);
+}
+.offcut-stock-page .stock-filters {
+  border-color: color-mix(in oklab, var(--color-primary) 18%, var(--color-border));
+}
+.offcut-stock-page .stock-filters :where(input, select):hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--color-primary) 40%, var(--color-border));
+}
+.offcut-stock-page .stock-summary {
+  color: color-mix(in oklab, var(--color-card-foreground) 82%, var(--color-muted-foreground));
+  font-weight: 550;
+}
+.sheets-page .sheet-metrics-table button:hover,
+.offcut-stock-page .offcut-stock-table button:hover {
+  border-color: color-mix(in oklab, var(--color-primary) 40%, var(--color-border));
+}
+.sheets-page :where(button, a):focus-visible,
+.offcut-stock-page :where(button, a, input, select):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheets-page .sheet-metrics-table tbody tr,
+  .offcut-stock-page .offcut-stock-table tbody tr {
+    transition: none;
+  }
+}
