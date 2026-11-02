@@ -929,3 +929,66 @@
     transition: none;
   }
 }
+
+
+/*
+ * Editor de peças — refinamento de leitura técnica, exclusivamente visual.
+ * Mantém layout original, medidas do SVG, cores de operação e ações intactas.
+ */
+.piece-editor-page .technical-viewer__bar {
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--color-card) 36%, transparent),
+    transparent
+  );
+}
+.piece-editor-page .technical-viewer__bar .num {
+  color: color-mix(in oklab, var(--color-card-foreground) 84%, var(--color-muted-foreground));
+  font-weight: 600;
+}
+.piece-editor-page .piece-viewer__frame {
+  border-color: color-mix(in oklab, var(--color-primary) 22%, var(--color-border));
+  box-shadow: inset 0 2px 9px -8px color-mix(in oklab, var(--color-foreground) 38%, transparent);
+}
+.piece-editor-page .technical-viewer__legend {
+  background-color: color-mix(in oklab, var(--color-card) 72%, var(--color-muted));
+  border-top-color: color-mix(in oklab, var(--color-primary) 20%, var(--color-border));
+}
+.piece-editor-page .technical-viewer__legend-item {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.piece-editor-page .piece-editor-sidebar .panel {
+  border-color: color-mix(in oklab, var(--color-primary) 14%, var(--color-border));
+}
+.piece-editor-page .piece-editor-sidebar .panel > .space-y-2 > div:has(button[aria-label^="Destacar operação"]) {
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.piece-editor-page .piece-editor-sidebar .panel > .space-y-2 > div:has(button[aria-label^="Destacar operação"]):hover {
+  border-color: color-mix(in oklab, var(--color-info) 36%, var(--color-border));
+}
+.piece-editor-page .piece-editor-sidebar [data-active-operation] {
+  box-shadow:
+    inset 3px 0 var(--color-info),
+    0 2px 9px -7px color-mix(in oklab, var(--color-info) 45%, transparent);
+}
+.piece-editor-page .piece-editor-sidebar [data-active-operation] button[aria-pressed="true"] {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--color-info) 62%, transparent);
+  text-underline-offset: 3px;
+}
+.piece-editor-page .technical-viewer svg [data-selected-operation] {
+  filter: drop-shadow(0 0 1.25px color-mix(in oklab, var(--color-info) 38%, transparent));
+}
+.piece-editor-page .piece-editor-sidebar :where(input:not([type="checkbox"]):not([type="radio"]), select):hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--color-primary) 36%, var(--color-border));
+}
+.piece-editor-page :where(button, a):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .piece-editor-page .piece-editor-sidebar .panel > .space-y-2 > div:has(button[aria-label^="Destacar operação"]) {
+    transition: none;
+  }
+}
