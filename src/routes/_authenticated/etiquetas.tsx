@@ -283,7 +283,7 @@ function EtiquetasPage() {
 
   if (!pieces.length) {
     return (
-      <div>
+      <div className="labels-page">
         <PageHeader title="Etiquetas" description="Gerador de etiquetas de produção por peça." />
         <p className="panel p-4 text-sm text-muted-foreground">
           Importe ou cadastre peças para gerar as etiquetas de produção.
@@ -293,7 +293,7 @@ function EtiquetasPage() {
   }
 
   return (
-    <div>
+    <div className="labels-page">
       <PageHeader
         title="Etiquetas de produção"
         actions={
@@ -314,8 +314,8 @@ function EtiquetasPage() {
         }
       />
 
-      <div className="panel mb-4 flex flex-wrap items-center gap-4 p-3 text-sm">
-        <span className="inline-flex items-center gap-2 rounded border border-border bg-card px-2 py-1">
+      <div className="panel labels-toolbar mb-4 flex flex-wrap items-center gap-4 p-3 text-sm">
+        <span className="labels-count inline-flex items-center gap-2 rounded border border-border bg-card px-2 py-1">
           <Tags className="size-4 text-muted-foreground" />
           <span className="num">{filtered.length}</span> etiquetas
         </span>
@@ -365,7 +365,7 @@ function EtiquetasPage() {
         {!nesting && <span className="text-xs text-warning">Sem nesting — chapa de origem indefinida.</span>}
       </div>
 
-      <div className="panel mb-4 p-3 text-sm">
+      <div className="panel labels-settings mb-4 p-3 text-sm">
         <div className="flex items-center justify-between gap-2">
           <h2 className="tech-label">Configuração da etiqueta</h2>
           <Button
@@ -603,12 +603,12 @@ function EtiquetasPage() {
       </div>
 
 
-      <h2 className="tech-label mb-3">Prévia antes da impressão · {filtered.length} etiquetas</h2>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <h2 className="tech-label labels-preview-heading mb-3">Prévia antes da impressão · {filtered.length} etiquetas</h2>
+      <div className="labels-preview-grid grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {filtered.slice(0, 60).map((l) => (
           <div
             key={l.key}
-            className="technical-print-preview [&_svg]:block [&_svg]:w-full"
+            className="technical-print-preview labels-preview-card [&_svg]:block [&_svg]:w-full"
             dangerouslySetInnerHTML={{ __html: labelSvg(l, options) }}
           />
         ))}
