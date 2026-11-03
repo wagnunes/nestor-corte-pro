@@ -1,12 +1,12 @@
 import { autoToolForLayer, layerHoleDiameter, hole35Candidates, resolveHole35Tool } from "@/lib/cnc/cnc/tool-manager";
 import { createFileRoute } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, Printer, Ruler, Save, Settings2, TextCursorInput, Trash2, TrendingUp, Upload, Wrench } from "lucide-react";
-import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildFormat4ProfitH100, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
@@ -102,6 +102,7 @@ function CncPage() {
   const cnc = cncSettingsOf(project.settings);
   // Decisões apenas da exportação atual, NÃO alteram dados nem a produção.
   const [f4gFaceDecisions,setF4gFaceDecisions] = useState<F4gFaceDecisions>({});
+  const [f4gDialogOpen, setF4gDialogOpen] = useState(false);
   const f4gUnknownFaces=useMemo(()=>f4gUnknownFaceCandidates(pieces),[pieces]);
   const f4gFaceStats=useMemo(()=>f4gFaceReviewStats(pieces,f4gFaceDecisions),
     [pieces,f4gFaceDecisions]);
@@ -396,12 +397,34 @@ function CncPage() {
     toast.success(`Perfil "${activeProfile.name}" salvo.`);
   };
 
+  // O F4G é independente da exportação TAP. Mantemos o mesmo acesso mesmo
+  // antes do nesting e oferecemos a revisão técnica apenas sob demanda.
+  const f4gToolbarButton = (
+    <button type="button" disabled={!pieces.length}
+      onClick={() => setF4gDialogOpen(true)}
+      aria-haspopup="dialog" aria-label="Baixar F4G (ZIP) e revisar dados de fabricação"
+      title="Baixar F4G (ZIP piloto) — revisar faces, brocas e canais"
+      className="flex h-8 shrink-0 items-center gap-1.5 rounded border border-border bg-card px-3 text-sm font-medium hover:bg-secondary disabled:opacity-40">
+      <Download className="size-4" /> Baixar F4G (ZIP)
+    </button>
+  );
+
   return (
     <div className="cnc-page sheet-workspace-page flex min-h-0 flex-col">
-      <PageHeader title="Exportar para CNC" />
-      <section className="panel mb-4 space-y-2 p-4">
-        <h2 className="font-semibold">F4Integrate → FORMAT-4 profit H100 — F4G (piloto)</h2>
-        <p className="text-sm text-muted-foreground">Exportação experimental por peça destinada à importação no F4Integrate/F4Create. O ZIP inclui a planilha XLSX Felder vinculada por ProgramName, o manifesto de bloqueios e a verificação documental das brocas/UL/Z0. Confirmar ferramentas, origem, parâmetros W, profundidades, trajetórias e simulação antes da máquina.</p>
+      <h1 className="sr-only">Exportar para CNC</h1>
+      {/* A revisão técnica permanece acessível, mas não ocupa altura da simulação. */}
+      <Dialog open={f4gDialogOpen} onOpenChange={setF4gDialogOpen}>
+        <DialogContent className="flex max-h-[88dvh] w-[min(96vw,960px)] max-w-[960px] flex-col gap-0 overflow-hidden p-0">
+          <DialogHeader className="shrink-0 border-b border-border px-4 py-4 pr-12 sm:px-5">
+            <DialogTitle>F4Integrate → FORMAT-4 profit H100 — F4G (piloto)</DialogTitle>
+            <DialogDescription className="pt-1 text-left">
+              Exportação experimental por peça destinada ao F4Integrate/F4Create. O ZIP contém
+              a planilha XLSX Felder vinculada por ProgramName, o manifesto de bloqueios e os diagnósticos
+              das brocas/UL/Z0. Confira ferramentas, origem, parâmetros W, profundidades e simulação
+              antes de executar na máquina.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3 sm:px-5">
         <details className="rounded border border-border bg-card px-3 py-2 text-sm">
           <summary className="cursor-pointer font-medium">Conferência de faces dos furos ({f4gFaceStats.pending} pendentes / {f4gFaceStats.total} desconhecidas)</summary>
           <p className="my-2 text-xs text-muted-foreground">A face não é deduzida pelo Nestor. Selecione TOP ou BOTTOM SOMENTE após conferir o desenho e a orientação física. A escolha é individual, temporária e não altera o projeto. Furos BOTTOM permanecem bloqueados no F4G piloto.</p>
@@ -490,6 +513,9 @@ function CncPage() {
               downloadBlob(rows.join("\r\n"),"F4INTEGRATE_TRIAGEM_CANAIS.csv","text/csv;charset=utf-8");
             }}>Baixar triagem de canais (CSV)</Button>
         </details>
+          </div>
+          <DialogFooter className="shrink-0 gap-2 border-t border-border bg-card px-4 py-3 sm:px-5">
+            <Button variant="outline" type="button" onClick={() => setF4gDialogOpen(false)}>Cancelar</Button>
         <Button variant="outline" disabled={!pieces.length} onClick={async()=>{
           if(f4gFaceStats.top>0 &&
             !window.confirm(`Confirma que conferiu fisicamente a face SUPERIOR de ${f4gFaceStats.top} furo(s)? As decisões valem apenas para este ZIP piloto, que exige simulação no F4Integrate.`)) return;
@@ -502,9 +528,11 @@ function CncPage() {
             else toast.success(`${result.programs.length} F4G piloto gerados. Simule antes de usar.`);
           }catch(error){toast.error(error instanceof Error?error.message:"Falha na exportação F4G.");}
         }}>
-          <Download className="size-4"/> Baixar F4G + planilha XLSX Felder (ZIP piloto)
+          <Download className="size-4"/> Gerar e baixar F4G (ZIP piloto)
         </Button>
-      </section>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <div className="flex items-center gap-1 border-b border-border px-1" role="tablist" aria-label="Guias da tela CNC">
         {([
           ["simulacao", "Simulação e exportação"],
@@ -1052,7 +1080,10 @@ function CncPage() {
       )}
 
       {tab === "simulacao" && (!nesting || !r ? (
-        <p className="technical-viewer flex min-h-0 items-center justify-center p-6 text-sm text-muted-foreground">Execute o nesting para gerar os arquivos .TAP.</p>
+        <div className="technical-viewer flex min-h-0 flex-1 flex-col">
+          <div className="flex justify-end border-b border-border bg-card px-4 py-2">{f4gToolbarButton}</div>
+          <p className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground">Execute o nesting para gerar os arquivos .TAP.</p>
+        </div>
       ) : (
         <section className="cnc-console flex min-h-0 min-w-0 flex-col overflow-hidden border border-border bg-card" aria-label="Visualização CNC">
           {nestingStale && (
@@ -1075,6 +1106,7 @@ function CncPage() {
                 <option key={i} value={i}>{x.filename.replace(".tap", "")} {x.text ? "✓" : "✗"}</option>
               ))}
               </select>
+              {f4gToolbarButton}
               <button type="button" disabled={!r.text || !manufacturingGate.canExport} onClick={() => { if (!r.text || !manufacturingGate.canExport) return; downloadBlob(r.text, r.filename); toast.success(`${r.filename} exportado`); }} className="flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40">
               <Download className="size-4" /> EXPORTAR TAP
               </button>
