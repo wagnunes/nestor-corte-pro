@@ -83,7 +83,7 @@ function RelatoriosPage() {
   };
 
   return (
-    <div>
+    <div className="reports-page">
       <PageHeader
         title="Relatórios e exportação"
         description="DXF em escala 1:1, unidade mm, geometria nominal por layer — sem toolpath, pronto para importação no Vectric Aspire."
@@ -152,7 +152,7 @@ function RelatoriosPage() {
         </p>
       )}
 
-      <section className="panel mb-4 overflow-hidden" aria-labelledby="dxf-depth-preview-title">
+      <section className="panel reports-depth-preview mb-4 overflow-hidden" aria-labelledby="dxf-depth-preview-title">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
           <div>
             <h2 id="dxf-depth-preview-title" className="flex items-center gap-2 text-sm font-semibold">
@@ -163,7 +163,7 @@ function RelatoriosPage() {
             </p>
           </div>
           {depthPreview && (
-            <span className="num text-xs text-muted-foreground">{depthPreview.totalEntities} entidades</span>
+            <span className="num reports-entity-count text-xs text-muted-foreground">{depthPreview.totalEntities} entidades</span>
           )}
         </div>
 
@@ -213,7 +213,7 @@ function RelatoriosPage() {
                   <AlertTriangle className="size-4" /> Operações sem profundidade definida
                 </h3>
                 <div className="mt-2 overflow-x-auto">
-                  <table className="w-full min-w-[620px] text-left text-xs">
+                  <table className="reports-missing-depth-table w-full min-w-[620px] text-left text-xs">
                     <thead className="text-muted-foreground">
                       <tr>
                         <th className="pb-2 pr-4 font-medium">Peça</th>
@@ -240,7 +240,7 @@ function RelatoriosPage() {
             )}
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px] text-left text-xs">
+              <table className="reports-depth-table w-full min-w-[620px] text-left text-xs">
                 <thead className="bg-secondary/40 text-muted-foreground">
                   <tr>
                     <th className="px-4 py-2 font-medium">Camada</th>
@@ -273,7 +273,7 @@ function RelatoriosPage() {
         )}
       </section>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="reports-export-grid grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Card
           title="DXF — plano completo"
           desc="Todas as chapas em um único arquivo, escala 1:1, layers padronizadas."
@@ -334,7 +334,7 @@ function RelatoriosPage() {
         />
       </div>
 
-      <section className="panel mt-4 p-4">
+      <section className="panel reports-compatibility mt-4 p-4">
         <h2 className="tech-label mb-2">Compatibilidade Vectric Aspire</h2>
         <p className="num text-xs text-muted-foreground">
           DXF → Vectric Aspire → Importação → Seleção das geometrias → Toolpath → Simulação → CNC
@@ -369,7 +369,7 @@ function Card({
     <button
       onClick={onClick}
       disabled={busy}
-      className="panel flex flex-col items-start gap-1 p-4 text-left transition-colors hover:border-primary/60 disabled:opacity-60"
+      className="panel reports-export-card flex flex-col items-start gap-1 p-4 text-left transition-colors hover:border-primary/60 disabled:opacity-60"
     >
       <span className="flex items-center gap-2 text-sm font-medium">
         {icon} {title}
