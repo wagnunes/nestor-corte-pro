@@ -40,7 +40,7 @@ function Empresa() {
   const n = (v: string) => (v.trim() ? v.trim() : null);
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="company-page max-w-3xl space-y-4">
       <PageHeader title="Minha empresa" />
       <section className="grid gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-2">
         {(["name", "document", "email", "phone"] as const).map((k) => (
