@@ -211,7 +211,7 @@ function NestorProducaoPage() {
     } catch(e) { setError(e instanceof Error ? e.message : "Falha ao cadastrar estação."); }
     finally { setBusy(false); }
   };
-  return <div className="space-y-4">
+  return <div className="production-page space-y-4">
     <PageHeader title="Nestor Produção · Fase 1" description="Cadastre lotes com identificadores individuais, separados do projeto editável e das operações CNC."
       actions={<Button variant="outline" asChild><Link to="/producao">Baixa de sobras</Link></Button>} />
     {error && <p role="alert" className="rounded border border-destructive p-3 text-sm text-destructive">{error}</p>}
