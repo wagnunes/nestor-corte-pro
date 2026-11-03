@@ -114,3 +114,83 @@ describe("fitas de borda da planilha", () => {
     expect(p.edgeTapes?.top).toBe("FITA BRANCO15 0,45");
   });
 });
+
+
+describe("correção auditável de fita na lateral esquerda 1198750 (referência 222042)", () => {
+  const sourceName = "1198750-Lateral Esq F0.45D0.45T0.45";
+  const correctedName = "1198750-Lateral Esq F0.45E0.45T0.45";
+  const pieceFor = (program: string) => parseF4g(
+    "[header]\\nl=416\\nh=425\\nt=15\\n[/header]".replace(/\\\\n/g, "\\n"),
+    program,
+  ).piece;
+  const rowFor = (program: string, name = sourceName) => ({
+    program, material: "BRANCO15", quantity: 1, length: 416, width: 425,
+    angle: 2, mirror: 0,
+    labels: { peca: name, obs: "Lam 2C 1L c/ furos", dimensao: "416x425x15", chapa: "BRANCO15.5mm" },
+  });
+
+  it.each(["222042.f4g", "222079.f4g", "999888.f4g"])(
+    "corrige %s e os futuros projetos com a mesma peça, mantendo geometria e IDs",
+    (program) => {
+      const row = rowFor(program);
+      const before = JSON.stringify(row);
+      const raw = pieceFor(program);
+      const warnings: string[] = [];
+      const result = mergeF4gWithSheet(raw, row, warnings);
+      expect(result.edgeBanding).toEqual({ top: true, bottom: true, left: true, right: false });
+      expect(result.edgeTapes?.left).toBe("FITA BRANCO15 0,45");
+      expect(result.edgeTapes?.right).toBeNull();
+      expect(result.name).toBe(correctedName);
+      expect(result.felderSheetLabels?.peca).toBe(correctedName);
+      expect(result.code).toBe(raw.code);
+      expect(result.width).toBe(raw.width);
+      expect(result.height).toBe(raw.height);
+      expect(result.operations).toEqual(raw.operations);
+      expect(JSON.stringify(row)).toBe(before); // arquivo original permanece auditável
+      expect(warnings.some((message) => message.includes("corrigida de D0.45") && message.includes(program))).toBe(true);
+      expect(warnings.some((message) => message.includes("fitas do nome"))).toBe(false);
+    },
+  );
+
+  it("não aplica a correção duas vezes na planilha já corrigida", () => {
+    const warnings: string[] = [];
+    const result = mergeF4gWithSheet(pieceFor("222042.f4g"), rowFor("222042.f4g", correctedName), warnings);
+    expect(result.edgeBanding).toEqual({ top: true, bottom: true, left: true, right: false });
+    expect(result.name).toBe(correctedName);
+    expect(warnings.some((message) => message.includes("corrigida de D0.45"))).toBe(false);
+  });
+
+  it("não inverte fitas de outras peças, mesmo que tragam o código D0.45", () => {
+    const cases = [
+      { name: "999999-Lateral Esq F0.45D0.45T0.45" },
+      { name: "1198750-Lateral Dir F0.45D0.45T0.45" },
+      { name: "1198750-Lateral Esq F0.45E0.45D0.45T0.45" },
+    ];
+    for (const { name } of cases) {
+      const warnings: string[] = [];
+      const result = mergeF4gWithSheet(pieceFor("888888.f4g"), rowFor("888888.f4g", name), warnings);
+      expect(result.edgeBanding.right).toBe(true);
+      expect(result.name).toBe(name);
+      expect(warnings.some((message) => message.includes("corrigida de D0.45"))).toBe(false);
+    }
+  });
+
+  it("não corrige quando a orientação, medidas ou espessura não são as validadas", () => {
+    const base = rowFor("123456.f4g");
+    const cases = [
+      { ...base, angle: 1 },
+      { ...base, mirror: 1 },
+      { ...base, width: 450 },
+      { ...base, length: 400 },
+    ];
+    for (const row of cases) {
+      const warnings: string[] = [];
+      const result = mergeF4gWithSheet(pieceFor(row.program), row, warnings);
+      expect(result.name).toBe(sourceName);
+      expect(warnings.some((message) => message.includes("corrigida de D0.45"))).toBe(false);
+    }
+    const differentThickness = { ...pieceFor("123456.f4g"), thickness: 18 };
+    const warnings: string[] = [];
+    expect(mergeF4gWithSheet(differentThickness, base, warnings).name).toBe(sourceName);
+  });
+});
