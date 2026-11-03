@@ -120,7 +120,7 @@ describe("correção auditável de fita na lateral esquerda 1198750 (referência
   const sourceName = "1198750-Lateral Esq F0.45D0.45T0.45";
   const correctedName = "1198750-Lateral Esq F0.45E0.45T0.45";
   const pieceFor = (program: string) => parseF4g(
-    "[header]\\nl=416\\nh=425\\nt=15\\n[/header]".replace(/\\\\n/g, "\\n"),
+    "[header]\nl=416\nh=425\nt=15\n[/header]",
     program,
   ).piece;
   const rowFor = (program: string, name = sourceName) => ({
