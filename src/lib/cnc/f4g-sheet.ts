@@ -156,6 +156,37 @@ export function edgesFromObs(obs: string | null): Set<Edge> | null {
   return out;
 }
 
+/**
+ * Correção de origem confirmada na planilha "578139-Erivelto mesa noite2":
+ * a lateral esquerda 1198750 de 416×425×15 mm, Angle=2/Mirror=0,
+ * foi validada fisicamente com F/T/E (e não F/T/D).
+ *
+ * O código D continua significando DIREITA em todo o importador.
+ * Só esta combinação identificável pode ser normalizada automaticamente.
+ * Preserva os dados originais no arquivo importado e emite um aviso auditável.
+ */
+function verifiedLateralLeftLabels(
+  piece: Piece,
+  row: F4gSheetRow,
+  warnings: string[],
+): Record<string, string | null> {
+  const labels = row.labels;
+  const name = labels["peca"];
+  if (!name ||
+      !/^\s*1198750\s*-\s*Lateral\s+Esq\b/i.test(name) ||
+      !/\bF0[.,]45D0[.,]45T0[.,]45\s*$/i.test(name) ||
+      row.angle !== 2 || row.mirror !== 0 ||
+      piece.width === null || Math.abs(piece.width - 416) > 0.05 ||
+      piece.height === null || Math.abs(piece.height - 425) > 0.05 ||
+      piece.thickness === null || Math.abs(piece.thickness - 15) > 0.05 ||
+      row.length === null || Math.abs(row.length - 416) > 0.05 ||
+      row.width === null || Math.abs(row.width - 425) > 0.05) return labels;
+
+  const correctedName = name.replace(/D(?=0[.,]45T0[.,]45\s*$)/i, "E");
+  warnings.push(`${row.program}: fita lateral corrigida de D0.45 (direita) para E0.45 (esquerda) no modelo 1198750-Lateral Esq, conforme referência validada da peça 222042. Confirme a orientação física antes da produção.`);
+  return { ...labels, peca: correctedName };
+}
+
 /** Espessura no campo chapa: "BRANCO15.5mm" → 15,5; "MDF 18mm" → 18. */
 export function thicknessFromChapa(chapa: string | null): number | null {
   const m = chapa?.match(/(\d+(?:[.,]\d+)?)\s*mm/i);
@@ -176,7 +207,7 @@ export function mergeF4gWithSheet(piece: Piece, row: F4gSheetRow, warnings: stri
   if (!near(row.length, piece.width) || !near(row.width, piece.height)) {
     warnings.push(`${row.program}: medidas da planilha (${row.length}×${row.width}) diferem do .f4g (${piece.width}×${piece.height}); mantida a do .f4g.`);
   }
-  const L = row.labels;
+  const L = verifiedLateralLeftLabels(piece, row, warnings);
   const dims = dimsFromLabel(L["dimensao"] ?? null);
   if (L["dimensao"] && !dims) warnings.push(`${row.program}: dimensão da etiqueta inválida; mantida a geometria do .f4g.`);
   if (row.length === null || row.width === null || row.length <= 0 || row.width <= 0) warnings.push(`${row.program}: medidas ausentes ou inválidas na planilha; mantida a geometria do .f4g.`);
@@ -238,7 +269,7 @@ export function mergeF4gWithSheet(piece: Piece, row: F4gSheetRow, warnings: stri
     module: L["mod"] ? { number: L["mod"], description: null } : piece.module ?? null,
     felderLabelProject: L["projeto"]?.trim() || null,
     felderSheetAngle: row.angle ?? null,
-    felderSheetLabels: { ...row.labels },
+    felderSheetLabels: { ...L },
     edgeBanding: has || byObs !== null
       ? { top: !!tapes.top, bottom: !!tapes.bottom, left: !!tapes.left, right: !!tapes.right }
       : piece.edgeBanding,
