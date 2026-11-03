@@ -61,7 +61,7 @@ function ProducaoPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="offcut-scanner-page space-y-4">
       <PageHeader title="Produção · Baixa de sobras"
         description="Bipe a etiqueta com ID único para dar baixa automaticamente na sobra já reservada pelo nesting salvo."
         actions={<Button asChild size="sm" variant="outline"><Link to="/estoque">Consultar estoque</Link></Button>} />
