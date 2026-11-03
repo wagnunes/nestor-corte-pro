@@ -117,7 +117,7 @@ function DxfPage() {
   }, [measure]);
 
   return (
-    <div className="sheet-workspace-page flex min-h-0 flex-col">
+    <div className="sheet-workspace-page dxf-page flex min-h-0 flex-col">
       <PageHeader title="Visualizador DXF" />
       <div className="sheet-workspace grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(220px,250px)_minmax(0,1fr)_minmax(280px,320px)]">
         <aside className="sheet-workspace-side min-w-0 space-y-3 overflow-y-auto pr-1" aria-label="Informações das chapas">

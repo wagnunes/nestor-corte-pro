@@ -29,7 +29,7 @@ function ConfiguracoesPage() {
   const patch = (p: Partial<typeof s>) => setProject({ ...project, settings: { ...s, ...p } });
 
   return (
-    <div>
+    <div className="settings-page">
       <PageHeader
         title="Configurações CNC"
         description="Precisão interna total: coordenadas nunca são arredondadas durante os cálculos, apenas na apresentação."

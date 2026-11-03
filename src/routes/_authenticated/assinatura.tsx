@@ -32,7 +32,7 @@ function Assinatura() {
   const features = (plan?.features ?? {}) as Record<string, boolean>;
   const isAdmin = data.role === "admin";
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="subscription-page max-w-3xl space-y-4">
       <PageHeader title="Minha assinatura" actions={isAdmin && <><Button onClick={soon}>Fazer upgrade</Button><Button variant="outline" onClick={soon}>Alterar plano</Button><Button variant="outline" onClick={soon}>Cancelar assinatura</Button></>} />
       <section className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-card p-4 text-sm sm:grid-cols-3">
         <Info k="Plano atual" v={plan?.name ?? "NÃO INFORMADO"} />

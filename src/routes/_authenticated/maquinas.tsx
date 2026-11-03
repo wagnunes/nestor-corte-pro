@@ -124,7 +124,7 @@ function MaquinasPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="machines-page space-y-4">
       <PageHeader title="Marcas e perfis de máquina" description="Perfis permanentes ficam disponíveis mesmo sem configuração salva." />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_1fr]">
         <div className="space-y-3 rounded border border-border bg-card p-4">

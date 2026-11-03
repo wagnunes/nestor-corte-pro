@@ -73,7 +73,7 @@ function PenPage() {
   };
 
   return (
-    <div className="sheet-workspace-page flex min-h-0 flex-col">
+    <div className="sheet-workspace-page pen-marking-page flex min-h-0 flex-col">
       <PageHeader title="Marcação com caneta" />
       <div className="mb-3 flex items-center gap-2 rounded border border-warning/50 bg-warning/10 px-3 py-2 text-sm">
         <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />

@@ -188,7 +188,7 @@ function Ambiente3DPage() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-3">
+    <div className="environment-page flex h-full flex-col gap-3">
       <PageHeader
         title="Ambiente 3D"
         description={scene ? `${scene.name} · ${parts.length - walls.length} peças · ${walls.length ? `${walls.length} parede(s) · ` : ""}${modules.length} módulo(s)` : "Importe um arquivo .promob"}

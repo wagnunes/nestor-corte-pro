@@ -103,7 +103,7 @@ function OrcamentoPage() {
 
 
   return (
-    <div>
+    <div className="budget-page">
       <PageHeader
         title="Orçamento"
         description="Precificação por medida real: corte pelo perímetro da peça, fita pelas bordas marcadas, furos por unidade e rasgos pelo comprimento usinado."

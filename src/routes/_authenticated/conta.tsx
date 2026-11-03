@@ -23,7 +23,7 @@ function Conta() {
   useEffect(() => setName(data?.profile?.name ?? ""), [data?.profile?.name]);
   if (!data) return <p className="text-sm text-muted-foreground">Carregando…</p>;
   return (
-    <div className="max-w-md space-y-4">
+    <div className="account-page max-w-md space-y-4">
       <PageHeader title="Minha conta" />
       <div className="space-y-3 rounded-lg border border-border bg-card p-4 text-sm">
         <div><Label>Nome</Label><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /></div>
