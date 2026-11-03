@@ -7,7 +7,6 @@ import { Link } from "@tanstack/react-router";
 import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, Printer, Ruler, Save, Settings2, TextCursorInput, Trash2, TrendingUp, Upload, Wrench } from "lucide-react";
-import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildFormat4ProfitH100, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
