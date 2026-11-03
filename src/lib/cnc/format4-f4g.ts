@@ -4,6 +4,7 @@
  * Fail closed: operações sem mapeamento validado nunca são descartadas.
  */
 import JSZip from "jszip";
+import { validateFormat4Export } from "./format4-validator";
 import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-proof";
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
 import type { Piece, Project } from "./types";
@@ -178,6 +179,13 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
 }
 
 export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
+  // Confere nomes, dimensões e etiquetas antes de permitir um pacote
+  // inconsistente. Não muda nem reinterpreta os comandos F4G.
+  const integrity = validateFormat4Export(result);
+  if (integrity.hasBlockingErrors) {
+    const first = integrity.issues.find(issue => issue.severity === "ERROR");
+    throw new Error(`Pacote F4G/XLSX inconsistente (${first?.code ?? "VALIDACAO"}): ${first?.message ?? "verifique os dados"}.`);
+  }
   const zip = new JSZip();
   for (const p of result.programs) zip.file("F4G/" + p.filename, p.text);
   // Planilha é parte essencial do lote F4Integrate: mesma pasta dos F4G.
@@ -201,6 +209,11 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       f.severity,f.code,f.referenceToolIds.join(","),f.observedSlots.join(","),f.message,
     ].map(csv).join(";")),
   ].join("\r\n"));
+  zip.file("VALIDACAO_F4INTEGRATE.csv", [
+    "severidade;codigo;arquivo;mensagem",
+    ...integrity.issues.map(issue =>
+      [issue.severity, issue.code, issue.filename, issue.message].map(csv).join(";")),
+  ].join("\r\n"));
   zip.file("F4G_MANIFESTO.csv", [
     "status;arquivo;aviso_ou_motivo",
     ...result.programs.flatMap(p => p.warnings.map(w => ["GERADO", p.filename, w].map(csv).join(";"))),
@@ -213,6 +226,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "template TemplateDivinize, perfil, coordenadas, profundidades e colisões.",
     "A verificação documental de brocas não equivale a ferramenta montada nem Z0 homologado.",
     "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
+    "Veja VALIDACAO_F4INTEGRATE.csv para a integridade estrutural F4G/XLSX, sem equivalência a homologação da máquina.",
     "Peças bloqueadas são omitidas e listadas abaixo.",
     ...result.blocked.map(b => `${b.code}: ${b.reason}`),
   ].join("\r\n"));
