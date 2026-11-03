@@ -189,7 +189,7 @@ function TexturasPage() {
   const selectCls = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
 
   return (
-    <div className="space-y-4">
+    <div className="textures-page space-y-4">
       <PageHeader title="Biblioteca de texturas" description="Cores e texturas dos materiais, usadas na visualização das peças." />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="space-y-3 rounded-md border border-border bg-card p-3">
