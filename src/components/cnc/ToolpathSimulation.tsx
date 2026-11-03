@@ -544,24 +544,6 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
 
       <div className="grid min-h-0 min-w-0 flex-1 lg:grid-cols-[minmax(190px,215px)_minmax(0,1fr)_minmax(200px,225px)]">
         <aside className="sheet-workspace-side min-w-0 space-y-4 overflow-y-auto border-b border-border bg-muted/45 p-3 lg:border-b-0 lg:border-r" aria-label="Informações da simulação">
-          <div aria-label="Sequência de operações">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="tech-label">Sequência de operações</p>
-              <span className="num text-xs text-muted-foreground">{sequenceIndex < 0 ? 0 : sequenceIndex + 1}/{sequence.length}</span>
-            </div>
-            <div className="max-h-44 space-y-1 overflow-y-auto pr-1 lg:max-h-56">
-              {sequence.map((step, index) => (
-                <Button key={step.id} type="button" size="sm" variant={sequenceIndex === index ? "secondary" : "ghost"} aria-label={`Ir à operação ${index + 1}: ${CNC_OP_LABELS[step.kind]}, peça ${step.code}, ferramenta T${step.tool}`} aria-current={sequenceIndex === index ? "step" : undefined} className="h-auto min-h-8 w-full justify-start gap-2 whitespace-normal px-2 py-1 text-left text-xs" onClick={() => { setPlaying(false); setTime(step.start + 0.00001); }}>
-                  <span className="num w-6 shrink-0 text-muted-foreground">{index + 1}.</span>
-                  <span className={`size-2 shrink-0 rounded-full ${step.kind === "DRILL" || step.kind === "BORE" ? "bg-op-hole" : "bg-op-cut"}`} />
-                  <span className="min-w-0 flex-1 break-words">{CNC_OP_LABELS[step.kind]} · {step.code}</span>
-                  <span className="num shrink-0 text-muted-foreground">T{step.tool}</span>
-                </Button>
-              ))}
-              {!sequence.length && <p className="text-xs text-muted-foreground">Nenhuma operação disponível.</p>}
-            </div>
-          </div>
-
           <div aria-live="polite" aria-atomic="true" className="rounded-md border border-primary/25 bg-card p-3">
             <div className="mb-2 flex items-center gap-2 text-primary">
               <Wrench aria-hidden="true" className="size-4" />

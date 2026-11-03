@@ -1135,19 +1135,8 @@ function CncPage() {
                   </dl>
                 </div>
                 <div className="p-3">
-                  <p className="tech-label mb-2">Percurso</p>
-                  <dl className="num space-y-1.5 text-xs">
-                    <div className="flex justify-between gap-2"><dt>Deslocamento em vazio</dt><dd className="shrink-0 font-semibold">{(r.travel.rapid / 1000).toFixed(1)} m</dd></div>
-                    <div className="flex justify-between gap-2"><dt>Percurso de corte</dt><dd className="shrink-0 font-semibold">{(r.travel.cut / 1000).toFixed(1)} m</dd></div>
-                  </dl>
-                </div>
-                <div className="p-3">
                   <p className="tech-label mb-1">Ferramentas</p>
                   <p className="num break-words text-sm font-semibold">{r.toolsUsed.map((t) => `T${t}`).join(" · ") || "—"}</p>
-                </div>
-                <div className="p-3">
-                  <p className="tech-label mb-1">Movimentos</p>
-                  <p className="num text-xs">G00 {r.moveCounts.G00} · G1 {r.moveCounts.G1} · G2 {r.moveCounts.G2} · G3 {r.moveCounts.G3}</p>
                 </div>
                 <div className="p-3">
                   <p className="tech-label mb-2">Tempo estimado</p>
