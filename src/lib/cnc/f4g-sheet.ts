@@ -159,7 +159,7 @@ export function edgesFromObs(obs: string | null): Set<Edge> | null {
 /**
  * Correção de origem confirmada na planilha "578139-Erivelto mesa noite2":
  * a lateral esquerda 1198750 de 416×425×15 mm, Angle=2/Mirror=0,
- * foi validada fisicamente com F/T/E (e não F/T/D).
+ * foi indicada pelo usuário com F/T/E (e não F/T/D).
  *
  * O código D continua significando DIREITA em todo o importador.
  * Só esta combinação identificável pode ser normalizada automaticamente.
