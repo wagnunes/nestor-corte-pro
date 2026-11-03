@@ -1373,3 +1373,176 @@
     transition: none;
   }
 }
+
+
+/*
+ * Nestor Corte Pro — acabamento visual dos módulos restantes (2026-11).
+ * Mantém o ribbon original, o layout, as cores de segurança e as regras CNC.
+ * Apenas bordas, tipografia, realces de leitura e feedback de interação.
+ */
+
+/* Máquinas e perfis: formulário e cartões existentes. */
+.machines-page > .grid > div:first-child,
+.machines-page > .grid > .grid > div.rounded {
+  border-color: color-mix(in oklab, var(--color-primary) 18%, var(--color-border));
+  box-shadow: 0 3px 14px -11px color-mix(in oklab, var(--color-foreground) 24%, transparent);
+}
+.machines-page > .grid > .grid > div.rounded:hover {
+  border-color: color-mix(in oklab, var(--color-primary) 38%, var(--color-border));
+}
+.machines-page > .grid > .grid > div.rounded > p.font-semibold {
+  color: var(--color-card-foreground);
+  letter-spacing: -0.01em;
+}
+.machines-page > .grid > div:first-child .tech-label {
+  color: color-mix(in oklab, var(--color-card-foreground) 85%, var(--color-muted-foreground));
+  font-weight: 700;
+}
+
+/* Configurações e orçamento: leitura de valores sem alterar os parâmetros. */
+.settings-page > .grid > section.panel,
+.budget-page > section.panel,
+.budget-page > div.panel {
+  border-color: color-mix(in oklab, var(--color-primary) 17%, var(--color-border));
+  box-shadow: 0 2px 11px -9px color-mix(in oklab, var(--color-foreground) 24%, transparent);
+}
+.settings-page .panel .tech-label,
+.budget-page .panel .tech-label {
+  color: color-mix(in oklab, var(--color-card-foreground) 85%, var(--color-muted-foreground));
+  font-weight: 700;
+}
+.budget-page > section.mb-5.grid > .panel {
+  border-top: 2px solid color-mix(in oklab, var(--color-primary) 40%, var(--color-border));
+}
+.budget-page table,
+.operations-page table {
+  font-variant-numeric: tabular-nums;
+}
+.budget-page table thead th,
+.operations-page table thead th {
+  color: color-mix(in oklab, var(--color-card-foreground) 85%, var(--color-muted-foreground));
+  font-weight: 700;
+}
+.budget-page table tbody tr:hover,
+.operations-page table tbody tr:hover {
+  background: color-mix(in oklab, var(--color-primary) 6%, var(--color-card));
+}
+.budget-page table tbody td:first-child,
+.operations-page table tbody td:first-child {
+  font-weight: 700;
+  color: var(--color-card-foreground);
+}
+.operations-page > .panel {
+  border-color: color-mix(in oklab, var(--color-primary) 17%, var(--color-border));
+}
+
+/* DXF e marcação com caneta: somente o quadro e os controles, nunca o SVG. */
+:is(.dxf-page, .pen-marking-page) .technical-viewer {
+  border-color: color-mix(in oklab, var(--color-primary) 19%, var(--color-border));
+}
+:is(.dxf-page, .pen-marking-page) .technical-viewer__bar {
+  border-bottom-color: color-mix(in oklab, var(--color-primary) 23%, var(--color-border));
+  background-image: linear-gradient(
+    to bottom, color-mix(in oklab, var(--color-secondary) 30%, transparent), transparent
+  );
+}
+:is(.dxf-page, .pen-marking-page) .sheet-workspace-side > section {
+  border-color: color-mix(in oklab, var(--color-primary) 17%, var(--color-border));
+}
+:is(.dxf-page, .pen-marking-page) .sheet-workspace-side .tech-label {
+  color: color-mix(in oklab, var(--color-card-foreground) 85%, var(--color-muted-foreground));
+  font-weight: 700;
+}
+
+/* Biblioteca de texturas: materiais e fabricantes mais legíveis. */
+.textures-page > .grid > :is(section, aside) {
+  border-color: color-mix(in oklab, var(--color-primary) 18%, var(--color-border));
+}
+.textures-page section .grid > div.overflow-hidden {
+  box-shadow: 0 2px 11px -9px color-mix(in oklab, var(--color-foreground) 25%, transparent);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.textures-page section .grid > div.overflow-hidden:hover {
+  border-color: color-mix(in oklab, var(--color-primary) 40%, var(--color-border));
+  box-shadow: 0 4px 14px -10px color-mix(in oklab, var(--color-foreground) 29%, transparent);
+}
+.textures-page section h3 {
+  color: var(--color-card-foreground);
+}
+
+/* Ambiente 3D: moldura e identificação da peça sem afetar o renderizador. */
+.environment-page > .sticky > :is(aside, div.relative) {
+  border-color: color-mix(in oklab, var(--color-primary) 19%, var(--color-border));
+  box-shadow: 0 3px 12px -10px color-mix(in oklab, var(--color-foreground) 23%, transparent);
+}
+.environment-page > .sticky > aside li:has(button:focus-visible) {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+.environment-page > .sticky > aside li:has(button):hover {
+  box-shadow: inset 2px 0 color-mix(in oklab, var(--color-primary) 35%, transparent);
+}
+
+/* Peças e painel inicial: hierarquia das tabelas/cartões já existentes. */
+.pecas-page .pecas-list table {
+  font-variant-numeric: tabular-nums;
+}
+.pecas-page .pecas-list table thead th {
+  font-weight: 700;
+}
+.dashboard-page .dashboard-kpi {
+  box-shadow: 0 3px 14px -11px color-mix(in oklab, var(--color-foreground) 24%, transparent);
+}
+
+/* Produção: leitura da bipagem e do fluxo, sem alterar respostas ou estados. */
+.offcut-scanner-page > section.panel,
+.production-page > section.panel {
+  border-color: color-mix(in oklab, var(--color-primary) 17%, var(--color-border));
+  box-shadow: 0 3px 13px -11px color-mix(in oklab, var(--color-foreground) 24%, transparent);
+}
+.offcut-scanner-page > section.panel > div:first-child > h2,
+.production-page > section.panel > h2 {
+  color: var(--color-card-foreground);
+  letter-spacing: -0.01em;
+}
+.production-page [role="progressbar"] {
+  box-shadow: inset 0 1px 2px color-mix(in oklab, var(--color-foreground) 12%, transparent);
+}
+.production-page [role="progressbar"] > div {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-primary) 18%, transparent);
+}
+
+/* Conta, empresa, assinatura e plataforma: visual uniforme sem tocar direitos. */
+.account-page > div.rounded-lg,
+.company-page > section.rounded-lg,
+.subscription-page > section.rounded-lg,
+.platform-page > section.rounded-lg {
+  border-color: color-mix(in oklab, var(--color-primary) 16%, var(--color-border));
+  box-shadow: 0 3px 13px -11px color-mix(in oklab, var(--color-foreground) 22%, transparent);
+}
+.platform-page table {
+  font-variant-numeric: tabular-nums;
+}
+.platform-page table thead th {
+  font-weight: 700;
+  color: color-mix(in oklab, var(--color-card-foreground) 85%, var(--color-muted-foreground));
+}
+.platform-page table tbody tr:hover {
+  background-color: color-mix(in oklab, var(--color-primary) 6%, var(--color-card));
+}
+
+/* Acessibilidade consistente nos módulos, sem alterar tamanhos e posições. */
+:is(
+  .machines-page, .settings-page, .dxf-page, .budget-page, .operations-page,
+  .textures-page, .environment-page, .pecas-page, .offcut-scanner-page,
+  .production-page, .pen-marking-page, .dashboard-page, .account-page,
+  .company-page, .platform-page, .subscription-page
+) :where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .textures-page section .grid > div.overflow-hidden {
+    transition: none;
+  }
+}
