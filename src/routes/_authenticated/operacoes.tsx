@@ -45,7 +45,7 @@ function OperacoesPage() {
   );
 
   return (
-    <div>
+    <div className="operations-page">
       <PageHeader
         title="Operações CNC"
         description="Nenhuma operação é convertida automaticamente em outra. Incompatibilidades são apenas sinalizadas."
