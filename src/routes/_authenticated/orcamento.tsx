@@ -14,6 +14,7 @@ import {
   type PricingRates,
 } from "@/lib/cnc/pricing";
 import { summarizeSheets, summarizeTapes } from "@/lib/cnc/materials-summary";
+import { materialsListHtml } from "@/lib/cnc/materials-print";
 
 export const Route = createFileRoute("/_authenticated/orcamento")({
   head: () => ({
@@ -102,12 +103,42 @@ function OrcamentoPage() {
   };
 
 
+  const printMaterialsPdf = () => {
+    if (!sheets.groups.length && !tapes.groups.length) {
+      toast.error("Nenhum material disponível para imprimir.");
+      return;
+    }
+    const html = materialsListHtml(sheets, tapes, {
+      projectName: project.name,
+      client: project.client,
+      projectRef: project.projectRef,
+    });
+    const w = window.open("", "_blank", "width=900,height=1000");
+    if (!w) {
+      toast.error("Bloqueado pelo navegador: permita pop-ups para gerar o PDF.");
+      return;
+    }
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    toast.success("Lista de materiais: na impressão, escolha 'Salvar como PDF'.");
+  };
+
   return (
     <div className="budget-page">
       <PageHeader
         title="Orçamento"
         description="Precificação por medida real: corte pelo perímetro da peça, fita pelas bordas marcadas, furos por unidade e rasgos pelo comprimento usinado."
-        actions={
+        actions={tab === "materiais" ? (
+          <button
+            type="button"
+            disabled={!sheets.groups.length && !tapes.groups.length}
+            className="rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            onClick={printMaterialsPdf}
+          >
+            Imprimir lista de materiais (PDF)
+          </button>
+        ) : (
           <div className="flex gap-2">
             <button
               className="rounded border border-border bg-card px-3 py-1.5 text-sm hover:bg-secondary"
@@ -122,7 +153,7 @@ function OrcamentoPage() {
               PDF completo
             </button>
           </div>
-        }
+        )}
 
       />
 
