@@ -35,7 +35,7 @@ function Plataforma() {
     try { await fn(); await qc.invalidateQueries({ queryKey: ["platform"] }); toast.success("Atualizado."); } catch (e) { toast.error(e instanceof Error ? e.message : "Falha"); }
   };
   return (
-    <div className="space-y-4">
+    <div className="platform-page space-y-4">
       <PageHeader title="Painel da Plataforma" />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
         {([["Empresas", stats.organizations], ["Empresas ativas", stats.activeOrgs], ["Em teste", stats.trial], ["Assinaturas ativas", stats.activeSubs], ["Vencidas", stats.expiredSubs], ["Usuários", stats.users], ["Receita mensal", fmtMoney(stats.mrr)], ["Comprovantes pendentes", receipts.data?.length ?? 0]] as const).map(([k, v]) => (
