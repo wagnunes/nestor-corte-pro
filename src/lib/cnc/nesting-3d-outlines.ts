@@ -38,7 +38,8 @@ export function buildNestingVisualOutlines(solid: THREE.BufferGeometry): THREE.B
     if (Math.abs(cross.z) < 1e-9) continue; // triângulo degenerado
     const facing = Math.sign(cross.z);
 
-    for (const [start, end] of [[a, b], [b, c], [c, a]]) {
+    const triangleEdges: Array<[THREE.Vector3, THREE.Vector3]> = [[a, b], [b, c], [c, a]];
+    for (const [start, end] of triangleEdges) {
       const k1 = keyOf(start), k2 = keyOf(end);
       if (k1 === k2) continue;
       const id = k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`;

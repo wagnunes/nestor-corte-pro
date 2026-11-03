@@ -1156,7 +1156,6 @@ function CncPage() {
                     {results.length > 1 && <div className="flex justify-between gap-2"><dt>Lote ({results.length} chapas)</dt><dd className="shrink-0 font-semibold">{formatDuration(lotSeconds)}</dd></div>}
                     <div className="flex justify-between gap-2"><dt>Trocas de ferramenta</dt><dd className="shrink-0 font-semibold">{estimates[results.indexOf(r)]?.toolChanges ?? 0}</dd></div>
                   </dl>
-                  <p className="mt-1 text-[10px] text-muted-foreground">Avanços das ferramentas; deslocamento rápido a 20 m/min; sem tempo de troca.</p>
                 </div>
                 {(() => {
                   const checks = preflightChecks(r, { tools: cnc.tools, nestingStale, hasProfile: !!activeProfile, conflicts: r.sheet.items.filter((pl) => conflictIds.has(pl.instanceId)).length });

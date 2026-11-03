@@ -268,7 +268,6 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(5);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [focus, setFocus] = useState("");
   const [measureEnabled, setMeasureEnabled] = useState(false);
   const [measureStart, setMeasureStart] = useState<Point | null>(null);
   const [measurement, setMeasurement] = useState<{ a: Point; b: Point } | null>(null);
@@ -277,7 +276,6 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
   const [measureLock, setMeasureLock] = useState<AxisLock>("free");
   const [measureAxis, setMeasureAxis] = useState<"h" | "v" | null>(null);
   useEffect(() => { setTime(0); setPlaying(false); }, [result]);
-  useEffect(() => { setFocus(""); }, [sheet]);
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => { setReducedMotion(query.matches); if (query.matches) setPlaying(false); };
@@ -373,15 +371,7 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
   };
 
   // ---- User-controlled zoom & pan (wheel + drag) ----
-  const selected = sheet.items.find((item) => item.instanceId === focus);
-  const selectedPasses = smallPasses.filter((step) => step.instanceId === focus);
-  const selectedPass = selectedPasses.find((step) => step.operationId === active?.operationId && step.pass === active?.pass);
-  const selectedPassMotions = selectedPasses.length ? motions.filter((m) => m.operationId === selectedPasses[0]?.operationId && m.pass && !m.rapid && m.distance > 0) : [];
-  const margin = selected ? Math.max(40, (tool?.diameter ?? 0) * 2) : 35;
-  const baseView: ViewBox = useMemo(() => selected
-    ? { x: selected.x - margin, y: sheetRectToSvg(selected.x, selected.y, selected.width, selected.height, sheet.height).y - margin, w: selected.width + 2 * margin, h: selected.height + 2 * margin }
-    : { x: -35, y: -35, w: sheet.width + 70, h: sheet.height + 70 },
-    [selected, sheet, margin]);
+  const baseView: ViewBox = useMemo(() => ({ x: -35, y: -35, w: sheet.width + 70, h: sheet.height + 70 }), [sheet]);
   // Enquadramento inicial: chapa inteira com a folga definida no visor.
   const initialView: ViewBox = useMemo(() => {
     return baseView;
@@ -554,15 +544,7 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
 
       <div className="grid min-h-0 min-w-0 flex-1 lg:grid-cols-[minmax(190px,215px)_minmax(0,1fr)_minmax(200px,225px)]">
         <aside className="sheet-workspace-side min-w-0 space-y-4 overflow-y-auto border-b border-border bg-muted/45 p-3 lg:border-b-0 lg:border-r" aria-label="Informações da simulação">
-          <div>
-            <label htmlFor="simulation-focus" className="tech-label mb-1.5 block">Enquadramento</label>
-            <select id="simulation-focus" aria-label="Enquadrar simulação" className="w-full rounded border border-input bg-card px-2 py-2 text-xs" value={focus} onChange={(e) => setFocus(e.target.value)}>
-              <option value="">Chapa inteira</option>
-              {sheet.items.map((item) => <option key={item.instanceId} value={item.instanceId}>Peça {item.code} · {item.width} × {item.height} mm</option>)}
-            </select>
-          </div>
-
-          <div className="border-t border-border pt-3" aria-label="Sequência de operações">
+          <div aria-label="Sequência de operações">
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="tech-label">Sequência de operações</p>
               <span className="num text-xs text-muted-foreground">{sequenceIndex < 0 ? 0 : sequenceIndex + 1}/{sequence.length}</span>
@@ -579,23 +561,6 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
               {!sequence.length && <p className="text-xs text-muted-foreground">Nenhuma operação disponível.</p>}
             </div>
           </div>
-
-          {smallPasses.length > 0 && (
-            <div className="border-t border-border pt-3" aria-label="Passadas das peças pequenas">
-              <label htmlFor="small-piece-focus" className="tech-label mb-1.5 block">Peça pequena · duas passadas</label>
-              <select id="small-piece-focus" aria-label="Selecionar peça pequena" className="w-full rounded border border-input bg-card px-2 py-2 text-xs" value={selectedPasses.length ? focus : ""} onChange={(e) => setFocus(e.target.value)}>
-                <option value="">Selecionar peça</option>
-                {sheet.items.filter((item) => smallPasses.some((step) => step.instanceId === item.instanceId)).map((item) =>
-                  <option key={item.instanceId} value={item.instanceId}>Peça {item.code} · cópia {item.copyIndex + 1}</option>)}
-              </select>
-              {selectedPasses.length > 0 && <div className="mt-2 grid gap-2">
-                {selectedPasses.map((step) => <Button key={`${step.operationId}-${step.pass}`} type="button" size="sm" variant={selectedPass?.pass === step.pass ? "default" : "outline"} aria-label={`Ir à ${step.pass}ª passada da peça ${step.pieceCode}`} aria-pressed={selectedPass?.pass === step.pass} className="h-auto min-h-9 w-full justify-start whitespace-normal py-2 text-left text-xs" onClick={() => { setPlaying(false); setTime(step.start + 0.0001); }}>
-                  {step.pass}ª passada · Z {step.z.toFixed(3)} mm
-                </Button>)}
-              </div>}
-              {activePass && <p aria-live="polite" className="num mt-2 text-xs font-semibold text-primary">Em execução: peça {activePass.pieceCode} · {activePass.pass}ª passada · Z {activePass.z.toFixed(3)} mm</p>}
-            </div>
-          )}
 
           <div aria-live="polite" aria-atomic="true" className="rounded-md border border-primary/25 bg-card p-3">
             <div className="mb-2 flex items-center gap-2 text-primary">
@@ -718,20 +683,6 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
               <path d={remaining.cut.join(" ")} fill="none" stroke="var(--color-op-cut)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" opacity={0.45} />
               <path d={remaining.hole.join(" ")} fill="none" stroke="var(--color-op-hole)" strokeWidth={2} vectorEffect="non-scaling-stroke" opacity={0.55} />
               <path d={finishedRapid.join(" ")} fill="none" stroke="var(--color-warning)" strokeWidth={1.5} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" opacity={0.85} />
-              {selectedPasses.length > 0 && <g aria-label={`Trajetórias das duas passadas da peça ${selectedPasses[0]?.pieceCode}`}>
-                {selectedPassMotions.map((m, i) => {
-                  const completed = time >= m.end;
-                  const underway = time > m.start && time < m.end;
-                  const progress = underway ? (time - m.start) / (m.end - m.start) : 0;
-                  const cutAt = Math.floor(progress * (m.points.length - 1));
-                  const traveled = underway ? [...m.points.slice(0, cutAt + 1), at(m, progress)] : m.points;
-                  const color = m.pass === 1 ? "var(--color-warning)" : "var(--color-info)";
-                  return <g key={i}>
-                    <path d={pathOf(m.points, sheet.height)} fill="none" stroke={color} strokeWidth={2.5} strokeDasharray={m.pass === 1 ? "9 6" : undefined} vectorEffect="non-scaling-stroke" opacity={completed ? 0.65 : 0.3} />
-                    {(completed || underway) && <path d={pathOf(traveled, sheet.height)} fill="none" stroke={color} strokeWidth={3.5} strokeDasharray={m.pass === 1 ? "9 6" : undefined} vectorEffect="non-scaling-stroke" opacity={1} />}
-                  </g>;
-                })}
-              </g>}
               {footprints.map((footprint, i) => footprint.point
                 ? (() => { const point = sheetPointToSvg(footprint.points[0] ?? { x: 0, y: 0 }, sheet.height); return <circle key={i} cx={point.x} cy={point.y} r={footprint.diameter / 2} fill={footprint.category === "hole" ? "var(--color-op-hole)" : "var(--color-op-cut)"} fillOpacity={0.75} />; })()
                 : <path key={i} d={pathOf(footprint.points, sheet.height)} fill="none" stroke={footprint.category === "hole" ? "var(--color-op-hole)" : "var(--color-op-cut)"} strokeWidth={footprint.diameter} strokeLinecap="round" strokeLinejoin="round" opacity={0.7} />)}
@@ -785,7 +736,6 @@ export function ToolpathSimulation({ result, pieces, tools, summary, machine }: 
             <div className="technical-viewer__legend">
               {innerCuts.length > 0 && <><span className="technical-viewer__legend-item text-warning">┄┄ Recorte original</span><span className="technical-viewer__legend-item text-op-pocket">━━ Trajetória compensada</span></>}
               <span className="technical-viewer__legend-item text-op-cut">━━ Cortes</span><span className="technical-viewer__legend-item text-op-hole">● Furos</span><span className="technical-viewer__legend-item text-warning">┄┄ Sem corte</span><span>Contorno = peça · círculo = diâmetro real</span>
-              {selectedPasses.length > 0 && <><span className="technical-viewer__legend-item text-warning">┄┄ 1ª · película</span><span className="technical-viewer__legend-item text-info">━━ 2ª · corte total</span><span>Forte = percorrido · suave = pendente</span></>}
             </div>
           </div>
         </div>
