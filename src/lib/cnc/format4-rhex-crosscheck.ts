@@ -50,11 +50,18 @@ export interface Format4RhexCrosscheckResult {
   unmatchedOperations: number;
   ambiguousOperations: number;
   filename: string;
+  referencePartCount: number;
+  referenceJobCount: number;
+  referenceLateralJobCount: number;
 }
 
 export function crosscheckFormat4RhexFaces(pieces:readonly Piece[],raw:unknown,filename:string):Format4RhexCrosscheckResult {
   if(!isObject(raw)||!Array.isArray(raw.Parts))throw new Error("Referência RHEX inválida: Parts não encontrado.");
   const source=(raw.Parts as unknown[]).filter(isObject) as RawPart[];
+  const referencePartCount=source.length;
+  const referenceJobCount=source.reduce((sum,part)=>sum+(Array.isArray(part.Jobs)?part.Jobs.length:0),0);
+  const referenceLateralJobCount=source.reduce((sum,part)=>sum+(Array.isArray(part.Jobs)
+    ? part.Jobs.filter(job=>Boolean(face(job.Face))).length : 0),0);
   const byCode=new Map<string,RawPart[]>();
   for(const p of source) {
     const id=code(p);if(!id)continue;
@@ -127,5 +134,6 @@ export function crosscheckFormat4RhexFaces(pieces:readonly Piece[],raw:unknown,f
     return changed?{...p,operations}:p;
   });
   return {pieces:out,matchedOperations,indexedMatchedOperations,invalidIndexOperations,
-    unmatchedOperations,ambiguousOperations,filename,findings,indexedProofs};
+    unmatchedOperations,ambiguousOperations,filename,findings,indexedProofs,
+    referencePartCount,referenceJobCount,referenceLateralJobCount};
 }
