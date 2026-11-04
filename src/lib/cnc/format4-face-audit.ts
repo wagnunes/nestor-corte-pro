@@ -40,7 +40,11 @@ const explicitLateral = (raw:string): "LEFT"|"RIGHT"|"" => {
 export function auditFormat4UnconfirmedFaces(pieces: readonly Piece[]): Format4FaceReview[] {
   const rows: Format4FaceReview[] = [];
   for (const piece of pieces) for (const operation of piece.operations) {
-    if (!drillTypes.has(operation.type) || operation.face === "TOP") continue;
+    if (!drillTypes.has(operation.type)) continue;
+    // A operação TOP com metadado lateral contraditório também deve ser auditada.
+    const hasSideEvidence = ["LEFT","RIGHT"].includes(String(operation.metadata["rhexRawFace"] ?? "").trim().toUpperCase())
+      || ["LEFT","RIGHT"].includes(String(operation.metadata["rhexLateralFace"] ?? "").toUpperCase());
+    if (operation.face === "TOP" && !hasSideEvidence) continue;
     const value = (key: string): string => {
       const v = operation.metadata[key];
       return v === undefined || v === null ? "" : String(v);
@@ -50,7 +54,8 @@ export function auditFormat4UnconfirmedFaces(pieces: readonly Piece[]): Format4F
     const savedFace=value("rhexLateralFace").toUpperCase();
     const declaredLateral=explicitLateral(rawFace);
     const storedLateral=savedFace==="LEFT" || savedFace==="RIGHT" ? savedFace : "";
-    const conflicting=Boolean(declaredLateral && storedLateral && declaredLateral!==storedLateral);
+    const conflicting=Boolean((declaredLateral && storedLateral && declaredLateral!==storedLateral)
+      || (operation.face==="TOP" && (declaredLateral || storedLateral)));
     const lateralFace=conflicting?"":(declaredLateral || storedLateral);
     const fromRhex=operation.metadata["source"]==="rhex" || /\\.rhex$/i.test(piece.origin.file);
     const originEvidence: Format4FaceReview["originEvidence"]=conflicting?"RHEX_FACE_CONFLITANTE"
