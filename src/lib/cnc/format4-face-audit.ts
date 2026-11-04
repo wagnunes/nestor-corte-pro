@@ -1,0 +1,47 @@
+/** Auditoria informativa das faces não homologadas no perfil F4Integrate.
+ * A face nunca é inferida de X/Y, Z, Angle, rótulo ou orientação do nesting.
+ */
+import type { Piece } from "./types";
+
+export interface Format4FaceReview {
+  pieceCode: string;
+  pieceId: string;
+  operationId: string;
+  operationType: string;
+  reportedFace: string;
+  xMm: number | null;
+  yMm: number | null;
+  diameterMm: number | null;
+  depthMm: number | null;
+  sourceFile: string;
+  sourceLine: number | null;
+  rawG81: string;
+  zExpression: string;
+  g81Modifier: string;
+  status: "FACE_NAO_HOMOLOGADA";
+  nextAction: string;
+}
+
+const drillTypes = new Set(["HOLE","DRILLING","BLIND_HOLE","THROUGH_HOLE"]);
+
+export function auditFormat4UnconfirmedFaces(pieces: readonly Piece[]): Format4FaceReview[] {
+  const rows: Format4FaceReview[] = [];
+  for (const piece of pieces) for (const operation of piece.operations) {
+    if (!drillTypes.has(operation.type) || operation.face === "TOP") continue;
+    const value = (key: string): string => {
+      const v = operation.metadata[key];
+      return v === undefined || v === null ? "" : String(v);
+    };
+    const line = operation.metadata["line"];
+    rows.push({
+      pieceCode:piece.code,pieceId:piece.id,operationId:operation.id,
+      operationType:operation.type,reportedFace:operation.face,
+      xMm:operation.x,yMm:operation.y,diameterMm:operation.diameter,depthMm:operation.depth,
+      sourceFile:piece.origin.file,sourceLine:typeof line === "number" ? line : piece.origin.line,
+      rawG81:value("format4RawG81"),zExpression:value("format4ZExpression"),
+      g81Modifier:value("format4G81Modifier"),status:"FACE_NAO_HOMOLOGADA",
+      nextAction:"Confirmar face real e referencial de coordenadas no F4Integrate; não converter automaticamente para TOP",
+    });
+  }
+  return rows;
+}
