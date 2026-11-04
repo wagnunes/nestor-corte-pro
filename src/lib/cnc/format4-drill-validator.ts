@@ -34,6 +34,9 @@ export function reviewFormat4Drilling(pieces:readonly Piece[]):Format4DrillFindi
     const matching=valid(op.diameter)
       ? FORMAT4_REFERENCE_DRILLS.filter(tool=>tool.kind===kind&&mm(tool.diameterMm,op.diameter!))
       : [];
+    // Ø3 mm cego autorizado somente como ferramenta futura no pacote PILOTO.
+    // Não criar broca fictícia na biblioteca original nem atribuir posição física.
+    const plannedBlind3mm = kind==="BLIND" && valid(op.diameter) && mm(op.diameter,3);
     const slots=valid(op.diameter)
       ? FORMAT4_REFERENCE_OUTFIT.filter(slot=>slot.kind===kind&&mm(slot.diameterMm,op.diameter!))
       : [];
@@ -58,7 +61,9 @@ export function reviewFormat4Drilling(pieces:readonly Piece[]):Format4DrillFindi
       "Operação genérica interpretada como cega pelo piloto; confirmar o tipo de furação");
     if(valid(op.depth)&&valid(piece.thickness)&&kind==="BLIND"&&op.depth>=piece.thickness)
       add("THROUGH_DEPTH","BLOCK","Furação classificada como cega atravessa a espessura");
-    if(valid(op.diameter)&&!matching.length)add("NO_LIBRARY_DRILL","BLOCK",
+    if(plannedBlind3mm) add("PLANNED_3MM_TOOL","REVIEW",
+      "Broca cega Ø3 mm prevista para instalação; confirmar cadastro no F4Toolbox, posição no Outfit, UL, Z0 e simulação antes de produzir");
+    if(valid(op.diameter)&&!matching.length&&!plannedBlind3mm)add("NO_LIBRARY_DRILL","BLOCK",
       `A biblioteca enviada não contém broca ${kind==="BLIND"?"cega":"passante"} Ø${op.diameter} mm. Verificar F4Toolbox atual`);
     if(matching.length&&!slots.length)add("NO_OUTFIT_SLOT","BLOCK",
       "Broca encontrada na biblioteca, mas não há posição correspondente no Outfit de referência; não exportar G81");
@@ -74,7 +79,7 @@ export function reviewFormat4Drilling(pieces:readonly Piece[]):Format4DrillFindi
     }
     if(!FORMAT4_DRILL_REFERENCE.z0Validated)add("Z0_UNVERIFIED","REVIEW",
       "Referência Z0/LL e a transformação para o Z do comando G81 não foram homologadas no F4Integrate");
-    if(valid(op.diameter)&&valid(op.depth)&&op.face==="TOP"&&!matching.length)
+    if(valid(op.diameter)&&valid(op.depth)&&op.face==="TOP"&&!matching.length&&!plannedBlind3mm)
       add("TOOL_SELECTION_UNVERIFIED","REVIEW",
         "G81 não pode ser gerado sem ferramenta compatível identificada na biblioteca de referência");
   }

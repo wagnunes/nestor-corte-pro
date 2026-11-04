@@ -172,6 +172,9 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       "PILOTO: exige importação e simulação no F4Integrate antes da execução.",
       "Validar no F4Integrate: TemplateDivinize, G241, W, ferramenta T1004, G81, origem, profundidades e parâmetros de avanço.",
       "Furação piloto G90G81D...;0 somente para furos TOP não passantes. Sem calibração automática do F4Toolbox.",
+      ...(p.operations.some(op => ["HOLE","DRILLING","BLIND_HOLE"].includes(op.type) && op.diameter!==null && Math.abs(op.diameter-3)<=0.001)
+        ? ["FERRAMENTA Ø3 mm PLANEJADA: programa gerado apenas para simulação; instalar e cadastrar broca cega no F4Toolbox/Outfit, validar UL/Z0 e testar antes de fabricação."]
+        : []),
       ...[...new Set(pieceDrillFindings.filter(issue=>issue.severity==="REVIEW")
         .map(issue=>`${issue.code}: ${issue.message}`))],
       ...p.operations.filter(op=>op.metadata["f4gFaceReviewed"]===true).map(op=>

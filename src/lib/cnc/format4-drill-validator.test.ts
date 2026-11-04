@@ -38,14 +38,27 @@ describe("brocas F4Toolbox / F4Integrate: validação documental",()=>{
     expect(exported.programs[0]?.text).toContain("G90G81D8;0X50Y50Z-10");
     expect(exported.programs[0]?.text).not.toContain("V101");
   });
-  it("bloqueia Ø3 sem broca de referência, sem inventar ferramenta",()=>{
+  it("permite Ø3 cego como ferramenta futura apenas no piloto, com aviso explícito",async()=>{
     const results=reviewFormat4Drilling([part([drill({diameter:3})])]);
-    expect(results.some(f=>f.code==="NO_LIBRARY_DRILL"&&f.severity==="BLOCK")).toBe(true);
-    expect(results.some(f=>f.code==="TOOL_SELECTION_UNVERIFIED")).toBe(true);
-    expect(format4DrillFindingCounts(results).noLibraryTool).toBe(1);
+    expect(results.some(f=>f.code==="PLANNED_3MM_TOOL"&&f.severity==="REVIEW")).toBe(true);
+    expect(results.some(f=>f.code==="NO_LIBRARY_DRILL")).toBe(false);
+    expect(results.some(f=>f.code==="NO_OUTFIT_SLOT")).toBe(false);
+    expect(format4DrillFindingCounts(results).noLibraryTool).toBe(0);
     const exported=buildFormat4ProfitH100(defaultProject(),[part([drill({diameter:3})])]);
-    expect(exported.programs).toHaveLength(0);
-    expect(exported.blocked[0]?.reason).toContain("NO_LIBRARY_DRILL");
+    expect(exported.blocked).toHaveLength(0);
+    expect(exported.programs).toHaveLength(1);
+    expect(exported.programs[0]?.text).toContain("G90G81D3;0X50Y50Z-10");
+    expect(exported.programs[0]?.warnings.some(w=>w.includes("FERRAMENTA Ø3 mm PLANEJADA"))).toBe(true);
+    const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(exported)).arrayBuffer());
+    expect(await zip.file("F4G_VERIFICACAO_FURACAO.csv")!.async("string")).toContain("PLANNED_3MM_TOOL");
+    expect(await zip.file("F4G_MANIFESTO.csv")!.async("string")).toContain("FERRAMENTA Ø3 mm PLANEJADA");
+  });
+  it("não autoriza furo Ø3 passante ou face inferior por cadastrar broca futura",()=>{
+    for (const hole of [drill({diameter:3,type:"THROUGH_HOLE",depth:19}), drill({diameter:3,face:"BOTTOM"})]) {
+      const result=buildFormat4ProfitH100(defaultProject(),[part([hole])]);
+      expect(result.programs).toHaveLength(0);
+      expect(result.blocked).toHaveLength(1);
+    }
   });
   it("bloqueia broca Ø4 cega sem posição equivalente no Outfit de referência",()=>{
     const results=reviewFormat4Drilling([part([drill({diameter:4})])]);
