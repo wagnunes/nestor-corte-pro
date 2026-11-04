@@ -26,6 +26,11 @@ describe("auditoria de faces de furos F4Integrate",()=>{
      zExpression:"+5",g81Modifier:"1",status:"FACE_NAO_HOMOLOGADA"});
    expect(rows[1]?.reportedFace).toBe("BOTTOM");
  });
+ it("expõe face textual original e índice do Job RHEX na auditoria",()=>{ 
+   const p=piece([operation({metadata:{source:"rhex",rhexRawFace:"FaceLateral",rhexJobIndex:4}})]);
+   const rows=auditFormat4UnconfirmedFaces([p]);
+   expect(rows[0]).toMatchObject({reportedFace:"unknown",rawRhexFace:"FaceLateral",rhexJobIndex:4});
+ });
  it("mantém bloqueio F4G e coloca operações não confirmadas no ZIP",async()=>{
    const p=piece([operation({})]);
    const result=buildFormat4ProfitH100(defaultProject(),[p]);

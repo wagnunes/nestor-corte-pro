@@ -9,6 +9,8 @@ export interface Format4FaceReview {
   operationId: string;
   operationType: string;
   reportedFace: string;
+  rawRhexFace: string;
+  rhexJobIndex: number | null;
   xMm: number | null;
   yMm: number | null;
   diameterMm: number | null;
@@ -36,6 +38,7 @@ export function auditFormat4UnconfirmedFaces(pieces: readonly Piece[]): Format4F
     rows.push({
       pieceCode:piece.code,pieceId:piece.id,operationId:operation.id,
       operationType:operation.type,reportedFace:operation.face,
+      rawRhexFace:value("rhexRawFace"),rhexJobIndex:typeof operation.metadata["rhexJobIndex"]==="number" ? operation.metadata["rhexJobIndex"] as number : null,
       xMm:operation.x,yMm:operation.y,diameterMm:operation.diameter,depthMm:operation.depth,
       sourceFile:piece.origin.file,sourceLine:typeof line === "number" ? line : piece.origin.line,
       rawG81:value("format4RawG81"),zExpression:value("format4ZExpression"),
