@@ -10,6 +10,7 @@ import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill
 import { auditFormat4Blocked } from "./format4-blocked-audit";
 import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
 import { auditFormat4UnconfirmedFaces, type Format4FaceReview } from "./format4-face-audit";
+import { auditFormat4HorizontalDrilling, type Format4HorizontalFinding } from "./format4-horizontal-preflight";
 import type { Format4RhexCrosscheckFinding } from "./format4-rhex-crosscheck";
 import type { Piece, Project } from "./types";
 
@@ -51,7 +52,7 @@ export const FORMAT4_XLSX_HEADERS = [
 export type F4gSheetRecord = (string | number)[];
 export type Format4AngleOrigin = "FELDER_XLSX" | "GRAIN_RULE" | "PROVISIONAL";
 export interface F4gProgram { filename: string; text: string; warnings: string[]; sheetRow: F4gSheetRecord; angleOrigin: Format4AngleOrigin }
-export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -62,6 +63,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   const names = new Set<string>();
   const drillFindings = reviewFormat4Drilling(pieces);
   const faceReview = auditFormat4UnconfirmedFaces(pieces);
+  const horizontalReview = auditFormat4HorizontalDrilling(pieces).rows;
   const contourWFindings: NonNullable<F4gExport["contourWFindings"]> = [];
   for (const p of pieces) {
     // Verificação EXCLUSIVA F4Integrate. Não reescrever faces/metadata compartilhados.
@@ -211,7 +213,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       ...(p.quantity > 1 ? [`Programa reutilizado para ${p.quantity} unidades; configurar quantidade na máquina.`] : []),
     ]});
   }
-  return { programs, blocked, drillFindings, contourWFindings, faceReview };
+  return { programs, blocked, drillFindings, contourWFindings, faceReview, horizontalReview };
 }
 
 export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
@@ -311,6 +313,27 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       f.pieceCode,f.operationId,String(f.originalJobIndex),f.lateralFace,f.status,
     ].map(csv).join(";")),
   ].join("\r\n"));
+  // Pré-homologação horizontal informativa: não produz comando de máquina.
+  zip.file("F4G_FURACAO_HORIZONTAL_PENDENCIAS.csv", [
+    "peca;id_peca;operacao;tipo;face_projeto;face_original_rhex;lado_lateral;estado_lado;indice_job_original;prova_indice;x_local_mm;y_local_mm;diametro_mm;profundidade_mm;estado_geometria;arquivo_origem;comprovacoes_pendentes;estado_maquina",
+    ...(result.horizontalReview??[]).map(row=>[
+      row.pieceCode,row.pieceId,row.operationId,row.operationType,row.faceInProject,
+      row.rawRhexFace,row.lateralFace,row.faceStatus,
+      row.jobIndex===null?"":String(row.jobIndex),row.jobIndexProof,
+      row.xLocalMm===null?"":String(row.xLocalMm),row.yLocalMm===null?"":String(row.yLocalMm),
+      row.diameterMm===null?"":String(row.diameterMm),row.depthMm===null?"":String(row.depthMm),
+      row.geometryStatus,row.sourceFile,row.requiredProofs,row.machineStatus,
+    ].map(csv).join(";")),
+  ].join("\r\n"));
+  const hRows=result.horizontalReview??[];
+  const horizontalStatuses=["LADO_IDENTIFICADO","LADO_AMBIGUO","FACE_CONFLITANTE","LADO_NAO_COMPROVADO"];
+  zip.file("F4G_RESUMO_FURACAO_HORIZONTAL.csv", [
+    "estado_lado;operacoes;status_maquina",
+    ...horizontalStatuses.map(status=>[
+      status,String(hRows.filter(row=>row.faceStatus===status).length),
+      "BLOQUEADO_HORIZONTAL_SEM_HOMOLOGACAO",
+    ].map(csv).join(";")),
+  ].join("\r\n"));
   const blockerAudit = auditFormat4Blocked(result);
   zip.file("F4G_PENDENCIAS_POR_PECA.csv", [
     "peca;categoria;proxima_acao;motivo_original",
@@ -337,6 +360,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "template TemplateDivinize, perfil, coordenadas, profundidades e colisões.",
     "A verificação documental de brocas não equivale a ferramenta montada nem Z0 homologado.",
     "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
+    "Veja F4G_FURACAO_HORIZONTAL_PENDENCIAS.csv e F4G_RESUMO_FURACAO_HORIZONTAL.csv para as provas em falta nos furos laterais. Nenhum G81 horizontal foi implementado.",
     "Veja F4G_VERIFICACAO_ORIENTACAO.csv para identificar Angle original/inferido; inferências não homologam o veio nem a face.",
     "Veja VALIDACAO_F4INTEGRATE.csv para a integridade estrutural F4G/XLSX, sem equivalência a homologação da máquina.",
     "Peças bloqueadas são omitidas e listadas abaixo.",
