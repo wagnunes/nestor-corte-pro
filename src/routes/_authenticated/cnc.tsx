@@ -10,6 +10,7 @@ import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, P
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildFormat4ProfitH100, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
+import { crosscheckFormat4RhexFaces } from "@/lib/cnc/format4-rhex-crosscheck";
 import { reviewFormat4Drilling, format4DrillFindingCounts } from "@/lib/cnc/format4-drill-validator";
 import { FORMAT4_DRILL_REFERENCE } from "@/lib/cnc/format4-drill-reference";
 import { applyF4gFaceDecisions, f4gUnknownFaceCandidates, f4gFaceReviewStats, type F4gFaceDecisions } from "@/lib/cnc/format4-face-review";
@@ -103,16 +104,21 @@ function CncPage() {
   // Decisões apenas da exportação atual, NÃO alteram dados nem a produção.
   const [f4gFaceDecisions,setF4gFaceDecisions] = useState<F4gFaceDecisions>({});
   const [f4gDialogOpen, setF4gDialogOpen] = useState(false);
+  const [f4gRhexReference,setF4gRhexReference] = useState<{data:unknown;filename:string}|null>(null);
+  const f4gRhexCrosscheck=useMemo(()=>f4gRhexReference
+    ? crosscheckFormat4RhexFaces(pieces,f4gRhexReference.data,f4gRhexReference.filename)
+    : null,[pieces,f4gRhexReference]);
+  const f4gExportPieces=f4gRhexCrosscheck?.pieces ?? pieces;
   const f4gUnknownFaces=useMemo(()=>f4gUnknownFaceCandidates(pieces),[pieces]);
   const f4gFaceStats=useMemo(()=>f4gFaceReviewStats(pieces,f4gFaceDecisions),
     [pieces,f4gFaceDecisions]);
-  const f4gReviewedPieces=useMemo(()=>applyF4gFaceDecisions(pieces,f4gFaceDecisions),
-    [pieces,f4gFaceDecisions]);
+  const f4gReviewedPieces=useMemo(()=>applyF4gFaceDecisions(f4gExportPieces,f4gFaceDecisions),
+    [f4gExportPieces,f4gFaceDecisions]);
   const f4gChannelChecks=useMemo(()=>format4NestorChannelPreflight(pieces),[pieces]);
   const f4gDrillFindings=useMemo(()=>reviewFormat4Drilling(f4gReviewedPieces),[f4gReviewedPieces]);
   const f4gDrillStats=useMemo(()=>format4DrillFindingCounts(f4gDrillFindings),[f4gDrillFindings]);
 
-  useEffect(()=>{setF4gFaceDecisions({});},[currentProjectId]);
+  useEffect(()=>{setF4gFaceDecisions({});setF4gRhexReference(null);},[currentProjectId]);
 
   const [idx, setIdx] = useState(0);
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
@@ -425,6 +431,41 @@ function CncPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3 sm:px-5">
+            <div className="rounded border border-border bg-card px-3 py-2 text-sm">
+              <div className="font-medium">Referência RHEX opcional — somente para este ZIP F4Integrate</div>
+              <p className="my-1 text-xs text-muted-foreground">
+                Compare o RHEX original por ID da peça, dimensões, centro, diâmetro e profundidade.
+                Apenas correspondências únicas acrescentam evidência documental LEFT/RIGHT; nenhuma furação lateral será exportada como G81 vertical.
+                A comparação não altera o projeto nem as exportações DXF, TAP, PDF ou etiquetas.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input type="file" accept=".rhex,.json,application/json"
+                  aria-label="Selecionar RHEX original para auditoria F4Integrate"
+                  className="max-w-full text-xs"
+                  onChange={async event=>{
+                    const file=event.currentTarget.files?.[0];
+                    if(!file)return;
+                    if(file.size>20*1024*1024){toast.error("RHEX acima do limite de 20 MB.");return;}
+                    try {
+                      const data:unknown=JSON.parse(await file.text());
+                      crosscheckFormat4RhexFaces(pieces,data,file.name);
+                      setF4gRhexReference({data,filename:file.name});
+                      setF4gFaceDecisions({});
+                    } catch(error) {
+                      toast.error(error instanceof Error?error.message:"Não foi possível ler o arquivo RHEX.");
+                    }
+                  }}/>
+                {f4gRhexReference&&<Button type="button" variant="outline" size="sm"
+                  onClick={()=>{setF4gRhexReference(null);setF4gFaceDecisions({});}}>
+                  Remover referência
+                </Button>}
+              </div>
+              {f4gRhexCrosscheck&&<p className="mt-1 text-xs text-muted-foreground">
+                {f4gRhexCrosscheck.filename}: {f4gRhexCrosscheck.matchedOperations} furo(s) laterais identificados,
+                {f4gRhexCrosscheck.unmatchedOperations} sem correspondência,
+                {f4gRhexCrosscheck.ambiguousOperations} ambíguos. Todos seguem sujeitos aos bloqueios de fabricação.
+              </p>}
+            </div>
         <details className="rounded border border-border bg-card px-3 py-2 text-sm">
           <summary className="cursor-pointer font-medium">Conferência de faces dos furos ({f4gFaceStats.pending} pendentes / {f4gFaceStats.total} desconhecidas)</summary>
           <p className="my-2 text-xs text-muted-foreground">A face não é deduzida pelo Nestor. Selecione TOP ou BOTTOM SOMENTE após conferir o desenho e a orientação física. A escolha é individual, temporária e não altera o projeto. Furos BOTTOM permanecem bloqueados no F4G piloto.</p>
