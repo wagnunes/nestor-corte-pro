@@ -7,6 +7,7 @@ import JSZip from "jszip";
 import { validateFormat4Export } from "./format4-validator";
 import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-proof";
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
+import { auditFormat4Blocked } from "./format4-blocked-audit";
 import type { Piece, Project } from "./types";
 
 const number = (n: number) => Number(n.toFixed(3)).toString();
@@ -234,6 +235,20 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "severidade;codigo;arquivo;mensagem",
     ...integrity.issues.map(issue =>
       [issue.severity, issue.code, issue.filename, issue.message].map(csv).join(";")),
+  ].join("\r\n"));
+  const blockerAudit = auditFormat4Blocked(result);
+  zip.file("F4G_PENDENCIAS_POR_PECA.csv", [
+    "peca;categoria;proxima_acao;motivo_original",
+    ...blockerAudit.map(row => [
+      row.pieceCode,row.category,row.nextAction,row.reason,
+    ].map(csv).join(";")),
+  ].join("\r\n"));
+  const categoryCounts = new Map<string,number>();
+  for (const row of blockerAudit) categoryCounts.set(row.category,(categoryCounts.get(row.category)??0)+1);
+  zip.file("F4G_RESUMO_BLOQUEIOS.csv", [
+    "categoria;pecas_bloqueadas",
+    ...[...categoryCounts].sort(([a],[b])=>a.localeCompare(b)).map(([category,count]) =>
+      [category,String(count)].map(csv).join(";")),
   ].join("\r\n"));
   zip.file("F4G_MANIFESTO.csv", [
     "status;arquivo;aviso_ou_motivo",
