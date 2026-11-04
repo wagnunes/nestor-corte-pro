@@ -31,6 +31,19 @@ describe("auditoria de faces de furos F4Integrate",()=>{
    const rows=auditFormat4UnconfirmedFaces([p]);
    expect(rows[0]).toMatchObject({reportedFace:"unknown",rawRhexFace:"FaceLateral",rhexJobIndex:4});
  });
+ it("identifica face lateral com causa específica e mantém bloqueio G81 vertical",async()=>{
+   const p=piece([operation({type:"BLIND_HOLE",depth:10,metadata:{source:"rhex",rhexRawFace:"Left",rhexLateralFace:"LEFT",rhexJobIndex:0}})]);
+   const result=buildFormat4ProfitH100(defaultProject(),[p]);
+   expect(result.programs).toHaveLength(0);
+   expect(result.faceReview?.[0]).toMatchObject({
+     reportedFace:"unknown",rawRhexFace:"Left",lateralFace:"LEFT",
+     status:"FACE_LATERAL_SEM_POS_PROCESSADOR",
+   });
+   const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+   const csv=await zip.file("F4G_FACES_FURACAO_PENDENTES.csv")!.async("string");
+   expect(csv).toContain('"unknown";"Left";"LEFT";"0"');
+   expect(csv).toContain("FACE_LATERAL_SEM_POS_PROCESSADOR");
+ });
  it("mantém bloqueio F4G e coloca operações não confirmadas no ZIP",async()=>{
    const p=piece([operation({})]);
    const result=buildFormat4ProfitH100(defaultProject(),[p]);

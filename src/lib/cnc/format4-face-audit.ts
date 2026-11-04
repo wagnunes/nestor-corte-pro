@@ -10,6 +10,7 @@ export interface Format4FaceReview {
   operationType: string;
   reportedFace: string;
   rawRhexFace: string;
+  lateralFace: string;
   rhexJobIndex: number | null;
   xMm: number | null;
   yMm: number | null;
@@ -20,7 +21,7 @@ export interface Format4FaceReview {
   rawG81: string;
   zExpression: string;
   g81Modifier: string;
-  status: "FACE_NAO_HOMOLOGADA";
+  status: "FACE_NAO_HOMOLOGADA" | "FACE_LATERAL_SEM_POS_PROCESSADOR";
   nextAction: string;
 }
 
@@ -38,12 +39,16 @@ export function auditFormat4UnconfirmedFaces(pieces: readonly Piece[]): Format4F
     rows.push({
       pieceCode:piece.code,pieceId:piece.id,operationId:operation.id,
       operationType:operation.type,reportedFace:operation.face,
-      rawRhexFace:value("rhexRawFace"),rhexJobIndex:typeof operation.metadata["rhexJobIndex"]==="number" ? operation.metadata["rhexJobIndex"] as number : null,
+      rawRhexFace:value("rhexRawFace"),lateralFace:value("rhexLateralFace"),rhexJobIndex:typeof operation.metadata["rhexJobIndex"]==="number" ? operation.metadata["rhexJobIndex"] as number : null,
       xMm:operation.x,yMm:operation.y,diameterMm:operation.diameter,depthMm:operation.depth,
       sourceFile:piece.origin.file,sourceLine:typeof line === "number" ? line : piece.origin.line,
       rawG81:value("format4RawG81"),zExpression:value("format4ZExpression"),
-      g81Modifier:value("format4G81Modifier"),status:"FACE_NAO_HOMOLOGADA",
-      nextAction:"Confirmar face real e referencial de coordenadas no F4Integrate; não converter automaticamente para TOP",
+      g81Modifier:value("format4G81Modifier"),
+      status:operation.metadata["rhexLateralFace"]==="LEFT" || operation.metadata["rhexLateralFace"]==="RIGHT"
+        ? "FACE_LATERAL_SEM_POS_PROCESSADOR" : "FACE_NAO_HOMOLOGADA",
+      nextAction:operation.metadata["rhexLateralFace"]==="LEFT" || operation.metadata["rhexLateralFace"]==="RIGHT"
+        ? "Furo lateral declarado no RHEX: validar sistema de eixos e pós-processador horizontal Felder; não gerar G81 vertical"
+        : "Confirmar face real e referencial de coordenadas no F4Integrate; não converter automaticamente para TOP",
     });
   }
   return rows;

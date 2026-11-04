@@ -166,6 +166,15 @@ export function isRhexData(data: unknown): boolean {
 
 
 /** Apenas rótulos inequivocamente explícitos; nunca inferir pela posição do furo. */
+/** Faces laterais do RHEX são declaradas, mas o modelo TOP/BOTTOM ainda não
+ * possui coordenadas CNC laterais homologadas. Preservar orientação em metadata. */
+function lateralFaceOf(raw: unknown): "LEFT" | "RIGHT" | null {
+  const s = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+  if (s === "LEFT") return "LEFT";
+  if (s === "RIGHT") return "RIGHT";
+  return null;
+}
+
 function faceOf(raw: unknown): Face {
   const s = typeof raw === "string" ? raw.trim().toUpperCase() : "";
   if (s.startsWith("UP") || s === "TOP" || s === "SUP" || s === "SUPERIOR") return "TOP";
@@ -300,6 +309,7 @@ function jobToOp(job: RhexJob, pieceId: string, thickness: number | null, k: num
       // O texto original da face é essencial para investigar exportadores SMART
       // que usem convenções diferentes. Não converter unknown para TOP.
       rhexRawFace: typeof job.Face === "string" ? job.Face : null,
+      rhexLateralFace: lateralFaceOf(job.Face),
     } as CNCOperation["metadata"],
   };
 
@@ -649,7 +659,11 @@ export function parseRhex(data: unknown, fileName: string, options: RhexOptions 
       // Preservar o índice original do Job para permitir confronto com o RHEX.
       op.metadata.rhexJobIndex = jobIndex;
       if (op.face === "unknown") {
-        warnings.push(`Peça ${code}, Job ${jobIndex + 1}: face RHEX não reconhecida (${JSON.stringify(job.Face ?? null)}); operação mantida sem face homologada.`);
+        const lateral = op.metadata["rhexLateralFace"];
+        if (lateral === "LEFT" || lateral === "RIGHT")
+          warnings.push(`Peça ${code}, Job ${jobIndex + 1}: furação na face lateral ${lateral} declarada no RHEX; sem pós-processador lateral F4G homologado.`);
+        else
+          warnings.push(`Peça ${code}, Job ${jobIndex + 1}: face RHEX não reconhecida (${JSON.stringify(job.Face ?? null)}); operação mantida sem face homologada.`);
       }
       if (op.diameter !== null) holes++;
       else rects++;
