@@ -62,25 +62,24 @@ describe("pré-homologação da furação horizontal FORMAT-4 sem comandos de m�
    expect(a.rows[0]).toMatchObject({geometryStatus:"GEOMETRIA_INCOMPLETA",xLocalMm:null});
    expect(a.rows[0]!.requiredProofs).toContain("COMPLETAR_GEOMETRIA_ORIGINAL");
  });
- it("inclui os dois CSVs no ZIP F4Integrate, sem emitir furação lateral",async()=>{
+ it("mantém auditoria independente, mas ignora lateral no F4Integrate",async()=>{
    const p=piece([
      operation("left",{source:"rhex",rhexRawFace:"Left",rhexJobIndex:7}),
      operation("unknown",{source:"rhex",f4gRhexAmbiguousLateral:true}),
    ]);
    const original=JSON.stringify(p);
+   expect(auditFormat4HorizontalDrilling([p]).rows).toHaveLength(2);
    const result=buildFormat4ProfitH100(defaultProject(),[p]);
-   expect(result.horizontalReview).toHaveLength(2);
-   expect(result.programs).toHaveLength(0);
-   expect(result.blocked).toHaveLength(1);
+   expect(result.horizontalReview).toHaveLength(0);
+   expect(result.programs).toHaveLength(1);
+   expect(result.blocked).toHaveLength(0);
+   expect(result.ignoredFaceAHoles).toHaveLength(2);
+   expect(result.programs[0]?.text).not.toContain("G90G81");
    expect(JSON.stringify(p)).toBe(original);
    const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
-   const csv=await zip.file("F4G_FURACAO_HORIZONTAL_PENDENCIAS.csv")!.async("string");
-   const summary=await zip.file("F4G_RESUMO_FURACAO_HORIZONTAL.csv")!.async("string");
-   expect(csv).toContain("BLOQUEADO_HORIZONTAL_SEM_HOMOLOGACAO");
-   expect(csv).toContain('"left";"BLIND_HOLE";"unknown";"Left";"LEFT";"LADO_IDENTIFICADO"');
-   expect(csv).toContain('"unknown";"BLIND_HOLE";"unknown";"";"";"LADO_AMBIGUO"');
-   expect(summary).toContain('"LADO_IDENTIFICADO";"1";"BLOQUEADO_HORIZONTAL_SEM_HOMOLOGACAO"');
-   expect(summary).toContain('"LADO_AMBIGUO";"1";"BLOQUEADO_HORIZONTAL_SEM_HOMOLOGACAO"');
-   expect(zip.file(/\.f4g$/i)).toHaveLength(0);
+   const csv=await zip.file("F4G_FUROS_IGNORADOS_FACE_A.csv")!.async("string");
+   expect(csv).toContain("FACE_LATERAL");
+   const summary=await zip.file("F4G_RESUMO_FUROS_FACE_A.csv")!.async("string");
+   expect(summary).toContain('"FUROS_FORA_DA_FACE_A_IGNORADOS";"2"');
  });
 });
