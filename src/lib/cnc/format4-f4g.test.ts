@@ -36,6 +36,18 @@ describe("F4G FORMAT-4 piloto",()=>{
   expect(format4ContourW(2402,50,18)).toBe("W16");
   expect(format4ContourW(50,2402,18)).toBe("W16");
  });
+ it("documenta dimensões das réguas sem W, mas não gera F4G não homologado",async()=>{
+  const p=piece({code:"W_TEST",width:965.5,height:45,thickness:12});
+  const result=buildFormat4ProfitH100(defaultProject(),[p]);
+  expect(result.programs).toHaveLength(0);
+  expect(result.blocked[0]?.reason).toContain("W não mapeado");
+  expect(result.contourWFindings).toEqual([{
+    code:"W_TEST",lengthMm:965.5,widthMm:45,thicknessMm:12,minSideMm:45,
+  }]);
+  const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+  const csv=await zip.file("F4G_CONTORNO_W_PENDENCIAS.csv")!.async("string");
+  expect(csv).toContain('"W_TEST";"965.5";"45";"12";"45";"W_NAO_MAPEADO"');
+ });
  it("omite W nos painéis com lado menor acima de 70 mm",()=>{
   const r=buildFormat4ProfitH100(defaultProject(),[piece({width:745,height:395.5})]);
   expect(r.programs[0]?.text).toContain("K1V1S0B1");
