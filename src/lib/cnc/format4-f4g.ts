@@ -9,6 +9,7 @@ import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
 import { auditFormat4Blocked } from "./format4-blocked-audit";
 import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
+import { auditFormat4UnconfirmedFaces, type Format4FaceReview } from "./format4-face-audit";
 import type { Piece, Project } from "./types";
 
 const number = (n: number) => Number(n.toFixed(3)).toString();
@@ -49,7 +50,7 @@ export const FORMAT4_XLSX_HEADERS = [
 export type F4gSheetRecord = (string | number)[];
 export type Format4AngleOrigin = "FELDER_XLSX" | "GRAIN_RULE" | "PROVISIONAL";
 export interface F4gProgram { filename: string; text: string; warnings: string[]; sheetRow: F4gSheetRecord; angleOrigin: Format4AngleOrigin }
-export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -59,6 +60,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   const blocked: F4gExport["blocked"] = [];
   const names = new Set<string>();
   const drillFindings = reviewFormat4Drilling(pieces);
+  const faceReview = auditFormat4UnconfirmedFaces(pieces);
   const contourWFindings: NonNullable<F4gExport["contourWFindings"]> = [];
   for (const p of pieces) {
     const length = p.width, width = p.height, t = p.thickness;
@@ -195,7 +197,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       ...(p.quantity > 1 ? [`Programa reutilizado para ${p.quantity} unidades; configurar quantidade na máquina.`] : []),
     ]});
   }
-  return { programs, blocked, drillFindings, contourWFindings };
+  return { programs, blocked, drillFindings, contourWFindings, faceReview };
 }
 
 export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
@@ -254,6 +256,17 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       f.code,String(f.lengthMm),String(f.widthMm),String(f.thicknessMm),
       String(f.minSideMm),"W_NAO_MAPEADO",
       "Comparar com F4G original de material e espessura equivalentes; não inferir W",
+    ].map(csv).join(";")),
+  ].join("\r\n"));
+  // Auditar todas as operações, inclusive as peças bloqueadas antes por outros motivos.
+  zip.file("F4G_FACES_FURACAO_PENDENTES.csv", [
+    "peca;id_peca;operacao;tipo;face_informada;x_mm;y_mm;diametro_mm;profundidade_mm;arquivo_origem;linha_origem;G81_original;expressao_Z;modificador_G81;status;proxima_acao",
+    ...(result.faceReview ?? []).map(f => [
+      f.pieceCode,f.pieceId,f.operationId,f.operationType,f.reportedFace,
+      f.xMm===null?"":String(f.xMm),f.yMm===null?"":String(f.yMm),
+      f.diameterMm===null?"":String(f.diameterMm),f.depthMm===null?"":String(f.depthMm),
+      f.sourceFile,f.sourceLine===null?"":String(f.sourceLine),
+      f.rawG81,f.zExpression,f.g81Modifier,f.status,f.nextAction,
     ].map(csv).join(";")),
   ].join("\r\n"));
   const blockerAudit = auditFormat4Blocked(result);
