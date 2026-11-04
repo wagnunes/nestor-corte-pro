@@ -2,6 +2,7 @@
 import { buildHoleLayerMap, isLargeHoleCut, layerNameForOperation, OFFCUT_LAYER, throughCutDepth, toSheet } from "../dxf";
 import { fitF4gInnerArcs } from "./f4g-arc-fit";
 import { detectOffcuts } from "../offcuts";
+import { filterGeneratedOffcuts } from "../offcut-generation";
 import { decodePoints } from "../geometry";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
 import { sheetName } from "../sheet-naming";
@@ -297,7 +298,11 @@ export function mapSheetOperations(
   }
 
   // Sobras detectadas: contorno retangular na camada 13_SOBRA, corte passante pelo lado de fora.
-  const offcuts = settings.sheet ? detectOffcuts([sheet], settings.sheet) : [];
+  // A opção "Recortar sobras na CNC" governa os percursos 13_SOBRA.
+  // Filtragem exclusiva das sobras; jamais remover peças ou operações normais.
+  const offcuts = settings.sheet
+    ? filterGeneratedOffcuts(detectOffcuts([sheet], settings.sheet), settings)
+    : [];
   offcuts.forEach((d, i) => {
     const code = `SOBRA ${String(i + 1).padStart(2, "0")}`;
     const thickOffcut =
