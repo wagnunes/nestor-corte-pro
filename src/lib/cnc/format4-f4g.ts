@@ -245,7 +245,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       row.pieceCode,row.operationId,row.face,String(row.diameterMm),
       row.depthMm===null?"":String(row.depthMm),row.status,row.pending,
     ].map(csv).join(";")),
-  ].join("\\r\\n"));
+  ].join("\r\n"));
   const blockerAudit = auditFormat4Blocked(result);
   zip.file("F4G_PENDENCIAS_POR_PECA.csv", [
     "peca;categoria;proxima_acao;motivo_original",
