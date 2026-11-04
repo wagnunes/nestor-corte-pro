@@ -51,7 +51,7 @@ export const FORMAT4_XLSX_HEADERS = [
 export type F4gSheetRecord = (string | number)[];
 export type Format4AngleOrigin = "FELDER_XLSX" | "GRAIN_RULE" | "PROVISIONAL";
 export interface F4gProgram { filename: string; text: string; warnings: string[]; sheetRow: F4gSheetRecord; angleOrigin: Format4AngleOrigin }
-export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -65,6 +65,13 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   const contourWFindings: NonNullable<F4gExport["contourWFindings"]> = [];
   for (const p of pieces) {
     // Verificação EXCLUSIVA F4Integrate. Não reescrever faces/metadata compartilhados.
+    // Trava exclusiva do pós F4: correspondência lateral dupla jamais vira G81 TOP,
+    // mesmo que uma revisão manual de face tenha sido selecionada no diálogo.
+    const ambiguousLateral=p.operations.find(op=>op.metadata["f4gRhexAmbiguousLateral"]===true);
+    if(ambiguousLateral){
+      blocked.push({code:p.code,reason:`Operação ${ambiguousLateral.id} [F4G_LATERAL_RHEX_AMBIGUA]: índice Job original ausente ou não comprovado; proibido converter Left/Right em furação TOP`});
+      continue;
+    }
     const faceConflict = faceReview.find(issue=>issue.pieceId===p.id && issue.status==="FACE_ORIGINAL_CONFLITANTE");
     if (faceConflict) {
       blocked.push({code:p.code,reason:`Operação ${faceConflict.operationId} [FACE_ORIGINAL_CONFLITANTE]: face TOP e evidência RHEX lateral/contraditória; confirmar origem antes de exportar`});
@@ -289,12 +296,19 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       [...key.split("|"),String(n)].map(csv).join(";")),
   ].join("\r\n"));
   zip.file("F4G_CONFRONTO_RHEX_AMBIGUIDADES.csv", [
-    "peca;id_peca;operacao;x_mm;y_mm;diametro_mm;profundidade_mm;quantidade_candidatos;faces_candidatas;status",
+    "peca;id_peca;operacao;x_mm;y_mm;diametro_mm;profundidade_mm;quantidade_candidatos;faces_candidatas;indices_job_candidatos;indice_original_informado;status",
     ...(result.rhexCrosscheckFindings??[]).map(f=>[
       f.pieceCode,f.pieceId,f.operationId,
       f.xMm===null?"":String(f.xMm),f.yMm===null?"":String(f.yMm),
       f.diameterMm===null?"":String(f.diameterMm),f.depthMm===null?"":String(f.depthMm),
-      String(f.candidateCount),f.candidateFaces,f.status,
+      String(f.candidateCount),f.candidateFaces,f.candidateJobIndices,
+      f.originalJobIndex===null?"":String(f.originalJobIndex),f.status,
+    ].map(csv).join(";")),
+  ].join("\r\n"));
+  zip.file("F4G_CONFRONTO_RHEX_INDICES.csv", [
+    "peca;operacao;indice_job_original;face_lateral_confirmada;status",
+    ...(result.rhexIndexedProofs??[]).map(f=>[
+      f.pieceCode,f.operationId,String(f.originalJobIndex),f.lateralFace,f.status,
     ].map(csv).join(";")),
   ].join("\r\n"));
   const blockerAudit = auditFormat4Blocked(result);

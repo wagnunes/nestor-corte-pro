@@ -461,9 +461,12 @@ function CncPage() {
                 </Button>}
               </div>
               {f4gRhexCrosscheck&&<p className="mt-1 text-xs text-muted-foreground">
-                {f4gRhexCrosscheck.filename}: {f4gRhexCrosscheck.matchedOperations} furo(s) laterais identificados,
+                {f4gRhexCrosscheck.filename}: {f4gRhexCrosscheck.matchedOperations} furo(s) laterais identificados
+                ({f4gRhexCrosscheck.indexedMatchedOperations} por índice original comprovado),
+                {f4gRhexCrosscheck.invalidIndexOperations} com índice inválido,
                 {f4gRhexCrosscheck.unmatchedOperations} sem correspondência,
-                {f4gRhexCrosscheck.ambiguousOperations} ambíguos. Todos seguem sujeitos aos bloqueios de fabricação.
+                {f4gRhexCrosscheck.ambiguousOperations} ambíguos.
+                Furos laterais e ambiguidades permanecem bloqueados para fabricação.
               </p>}
             </div>
         <details className="rounded border border-border bg-card px-3 py-2 text-sm">
@@ -484,6 +487,10 @@ function CncPage() {
                 </span>
                 <select aria-label={`Face confirmada da peça ${candidate.pieceCode} operação ${candidate.operationId}`}
                   className="rounded border border-border bg-background px-2 py-1"
+                  title="Furos com evidência RHEX lateral não podem ser convertidos manualmente para TOP"
+                  disabled={f4gRhexCrosscheck?.findings.some(f=>
+                    f.pieceId===candidate.pieceId && f.operationId===candidate.operationId
+                    && (f.candidateCount>0 || f.status==="INDICE_NAO_COMPROVADO"))??false}
                   value={f4gFaceDecisions[candidate.key]??""}
                   onChange={event=>{
                     const face=event.target.value;
@@ -562,7 +569,10 @@ function CncPage() {
             !window.confirm(`Confirma que conferiu fisicamente a face SUPERIOR de ${f4gFaceStats.top} furo(s)? As decisões valem apenas para este ZIP piloto, que exige simulação no F4Integrate.`)) return;
           try {
             const result=buildFormat4ProfitH100(project,f4gReviewedPieces);
-            if (f4gRhexCrosscheck) result.rhexCrosscheckFindings=f4gRhexCrosscheck.findings;
+            if (f4gRhexCrosscheck){
+              result.rhexCrosscheckFindings=f4gRhexCrosscheck.findings;
+              result.rhexIndexedProofs=f4gRhexCrosscheck.indexedProofs;
+            }
             if(!result.programs.length) toast.warning("Nenhum programa F4G apto. O pacote conterá os diagnósticos e a lista vazia.");
             const zip=await format4ProfitH100Zip(result);
             downloadBlob(zip,"F4INTEGRATE_FORMAT4_H100_PILOTO.zip","application/zip");
