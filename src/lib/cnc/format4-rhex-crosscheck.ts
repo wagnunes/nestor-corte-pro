@@ -15,7 +15,20 @@ const face=(v:unknown):"LEFT"|"RIGHT"|""=>{
 const code=(p:RawPart):string=>String(p.LabelData?.smart_14?.Value ?? "").trim();
 const isObject=(v:unknown):v is Record<string,unknown>=>typeof v==="object"&&v!==null&&!Array.isArray(v);
 
+export interface Format4RhexCrosscheckFinding {
+  pieceCode:string;
+  pieceId:string;
+  operationId:string;
+  xMm:number|null;
+  yMm:number|null;
+  diameterMm:number|null;
+  depthMm:number|null;
+  candidateCount:number;
+  candidateFaces:string;
+  status:"AMBIGUO"|"SEM_CORRESPONDENCIA";
+}
 export interface Format4RhexCrosscheckResult {
+  findings:Format4RhexCrosscheckFinding[];
   pieces: Piece[];
   matchedOperations: number;
   unmatchedOperations: number;
@@ -33,6 +46,7 @@ export function crosscheckFormat4RhexFaces(pieces:readonly Piece[],raw:unknown,f
     byCode.set(id,[...(byCode.get(id)??[]),p]);
   }
   let matchedOperations=0,unmatchedOperations=0,ambiguousOperations=0;
+  const findings:Format4RhexCrosscheckFinding[]=[];
   const out=pieces.map(p=>{
     const candidates=(byCode.get(p.code.trim())??[]).filter(part=>
       mm(part.XLength,p.width)&&mm(part.YLength,p.height));
@@ -49,6 +63,12 @@ export function crosscheckFormat4RhexFaces(pieces:readonly Piece[],raw:unknown,f
         ? [{face:face(job.Face),index}]:[]));
       if(matches.length!==1) {
         if(matches.length>1)ambiguousOperations++;else unmatchedOperations++;
+        findings.push({
+          pieceCode:p.code,pieceId:p.id,operationId:op.id,
+          xMm:op.x,yMm:op.y,diameterMm:op.diameter,depthMm:op.depth,
+          candidateCount:matches.length,candidateFaces:[...new Set(matches.map(m=>m.face))].sort().join(","),
+          status:matches.length>1?"AMBIGUO":"SEM_CORRESPONDENCIA",
+        });
         return op;
       }
       matchedOperations++;changed=true;
@@ -59,5 +79,5 @@ export function crosscheckFormat4RhexFaces(pieces:readonly Piece[],raw:unknown,f
     });
     return changed?{...p,operations}:p;
   });
-  return {pieces:out,matchedOperations,unmatchedOperations,ambiguousOperations,filename};
+  return {pieces:out,matchedOperations,unmatchedOperations,ambiguousOperations,filename,findings};
 }
