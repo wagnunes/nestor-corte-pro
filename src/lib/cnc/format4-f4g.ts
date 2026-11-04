@@ -242,14 +242,14 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     ...blockerAudit.map(row => [
       row.pieceCode,row.category,row.nextAction,row.reason,
     ].map(csv).join(";")),
-  ].join("\\r\\n".replace(/\\\\/g, "\\")));
+  ].join("\r\n"));
   const categoryCounts = new Map<string,number>();
   for (const row of blockerAudit) categoryCounts.set(row.category,(categoryCounts.get(row.category)??0)+1);
   zip.file("F4G_RESUMO_BLOQUEIOS.csv", [
     "categoria;pecas_bloqueadas",
     ...[...categoryCounts].sort(([a],[b])=>a.localeCompare(b)).map(([category,count]) =>
       [category,String(count)].map(csv).join(";")),
-  ].join("\\r\\n".replace(/\\\\/g, "\\")));
+  ].join("\r\n"));
   zip.file("F4G_MANIFESTO.csv", [
     "status;arquivo;aviso_ou_motivo",
     ...result.programs.flatMap(p => p.warnings.map(w => ["GERADO", p.filename, w].map(csv).join(";"))),
