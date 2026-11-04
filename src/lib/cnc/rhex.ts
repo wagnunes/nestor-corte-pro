@@ -657,7 +657,7 @@ export function parseRhex(data: unknown, fileName: string, options: RhexOptions 
         continue;
       }
       // Preservar o índice original do Job para permitir confronto com o RHEX.
-      op.metadata.rhexJobIndex = jobIndex;
+      op.metadata["rhexJobIndex"] = jobIndex;
       if (op.face === "unknown") {
         const lateral = op.metadata["rhexLateralFace"];
         if (lateral === "LEFT" || lateral === "RIGHT")

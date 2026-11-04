@@ -12,7 +12,7 @@ const face=(v:unknown):"LEFT"|"RIGHT"|""=>{
   const x=typeof v==="string"?v.trim().toUpperCase():"";
   return x==="LEFT"||x==="RIGHT"?x:"";
 };
-const code=(p:RawPart):string=>String(p.LabelData?.smart_14?.Value ?? "").trim();
+const code=(p:RawPart):string=>String(p.LabelData?.["smart_14"]?.Value ?? "").trim();
 const isObject=(v:unknown):v is Record<string,unknown>=>typeof v==="object"&&v!==null&&!Array.isArray(v);
 const matchesGeometry=(job:RawJob,op:CNCOperation)=>
   Boolean(face(job.Face)) && mm(job.CenterX,op.x) && mm(job.CenterY,op.y)
@@ -56,8 +56,8 @@ export interface Format4RhexCrosscheckResult {
 }
 
 export function crosscheckFormat4RhexFaces(pieces:readonly Piece[],raw:unknown,filename:string):Format4RhexCrosscheckResult {
-  if(!isObject(raw)||!Array.isArray(raw.Parts))throw new Error("Referência RHEX inválida: Parts não encontrado.");
-  const source=(raw.Parts as unknown[]).filter(isObject) as RawPart[];
+  if(!isObject(raw)||!Array.isArray(raw["Parts"]))throw new Error("Referência RHEX inválida: Parts não encontrado.");
+  const source=(raw["Parts"] as unknown[]).filter(isObject) as RawPart[];
   const referencePartCount=source.length;
   const referenceJobCount=source.reduce((sum,part)=>sum+(Array.isArray(part.Jobs)?part.Jobs.length:0),0);
   const referenceLateralJobCount=source.reduce((sum,part)=>sum+(Array.isArray(part.Jobs)
@@ -79,14 +79,14 @@ export function crosscheckFormat4RhexFaces(pieces:readonly Piece[],raw:unknown,f
       if(!["HOLE","BLIND_HOLE","THROUGH_HOLE","DRILLING"].includes(op.type)
         || op.face!=="unknown")return op;
       // Nunca substituir Face já presente, ainda que contraditória.
-      if(op.metadata.rhexRawFace!==undefined&&op.metadata.rhexRawFace!==null&&String(op.metadata.rhexRawFace).trim())return op;
+      if(op.metadata["rhexRawFace"]!==undefined&&op.metadata["rhexRawFace"]!==null&&String(op.metadata["rhexRawFace"]).trim())return op;
       const matches=candidates.flatMap(part=>(part.Jobs??[]).flatMap((job,index)=>
         matchesGeometry(job,op) ? [{face:face(job.Face) as "LEFT"|"RIGHT",index}]:[]));
       const uniquePiece=candidates.length===1;
-      const hasIndex=op.metadata.rhexJobIndex!==undefined&&op.metadata.rhexJobIndex!==null;
-      const originalIndex=typeof op.metadata.rhexJobIndex==="number"
-        && Number.isInteger(op.metadata.rhexJobIndex)&&op.metadata.rhexJobIndex>=0
-        ? op.metadata.rhexJobIndex:null;
+      const hasIndex=op.metadata["rhexJobIndex"]!==undefined&&op.metadata["rhexJobIndex"]!==null;
+      const originalIndex=typeof op.metadata["rhexJobIndex"]==="number"
+        && Number.isInteger(op.metadata["rhexJobIndex"])&&op.metadata["rhexJobIndex"]>=0
+        ? op.metadata["rhexJobIndex"]:null;
       const addFinding=(status:Format4RhexCrosscheckFinding["status"])=>{
         findings.push({
           pieceCode:p.code,pieceId:p.id,operationId:op.id,
@@ -101,10 +101,10 @@ export function crosscheckFormat4RhexFaces(pieces:readonly Piece[],raw:unknown,f
       // como substituto do índice de origem perdido.
       if(hasIndex){
         const indexedJob=originalIndex!==null && uniquePiece ? candidates[0]?.Jobs?.[originalIndex] : undefined;
-        if(op.metadata.source==="rhex" && indexedJob && matchesGeometry(indexedJob,op)){
+        if(originalIndex!==null && op.metadata["source"]==="rhex" && indexedJob && matchesGeometry(indexedJob,op)){
           const side=face(indexedJob.Face) as "LEFT"|"RIGHT";
           matchedOperations++;indexedMatchedOperations++;changed=true;
-          indexedProofs.push({pieceCode:p.code,operationId:op.id,originalJobIndex:originalIndex!,lateralFace:side,status:"INDICE_ORIGINAL_CONFERIDO"});
+          indexedProofs.push({pieceCode:p.code,operationId:op.id,originalJobIndex:originalIndex,lateralFace:side,status:"INDICE_ORIGINAL_CONFERIDO"});
           return {...op,metadata:{...op.metadata,rhexRawFace:side==="LEFT"?"Left":"Right",
             rhexLateralFace:side,f4gRhexIndexVerified:true,
             f4gRhexReferenceFile:filename,f4gRhexReferenceOnly:true}} as CNCOperation;
@@ -125,7 +125,8 @@ export function crosscheckFormat4RhexFaces(pieces:readonly Piece[],raw:unknown,f
         return op;
       }
       matchedOperations++;changed=true;
-      const only=matches[0]!;
+      const only=matches[0];
+      if (!only) return op;
       // Correspondência geométrica singular, sem alegar índice original preservado.
       return {...op,metadata:{...op.metadata,rhexRawFace:only.face==="LEFT"?"Left":"Right",
         rhexLateralFace:only.face,rhexJobIndex:only.index,

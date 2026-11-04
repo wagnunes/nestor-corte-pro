@@ -141,7 +141,7 @@ describe("correção auditável de fita na lateral esquerda 1198750 (referência
       expect(result.edgeTapes?.left).toBe("FITA BRANCO15 0,45");
       expect(result.edgeTapes?.right).toBeNull();
       expect(result.name).toBe(correctedName);
-      expect(result.felderSheetLabels?.peca).toBe(correctedName);
+      expect(result.felderSheetLabels?.["peca"]).toBe(correctedName);
       expect(result.code).toBe(raw.code);
       expect(result.width).toBe(raw.width);
       expect(result.height).toBe(raw.height);

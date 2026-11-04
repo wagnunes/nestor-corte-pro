@@ -32,8 +32,8 @@ export interface Format4FaceASelection {
 }
 
 const rawFace=(op:CNCOperation):string=>
-  typeof op.metadata.rhexRawFace==="string"
-    ? op.metadata.rhexRawFace.trim().toUpperCase():"";
+  typeof op.metadata["rhexRawFace"]==="string"
+    ? op.metadata["rhexRawFace"].trim().toUpperCase():"";
 const isUpper=(f:string):boolean=>
   f.startsWith("UP") || f==="TOP" || f==="SUP" || f==="SUPERIOR" || f==="FACE A" || f==="A";
 const isLower=(f:string):boolean=>
@@ -46,15 +46,15 @@ function selectHole(op:CNCOperation):{
 } {
   const raw=rawFace(op);
   const declaredLateral=isLateral(raw)
-    || isLateral(String(op.metadata.rhexLateralFace??"").toUpperCase())
-    || op.metadata.f4gRhexAmbiguousLateral===true;
+    || isLateral(String(op.metadata["rhexLateralFace"]??"").toUpperCase())
+    || op.metadata["f4gRhexAmbiguousLateral"]===true;
   if(declaredLateral)return {eligible:false,reason:"FACE_LATERAL"};
   if(isLower(raw)||op.face==="BOTTOM")return {eligible:false,reason:"FACE_B"};
   // Metadado original não reconhecido nunca transforma um TOP aparente em A.
   if(raw && !isUpper(raw))return {eligible:false,reason:"FACE_NAO_CONFIRMADA"};
   // O RHEX Upper é prova explícita de face A, mesmo quando um estado antigo
   // ainda guardou 'unknown'. A conversão é SOMENTE na cópia do F4Integrate.
-  if(isUpper(raw) && op.face!=="BOTTOM")return {eligible:true,reason:"FACE_NAO_CONFIRMADA"};
+  if(isUpper(raw))return {eligible:true,reason:"FACE_NAO_CONFIRMADA"};
   // TOP existente equivale à face A neste perfil; um manual TOP só é aceito
   // quando nenhuma evidência RHEX indica face não A.
   if(op.face==="TOP")return {eligible:true,reason:"FACE_NAO_CONFIRMADA"};
@@ -78,8 +78,8 @@ export function selectFormat4FaceAHoles(pieces:readonly Piece[]):Format4FaceASel
         ignoredHoles.push({
           pieceCode:piece.code,pieceId:piece.id,operationId:op.id,
           operationType:op.type,reportedFace:op.face,
-          rawRhexFace:typeof op.metadata.rhexRawFace==="string"?op.metadata.rhexRawFace:"",
-          lateralRhexFace:String(op.metadata.rhexLateralFace??""),
+          rawRhexFace:typeof op.metadata["rhexRawFace"]==="string"?op.metadata["rhexRawFace"]:"",
+          lateralRhexFace:String(op.metadata["rhexLateralFace"]??""),
           xMm:op.x,yMm:op.y,diameterMm:op.diameter,depthMm:op.depth,
           reason:decision.reason,action:"IGNORADO_NO_F4INTEGRATE",
         });
