@@ -11,6 +11,7 @@ import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildFormat4ProfitH100, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
 import { selectFormat4FaceAHoles } from "@/lib/cnc/format4-face-a-holes";
+import {inspectFormat4Through3mmSample, reviewFormat4FaceAThrough3mm, type Format4Through3mmSample} from "@/lib/cnc/format4-through-3mm-evidence";
 import { crosscheckFormat4RhexFaces } from "@/lib/cnc/format4-rhex-crosscheck";
 import { reviewFormat4Drilling, format4DrillFindingCounts } from "@/lib/cnc/format4-drill-validator";
 import { FORMAT4_DRILL_REFERENCE } from "@/lib/cnc/format4-drill-reference";
@@ -105,6 +106,7 @@ function CncPage() {
   // Decisões apenas da exportação atual, NÃO alteram dados nem a produção.
   const [f4gFaceDecisions,setF4gFaceDecisions] = useState<F4gFaceDecisions>({});
   const [f4gDialogOpen, setF4gDialogOpen] = useState(false);
+  const [f4gThrough3mmSample,setF4gThrough3mmSample] = useState<Format4Through3mmSample|null>(null);
   const [f4gRhexReference,setF4gRhexReference] = useState<{data:unknown;filename:string}|null>(null);
 
   const f4gRhexCrosscheck=useMemo(()=>f4gRhexReference
@@ -117,11 +119,12 @@ function CncPage() {
   const f4gReviewedPieces=useMemo(()=>applyF4gFaceDecisions(f4gExportPieces,f4gFaceDecisions),
     [f4gExportPieces,f4gFaceDecisions]);
   const f4gFaceAScope=useMemo(()=>selectFormat4FaceAHoles(f4gReviewedPieces),[f4gReviewedPieces]);
+  const f4gThrough3mmRows=useMemo(()=>reviewFormat4FaceAThrough3mm(f4gFaceAScope.pieces),[f4gFaceAScope]);
   const f4gChannelChecks=useMemo(()=>format4NestorChannelPreflight(pieces),[pieces]);
-  const f4gDrillFindings=useMemo(()=>reviewFormat4Drilling(f4gReviewedPieces),[f4gReviewedPieces]);
+  const f4gDrillFindings=useMemo(()=>reviewFormat4Drilling(f4gFaceAScope.pieces),[f4gFaceAScope]);
   const f4gDrillStats=useMemo(()=>format4DrillFindingCounts(f4gDrillFindings),[f4gDrillFindings]);
 
-  useEffect(()=>{setF4gFaceDecisions({});setF4gRhexReference(null);},[currentProjectId]);
+  useEffect(()=>{setF4gFaceDecisions({});setF4gRhexReference(null);setF4gThrough3mmSample(null);},[currentProjectId]);
 
   const [idx, setIdx] = useState(0);
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
@@ -444,6 +447,44 @@ function CncPage() {
               </p>
             </div>
             <details className="rounded border border-border bg-card px-3 py-2 text-sm">
+              <summary className="cursor-pointer font-medium">
+                Furos passantes Ø3 mm da face A — {f4gThrough3mmRows.length} operação(ões) /
+                {new Set(f4gThrough3mmRows.map(r=>r.pieceId)).size} peça(s) pendentes
+              </summary>
+              <p className="my-2 text-xs text-muted-foreground">
+                O relatório de homologação mostrará a profundidade declarada, a espessura real e a diferença.
+                Profundidade igual à espessura NÃO define o avanço ou o Z da máquina.
+                A amostra F4G original abaixo é opcional e somente documental: não habilita furação passante.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input type="file" accept=".f4g" className="max-w-full text-xs"
+                  aria-label="Selecionar F4G original como evidência de furação passante Ø3 mm"
+                  onChange={async event=>{
+                    const file=event.currentTarget.files?.[0];
+                    if(!file)return;
+                    if(file.size>1024*1024){
+                      setF4gThrough3mmSample(null);
+                      toast.error("Amostra F4G acima do limite de 1 MB.");return;
+                    }
+                    try{
+                      const parsed=inspectFormat4Through3mmSample(await file.text(),file.name);
+                      setF4gThrough3mmSample(parsed);
+                      toast.success(`Amostra ${file.name}: ${parsed.activeG81Count} G81 ativo(s), ${parsed.observedD3Count} comando(s) D3 encontrados. Nenhum comando foi homologado.`);
+                    }catch(err){
+                      setF4gThrough3mmSample(null);
+                      toast.error(err instanceof Error?err.message:"Falha ao ler amostra F4G.");
+                    }
+                  }}/>
+                {f4gThrough3mmSample&&<Button type="button" size="sm" variant="outline"
+                  onClick={()=>setF4gThrough3mmSample(null)}>Remover amostra</Button>}
+              </div>
+              <p role="status" className="mt-2 text-xs text-muted-foreground">
+                {f4gThrough3mmSample
+                  ? `${f4gThrough3mmSample.filename}: ${f4gThrough3mmSample.activeG81Count} G81 ativo(s), ${f4gThrough3mmSample.observedD3Count} D3; unidades: ${f4gThrough3mmSample.units}. NÃO HOMOLOGADO.`
+                  : "Nenhuma amostra F4G original selecionada. Os relatórios de pendências serão gerados mesmo assim."}
+              </p>
+            </details>
+            <details className="rounded border border-border bg-card px-3 py-2 text-sm">
               <summary className="cursor-pointer font-medium">Confronto RHEX opcional (apenas diagnóstico, não necessário para filtrar a face A)</summary>
               <p className="my-1 text-xs text-muted-foreground">
                 Compare o RHEX original por ID da peça, dimensões, centro, diâmetro e profundidade.
@@ -598,6 +639,7 @@ function CncPage() {
             !window.confirm(`Confirma que conferiu fisicamente a face SUPERIOR de ${f4gFaceStats.top} furo(s)? As decisões valem apenas para este ZIP piloto, que exige simulação no F4Integrate.`)) return;
           try {
             const result=buildFormat4ProfitH100(project,f4gReviewedPieces);
+            if(f4gThrough3mmSample)result.through3mmSample=f4gThrough3mmSample;
             if (f4gRhexCrosscheck){
               result.rhexCrosscheckFindings=f4gRhexCrosscheck.findings;
               result.rhexIndexedProofs=f4gRhexCrosscheck.indexedProofs;
