@@ -157,6 +157,11 @@ export interface ProjectSettings {
   penMarking?: Partial<import("../penMarking").PenMarkingSettings>;
   /** Qualidade do nesting: rápido (20 combinações) ou avançado (com busca local). Ausente = avançado. */
   nestingQuality?: "fast" | "advanced";
+  /** Quais materiais geram novas sobras aproveitáveis para o estoque.
+   * Ausente = todos (comportamento legado). Independente de usar sobras do estoque.
+   * "material" com nome vazio não gera nenhuma sobra, sem selecionar material arbitrário.
+   */
+  offcutGeneration?: { mode: "all" | "material" | "none"; material?: string };
   /** Materiais (nome, sem distinção de maiúsculas) em que peças do mesmo tamanho são agrupadas no nesting. Ausente/vazio = desligado. */
   groupSameSizeMaterials?: string[];
   /** Trechos de nomes de materiais que sempre têm veio na importação. Ausente = ["Savana"]. */
