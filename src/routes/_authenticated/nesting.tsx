@@ -256,12 +256,12 @@ function NestingPage() {
               })()}
               <p className="mt-1">Vale ao gerar/reprocessar o plano.</p>
             </fieldset>
-            <fieldset className="mt-3 rounded-md border border-border p-2.5 text-xs" aria-label="Gerar sobras por material">
-              <legend className="px-1 font-semibold text-foreground">Gerar novas sobras</legend>
+            <fieldset className="mt-3 rounded-md border border-border p-2.5 text-xs" aria-label="Recortes de sobras na CNC por material">
+              <legend className="px-1 font-semibold text-foreground">Recortar sobras na CNC</legend>
               <label className="block text-muted-foreground">
-                Gerar sobras aproveitáveis de
+                Executar recortes de sobras para
                 <select
-                  aria-label="Selecionar geração de sobras"
+                  aria-label="Selecionar recorte de sobras na CNC"
                   value={generationMode}
                   onChange={e=>{
                     const mode=e.target.value as "all"|"material"|"none";
@@ -275,14 +275,14 @@ function NestingPage() {
                 >
                   <option value="all">Todos os materiais</option>
                   <option value="material">Somente um material</option>
-                  <option value="none">Não gerar sobras</option>
+                  <option value="none">Não recortar sobras</option>
                 </select>
               </label>
               {generationMode==="material"&&(
                 <label className="mt-2 block text-muted-foreground">
                   Material autorizado
                   <select
-                    aria-label="Material para geração de sobras"
+                    aria-label="Material para recorte de sobras na CNC"
                     value={selectedGenerationMaterial??generationMaterial}
                     onChange={e=>setProject({...project,settings:{...project.settings,
                       offcutGeneration:{mode:"material",material:e.target.value}}})}
@@ -299,13 +299,14 @@ function NestingPage() {
               )}
               <p className="mt-2 text-muted-foreground">
                 {generationMode==="none"
-                  ? "Nenhuma nova sobra será gerada ou salva automaticamente."
+                  ? "Não haverá percursos 13_SOBRA na CNC nem cadastro automático de novas sobras."
                   : generationMode==="material"
                     ? materialSelectionKnown
-                      ? "Somente sobras deste material serão detectadas e cadastradas."
-                      : "Material não presente no lote: nenhuma sobra será gerada."
-                    : "Sobras de todos os materiais continuam sendo detectadas."}
-                {" "}Não altera o encaixe das peças nem a opção “Usar sobras do estoque”.
+                      ? "Somente sobras deste material terão percursos na CNC e cadastro automático."
+                      : "Material não presente no lote: nenhum recorte de sobra será programado."
+                    : "Os recortes de sobras de todos os materiais entram nos programas CNC."}
+                {" "}A seleção vale para os arquivos TAP e pós-processadores CNC, inclusive na simulação.
+                Não altera o encaixe das peças nem a opção “Usar sobras do estoque”.
               </p>
             </fieldset>
             <Button onClick={run} className="mt-3 w-full" disabled={progress !== null}>
