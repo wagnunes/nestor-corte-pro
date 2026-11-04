@@ -39,6 +39,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { createOffcuts } from "@/lib/offcuts.functions";
 import { detectOffcuts } from "@/lib/cnc/offcuts";
+import { filterGeneratedOffcuts } from "@/lib/cnc/offcut-generation";
 
 export const Route = createFileRoute("/_authenticated/cnc")({
   head: () => ({
@@ -67,38 +68,51 @@ function CncPage() {
   const { nesting, nestingStale, pieces, project, setProject, currentProjectId, audit, ocrReport } = useCnc();
   const createOffcutsFn = useServerFn(createOffcuts);
   const queryClient = useQueryClient();
-  const savedOffcutsFor = useRef<unknown>(null);
-  /** Salva no estoque todas as sobras detectadas no nesting atual (uma vez por nesting). */
+  const savedOffcutsFor = useRef<{ nesting:unknown; savedKeys:Set<string> }|null>(null);
+  /** Salva somente novas sobras permitidas pela seleção por material do Nesting.
+   * Esta configuração não muda o plano CNC nem as sobras existentes no estoque.
+   */
   const autoSaveOffcuts = async () => {
     if (!nesting || nestingStale) return;
-    if (savedOffcutsFor.current === nesting) { toast.info("Sobras deste nesting já foram salvas."); return; }
-    const detected = detectOffcuts(nesting.sheets, project.settings.sheet);
-    if (!detected.length) { toast.info("Nenhuma sobra detectada neste nesting."); return; }
-    const items = detected
+    const alreadySaved=savedOffcutsFor.current?.nesting===nesting
+      ? savedOffcutsFor.current.savedKeys : new Set<string>();
+    const detected = filterGeneratedOffcuts(
+      detectOffcuts(nesting.sheets, project.settings.sheet),project.settings,
+    ).filter(d=>!alreadySaved.has(d.key));
+    if (!detected.length) {
+      toast.info(project.settings.offcutGeneration?.mode==="none"
+        ? "Geração de novas sobras desativada neste projeto."
+        : "Nenhuma nova sobra autorizada para salvar neste nesting.");
+      return;
+    }
+    const valid = detected
       .map((d) => {
         const material = (d.material ?? project.settings.sheet.material ?? "").trim();
         const th = d.thickness ?? Number(project.settings.sheet.thickness);
         return { d, material, thickness: Number.isFinite(th) && th > 0 ? th : null };
       })
-      .filter((it) => it.material && it.thickness !== null)
-      .map((it) => ({
-        material: it.material,
-        thickness: it.thickness!,
-        width: it.d.width,
-        height: it.d.height,
-        source: "auto" as const,
-        notes: `Chapa ${it.d.sheetIndex} · X ${Math.round(it.d.x)} / Y ${Math.round(it.d.y)}`,
-        originProjectId: currentProjectId,
-      }));
-    const skipped = detected.length - items.length;
-    if (skipped > 0) toast.warning(`${skipped} sobra(s) ignorada(s) por falta de material ou espessura.`);
-    if (!items.length) return;
+      .filter((it) => it.material && it.thickness !== null);
+    const items=valid.map(it=>({
+      material: it.material,
+      thickness: it.thickness!,
+      width: it.d.width,
+      height: it.d.height,
+      source: "auto" as const,
+      notes: `Chapa ${it.d.sheetIndex} · X ${Math.round(it.d.x)} / Y ${Math.round(it.d.y)}`,
+      originProjectId: currentProjectId,
+    }));
+    const skipped=detected.length-items.length;
+    if(skipped>0)toast.warning(`${skipped} sobra(s) ignorada(s) por falta de material ou espessura.`);
+    if(!items.length)return;
     try {
-      await createOffcutsFn({ data: { items } });
-      savedOffcutsFor.current = nesting;
-      await queryClient.invalidateQueries({ queryKey: ["offcuts"] });
+      await createOffcutsFn({data:{items}});
+      savedOffcutsFor.current={
+        nesting,
+        savedKeys:new Set([...alreadySaved,...valid.map(it=>it.d.key)]),
+      };
+      await queryClient.invalidateQueries({queryKey:["offcuts"]});
       toast.success(`${items.length} sobra(s) salva(s) no estoque.`);
-    } catch (e) {
+    }catch(e){
       toast.error(e instanceof Error ? `Sobras não salvas: ${e.message}` : "Falha ao salvar sobras");
     }
   };
