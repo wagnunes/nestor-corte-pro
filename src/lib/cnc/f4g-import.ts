@@ -170,7 +170,7 @@ export function parseF4g(text: string, fileName: string): F4gResult {
         angle: 0,
         face: "TOP",
         tool: null,
-        metadata: { source: "f4g", line: i + 1 },
+        metadata: { source: "f4g", line: i + 1, format4OriginalPieceWidth: width, format4OriginalPieceHeight: height, format4OriginalPieceThickness: thickness },
       };
       // Guardar apenas o comando ATIVO, nunca linhas começadas com //.
       // A assinatura torna inválida a reutilização após mover/editar/rotacionar.
