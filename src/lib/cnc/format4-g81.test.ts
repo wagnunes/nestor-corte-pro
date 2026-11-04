@@ -3,7 +3,7 @@ import { parseF4gG81Line } from "./format4-g81";
 import { parseF4g } from "./f4g-import";
 import { explainF4gOperation } from "./format4-operation-proof";
 
-const head = "[header]\\nl=416\\nh=425\\nt=15\\nisinch=0\\n[/header]\\n";
+const head = ["[header]", "l=416", "h=425", "t=15", "isinch=0", "[/header]", ""].join(String.fromCharCode(10));
 
 describe("Gabster/F4Integrate: G81 preservado sem inferência não homologada",()=>{
   it("interpreta literalmente apenas ;0 Z negativo simples, sem escolher ferramenta",()=>{
