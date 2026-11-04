@@ -91,6 +91,15 @@ describe("face do Job SMART e rastreabilidade para F4Integrate", () => {
     expect(res.pieces[0]?.operations.map(o=>o.metadata["rhexRawFace"])).toEqual(["Upper","Superior","Inferior","Lower"]);
     expect(res.pieces[0]?.operations.map(o=>o.metadata["rhexJobIndex"])).toEqual([0,1,2,3]);
   });
+  it("distingue furos Left e Right do SMART sem convertê-los em furos superiores",()=>{
+    const result=parseRhex(data(["Left","Right","Upper"]), "cozinha.rhex");
+    const ops=result.pieces[0]!.operations;
+    expect(ops.map(o=>o.face)).toEqual(["unknown","unknown","TOP"]);
+    expect(ops.map(o=>o.metadata["rhexLateralFace"])).toEqual(["LEFT","RIGHT",null]);
+    expect(ops.map(o=>o.metadata["rhexRawFace"])).toEqual(["Left","Right","Upper"]);
+    expect(result.warnings.filter(w=>w.includes("furação na face lateral"))).toHaveLength(2);
+    expect(result.warnings.some(w=>w.includes("face RHEX não reconhecida"))).toBe(false);
+  });
   it("não presume TOP quando a face está ausente ou tem código desconhecido",()=>{
     const res=parseRhex(data([undefined,"SIDE_A",1]),"unknown.rhex");
     const ops=res.pieces[0]!.operations;
