@@ -80,11 +80,13 @@ export function NumField({
   value,
   onChange,
   step = "0.01",
+  min,
 }: {
   label: string;
   value: number;
   onChange: (v: number) => void;
   step?: string;
+  min?: number;
 }) {
   return (
     <label className="block">
@@ -92,6 +94,7 @@ export function NumField({
       <input
         type="number"
         step={step}
+        min={min}
         value={Number.isFinite(value) ? value : ""}
         onChange={(e) => onChange(Number(e.target.value))}
         className="num mt-1 w-full rounded border border-input bg-card px-2 py-1.5 text-sm outline-none focus:border-ring"
