@@ -127,6 +127,53 @@ describe("confronto F4Integrate opcional com RHEX original",()=>{
    expect(result.matchedOperations).toBe(0);
    expect(result.pieces[0]).toBe(original);
  });
+ it("declara no ZIP quando a referência RHEX não foi selecionada",async()=>{
+   const p=piece([hole("one",7.7,50)]);
+   const original=JSON.stringify(p);
+   const result=buildFormat4ProfitH100(defaultProject(),[p]);
+   expect(result.rhexReferenceReceipt).toBeUndefined();
+   const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+   const receipt=await zip.file("F4G_REFERENCIA_RHEX_EXPORTACAO.csv")!.async("string");
+   expect(receipt).toContain('"REFERENCIA_NAO_SELECIONADA";""');
+   expect(receipt).toContain("Relatorios de confronto sem linhas nao provam ausencia de operacoes");
+   expect(JSON.stringify(p)).toBe(original);
+ });
+ it("registra nome da referência, contagem de Jobs e ambiguidade sem alterar os programas F4G",async()=>{
+   const p=piece([hole("one",7.7,50)]);
+   const snapshot=JSON.stringify(p);
+   const referenceData=reference([job("Left"),job("Right")]);
+   const crosscheck=crosscheckFormat4RhexFaces([p],referenceData,"1_SUELEN_1_COZINHA_SMART.rhex");
+   expect(crosscheck.referencePartCount).toBe(1);
+   expect(crosscheck.referenceJobCount).toBe(2);
+   expect(crosscheck.referenceLateralJobCount).toBe(2);
+   expect(crosscheck.ambiguousOperations).toBe(1);
+   const result=buildFormat4ProfitH100(defaultProject(),crosscheck.pieces);
+   const originalPrograms=JSON.stringify(result.programs);
+   result.rhexReferenceReceipt=crosscheck;
+   result.rhexCrosscheckFindings=crosscheck.findings;
+   const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+   const receipt=await zip.file("F4G_REFERENCIA_RHEX_EXPORTACAO.csv")!.async("string");
+   expect(receipt).toContain('"REFERENCIA_SELECIONADA_E_CONFRONTADA";"1_SUELEN_1_COZINHA_SMART.rhex";"1";"2";"2";"0";"0";"1";"0";"0";"NAO_HOMOLOGADO_PARA_PRODUCAO"');
+   expect(JSON.stringify(result.programs)).toBe(originalPrograms);
+   expect(JSON.stringify(p)).toBe(snapshot);
+   expect(result.programs).toHaveLength(0); // ambiguidade continua bloqueando máquina
+ });
+ it("não altera o texto de programas F4G aptos ao acrescentar comprovante documental",async()=>{
+   const p={...piece([]),width:300,height:200};
+   const result=buildFormat4ProfitH100(defaultProject(),[p]);
+   expect(result.programs).toHaveLength(1);
+   const programBefore=JSON.stringify(result.programs);
+   const zipBefore=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+   result.rhexReferenceReceipt={
+     filename:"referencia.rhex",referencePartCount:1,referenceJobCount:2,referenceLateralJobCount:2,
+     matchedOperations:0,indexedMatchedOperations:0,invalidIndexOperations:0,
+     unmatchedOperations:0,ambiguousOperations:0,
+   };
+   const zipAfter=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+   const path="F4G/"+result.programs[0]!.filename;
+   expect(await zipAfter.file(path)!.async("string")).toBe(await zipBefore.file(path)!.async("string"));
+   expect(JSON.stringify(result.programs)).toBe(programBefore);
+ });
  it("rejeita origem inválida",()=>{
    expect(()=>crosscheckFormat4RhexFaces([piece([])],{Pieces:[]},"invalido.rhex"))
      .toThrow("Parts");
