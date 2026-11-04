@@ -42,3 +42,4 @@
 - [x] Importar vários PDFs em uma seleção, consolidando peças e conferindo cada cabeçalho separadamente — 49 testes passaram; leitor real no navegador importou os três PDFs anexados (141 linhas, zero críticos). Seleção pela tela autenticada não conferida: Supabase externo sem sessão disponível.
 - [x] Liberar o download do DXF em Chapas em qualquer situação (plano desatualizado e erros críticos), com aviso informativo de desatualização — typecheck OK; clique na tela autenticada não conferido (Supabase externo).
 - [x] Remover da barra do Nesting 3D os botões Aramado, Iso, Topo, Frente e Lateral (restam Texturizado/Sólido, Ortogonal/Perspectiva, chapa) — typecheck OK; formato dos arquivos gerados inalterado.
+- [x] Liberar margem escolhida em Configurações, sem mínimo de 15 mm — margens 10 e 0 mm conferidas no nesting; 63 testes passaram e build OK. Tela autenticada não conferida: Supabase externo sem sessão disponível.

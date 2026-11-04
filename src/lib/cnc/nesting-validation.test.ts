@@ -35,10 +35,31 @@ describe("validateNestingClearances", () => {
     expect([...validation.conflictingInstanceIds]).toEqual(expect.arrayContaining(["a#1", "b#1"]));
   });
 
-  it("detecta margem menor que 15 mm", () => {
+  it("detecta peça dentro da margem configurada de 15 mm", () => {
     const nesting = result();
     const first = nesting.sheets[0]?.items[0];
     if (first) first.x = 14.99;
     expect(validateNestingClearances(nesting, spec).issues.some((issue) => issue.code === "SHEET_MARGIN_CONFLICT")).toBe(true);
+  });
+
+  it.each([10, 0])("aceita margem escolhida de %s mm sem exigir 15 mm", (margin) => {
+    const nesting = result();
+    for (const sheet of nesting.sheets) for (const item of sheet.items) {
+      item.x += margin - 15;
+      item.y = margin;
+    }
+    expect(validateNestingClearances(nesting, { ...spec, margin }).status).toBe("VALID");
+  });
+
+  it("ainda rejeita peça que invade a margem escolhida de 10 mm", () => {
+    const nesting = result();
+    const first = nesting.sheets[0]?.items[0];
+    if (!first) throw new Error("Peça de teste ausente");
+    first.x = 9;
+    expect(validateNestingClearances(nesting, { ...spec, margin: 10 }).issues.map(i => i.code)).toContain("SHEET_MARGIN_CONFLICT");
+  });
+
+  it.each([-1, NaN, Infinity])("rejeita margem inválida %s", (margin) => {
+    expect(validateNestingClearances(null, { ...spec, margin }).issues.map(i => i.code)).toContain("MARGIN_CONFIG");
   });
 });

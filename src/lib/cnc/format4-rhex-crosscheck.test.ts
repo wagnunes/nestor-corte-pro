@@ -27,7 +27,7 @@ describe("confronto F4Integrate opcional com RHEX original",()=>{
    expect(result.matchedOperations).toBe(2);
    expect(result.unmatchedOperations).toBe(0);
    expect(result.ambiguousOperations).toBe(0);
-   expect(result.pieces[0]!.operations.map(op=>op.metadata.rhexLateralFace)).toEqual(["LEFT","RIGHT"]);
+   expect(result.pieces[0]!.operations.map(op=>op.metadata["rhexLateralFace"])).toEqual(["LEFT","RIGHT"]);
    expect(JSON.stringify(original)).toBe(snapshot);
    const exported=buildFormat4ProfitH100(defaultProject(),result.pieces);
    expect(exported.programs).toHaveLength(1);
@@ -74,8 +74,8 @@ describe("confronto F4Integrate opcional com RHEX original",()=>{
    expect(crossed.matchedOperations).toBe(1);
    expect(crossed.indexedProofs).toMatchObject([{pieceCode:"9347",operationId:"one",originalJobIndex:1,
      lateralFace:"RIGHT",status:"INDICE_ORIGINAL_CONFERIDO"}]);
-   expect(crossed.pieces[0]!.operations[0]!.metadata.rhexLateralFace).toBe("RIGHT");
-   expect(crossed.pieces[0]!.operations[0]!.metadata.f4gRhexIndexVerified).toBe(true);
+   expect(crossed.pieces[0]!.operations[0]!.metadata["rhexLateralFace"]).toBe("RIGHT");
+   expect(crossed.pieces[0]!.operations[0]!.metadata["f4gRhexIndexVerified"]).toBe(true);
    expect(JSON.stringify(orig)).toBe(snapshot);
    const result=buildFormat4ProfitH100(defaultProject(),crossed.pieces);
    result.rhexIndexedProofs=crossed.indexedProofs;
@@ -91,7 +91,7 @@ describe("confronto F4Integrate opcional com RHEX original",()=>{
    expect(result.matchedOperations).toBe(0);
    expect(result.invalidIndexOperations).toBe(1);
    expect(result.findings[0]).toMatchObject({status:"INDICE_NAO_COMPROVADO",originalJobIndex:99});
-   expect(result.pieces[0]!.operations[0]!.metadata.rhexRawFace).toBeUndefined();
+   expect(result.pieces[0]!.operations[0]!.metadata["rhexRawFace"]).toBeUndefined();
  });
  it("não inventa índice quando só existe ordem semelhante e duas faces iguais geometricamente",()=>{
    const orig=piece([hole("first",7.7,50),hole("second",7.7,50)]);
@@ -99,7 +99,7 @@ describe("confronto F4Integrate opcional com RHEX original",()=>{
    expect(result.indexedMatchedOperations).toBe(0);
    expect(result.ambiguousOperations).toBe(2);
    expect(result.findings.map(f=>f.candidateJobIndices)).toEqual(["0,1","0,1"]);
-   expect(result.pieces[0]!.operations.every(op=>op.metadata.rhexJobIndex===undefined)).toBe(true);
+   expect(result.pieces[0]!.operations.every(op=>op.metadata["rhexJobIndex"]===undefined)).toBe(true);
  });
  it("impede converter manualmente furo lateral ambíguo em TOP no F4G",()=>{
    const orig=piece([hole("one",7.7,50)]);

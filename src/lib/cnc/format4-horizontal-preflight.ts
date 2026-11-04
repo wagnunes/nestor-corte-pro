@@ -48,12 +48,12 @@ export function auditFormat4HorizontalDrilling(pieces:readonly Piece[]):Format4H
   const rows:Format4HorizontalFinding[]=[];
   for(const piece of pieces) for(const op of piece.operations) {
     if(!drillTypes.has(op.type))continue;
-    const rawFace=typeof op.metadata.rhexRawFace==="string" ? op.metadata.rhexRawFace : "";
+    const rawFace=typeof op.metadata["rhexRawFace"]==="string" ? op.metadata["rhexRawFace"] : "";
     const rawSide=side(rawFace);
-    const savedSide=side(op.metadata.rhexLateralFace);
-    const ambiguous=op.metadata.f4gRhexAmbiguousLateral===true;
+    const savedSide=side(op.metadata["rhexLateralFace"]);
+    const ambiguous=op.metadata["f4gRhexAmbiguousLateral"]===true;
     const hasSide=Boolean(rawSide || savedSide || ambiguous);
-    const sourceRhex=op.metadata.source==="rhex" || /\.rhex$/i.test(piece.origin.file);
+    const sourceRhex=op.metadata["source"]==="rhex" || /\.rhex$/i.test(piece.origin.file);
     // Não classificar furação TOP não relacionada a RHEX como horizontal.
     if(!hasSide && (!sourceRhex || op.face==="TOP"))continue;
     const conflicting=Boolean(rawSide && savedSide && rawSide!==savedSide)
@@ -61,11 +61,11 @@ export function auditFormat4HorizontalDrilling(pieces:readonly Piece[]):Format4H
     const lateralFace=conflicting ? "" : (rawSide || savedSide);
     const faceStatus:Format4HorizontalFaceStatus=conflicting?"FACE_CONFLITANTE"
       : ambiguous?"LADO_AMBIGUO":lateralFace?"LADO_IDENTIFICADO":"LADO_NAO_COMPROVADO";
-    const jobIndex=typeof op.metadata.rhexJobIndex==="number"
-      && Number.isInteger(op.metadata.rhexJobIndex) && op.metadata.rhexJobIndex>=0
-        ? op.metadata.rhexJobIndex : null;
+    const jobIndex=typeof op.metadata["rhexJobIndex"]==="number"
+      && Number.isInteger(op.metadata["rhexJobIndex"]) && op.metadata["rhexJobIndex"]>=0
+        ? op.metadata["rhexJobIndex"] : null;
     const jobIndexProof=jobIndex===null?"AUSENTE"
-      : op.metadata.f4gRhexIndexVerified===true?"CONFERIDO_COM_RHEX":"PRESENTE_SEM_CONFRONTO";
+      : op.metadata["f4gRhexIndexVerified"]===true?"CONFERIDO_COM_RHEX":"PRESENTE_SEM_CONFRONTO";
     const geometryComplete=isFiniteNumber(op.x) && isFiniteNumber(op.y)
       && isFiniteNumber(op.diameter) && op.diameter>0
       && isFiniteNumber(op.depth) && op.depth>0;
@@ -83,8 +83,8 @@ export function auditFormat4HorizontalDrilling(pieces:readonly Piece[]):Format4H
       jobIndex,jobIndexProof,xLocalMm:op.x,yLocalMm:op.y,
       diameterMm:op.diameter,depthMm:op.depth,
       geometryStatus:geometryComplete?"DADOS_COMPLETOS_NAO_HOMOLOGADOS":"GEOMETRIA_INCOMPLETA",
-      sourceFile:typeof op.metadata.f4gRhexReferenceFile==="string"
-        ? op.metadata.f4gRhexReferenceFile : piece.origin.file,
+      sourceFile:typeof op.metadata["f4gRhexReferenceFile"]==="string"
+        ? op.metadata["f4gRhexReferenceFile"] : piece.origin.file,
       requiredProofs:required.join(" | "),
       machineStatus:"BLOQUEADO_HORIZONTAL_SEM_HOMOLOGACAO",
     });

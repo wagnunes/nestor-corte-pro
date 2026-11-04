@@ -76,8 +76,11 @@ function ConfiguracoesPage() {
             </label>
             <NumField
               label="Margem (mm)"
+              min={0}
               value={s.sheet.margin}
-              onChange={(v) => patch({ sheet: { ...s.sheet, margin: v } })}
+              onChange={(v) => {
+                if (Number.isFinite(v) && v >= 0) patch({ sheet: { ...s.sheet, margin: v } });
+              }}
             />
             <NumField label="Precisão decimal (exibição)" step="1" value={s.precision} onChange={(v) => patch({ precision: v })} />
           </div>

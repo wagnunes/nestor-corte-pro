@@ -6,7 +6,6 @@ import { sheetCommonLines } from "./common-line";
 import { shapesClear, shapeWithinSheet } from "./nesting-shapes";
 
 export const REQUIRED_GAP_MM = 7;
-export const REQUIRED_MARGIN_MM = 15;
 
 export interface NestingValidationResult {
   issues: Issue[];
@@ -43,10 +42,10 @@ export function validateNestingClearances(
   if (sheetSpec.gap < REQUIRED_GAP_MM - EPS) {
     add("GAP_CONFIG", `GAP configurado em ${sheetSpec.gap} mm; o mínimo obrigatório é ${REQUIRED_GAP_MM} mm.`);
   }
-  if (sheetSpec.margin < REQUIRED_MARGIN_MM - EPS) {
+  if (!Number.isFinite(sheetSpec.margin) || sheetSpec.margin < 0) {
     add(
       "MARGIN_CONFIG",
-      `Margem configurada em ${sheetSpec.margin} mm; o mínimo obrigatório é ${REQUIRED_MARGIN_MM} mm.`,
+      "A margem da chapa deve ser um número maior ou igual a zero.",
     );
   }
 
@@ -59,15 +58,15 @@ export function validateNestingClearances(
         const top = sheet.height - (item.y + item.height);
         const minimum = Math.min(left, bottom, right, top);
         const piece = byId.get(item.pieceId);
-        if (piece && !shapeWithinSheet(item, piece, sheet.width, sheet.height, REQUIRED_MARGIN_MM)) {
-          add("SHEET_MARGIN_CONFLICT", `${sheetName(sheet)}: peça ${item.code} ultrapassa a margem mínima.`, [item.instanceId]);
+        if (piece && !shapeWithinSheet(item, piece, sheet.width, sheet.height, sheetSpec.margin)) {
+          add("SHEET_MARGIN_CONFLICT", `${sheetName(sheet)}: peça ${item.code} ultrapassa a margem configurada de ${sheetSpec.margin} mm.`, [item.instanceId]);
           continue;
         }
         if (piece) continue;
-        if (minimum < REQUIRED_MARGIN_MM - EPS) {
+        if (minimum < sheetSpec.margin - EPS) {
           add(
             "SHEET_MARGIN_CONFLICT",
-            `${sheetName(sheet)}: peça ${item.code} (${item.copyIndex}) está a ${Math.max(0, minimum).toFixed(2)} mm da borda; mínimo ${REQUIRED_MARGIN_MM} mm.`,
+            `${sheetName(sheet)}: peça ${item.code} (${item.copyIndex}) está a ${Math.max(0, minimum).toFixed(2)} mm da borda; margem configurada ${sheetSpec.margin} mm.`,
             [item.instanceId],
           );
         }
