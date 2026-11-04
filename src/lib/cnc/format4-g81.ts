@@ -23,9 +23,9 @@ const numberRe = new RegExp(`^\\s*(${numeric})\\s*$`);
 const arithmeticRe = new RegExp(`^${numeric}(?:[+-]\\d+(?:\\.\\d+)?)*$`);
 
 export function parseF4gG81Line(line: string): F4gG81Fields | null {
-  const source = line.replace(/(\\d),(\\d)/g, "$1.$2").trim();
-  const core = source.match(/G81D([0-9]+(?:\\.[0-9]+)?);(\\d+)X([+-]?\\d+(?:\\.\\d+)?)Y([+-]?\\d+(?:\\.\\d+)?)/i);
-  const z = source.match(/Z(\\([^)]*\\)|[+-]?\\d+(?:\\.\\d+)?(?:[+-]\\d+(?:\\.\\d+)?)*)/i);
+  const source = line.replace(/(\d),(\d)/g, "$1.$2").trim();
+  const core = source.match(/G81D([0-9]+(?:\.[0-9]+)?);(\d+)X\s*([+-]?\d+(?:\.\d+)?)Y\s*([+-]?\d+(?:\.\d+)?)/i);
+  const z = source.match(/Z(\([^)]*\)|[+-]?\d+(?:\.\d+)?(?:[+-]\d+(?:\.\d+)?)*)/i);
   if (!core || !z) return null;
   const diameterMm = Number(core[1]), modifier = Number(core[2]);
   const xMm = Number(core[3]), yMm = Number(core[4]);
@@ -33,7 +33,7 @@ export function parseF4gG81Line(line: string): F4gG81Fields | null {
   const zExpression = z[1]!;
   let algebraicZ: number | null = null;
   if (arithmeticRe.test(zExpression)) {
-    const values = zExpression.match(/[+-]?\\d+(?:\\.\\d+)?/g)?.map(Number) ?? [];
+    const values = zExpression.match(/[+-]?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
     const sum = values.reduce((a,b)=>a+b,0);
     if (values.length && Number.isFinite(sum)) algebraicZ=sum;
   }
