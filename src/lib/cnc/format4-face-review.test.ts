@@ -17,7 +17,10 @@ const piece=(ops:CNCOperation[]=[hole()]):Piece=>({
 describe("revisão manual de faces para F4Integrate",()=>{
   it("não transforma face desconhecida em TOP sem confirmação",()=>{
     const pieces=[piece()];
-    expect(buildFormat4ProfitH100(defaultProject(),pieces).programs).toHaveLength(0);
+    const result=buildFormat4ProfitH100(defaultProject(),pieces);
+    expect(result.programs).toHaveLength(1);
+    expect(result.ignoredFaceAHoles?.[0]?.reason).toBe("FACE_NAO_CONFIRMADA");
+    expect(result.programs[0]?.text).not.toContain("G90G81");
     expect(f4gFaceReviewStats(pieces,{})).toMatchObject({total:1,pending:1,top:0});
     expect(applyF4gFaceDecisions(pieces,{})).toEqual(pieces);
   });
@@ -37,12 +40,16 @@ describe("revisão manual de faces para F4Integrate",()=>{
     expect(applyF4gFaceDecisions([{...p,operations:[{...hole(),x:31}]}],d)[0]?.operations[0]?.face).toBe("unknown");
     expect(applyF4gFaceDecisions([{...p,width:800}],d)[0]?.operations[0]?.face).toBe("unknown");
   });
-  it("confirma BOTTOM como informação, mas mantém bloqueio do F4G",()=>{
+  it("confirma BOTTOM como informação, mas ignora a furação na exportação F4G",()=>{
     const p=piece();
     const decisions={[f4gFaceKey(p,p.operations[0]!)]: "BOTTOM" as const};
     const reviewed=applyF4gFaceDecisions([p],decisions);
     expect(reviewed[0]?.operations[0]?.face).toBe("BOTTOM");
-    expect(buildFormat4ProfitH100(defaultProject(),reviewed).blocked[0]?.reason).toContain("BOTTOM");
+    const result=buildFormat4ProfitH100(defaultProject(),reviewed);
+    expect(result.blocked).toHaveLength(0);
+    expect(result.programs).toHaveLength(1);
+    expect(result.ignoredFaceAHoles?.[0]?.reason).toBe("FACE_B");
+    expect(result.programs[0]?.text).not.toContain("G90G81");
   });
   it("revisa apenas o furo escolhido entre operações da mesma peça",()=>{
     const p=piece([hole(),{...hole(),id:"hole-2",x:40}]);
