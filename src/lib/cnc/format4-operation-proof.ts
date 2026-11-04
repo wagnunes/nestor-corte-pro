@@ -10,7 +10,7 @@ export function f4gOperationSignature(op: CNCOperation): string {
   ]);
 }
 
-const channelGrammar = /^G90G231T1004X\s*(-?\d+(?:[.,]\d+)?)Y\s*(-?\d+(?:[.,]\d+)?)Z-(\d+(?:[.,]\d+)?)U7K(\d+(?:[.,]\d+)?)P(\d+(?:[.,]\d+)?)R3O0W1S0;20$/;
+const channelGrammar = /^G90G231T1004X\s*(-?\d+(?:[.,]\d+)?)Y\s*(-?\d+(?:[.,]\d+)?)Z-(\d+(?:[.,]\d+)?)U(?:1|7)K(\d+(?:[.,]\d+)?)P(\d+(?:[.,]\d+)?)R3O0W1S0;20$/;
 
 export function validatedOriginalG231(op: CNCOperation): string | null {
   if (op.type !== "CHANNEL" || op.face !== "TOP" || op.angle !== 0 ||
@@ -37,6 +37,18 @@ export function explainF4gOperation(op: CNCOperation, length:number, width:numbe
   if (op.type==="CHANNEL") {
     if (!validatedOriginalG231(op))
       return "CHANNEL: comando G231 original ausente/alterado ou variante não validada; não inventar percurso";
+    // Mesmo G231 idêntico não pode ser reaproveitado após mudar
+    // a peça original ou sua espessura (inclui rotação/reorientação).
+    const original = [
+      op.metadata["format4OriginalPieceWidth"],
+      op.metadata["format4OriginalPieceHeight"],
+      op.metadata["format4OriginalPieceThickness"],
+    ];
+    if (!original.every(v=>typeof v==="number"&&Number.isFinite(v)) ||
+        Math.abs((original[0] as number)-length)>0.005 ||
+        Math.abs((original[1] as number)-width)>0.005 ||
+        Math.abs((original[2] as number)-thickness)>0.005)
+      return "CHANNEL: dimensões/espessura divergem do F4G original; reimportar a peça";
     if (op.depth===null || op.depth>=thickness || op.depth<=0)
       return "CHANNEL: profundidade inválida para a espessura";
     if (op.x===null || op.y===null || op.width===null || op.height===null ||
