@@ -44,6 +44,51 @@ describe("auditoria de faces de furos F4Integrate",()=>{
    expect(csv).toContain('"unknown";"Left";"LEFT";"0"');
    expect(csv).toContain("FACE_LATERAL_SEM_POS_PROCESSADOR");
  });
+ it("classifica dados RHEX antigos sem metadado original sem inferir LEFT/RIGHT",async()=>{
+   const p=piece([operation({type:"BLIND_HOLE",depth:10,metadata:{source:"rhex"}})]);
+   const snapshot=JSON.stringify(p);
+   const result=buildFormat4ProfitH100(defaultProject(),[p]);
+   expect(JSON.stringify(p)).toBe(snapshot); // não modifica estado compartilhado com outros exportadores
+   expect(result.programs).toHaveLength(0);
+   expect(result.faceReview?.[0]).toMatchObject({
+     reportedFace:"unknown",rawRhexFace:"",lateralFace:"",
+     originEvidence:"RHEX_FACE_AUSENTE_NOS_DADOS",status:"FACE_ORIGINAL_NAO_DISPONIVEL",
+   });
+   const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+   const faces=await zip.file("F4G_FACES_FURACAO_PENDENTES.csv")!.async("string");
+   const summary=await zip.file("F4G_RESUMO_FACES_RHEX.csv")!.async("string");
+   expect(faces).toContain("RHEX_FACE_AUSENTE_NOS_DADOS");
+   expect(summary).toContain('"FACE_ORIGINAL_NAO_DISPONIVEL";"RHEX_FACE_AUSENTE_NOS_DADOS";"1"');
+ });
+ it("recupera LEFT/RIGHT para o relatório se houver texto bruto, sem escrever em metadata",()=>{
+   const p=piece([operation({metadata:{source:"rhex",rhexRawFace:" left "}})]);
+   const snapshot=JSON.stringify(p);
+   const rows=auditFormat4UnconfirmedFaces([p]);
+   expect(rows[0]).toMatchObject({
+     lateralFace:"LEFT",originEvidence:"RHEX_FACE_EXPLICITA",
+     status:"FACE_LATERAL_SEM_POS_PROCESSADOR",
+   });
+   expect(JSON.stringify(p)).toBe(snapshot);
+ });
+ it("bloqueia no F4G a face TOP contraditória com RHEX lateral, sem alterar a operação",()=>{
+   const p=piece([operation({type:"BLIND_HOLE",face:"TOP",depth:10,
+     metadata:{source:"rhex",rhexRawFace:"Right",rhexLateralFace:"RIGHT"}})]);
+   const snapshot=JSON.stringify(p);
+   const result=buildFormat4ProfitH100(defaultProject(),[p]);
+   expect(result.programs).toHaveLength(0);
+   expect(result.blocked[0]?.reason).toContain("FACE_ORIGINAL_CONFLITANTE");
+   expect(result.faceReview?.[0]).toMatchObject({
+     originEvidence:"RHEX_FACE_CONFLITANTE",status:"FACE_ORIGINAL_CONFLITANTE",
+   });
+   expect(JSON.stringify(p)).toBe(snapshot);
+ });
+ it("bloqueia metadados Left versus Right contraditórios no F4G",()=>{
+   const p=piece([operation({type:"BLIND_HOLE",depth:10,
+     metadata:{source:"rhex",rhexRawFace:"Left",rhexLateralFace:"RIGHT"}})]);
+   const result=buildFormat4ProfitH100(defaultProject(),[p]);
+   expect(result.programs).toHaveLength(0);
+   expect(result.blocked[0]?.reason).toContain("FACE_ORIGINAL_CONFLITANTE");
+ });
  it("mantém bloqueio F4G e coloca operações não confirmadas no ZIP",async()=>{
    const p=piece([operation({})]);
    const result=buildFormat4ProfitH100(defaultProject(),[p]);
