@@ -6,6 +6,7 @@
  */
 import { NOT_INFORMED, type CNCOperation, type Piece } from "./types";
 import { f4gOperationSignature } from "./format4-operation-proof";
+import { parseF4gG81Line } from "./format4-g81";
 
 export interface F4gResult {
   piece: Piece;
@@ -92,30 +93,42 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     // G17 plano XY; G40/G41/G42 cancelamento e compensação de ferramenta
     // (o Nestor aplica a compensação própria no corte externo);
     // G43/G49 compensação de comprimento de ferramenta.
-    if (g.some((c) => IGNORED_CODES.has(c))) return;
+    if (!g.includes("81") && g.some((c) => IGNORED_CODES.has(c))) return;
     if (g.includes("210") && paths.channels.size) return; // aplicada ao contorno nomeado
     if (g.includes("81")) {
-      const x = num(line.match(/X\s*(-?[\d.]+)/)?.[1]);
-      const y = num(line.match(/Y\s*(-?[\d.]+)/)?.[1]);
-      const d = num(line.match(/G81D([\d.]+)/)?.[1]);
-      const z = num(line.match(/Z([+-]?[\d.]+)/)?.[1]);
-      if (x === null || y === null || d === null || z === null) {
-        warnings.push(`${fileName} linha ${i + 1}: furo G81 incompleto ignorado.`);
+      const parsed = parseF4gG81Line(line);
+      if (!parsed) {
+        // Nunca descartar silenciosamente um G81 ativo desconhecido.
+        operations.push({
+          id: `${id}_op${operations.length + 1}`, pieceId:id,type:"CUSTOM",
+          x:null,y:null,width:null,height:null,diameter:null,depth:null,angle:null,
+          face:"unknown",tool:null,
+          metadata:{source:"f4g",line:i+1,format4UnsupportedCommand:"G81",format4RawG81:raw.trim()},
+        });
+        warnings.push(`${fileName} linha ${i+1}: G81 não interpretado; preservado para revisão, sem furação inventada.`);
         return;
       }
-      const depth = Math.abs(z);
-      const through = thickness !== null && depth >= thickness;
+      const depth = parsed.simpleBlindZ && parsed.algebraicZ!==null ? -parsed.algebraicZ : null;
+      const knownThickness = thickness!==null && thickness>0;
+      const through = depth!==null && knownThickness && depth >= thickness;
+      const verifiedSyntax = depth!==null && knownThickness && !through;
+      if (!verifiedSyntax) {
+        warnings.push(`${fileName} linha ${i+1}: G81 ;${parsed.modifier} Z${parsed.zExpression} preservado; sem profundidade de furação homologada.`);
+      }
       operations.push({
         id: `${id}_op${operations.length + 1}`,
-        pieceId: id,
-        type: through ? "THROUGH_HOLE" : "BLIND_HOLE",
-        x, y, width: null, height: null,
-        diameter: d,
-        depth,
-        angle: null,
-        face: "TOP",
-        tool: null,
-        metadata: { source: "f4g", line: i + 1 },
+        pieceId:id,
+        // HOLE = sem distinção cego/passante comprovada para o modificador ou Z.
+        type: through ? "THROUGH_HOLE" : verifiedSyntax ? "BLIND_HOLE" : "HOLE",
+        x:parsed.xMm,y:parsed.yMm,width:null,height:null,diameter:parsed.diameterMm,
+        depth:verifiedSyntax || through ? depth : null,
+        angle:null,face:verifiedSyntax || through ? "TOP" : "unknown",tool:null,
+        metadata:{
+          source:"f4g",line:i+1,format4RawG81:raw.trim(),
+          format4G81Modifier:parsed.modifier,format4ZExpression:parsed.zExpression,
+          format4ZAlgebraic:parsed.algebraicZ,
+          format4G81Unverified:!verifiedSyntax,
+        },
       });
       return;
     }
