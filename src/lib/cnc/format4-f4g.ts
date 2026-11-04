@@ -9,6 +9,7 @@ import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
 import { auditFormat4Blocked } from "./format4-blocked-audit";
 import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
+import {reviewFormat4FaceAThrough3mm, type Format4Through3mmEvidenceRow, type Format4Through3mmSample} from "./format4-through-3mm-evidence";
 import { auditFormat4UnconfirmedFaces, type Format4FaceReview } from "./format4-face-audit";
 import { auditFormat4HorizontalDrilling, type Format4HorizontalFinding } from "./format4-horizontal-preflight";
 import { selectFormat4FaceAHoles, type Format4IgnoredHole } from "./format4-face-a-holes";
@@ -58,7 +59,7 @@ export type Format4RhexReferenceReceipt = Pick<Format4RhexCrosscheckResult,
   "filename" | "referencePartCount" | "referenceJobCount" | "referenceLateralJobCount"
   | "matchedOperations" | "indexedMatchedOperations" | "invalidIndexOperations"
   | "unmatchedOperations" | "ambiguousOperations">;
-export interface F4gExport { ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -74,6 +75,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   const drillFindings = reviewFormat4Drilling(selectedPieces);
   const faceReview = auditFormat4UnconfirmedFaces(selectedPieces);
   const horizontalReview = auditFormat4HorizontalDrilling(selectedPieces).rows;
+  const through3mmEvidence=reviewFormat4FaceAThrough3mm(selectedPieces);
   const contourWFindings: NonNullable<F4gExport["contourWFindings"]> = [];
   for (const p of selectedPieces) {
     // Face A: furos fora do escopo já foram retirados da cópia F4Integrate.
@@ -215,7 +217,8 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     ]});
   }
   return { programs, blocked, drillFindings, contourWFindings, faceReview, horizontalReview,
-    ignoredFaceAHoles:faceASelection.ignoredHoles,selectedFaceADrillCount:faceASelection.selectedDrillCount };
+    ignoredFaceAHoles:faceASelection.ignoredHoles,selectedFaceADrillCount:faceASelection.selectedDrillCount,
+    through3mmEvidence };
 }
 
 export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
@@ -267,6 +270,53 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       row.pieceCode,row.operationId,row.face,String(row.diameterMm),
       row.depthMm===null?"":String(row.depthMm),row.status,row.pending,
     ].map(csv).join(";")),
+  ].join("\r\n"));
+  // Evidências Ø3 passantes de face A: nunca alteram programs/blocked/TOOLBOX.
+  const throughRows=result.through3mmEvidence??[];
+  const groups=new Map<string,{rows:Format4Through3mmEvidenceRow[];pieceCodes:Set<string>}>();
+  for(const row of throughRows){
+    const key=JSON.stringify([row.thicknessMm,row.depthDeclaredMm,row.declaredDepthRelation]);
+    const group=groups.get(key)??{rows:[],pieceCodes:new Set<string>()};
+    group.rows.push(row);group.pieceCodes.add(row.pieceCode);groups.set(key,group);
+  }
+  zip.file("F4G_PASSANTES_3MM_MEDIDAS_FACE_A.csv",[
+    "peca;id_peca;operacao;material;face;diametro_mm;espessura_chapa_mm;profundidade_declarada_mm;diferenca_declarada_mm;relacao_profundidade_espessura;status_maquina",
+    ...throughRows.map(f=>[
+      f.pieceCode,f.pieceId,f.operationId,f.material,f.face,String(f.diameterMm),
+      f.thicknessMm===null?"":String(f.thicknessMm),
+      f.depthDeclaredMm===null?"":String(f.depthDeclaredMm),
+      f.depthMinusThicknessMm===null?"":String(f.depthMinusThicknessMm),
+      f.declaredDepthRelation,f.status,
+    ].map(csv).join(";")),
+  ].join("\r\n"));
+  zip.file("F4G_PASSANTES_3MM_RESUMO_DIMENSOES.csv",[
+    "espessura_chapa_mm;profundidade_declarada_mm;relacao_profundidade_espessura;operacoes;pecas_distintas;status_maquina",
+    ...[...groups.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([_,g])=>{
+      const row=g.rows[0]!;
+      return [row.thicknessMm===null?"":String(row.thicknessMm),
+        row.depthDeclaredMm===null?"":String(row.depthDeclaredMm),row.declaredDepthRelation,
+        String(g.rows.length),String(g.pieceCodes.size),
+        "BLOQUEADO_PASSANTE_3MM_SEM_HOMOLOGACAO"].map(csv).join(";");
+    }),
+  ].join("\r\n"));
+  const sample=result.through3mmSample;
+  zip.file("F4G_PASSANTES_3MM_AMOSTRA_ORIGINAL.csv",[
+    "estado_amostra;arquivo;linha;unidades_cabecalho;espessura_cabecalho_mm;total_g81_ativos;total_g81_d3;diametro_linha_mm;modificador_g81;z_literal_original;comando_original;estado_interpretacao;homologacao",
+    ...(!sample ? [
+      ["AMOSTRA_NAO_FORNECIDA","","","","","","","","","","",
+        "Nenhum F4G original foi fornecido nesta exportacao","NAO_HOMOLOGADO"].map(csv).join(";")
+    ] : sample.commands.length ? sample.commands.map(c=>[
+      "AMOSTRA_FORNECIDA",sample.filename,String(c.sourceLine),sample.units,
+      sample.thicknessHeaderMm===null?"":String(sample.thicknessHeaderMm),
+      String(sample.activeG81Count),String(sample.observedD3Count),
+      c.diameterMm===null?"":String(c.diameterMm),
+      c.modifier===null?"":String(c.modifier),c.zExpression,
+      c.rawCommand,c.parsingStatus,sample.approval,
+    ].map(csv).join(";")) : [[
+      "AMOSTRA_SEM_G81_ATIVO",sample.filename,"",sample.units,
+      sample.thicknessHeaderMm===null?"":String(sample.thicknessHeaderMm),
+      "0","0","","","","","Nenhum G81 ativo na amostra",sample.approval
+    ].map(csv).join(";")]),
   ].join("\r\n"));
   zip.file("F4G_CONTORNO_W_PENDENCIAS.csv", [
     "peca;comprimento_mm;largura_mm;espessura_mm;menor_lado_mm;status;proxima_acao",
@@ -406,6 +456,8 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "FILTRO FACE A: o F4Integrate considera apenas os furos da face A (TOP / Upper). Furos laterais, face B e de face nao comprovada foram ignorados no F4G.",
     "Confira F4G_FUROS_IGNORADOS_FACE_A.csv e F4G_RESUMO_FUROS_FACE_A.csv para todas as exclusoes e quantidades. Os furos ignorados continuam intactos no projeto.",
     "Furos passantes da face A continuam sujeitos a homologacao especifica; ignorar outras faces nao libera automaticamente a producao.",
+    "PASSANTES 3 MM: F4G_PASSANTES_3MM_MEDIDAS_FACE_A.csv cruza profundidade declarada com espessura; diferenca 0 NAO prova Z0 nem avanco passante.",
+    "F4G_PASSANTES_3MM_RESUMO_DIMENSOES.csv agrupa pendencias e F4G_PASSANTES_3MM_AMOSTRA_ORIGINAL.csv apenas descreve G81 de amostra opcional, sem liberar operacoes.",
     "Veja F4G_REFERENCIA_RHEX_EXPORTACAO.csv: se a referencia nao foi selecionada, os relatórios de confronto vazios nao permitem concluir sobre LEFT/RIGHT.",
     "Veja F4G_VERIFICACAO_ORIENTACAO.csv para identificar Angle original/inferido; inferências não homologam o veio nem a face.",
     "Veja VALIDACAO_F4INTEGRATE.csv para a integridade estrutural F4G/XLSX, sem equivalência a homologação da máquina.",
