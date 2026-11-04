@@ -21,7 +21,8 @@ describe("importação .f4g", () => {
       text.replace("G90G81D4;1X103.5Y37Z+5F2000U0S6000", "G90G42G17G81D4;1X103.5Y37Z+5F2000U0S6000\nG40\nG17"),
       "x.f4g",
     );
-    expect(piece.operations.some((op) => op.x === 103.5 && op.metadata["format4G81Modifier"] === 1)).toBe(true);\n    expect(warnings.every((w) => w.includes("G81"))).toBe(true);
+    expect(piece.operations.some((op) => op.x === 103.5 && op.metadata["format4G81Modifier"] === 1)).toBe(true);
+    expect(warnings.every((w) => w.includes("G81"))).toBe(true);
   });
 });
 
