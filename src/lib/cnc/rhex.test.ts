@@ -79,6 +79,27 @@ describe("importação de arquivo .rhex (SMART)", () => {
   });
 });
 
+describe("face do Job SMART e rastreabilidade para F4Integrate", () => {
+  const data=(faces:unknown[])=>({
+    Materials:[{Code:"M1",Description:"MDF 15mm",Thickness:15,XLength:1840,YLength:2750}],
+    Parts:[{MaterialCode:"M1",Description:"FACE_TEST",XLength:800,YLength:400,Quantity:1,
+      Jobs:faces.map((face,i)=>({Face:face,Depth:7,Radius:1.5,CenterX:50+i*25,CenterY:70}))}],
+  });
+  it("converte somente rótulos explícitos de face, preservando o original",()=>{
+    const res=parseRhex(data(["Upper","Superior","Inferior","Lower"]), "faces.rhex");
+    expect(res.pieces[0]?.operations.map(o=>o.face)).toEqual(["TOP","TOP","BOTTOM","BOTTOM"]);
+    expect(res.pieces[0]?.operations.map(o=>o.metadata["rhexRawFace"])).toEqual(["Upper","Superior","Inferior","Lower"]);
+    expect(res.pieces[0]?.operations.map(o=>o.metadata["rhexJobIndex"])).toEqual([0,1,2,3]);
+  });
+  it("não presume TOP quando a face está ausente ou tem código desconhecido",()=>{
+    const res=parseRhex(data([undefined,"SIDE_A",1]),"unknown.rhex");
+    const ops=res.pieces[0]!.operations;
+    expect(ops.map(o=>o.face)).toEqual(["unknown","unknown","unknown"]);
+    expect(ops.map(o=>o.metadata["rhexRawFace"])).toEqual([null,"SIDE_A",null]);
+    expect(res.warnings.filter(w=>w.includes("face RHEX não reconhecida"))).toHaveLength(3);
+  });
+});
+
 describe("detecção automática de unidade / escala", () => {
   const make = (dims: [number, number][], thickness: number) => ({
     Materials: [{ Code: "M1", Description: "MDF", Thickness: thickness, XLength: 1840, YLength: 2750 }],
