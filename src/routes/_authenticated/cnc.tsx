@@ -105,6 +105,11 @@ function CncPage() {
   const [f4gFaceDecisions,setF4gFaceDecisions] = useState<F4gFaceDecisions>({});
   const [f4gDialogOpen, setF4gDialogOpen] = useState(false);
   const [f4gRhexReference,setF4gRhexReference] = useState<{data:unknown;filename:string}|null>(null);
+  // Contagem exclusivamente para o aviso da exportação F4G. Não altera peças nem outros exportadores.
+  const f4gRhexPendingFaceCount=useMemo(()=>pieces.reduce((total,p)=>total+
+    p.operations.filter(op=>op.face==="unknown"
+      && ["HOLE","DRILLING","BLIND_HOLE","THROUGH_HOLE"].includes(op.type)
+      && (op.metadata.source==="rhex" || /\.rhex$/i.test(p.origin.file))).length,0),[pieces]);
   const f4gRhexCrosscheck=useMemo(()=>f4gRhexReference
     ? crosscheckFormat4RhexFaces(pieces,f4gRhexReference.data,f4gRhexReference.filename)
     : null,[pieces,f4gRhexReference]);
@@ -445,13 +450,21 @@ function CncPage() {
                   onChange={async event=>{
                     const file=event.currentTarget.files?.[0];
                     if(!file)return;
-                    if(file.size>20*1024*1024){toast.error("RHEX acima do limite de 20 MB.");return;}
+                    if(file.size>20*1024*1024){
+                      setF4gRhexReference(null);
+                      toast.error("RHEX acima do limite de 20 MB.");return;
+                    }
                     try {
                       const data:unknown=JSON.parse(await file.text());
-                      crosscheckFormat4RhexFaces(pieces,data,file.name);
+                      const audit=crosscheckFormat4RhexFaces(pieces,data,file.name);
+                      if(!audit.referencePartCount || !audit.referenceJobCount)
+                        throw new Error("RHEX sem peças ou Jobs válidos para o confronto.");
                       setF4gRhexReference({data,filename:file.name});
                       setF4gFaceDecisions({});
+                      toast.success(`Referência RHEX carregada: ${audit.referencePartCount} peça(s), ${audit.referenceJobCount} Jobs. O ZIP registrará o arquivo usado.`);
                     } catch(error) {
+                      setF4gRhexReference(null);
+                      setF4gFaceDecisions({});
                       toast.error(error instanceof Error?error.message:"Não foi possível ler o arquivo RHEX.");
                     }
                   }}/>
@@ -460,6 +473,20 @@ function CncPage() {
                   Remover referência
                 </Button>}
               </div>
+              {!f4gRhexReference&&f4gRhexPendingFaceCount>0&&
+                <p role="status" className="mt-2 text-xs font-medium text-amber-600 dark:text-amber-400">
+                  ATENÇÃO: {f4gRhexPendingFaceCount} furo(s) RHEX sem face comprovada.
+                  Nenhum RHEX original foi selecionado para este ZIP. Os relatórios de confronto
+                  sairão vazios e o pacote registrará explicitamente essa ausência.
+                </p>}
+              {f4gRhexCrosscheck&&
+                <p role="status" className="mt-2 text-xs font-medium">
+                  Referência RHEX selecionada: {f4gRhexCrosscheck.filename} ·
+                  {f4gRhexCrosscheck.referencePartCount} peça(s) ·
+                  {f4gRhexCrosscheck.referenceJobCount} Jobs
+                  ({f4gRhexCrosscheck.referenceLateralJobCount} laterais).
+                  A seleção será registrada no ZIP.
+                </p>}
               {f4gRhexCrosscheck&&<p className="mt-1 text-xs text-muted-foreground">
                 {f4gRhexCrosscheck.filename}: {f4gRhexCrosscheck.matchedOperations} furo(s) laterais identificados
                 ({f4gRhexCrosscheck.indexedMatchedOperations} por índice original comprovado),
@@ -565,6 +592,8 @@ function CncPage() {
           <DialogFooter className="shrink-0 gap-2 border-t border-border bg-card px-4 py-3 sm:px-5">
             <Button variant="outline" type="button" onClick={() => setF4gDialogOpen(false)}>Cancelar</Button>
         <Button variant="outline" disabled={!pieces.length} onClick={async()=>{
+          if(!f4gRhexReference && f4gRhexPendingFaceCount>0 &&
+            !window.confirm(`ATENÇÃO: ${f4gRhexPendingFaceCount} furo(s) de origem RHEX continuam sem face comprovada e nenhum arquivo RHEX original foi selecionado. O ZIP será somente documental para essas operações e os relatórios de confronto ficarão sem dados. Deseja gerar mesmo assim?`)) return;
           if(f4gFaceStats.top>0 &&
             !window.confirm(`Confirma que conferiu fisicamente a face SUPERIOR de ${f4gFaceStats.top} furo(s)? As decisões valem apenas para este ZIP piloto, que exige simulação no F4Integrate.`)) return;
           try {
@@ -572,6 +601,7 @@ function CncPage() {
             if (f4gRhexCrosscheck){
               result.rhexCrosscheckFindings=f4gRhexCrosscheck.findings;
               result.rhexIndexedProofs=f4gRhexCrosscheck.indexedProofs;
+              result.rhexReferenceReceipt=f4gRhexCrosscheck;
             }
             if(!result.programs.length) toast.warning("Nenhum programa F4G apto. O pacote conterá os diagnósticos e a lista vazia.");
             const zip=await format4ProfitH100Zip(result);

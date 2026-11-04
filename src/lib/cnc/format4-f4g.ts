@@ -11,7 +11,7 @@ import { auditFormat4Blocked } from "./format4-blocked-audit";
 import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
 import { auditFormat4UnconfirmedFaces, type Format4FaceReview } from "./format4-face-audit";
 import { auditFormat4HorizontalDrilling, type Format4HorizontalFinding } from "./format4-horizontal-preflight";
-import type { Format4RhexCrosscheckFinding } from "./format4-rhex-crosscheck";
+import type { Format4RhexCrosscheckFinding, Format4RhexCrosscheckResult } from "./format4-rhex-crosscheck";
 import type { Piece, Project } from "./types";
 
 const number = (n: number) => Number(n.toFixed(3)).toString();
@@ -52,7 +52,12 @@ export const FORMAT4_XLSX_HEADERS = [
 export type F4gSheetRecord = (string | number)[];
 export type Format4AngleOrigin = "FELDER_XLSX" | "GRAIN_RULE" | "PROVISIONAL";
 export interface F4gProgram { filename: string; text: string; warnings: string[]; sheetRow: F4gSheetRecord; angleOrigin: Format4AngleOrigin }
-export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+/** Registro documental do arquivo de referência usado na exportação, sem homologação CNC. */
+export type Format4RhexReferenceReceipt = Pick<Format4RhexCrosscheckResult,
+  "filename" | "referencePartCount" | "referenceJobCount" | "referenceLateralJobCount"
+  | "matchedOperations" | "indexedMatchedOperations" | "invalidIndexOperations"
+  | "unmatchedOperations" | "ambiguousOperations">;
+export interface F4gExport { rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -334,6 +339,28 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       "BLOQUEADO_HORIZONTAL_SEM_HOMOLOGACAO",
     ].map(csv).join(";")),
   ].join("\r\n"));
+  // O ZIP informa explicitamente se houve arquivo RHEX selecionado na exportação.
+  // Arquivos de confronto vazios sem esta informação são inconclusivos.
+  const refReceipt=result.rhexReferenceReceipt;
+  zip.file("F4G_REFERENCIA_RHEX_EXPORTACAO.csv", [
+    "estado_referencia;arquivo_referencia;pecas_no_rhex;jobs_no_rhex;jobs_laterais_no_rhex;furos_identificados;indices_originais_comprovados;furos_ambiguos;furos_sem_correspondencia;indices_invalidos;status_maquina;observacao",
+    [
+      refReceipt?"REFERENCIA_SELECIONADA_E_CONFRONTADA":"REFERENCIA_NAO_SELECIONADA",
+      refReceipt?safe(refReceipt.filename):"",
+      refReceipt?String(refReceipt.referencePartCount):"",
+      refReceipt?String(refReceipt.referenceJobCount):"",
+      refReceipt?String(refReceipt.referenceLateralJobCount):"",
+      refReceipt?String(refReceipt.matchedOperations):"",
+      refReceipt?String(refReceipt.indexedMatchedOperations):"",
+      refReceipt?String(refReceipt.ambiguousOperations):"",
+      refReceipt?String(refReceipt.unmatchedOperations):"",
+      refReceipt?String(refReceipt.invalidIndexOperations):"",
+      "NAO_HOMOLOGADO_PARA_PRODUCAO",
+      refReceipt
+        ? "Confronto documental concluido. Ambiguidade nao autoriza escolha Left ou Right nem furo horizontal."
+        : "Arquivo RHEX original nao foi selecionado neste pacote. Relatorios de confronto sem linhas nao provam ausencia de operacoes.",
+    ].map(csv).join(";"),
+  ].join("\r\n"));
   const blockerAudit = auditFormat4Blocked(result);
   zip.file("F4G_PENDENCIAS_POR_PECA.csv", [
     "peca;categoria;proxima_acao;motivo_original",
@@ -361,6 +388,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "A verificação documental de brocas não equivale a ferramenta montada nem Z0 homologado.",
     "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
     "Veja F4G_FURACAO_HORIZONTAL_PENDENCIAS.csv e F4G_RESUMO_FURACAO_HORIZONTAL.csv para as provas em falta nos furos laterais. Nenhum G81 horizontal foi implementado.",
+    "Veja F4G_REFERENCIA_RHEX_EXPORTACAO.csv: se a referencia nao foi selecionada, os relatórios de confronto vazios nao permitem concluir sobre LEFT/RIGHT.",
     "Veja F4G_VERIFICACAO_ORIENTACAO.csv para identificar Angle original/inferido; inferências não homologam o veio nem a face.",
     "Veja VALIDACAO_F4INTEGRATE.csv para a integridade estrutural F4G/XLSX, sem equivalência a homologação da máquina.",
     "Peças bloqueadas são omitidas e listadas abaixo.",
