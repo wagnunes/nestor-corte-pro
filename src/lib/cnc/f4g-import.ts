@@ -93,7 +93,10 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     // G17 plano XY; G40/G41/G42 cancelamento e compensação de ferramenta
     // (o Nestor aplica a compensação própria no corte externo);
     // G43/G49 compensação de comprimento de ferramenta.
-    if (!g.includes("81") && g.some((c) => IGNORED_CODES.has(c))) return;
+    // Um comando de modo G17/G40/G42 pode compartilhar a linha com uma
+    // usinagem ativa G231/G81. Ignorar apenas linhas compostas
+    // EXCLUSIVAMENTE por códigos de estado, nunca a usinagem associada.
+    if (g.every((c) => IGNORED_CODES.has(c))) return;
     if (g.includes("210") && paths.channels.size) return; // aplicada ao contorno nomeado
     if (g.includes("81")) {
       const parsed = parseF4gG81Line(line);
