@@ -165,10 +165,11 @@ export function isRhexData(data: unknown): boolean {
 }
 
 
+/** Apenas rótulos inequivocamente explícitos; nunca inferir pela posição do furo. */
 function faceOf(raw: unknown): Face {
   const s = typeof raw === "string" ? raw.trim().toUpperCase() : "";
-  if (s.startsWith("UP") || s === "TOP" || s === "SUP") return "TOP";
-  if (s.startsWith("LOW") || s.startsWith("BOT") || s.startsWith("UND") || s === "INF" || s === "DOWN")
+  if (s.startsWith("UP") || s === "TOP" || s === "SUP" || s === "SUPERIOR") return "TOP";
+  if (s.startsWith("LOW") || s.startsWith("BOT") || s.startsWith("UND") || s === "INF" || s === "INFERIOR" || s === "DOWN")
     return "BOTTOM";
   return "unknown";
 }
@@ -296,6 +297,9 @@ function jobToOp(job: RhexJob, pieceId: string, thickness: number | null, k: num
       strategy: typeof job.Strategy === "string" ? job.Strategy : null,
       cross,
       source: "rhex",
+      // O texto original da face é essencial para investigar exportadores SMART
+      // que usem convenções diferentes. Não converter unknown para TOP.
+      rhexRawFace: typeof job.Face === "string" ? job.Face : null,
     } as CNCOperation["metadata"],
   };
 
@@ -626,7 +630,7 @@ export function parseRhex(data: unknown, fileName: string, options: RhexOptions 
 
     const operations: CNCOperation[] = [];
     let contourJobs = 0;
-    for (const job of part.Jobs ?? []) {
+    for (const [jobIndex, job] of (part.Jobs ?? []).entries()) {
       if (isContourJob(job, k, width, height)) {
         if (!contourPoints) {
           warnings.push(`Peça ${code}: usinagem de contorno declarada, mas sem contorno nem dimensões no arquivo.`);
@@ -641,6 +645,11 @@ export function parseRhex(data: unknown, fileName: string, options: RhexOptions 
       if (!op) {
         warnings.push(`Peça ${code}: operação sem geometria reconhecível (sem Radius nem X/YLength).`);
         continue;
+      }
+      // Preservar o índice original do Job para permitir confronto com o RHEX.
+      op.metadata.rhexJobIndex = jobIndex;
+      if (op.face === "unknown") {
+        warnings.push(`Peça ${code}, Job ${jobIndex + 1}: face RHEX não reconhecida (${JSON.stringify(job.Face ?? null)}); operação mantida sem face homologada.`);
       }
       if (op.diameter !== null) holes++;
       else rects++;
