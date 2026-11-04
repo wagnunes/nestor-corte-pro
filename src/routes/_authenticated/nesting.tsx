@@ -73,6 +73,21 @@ function NestingPage() {
   const [collisionOn, setCollisionOn] = useState(true);
   const [useStock, setUseStock] = useState(true);
   const offcuts = useOffcuts();
+  const generationMode=project.settings.offcutGeneration?.mode??"all";
+  const generationMaterial=project.settings.offcutGeneration?.material??"";
+  const materialChoices=useMemo(()=>{
+    const materials=new Map<string,string>();
+    const add=(value:string|null|undefined)=>{
+      const label=(value??"").trim();
+      if(label)materials.set(label.toLocaleUpperCase("pt-BR"),
+        materials.get(label.toLocaleUpperCase("pt-BR"))??label);
+    };
+    for(const piece of pieces)add(piece.material||project.settings.sheet.material);
+    for(const sheet of nesting?.sheets??[])add(sheet.material||project.settings.sheet.material);
+    return [...materials.values()].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  },[pieces,nesting?.sheets,project.settings.sheet.material]);
+  const materialSelectionKnown=materialChoices.some(m=>
+    m.toLocaleUpperCase("pt-BR")===generationMaterial.trim().toLocaleUpperCase("pt-BR"));
   const [mode3d, setMode3d] = useState(false);
   const [style3d, setStyle3d] = useState<View3DStyle>("textured");
   const [ortho, setOrtho] = useState(false);
@@ -239,6 +254,58 @@ function NestingPage() {
                 ));
               })()}
               <p className="mt-1">Vale ao gerar/reprocessar o plano.</p>
+            </fieldset>
+            <fieldset className="mt-3 rounded-md border border-border p-2.5 text-xs" aria-label="Gerar sobras por material">
+              <legend className="px-1 font-semibold text-foreground">Gerar novas sobras</legend>
+              <label className="block text-muted-foreground">
+                Gerar sobras aproveitáveis de
+                <select
+                  aria-label="Selecionar geração de sobras"
+                  value={generationMode}
+                  onChange={e=>{
+                    const mode=e.target.value as "all"|"material"|"none";
+                    const prior=generationMaterial.trim();
+                    const selected=materialChoices.find(m=>m.toLocaleUpperCase("pt-BR")===prior.toLocaleUpperCase("pt-BR"))
+                      ??materialChoices[0]??"";
+                    setProject({...project,settings:{...project.settings,
+                      offcutGeneration:{mode,material:mode==="material"?selected:prior}}});
+                  }}
+                  className="mt-1 block w-full rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground"
+                >
+                  <option value="all">Todos os materiais</option>
+                  <option value="material">Somente um material</option>
+                  <option value="none">Não gerar sobras</option>
+                </select>
+              </label>
+              {generationMode==="material"&&(
+                <label className="mt-2 block text-muted-foreground">
+                  Material autorizado
+                  <select
+                    aria-label="Material para geração de sobras"
+                    value={generationMaterial}
+                    onChange={e=>setProject({...project,settings:{...project.settings,
+                      offcutGeneration:{mode:"material",material:e.target.value}}})}
+                    className="mt-1 block w-full rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground"
+                  >
+                    {!materialSelectionKnown&&(
+                      <option value={generationMaterial}>
+                        {generationMaterial?generationMaterial+" (não encontrado no lote)":"Selecione um material"}
+                      </option>
+                    )}
+                    {materialChoices.map(m=><option key={m} value={m}>{m}</option>)}
+                  </select>
+                </label>
+              )}
+              <p className="mt-2 text-muted-foreground">
+                {generationMode==="none"
+                  ? "Nenhuma nova sobra será gerada ou salva automaticamente."
+                  : generationMode==="material"
+                    ? materialSelectionKnown
+                      ? "Somente sobras deste material serão detectadas e cadastradas."
+                      : "Material não presente no lote: nenhuma sobra será gerada."
+                    : "Sobras de todos os materiais continuam sendo detectadas."}
+                {" "}Não altera o encaixe das peças nem a opção “Usar sobras do estoque”.
+              </p>
             </fieldset>
             <Button onClick={run} className="mt-3 w-full" disabled={progress !== null}>
               <Play className="size-4" /> {nesting ? "Reprocessar" : "Gerar plano de corte"}
