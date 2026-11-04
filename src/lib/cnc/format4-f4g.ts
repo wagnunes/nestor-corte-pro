@@ -63,6 +63,12 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   const faceReview = auditFormat4UnconfirmedFaces(pieces);
   const contourWFindings: NonNullable<F4gExport["contourWFindings"]> = [];
   for (const p of pieces) {
+    // Verificação EXCLUSIVA F4Integrate. Não reescrever faces/metadata compartilhados.
+    const faceConflict = faceReview.find(issue=>issue.pieceId===p.id && issue.status==="FACE_ORIGINAL_CONFLITANTE");
+    if (faceConflict) {
+      blocked.push({code:p.code,reason:`Operação ${faceConflict.operationId} [FACE_ORIGINAL_CONFLITANTE]: face TOP e evidência RHEX lateral/contraditória; confirmar origem antes de exportar`});
+      continue;
+    }
     const length = p.width, width = p.height, t = p.thickness;
     if (length === null || width === null || t === null ||
         ![length, width, t].every(n => Number.isFinite(n) && n > 0)) {
@@ -260,15 +266,26 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   ].join("\r\n"));
   // Auditar todas as operações, inclusive as peças bloqueadas antes por outros motivos.
   zip.file("F4G_FACES_FURACAO_PENDENTES.csv", [
-    "peca;id_peca;operacao;tipo;face_informada;face_original_rhex;face_lateral_rhex;indice_job_rhex;x_mm;y_mm;diametro_mm;profundidade_mm;arquivo_origem;linha_origem;G81_original;expressao_Z;modificador_G81;status;proxima_acao",
+    "peca;id_peca;operacao;tipo;face_informada;face_original_rhex;face_lateral_rhex;evidencia_origem;indice_job_rhex;x_mm;y_mm;diametro_mm;profundidade_mm;arquivo_origem;linha_origem;G81_original;expressao_Z;modificador_G81;status;proxima_acao",
     ...(result.faceReview ?? []).map(f => [
       f.pieceCode,f.pieceId,f.operationId,f.operationType,f.reportedFace,
-      f.rawRhexFace,f.lateralFace,f.rhexJobIndex===null?"":String(f.rhexJobIndex),
+      f.rawRhexFace,f.lateralFace,f.originEvidence,f.rhexJobIndex===null?"":String(f.rhexJobIndex),
       f.xMm===null?"":String(f.xMm),f.yMm===null?"":String(f.yMm),
       f.diameterMm===null?"":String(f.diameterMm),f.depthMm===null?"":String(f.depthMm),
       f.sourceFile,f.sourceLine===null?"":String(f.sourceLine),
       f.rawG81,f.zExpression,f.g81Modifier,f.status,f.nextAction,
     ].map(csv).join(";")),
+  ].join("\r\n"));
+  // Contagem por estado documental, sem duplicar operações nem inferir faces.
+  const faceCounts = new Map<string,number>();
+  for (const f of result.faceReview ?? []) {
+    const key = f.status + "|" + f.originEvidence;
+    faceCounts.set(key,(faceCounts.get(key)??0)+1);
+  }
+  zip.file("F4G_RESUMO_FACES_RHEX.csv", [
+    "status;evidencia_origem;operacoes",
+    ...[...faceCounts].sort(([a],[b])=>a.localeCompare(b)).map(([key,n])=>
+      [...key.split("|"),String(n)].map(csv).join(";")),
   ].join("\r\n"));
   const blockerAudit = auditFormat4Blocked(result);
   zip.file("F4G_PENDENCIAS_POR_PECA.csv", [
