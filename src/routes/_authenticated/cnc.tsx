@@ -562,6 +562,7 @@ function CncPage() {
             !window.confirm(`Confirma que conferiu fisicamente a face SUPERIOR de ${f4gFaceStats.top} furo(s)? As decisões valem apenas para este ZIP piloto, que exige simulação no F4Integrate.`)) return;
           try {
             const result=buildFormat4ProfitH100(project,f4gReviewedPieces);
+            if (f4gRhexCrosscheck) result.rhexCrosscheckFindings=f4gRhexCrosscheck.findings;
             if(!result.programs.length) toast.warning("Nenhum programa F4G apto. O pacote conterá os diagnósticos e a lista vazia.");
             const zip=await format4ProfitH100Zip(result);
             downloadBlob(zip,"F4INTEGRATE_FORMAT4_H100_PILOTO.zip","application/zip");
