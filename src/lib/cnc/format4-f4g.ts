@@ -260,10 +260,10 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   ].join("\r\n"));
   // Auditar todas as operações, inclusive as peças bloqueadas antes por outros motivos.
   zip.file("F4G_FACES_FURACAO_PENDENTES.csv", [
-    "peca;id_peca;operacao;tipo;face_informada;face_original_rhex;indice_job_rhex;x_mm;y_mm;diametro_mm;profundidade_mm;arquivo_origem;linha_origem;G81_original;expressao_Z;modificador_G81;status;proxima_acao",
+    "peca;id_peca;operacao;tipo;face_informada;face_original_rhex;face_lateral_rhex;indice_job_rhex;x_mm;y_mm;diametro_mm;profundidade_mm;arquivo_origem;linha_origem;G81_original;expressao_Z;modificador_G81;status;proxima_acao",
     ...(result.faceReview ?? []).map(f => [
       f.pieceCode,f.pieceId,f.operationId,f.operationType,f.reportedFace,
-      f.rawRhexFace,f.rhexJobIndex===null?"":String(f.rhexJobIndex),
+      f.rawRhexFace,f.lateralFace,f.rhexJobIndex===null?"":String(f.rhexJobIndex),
       f.xMm===null?"":String(f.xMm),f.yMm===null?"":String(f.yMm),
       f.diameterMm===null?"":String(f.diameterMm),f.depthMm===null?"":String(f.depthMm),
       f.sourceFile,f.sourceLine===null?"":String(f.sourceLine),
