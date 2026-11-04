@@ -23,7 +23,7 @@ import { evaluateManufacturingGate } from "@/lib/cnc/manufacturing-gate";
 import { buildAllTapsZip, cncSettingsOf, exportSheetTap, postUsesNegativeCoords, type SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
 import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/lib/cnc/cnc/types";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
-import { buildHoleLayerMap, layerNameForOperation } from "@/lib/cnc/dxf";
+import { buildHoleLayerMap, layerNameForOperation, OFFCUT_LAYER } from "@/lib/cnc/dxf";
 import { applyProfile, clearProfileSettings, fillProfile, loadProfiles, markBuiltinDeleted, PROFILES_PULLED_EVENT, profileFromSettings, renameProfile, saveProfiles, type MachineProfile } from "@/lib/cnc/cnc/profiles";
 import { profileBrand } from "@/lib/cnc/cnc/profile-brand";
 import { mergeTools, parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
@@ -1260,6 +1260,13 @@ function CncPage() {
               <div className="divide-y divide-border">
                 <div className="p-3">
                   <p className="tech-label mb-2">Operações programadas</p>
+                  <p className="mb-2 text-xs text-muted-foreground">
+                    Sobras CNC: {project.settings.offcutGeneration?.mode==="none"
+                      ? "recorte desativado"
+                      : project.settings.offcutGeneration?.mode==="material"
+                        ? `somente ${project.settings.offcutGeneration.material||"material não selecionado"}`
+                        : "todos os materiais"} · configurável em Nesting.
+                  </p>
                   <dl className="num space-y-1.5 text-xs">
                     {([
                       ["Furos", r.counts.DRILL + r.counts.BORE],
@@ -1268,6 +1275,7 @@ function CncPage() {
                       ["Recortes", r.counts.INNER_CUT],
                       ["Pockets", r.counts.POCKET],
                       ["Externos", r.counts.OUTER_CUT],
+                      ["Recortes de sobras CNC", r.ops.filter(o=>o.layer===OFFCUT_LAYER).length],
                       ["Peças pequenas (2 passagens)", r.smallPieces],
                     ] as const).map(([label, count]) => <div key={label} className="flex items-baseline justify-between gap-2"><dt>{label}</dt><dd className="shrink-0 font-semibold">{count}</dd></div>)}
                   </dl>
