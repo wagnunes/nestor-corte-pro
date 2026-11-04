@@ -86,8 +86,9 @@ function NestingPage() {
     for(const sheet of nesting?.sheets??[])add(sheet.material||project.settings.sheet.material);
     return [...materials.values()].sort((a,b)=>a.localeCompare(b,"pt-BR"));
   },[pieces,nesting?.sheets,project.settings.sheet.material]);
-  const materialSelectionKnown=materialChoices.some(m=>
+  const selectedGenerationMaterial=materialChoices.find(m=>
     m.toLocaleUpperCase("pt-BR")===generationMaterial.trim().toLocaleUpperCase("pt-BR"));
+  const materialSelectionKnown=Boolean(selectedGenerationMaterial);
   const [mode3d, setMode3d] = useState(false);
   const [style3d, setStyle3d] = useState<View3DStyle>("textured");
   const [ortho, setOrtho] = useState(false);
@@ -282,7 +283,7 @@ function NestingPage() {
                   Material autorizado
                   <select
                     aria-label="Material para geração de sobras"
-                    value={generationMaterial}
+                    value={selectedGenerationMaterial??generationMaterial}
                     onChange={e=>setProject({...project,settings:{...project.settings,
                       offcutGeneration:{mode:"material",material:e.target.value}}})}
                     className="mt-1 block w-full rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground"
