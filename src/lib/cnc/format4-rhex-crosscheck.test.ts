@@ -61,9 +61,65 @@ describe("confronto F4Integrate opcional com RHEX original",()=>{
    result.rhexCrosscheckFindings=crosscheck.findings;
    const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
    const csv=await zip.file("F4G_CONFRONTO_RHEX_AMBIGUIDADES.csv")!.async("string");
-   expect(csv).toContain('"9347";"p1";"one";"7.7";"50";"3";"10";"2";"LEFT,RIGHT";"AMBIGUO"');
+   expect(csv).toContain('"9347";"p1";"one";"7.7";"50";"3";"10";"2";"LEFT,RIGHT";"0,1";"";"AMBIGUO"');
    expect(result.programs).toHaveLength(0);
    expect(p.operations[0]!.face).toBe("unknown");
+ });
+ it("confirma índice Job que já veio do importador, sem usar ordenação dos furos",async()=>{
+   const orig=piece([{...hole("one",7.7,50),metadata:{source:"rhex",rhexJobIndex:1}}]);
+   const snapshot=JSON.stringify(orig);
+   const crossed=crosscheckFormat4RhexFaces([orig],reference([job("Left"),job("Right")]),"suelen.rhex");
+   expect(crossed.indexedMatchedOperations).toBe(1);
+   expect(crossed.matchedOperations).toBe(1);
+   expect(crossed.indexedProofs).toMatchObject([{pieceCode:"9347",operationId:"one",originalJobIndex:1,
+     lateralFace:"RIGHT",status:"INDICE_ORIGINAL_CONFERIDO"}]);
+   expect(crossed.pieces[0]!.operations[0]!.metadata.rhexLateralFace).toBe("RIGHT");
+   expect(crossed.pieces[0]!.operations[0]!.metadata.f4gRhexIndexVerified).toBe(true);
+   expect(JSON.stringify(orig)).toBe(snapshot);
+   const result=buildFormat4ProfitH100(defaultProject(),crossed.pieces);
+   result.rhexIndexedProofs=crossed.indexedProofs;
+   expect(result.programs).toHaveLength(0);
+   const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+   const csv=await zip.file("F4G_CONFRONTO_RHEX_INDICES.csv")!.async("string");
+   expect(csv).toContain('"9347";"one";"1";"RIGHT";"INDICE_ORIGINAL_CONFERIDO"');
+ });
+ it("recusa índice fora da faixa mesmo havendo uma única alternativa geométrica",()=>{
+   const orig=piece([{...hole("one",7.7,50),metadata:{source:"rhex",rhexJobIndex:99}}]);
+   const result=crosscheckFormat4RhexFaces([orig],reference([job("Left")]),"suelen.rhex");
+   expect(result.matchedOperations).toBe(0);
+   expect(result.invalidIndexOperations).toBe(1);
+   expect(result.findings[0]).toMatchObject({status:"INDICE_NAO_COMPROVADO",originalJobIndex:99});
+   expect(result.pieces[0]!.operations[0]!.metadata.rhexRawFace).toBeUndefined();
+ });
+ it("não inventa índice quando só existe ordem semelhante e duas faces iguais geometricamente",()=>{
+   const orig=piece([hole("first",7.7,50),hole("second",7.7,50)]);
+   const result=crosscheckFormat4RhexFaces([orig],reference([job("Left"),job("Right")]),"suelen.rhex");
+   expect(result.indexedMatchedOperations).toBe(0);
+   expect(result.ambiguousOperations).toBe(2);
+   expect(result.findings.map(f=>f.candidateJobIndices)).toEqual(["0,1","0,1"]);
+   expect(result.pieces[0]!.operations.every(op=>op.metadata.rhexJobIndex===undefined)).toBe(true);
+ });
+ it("impede converter manualmente furo lateral ambíguo em TOP no F4G",()=>{
+   const orig=piece([hole("one",7.7,50)]);
+   const crossed=crosscheckFormat4RhexFaces([orig],reference([job("Left"),job("Right")]),"suelen.rhex");
+   const attempt=crossed.pieces.map(p=>({...p,operations:p.operations.map(op=>({...op,face:"TOP" as const,
+     metadata:{...op.metadata,f4gFaceReviewed:true}}))}));
+   const result=buildFormat4ProfitH100(defaultProject(),attempt);
+   expect(result.programs).toHaveLength(0);
+   expect(result.blocked[0]?.reason).toContain("F4G_LATERAL_RHEX_AMBIGUA");
+   expect(result.faceReview?.[0]?.status).toBe("FACE_LATERAL_AMBIGUA");
+   expect(orig.operations[0]!.face).toBe("unknown");
+ });
+ it("recusa índice não numérico ou dados de outro importador",()=>{
+   for(const metadata of [
+     {source:"rhex",rhexJobIndex:"1"},
+     {source:"f4g",rhexJobIndex:1},
+   ]){
+     const result=crosscheckFormat4RhexFaces([piece([{...hole("one",7.7,50),metadata}])],
+       reference([job("Left"),job("Right")]),"suelen.rhex");
+     expect(result.indexedMatchedOperations).toBe(0);
+     expect(result.invalidIndexOperations).toBe(1);
+   }
  });
  it("não sobrescreve metadado RHEX anterior nem exporta TOP",()=>{
    const original=piece([{...hole("one",7.7,50),metadata:{source:"rhex",rhexRawFace:"Right"}}]);
