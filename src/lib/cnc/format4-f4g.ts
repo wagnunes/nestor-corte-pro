@@ -45,7 +45,8 @@ export const FORMAT4_XLSX_HEADERS = [
   ...Array.from({length:11},(_,i)=>`LabelInfo${i+1}`),
 ] as const;
 export type F4gSheetRecord = (string | number)[];
-export interface F4gProgram { filename: string; text: string; warnings: string[]; sheetRow: F4gSheetRecord }
+export type Format4AngleOrigin = "FELDER_XLSX" | "GRAIN_RULE" | "PROVISIONAL";
+export interface F4gProgram { filename: string; text: string; warnings: string[]; sheetRow: F4gSheetRecord; angleOrigin: Format4AngleOrigin }
 export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
@@ -65,6 +66,10 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     if (!isRectangularContour(p.contour, length, width)) {
       blocked.push({code:p.code,reason:"Contorno irregular sem mapeamento F4G seguro (G241 só para retângulos)"}); continue;
     }
+    if (p.felderSheetAngle != null && p.felderSheetAngle !== 1 && p.felderSheetAngle !== 2) {
+      blocked.push({code:p.code,reason:`Angle original não reconhecido (${p.felderSheetAngle}); exigida confirmação no F4Integrate`});
+      continue;
+    }
     const contourW = format4ContourW(length!, width!, t!);
     if (contourW === null) {
       blocked.push({code:p.code,reason:"Parâmetro de contorno W não mapeado para peça estreita nesta espessura"}); continue;
@@ -72,9 +77,12 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     // Bloqueio conservador: se a profundidade excede TODO UL compatível
     // cadastrado, não gerar F4G piloto silenciosamente para essa furação.
     const pieceDrillFindings=reviewFormat4Drilling([p]);
-    const insufficientUl=pieceDrillFindings.find(issue=>issue.code==="DEPTH_EXCEEDS_REFERENCE_UL");
-    if(insufficientUl){
-      blocked.push({code:p.code,reason:`Operação ${insufficientUl.operationId}: ${insufficientUl.message}`});
+    const unsupportedDrill=pieceDrillFindings.find(issue=>
+      issue.severity==="BLOCK" && [
+        "DEPTH_EXCEEDS_REFERENCE_UL", "NO_LIBRARY_DRILL", "NO_OUTFIT_SLOT",
+      ].includes(issue.code));
+    if(unsupportedDrill){
+      blocked.push({code:p.code,reason:`Operação ${unsupportedDrill.operationId} [${unsupportedDrill.code}]: ${unsupportedDrill.message}`});
       continue;
     }
     // Não interromper uma peça por um motivo genérico: informar qual operação
@@ -144,10 +152,13 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     };
     const labelFields = ["projeto", "cliente", "id", "peca", "dimensao", "chapa",
       "obs", "mod", "programaa", "programab", "imagema"] as const;
+    const angleOrigin: Format4AngleOrigin = p.felderSheetAngle === 1 || p.felderSheetAngle === 2
+      ? "FELDER_XLSX" : (p.grainDirection === "horizontal" || p.grainDirection === "vertical" ? "GRAIN_RULE" : "PROVISIONAL");
+    const angle = p.felderSheetAngle === 1 || p.felderSheetAngle === 2
+      ? p.felderSheetAngle : (p.grainDirection === "horizontal" ? 1 : 2);
     const sheetRow: F4gSheetRecord = [
       material, filename, 0, Math.max(1,Math.trunc(p.quantity)), 0,
-      p.felderSheetAngle === 1 || p.felderSheetAngle === 2 ? p.felderSheetAngle : (p.grainDirection === "horizontal" ? 1 : 2),
-      l, w, ...labelFields.map(field => label(field, metadata[field])),
+      angle, l, w, ...labelFields.map(field => label(field, metadata[field])),
     ];
     for (const field of labelFields) {
       const index = lines.findIndex(line => line.startsWith(`{${field}}=`));
@@ -157,7 +168,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       const value = metadata[field];
       lines[index] = `{${field}}=("${safe(value)}")${field === "imagema" ? "" : ";"}`;
     }
-    programs.push({ filename, sheetRow, text: lines.join("\r\n") + "\r\n", warnings: [
+    programs.push({ filename, sheetRow, angleOrigin, text: lines.join("\r\n") + "\r\n", warnings: [
       "PILOTO: exige importação e simulação no F4Integrate antes da execução.",
       "Validar no F4Integrate: TemplateDivinize, G241, W, ferramenta T1004, G81, origem, profundidades e parâmetros de avanço.",
       "Furação piloto G90G81D...;0 somente para furos TOP não passantes. Sem calibração automática do F4Toolbox.",
@@ -170,7 +181,9 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
         : []),
       ...p.operations.filter(op => ![4,5,8,15].includes(op.diameter ?? -1))
         .map(op => `Diâmetro ${op.diameter} mm não consta das amostras G81; conferir ferramenta no F4Toolbox.`),
-      "Ângulo da lista: preservado do XLSX importado quando disponível; caso contrário código provisório. Confirmar no F4Integrate.",
+      ...(angleOrigin === "FELDER_XLSX" ? [] : [
+        `ANGLE_${angleOrigin}: código ${angle} inferido sem informação de orientação Felder; conferir antes de fabricar.`,
+      ]),
       "Comprimento/largura na XLSX são valores inteiros, como na amostra Felder; dimensões precisas permanecem no F4G.",
       ...(p.quantity > 1 ? [`Programa reutilizado para ${p.quantity} unidades; configurar quantidade na máquina.`] : []),
     ]});
@@ -201,6 +214,11 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   const workbookBytes = XLSX.write(workbook,{bookType:"xlsx",type:"array"});
   zip.file("F4G/Lista de pecas Felder.xlsx",workbookBytes);
   const csv = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  zip.file("F4G_VERIFICACAO_ORIENTACAO.csv", [
+    "programa;angle;origem_do_angle;status",
+    ...result.programs.map(p=>[p.filename,String(p.sheetRow[5]),p.angleOrigin,
+      p.angleOrigin==="FELDER_XLSX" ? "ORIGINAL_DA_PLANILHA" : "REVISAR_ANTES_DA_PRODUCAO"].map(csv).join(";")),
+  ].join("\r\n"));
   zip.file("F4G_VERIFICACAO_FURACAO.csv", [
     "peca;operacao;tipo_broca;face;diametro_mm;profundidade_mm;gravidade;codigo;ferramentas_referencia;posicoes_referencia;observacao",
     ...(result.drillFindings??[]).map(f=>[
@@ -226,6 +244,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "template TemplateDivinize, perfil, coordenadas, profundidades e colisões.",
     "A verificação documental de brocas não equivale a ferramenta montada nem Z0 homologado.",
     "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
+    "Veja F4G_VERIFICACAO_ORIENTACAO.csv para identificar Angle original/inferido; inferências não homologam o veio nem a face.",
     "Veja VALIDACAO_F4INTEGRATE.csv para a integridade estrutural F4G/XLSX, sem equivalência a homologação da máquina.",
     "Peças bloqueadas são omitidas e listadas abaixo.",
     ...result.blocked.map(b => `${b.code}: ${b.reason}`),

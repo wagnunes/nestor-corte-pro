@@ -10,18 +10,19 @@ describe("importação .f4g", () => {
     expect(piece).toMatchObject({ code: "219567", width: 451, height: 314, thickness: 15, quantity: 1, material: "NÃO INFORMADO" });
     expect(piece.operations).toHaveLength(7);
     expect(piece.operations[0]).toMatchObject({ type: "CHANNEL", x: -3, y: 292.5, width: 457, height: 7, depth: 8 });
-    expect(piece.operations[1]).toMatchObject({ x: 103.5, y: 37, diameter: 4, face: "TOP" });
-    expect(warnings).toEqual([]);
+    expect(piece.operations[1]).toMatchObject({ x: 103.5, y: 37, diameter: 4, face: "unknown", type: "HOLE", depth: null, metadata: { format4G81Modifier: 1, format4ZExpression: "+5", format4G81Unverified: true } });
+    expect(warnings.filter((w) => w.includes("G81"))).toHaveLength(6);
   });
   it("recusa polegadas", () => {
     expect(() => parseF4g(text.replace("isinch=0", "isinch=1"), "a.f4g")).toThrow(/polegadas/);
   });
   it("não avisa sobre comandos de modo (G17, G40, G42)", () => {
-    const { warnings } = parseF4g(
+    const { warnings, piece } = parseF4g(
       text.replace("G90G81D4;1X103.5Y37Z+5F2000U0S6000", "G90G42G17G81D4;1X103.5Y37Z+5F2000U0S6000\nG40\nG17"),
       "x.f4g",
     );
-    expect(warnings).toEqual([]);
+    expect(piece.operations.some((op) => op.x === 103.5 && op.metadata["format4G81Modifier"] === 1)).toBe(true);
+    expect(warnings.every((w) => w.includes("G81"))).toBe(true);
   });
 });
 
@@ -32,15 +33,17 @@ describe("parseF4g 210834 (G100 percursos)", () => {
     const txt = readFileSync(new URL("./__fixtures__/210834.f4g", import.meta.url), "utf8");
     const { piece, warnings } = parseF4g(txt, "210834.f4g");
     const ops = piece.operations;
-    const holes = ops.filter((o) => o.type === "BLIND_HOLE");
+    const holes = ops.filter((o) => o.type === "BLIND_HOLE" || o.type === "HOLE");
     expect(holes.length).toBe(15);
+    expect(holes.filter((h) => h.type === "BLIND_HOLE")).toHaveLength(5);
+    expect(holes.filter((h) => h.type === "HOLE" && h.depth === null)).toHaveLength(10);
     expect(holes.some((h) => h.x === 1970.5)).toBe(true);
     const inner = ops.filter((o) => o.type === "INNER_CUT");
     expect(inner.length).toBe(1);
     expect(inner[0]!.width).toBeCloseTo(2194, 0);
     const rec = ops.filter((o) => o.type === "RECESS");
     expect(new Set(rec.map((r) => r.depth))).toEqual(new Set([13, 11, 6]));
-    expect(warnings).toEqual([]);
+    expect(warnings.filter((w) => w.includes("G81"))).toHaveLength(10);
   });
 });
 
@@ -49,11 +52,12 @@ describe("parseF4g 210758 (linhas comentadas)", () => {
     const txt = readFileSync(new URL("./__fixtures__/210758.f4g", import.meta.url), "utf8");
     const { piece, warnings } = parseF4g(txt, "210758.f4g");
     expect(piece.operations).toHaveLength(16);
-    expect(piece.operations.filter((o) => o.type === "BLIND_HOLE")).toHaveLength(15);
+    expect(piece.operations.filter((o) => o.type === "BLIND_HOLE")).toHaveLength(5);
+    expect(piece.operations.filter((o) => o.type === "HOLE")).toHaveLength(10);
     const pocket = piece.operations.find((o) => o.type === "POCKET")!;
     expect(pocket).toMatchObject({ depth: 5, x: 250, y: 98 });
     expect(pocket.metadata?.["name"]).toBe("Rebaixo Vidro");
-    expect(warnings).toEqual([]);
+    expect(warnings.filter((w) => w.includes("G81"))).toHaveLength(10);
   });
 });
 

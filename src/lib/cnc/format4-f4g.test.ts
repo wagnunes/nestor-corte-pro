@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { defaultProject } from "./demo";
 import { buildFormat4ProfitH100, format4ContourW, format4ProfitH100Zip } from "./format4-f4g";
 import JSZip from "jszip";
+import { readFileSync } from "node:fs";
+import { parseF4g } from "./f4g-import";
 import type { Piece } from "./types";
 const piece = (overrides: Partial<Piece> = {}): Piece => ({
  id:"id1",code:"1454752A",name:"Peça",material:"MDF",thickness:15,width:645.8,height:39.47,
@@ -183,4 +185,39 @@ describe("F4G FORMAT-4 piloto",()=>{
   expect(z.file("F4G_MANIFESTO.csv")).not.toBeNull();
   expect(await z.file("F4G_MANIFESTO.csv")!.async("string")).toContain("GERADO");
  });
+  it("preserva G231 U1 do Gabster apenas se peça e canal não foram alterados",()=>{
+    const source=readFileSync(new URL("./__fixtures__/219567.f4g",import.meta.url),"utf8");
+    const imported=parseF4g(source,"219567.f4g").piece;
+    const channel=imported.operations.find(op=>op.type==="CHANNEL")!;
+    const original={...imported,material:"MDF",operations:[channel]};
+    const exported=buildFormat4ProfitH100(defaultProject(),[original]);
+    expect(exported.blocked).toEqual([]);
+    expect(exported.programs[0]?.text).toContain("G90G231T1004X-3Y296Z-8U1K457P7R3O0W1S0;20");
+    expect(buildFormat4ProfitH100(defaultProject(),[{...original,width:452}]).programs).toHaveLength(0);
+    expect(buildFormat4ProfitH100(defaultProject(),[{...original,operations:[{...channel,depth:7}]}]).programs).toHaveLength(0);
+  });
+  it("não recria G100/G210 sem mapeamento para operações individuais",()=>{
+    const source=readFileSync(new URL("./__fixtures__/210758.f4g",import.meta.url),"utf8");
+    const imported=parseF4g(source,"210758.f4g").piece;
+    const pocket=imported.operations.find(op=>op.type==="POCKET")!;
+    const exported=buildFormat4ProfitH100(defaultProject(),[{...imported,operations:[pocket]}]);
+    expect(exported.programs).toHaveLength(0);
+    expect(exported.blocked[0]?.reason).toContain("POCKET");
+  });
+  it("relata Angle original versus inferido e bloqueia Angle original desconhecido",async()=>{
+    const original=piece({code:"A1",felderSheetAngle:1});
+    const provisional=piece({code:"A2",id:"id2",felderSheetAngle:null,grainDirection:"unknown"});
+    const r=buildFormat4ProfitH100(defaultProject(),[original,provisional]);
+    expect(r.programs.map(p=>p.angleOrigin)).toEqual(["FELDER_XLSX","PROVISIONAL"]);
+    expect(r.programs.map(p=>p.sheetRow[5])).toEqual([1,2]);
+    expect(r.programs[1]?.warnings.some(w=>w.includes("ANGLE_PROVISIONAL"))).toBe(true);
+    const z=await JSZip.loadAsync(await (await format4ProfitH100Zip(r)).arrayBuffer());
+    const csv=await z.file("F4G_VERIFICACAO_ORIENTACAO.csv")!.async("string");
+    expect(csv).toContain("FELDER_XLSX");
+    expect(csv).toContain("REVISAR_ANTES_DA_PRODUCAO");
+    const invalid=buildFormat4ProfitH100(defaultProject(),[piece({felderSheetAngle:3})]);
+    expect(invalid.programs).toHaveLength(0);
+    expect(invalid.blocked[0]?.reason).toContain("Angle original");
+  });
+
 });

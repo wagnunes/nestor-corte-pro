@@ -58,10 +58,10 @@ export function reviewFormat4Drilling(pieces:readonly Piece[]):Format4DrillFindi
       "Operação genérica interpretada como cega pelo piloto; confirmar o tipo de furação");
     if(valid(op.depth)&&valid(piece.thickness)&&kind==="BLIND"&&op.depth>=piece.thickness)
       add("THROUGH_DEPTH","BLOCK","Furação classificada como cega atravessa a espessura");
-    if(valid(op.diameter)&&!matching.length)add("NO_LIBRARY_DRILL","REVIEW",
+    if(valid(op.diameter)&&!matching.length)add("NO_LIBRARY_DRILL","BLOCK",
       `A biblioteca enviada não contém broca ${kind==="BLIND"?"cega":"passante"} Ø${op.diameter} mm. Verificar F4Toolbox atual`);
-    if(matching.length&&!slots.length)add("NO_OUTFIT_SLOT","REVIEW",
-      "Broca encontrada na biblioteca, mas sem posição equivalente no Outfit de referência");
+    if(matching.length&&!slots.length)add("NO_OUTFIT_SLOT","BLOCK",
+      "Broca encontrada na biblioteca, mas não há posição correspondente no Outfit de referência; não exportar G81");
     if(matching.length&&slots.length)add("OUTFIT_NOT_VERIFIED","REVIEW",
       `Posições ${slots.map(s=>s.slot).join(", ")} são referências do Outfit, não confirmação de montagem`);
     if(valid(op.depth)&&matching.length) {
@@ -76,7 +76,7 @@ export function reviewFormat4Drilling(pieces:readonly Piece[]):Format4DrillFindi
       "Referência Z0/LL e a transformação para o Z do comando G81 não foram homologadas no F4Integrate");
     if(valid(op.diameter)&&valid(op.depth)&&op.face==="TOP"&&!matching.length)
       add("TOOL_SELECTION_UNVERIFIED","REVIEW",
-        "G81 piloto pode ser importado, mas não há compatibilidade de ferramenta comprovada");
+        "G81 não pode ser gerado sem ferramenta compatível identificada na biblioteca de referência");
   }
   return findings;
 }

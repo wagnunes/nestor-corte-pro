@@ -38,13 +38,21 @@ describe("brocas F4Toolbox / F4Integrate: validação documental",()=>{
     expect(exported.programs[0]?.text).toContain("G90G81D8;0X50Y50Z-10");
     expect(exported.programs[0]?.text).not.toContain("V101");
   });
-  it("avisa que Ø3 não foi encontrado na biblioteca, sem inventar ferramenta",()=>{
+  it("bloqueia Ø3 sem broca de referência, sem inventar ferramenta",()=>{
     const results=reviewFormat4Drilling([part([drill({diameter:3})])]);
-    expect(results.some(f=>f.code==="NO_LIBRARY_DRILL")).toBe(true);
+    expect(results.some(f=>f.code==="NO_LIBRARY_DRILL"&&f.severity==="BLOCK")).toBe(true);
     expect(results.some(f=>f.code==="TOOL_SELECTION_UNVERIFIED")).toBe(true);
     expect(format4DrillFindingCounts(results).noLibraryTool).toBe(1);
     const exported=buildFormat4ProfitH100(defaultProject(),[part([drill({diameter:3})])]);
-    expect(exported.programs[0]?.warnings.some(w=>w.includes("NO_LIBRARY_DRILL"))).toBe(true);
+    expect(exported.programs).toHaveLength(0);
+    expect(exported.blocked[0]?.reason).toContain("NO_LIBRARY_DRILL");
+  });
+  it("bloqueia broca Ø4 cega sem posição equivalente no Outfit de referência",()=>{
+    const results=reviewFormat4Drilling([part([drill({diameter:4})])]);
+    expect(results.some(f=>f.code==="NO_OUTFIT_SLOT"&&f.severity==="BLOCK")).toBe(true);
+    const exported=buildFormat4ProfitH100(defaultProject(),[part([drill({diameter:4})])]);
+    expect(exported.programs).toHaveLength(0);
+    expect(exported.blocked[0]?.reason).toContain("NO_OUTFIT_SLOT");
   });
   it("bloqueia profundidade superior ao UL de referência (50 mm, broca cega Ø8)",()=>{
     const piece=part([drill({depth:55})],{thickness:80});
