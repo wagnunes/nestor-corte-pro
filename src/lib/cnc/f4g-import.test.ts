@@ -87,9 +87,23 @@ describe("canais G231 com rompimento automático da borda", () => {
     const { piece } = parseF4g(header + "G90G231T1004X-10Y20Z-6K420P6", "canal.f4g");
     expect(piece.operations[0]).toMatchObject({type: "CHANNEL", x: -10, y: 17, width: 420, height: 6, depth: 6});
   });
-  it("ignora canal totalmente fora do material", () => {
-    const { piece, warnings } = parseF4g(header + "G90G231T1004X-100Y20Z-6K20P6", "fora.f4g");
-    expect(piece.operations).toHaveLength(0);
-    expect(warnings.some(w => w.includes("totalmente fora"))).toBe(true);
+  it("mantém canal ativo fora da peça como operação bloqueante, sem descartá-lo", () => {
+    const raw = "G90G231T1004X-100Y20Z-6K20P6";
+    const { piece, warnings } = parseF4g(header + raw, "fora.f4g");
+    expect(piece.operations).toHaveLength(1);
+    expect(piece.operations[0]).toMatchObject({
+      type: "CUSTOM",
+      metadata: { format4UnsupportedCommand: "G231_OUTSIDE_PIECE", format4RawCommand: raw },
+    });
+    expect(warnings.some(w => w.includes("pendência bloqueante"))).toBe(true);
+  });
+  it("mantém G231 ativo desconhecido com comando bruto para diagnóstico", () => {
+    const raw = "G90G231T1004X(foo)Y20Z-6K20P6";
+    const { piece } = parseF4g(header + raw, "variante.f4g");
+    expect(piece.operations).toHaveLength(1);
+    expect(piece.operations[0]).toMatchObject({
+      type: "CUSTOM",
+      metadata: { format4UnsupportedCommand: "G231", format4RawCommand: raw },
+    });
   });
 });

@@ -147,7 +147,7 @@ export function parseF4g(text: string, fileName: string): F4gResult {
           id:`${id}_op${operations.length+1}`,pieceId:id,type:"CUSTOM",
           x:null,y:null,width:null,height:null,diameter:null,depth:null,angle:null,
           face:"unknown",tool:null,
-          metadata:{source:"f4g",line:i+1,format4UnsupportedCommand:"G231"},
+          metadata:{source:"f4g",line:i+1,format4UnsupportedCommand:"G231",format4RawCommand:raw.trim()},
         });
         return;
       }
@@ -157,7 +157,15 @@ export function parseF4g(text: string, fileName: string): F4gResult {
       const x0 = x, x1 = x + k;
       const y0 = y - p / 2, y1 = y + p / 2;
       if (x1 <= 0 || x0 >= width || y1 <= 0 || y0 >= height) {
-        warnings.push(`${fileName} linha ${i + 1}: canal G231 totalmente fora da peça ignorado.`);
+        // Uma usinagem ativa fora do retângulo pode revelar orientação,
+        // deslocamento ou referência de origem incorreta. Não descartá-la.
+        warnings.push(`${fileName} linha ${i + 1}: canal G231 fora da peça; preservado como pendência bloqueante.`);
+        operations.push({
+          id:`${id}_op${operations.length+1}`,pieceId:id,type:"CUSTOM",
+          x:null,y:null,width:null,height:null,diameter:null,depth:null,angle:null,
+          face:"unknown",tool:null,
+          metadata:{source:"f4g",line:i+1,format4UnsupportedCommand:"G231_OUTSIDE_PIECE",format4RawCommand:raw.trim()},
+        });
         return;
       }
       const channel: CNCOperation = {
