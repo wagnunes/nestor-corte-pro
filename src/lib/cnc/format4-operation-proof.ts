@@ -44,6 +44,8 @@ export function explainF4gOperation(op: CNCOperation, length:number, width:numbe
       return "CHANNEL: percurso sem interseção com a peça";
     return null;
   }
+  if (op.metadata["source"]==="f4g" && op.metadata["format4G81Unverified"]===true)
+    return "G81 original sem interpretacao homologada; revisar no F4Integrate";
   if (!["HOLE","DRILLING","BLIND_HOLE"].includes(op.type))
     return `${op.type}: família de usinagem ainda não mapeada (furo passante/recorte não é furo cego)`;
   if (op.face!=="TOP") return `${op.type}: face ${op.face} não homologada; somente TOP`;
