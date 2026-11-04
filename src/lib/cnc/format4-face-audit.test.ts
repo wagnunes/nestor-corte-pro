@@ -41,7 +41,7 @@ describe("auditoria de faces de furos F4Integrate",()=>{
    });
    const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
    const csv=await zip.file("F4G_FACES_FURACAO_PENDENTES.csv")!.async("string");
-   expect(csv).toContain('"unknown";"Left";"LEFT";"0"');
+   expect(csv).toContain('"unknown";"Left";"LEFT";"RHEX_FACE_EXPLICITA";"0"');
    expect(csv).toContain("FACE_LATERAL_SEM_POS_PROCESSADOR");
  });
  it("classifica dados RHEX antigos sem metadado original sem inferir LEFT/RIGHT",async()=>{
