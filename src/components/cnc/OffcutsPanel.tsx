@@ -228,7 +228,7 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
               </li>
             ))}
           </ul>
-          <Button size="sm" className="mt-2" disabled={busy || picked.size === 0} onClick={saveDetected}>
+          <Button size="sm" className="mt-2" disabled={busy || !detected.some(d=>picked.has(d.key))} onClick={saveDetected}>
             <Save className="size-4" /> Salvar no estoque
           </Button>
         </div>
