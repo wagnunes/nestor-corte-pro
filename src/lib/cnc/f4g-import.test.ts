@@ -81,6 +81,19 @@ describe("contorno curvo externo 210665", () => {
   });
 });
 
+describe("G231 misturado com códigos de modo", () => {
+  const header = "[header]\\nl=400\\nh=800\\nt=18\\n[/header]\\n".replace(/\\\\n/g, "\\n");
+  it("não descarta canal ativo com G17 e G42 na mesma linha", () => {
+    const {piece} = parseF4g(header + "G90G42G17G231T1004X-3Y200Z-6U1K406P6R3O0W1S0;20", "mix.f4g");
+    expect(piece.operations).toHaveLength(1);
+    expect(piece.operations[0]).toMatchObject({type:"CHANNEL",x:-3,y:197,width:406,height:6,depth:6});
+  });
+  it("continua ignorando comandos de modo isolados", () => {
+    const {piece} = parseF4g(header + "G17\\nG42\\nG40", "modo.f4g");
+    expect(piece.operations).toHaveLength(0);
+  });
+});
+
 describe("canais G231 com rompimento automático da borda", () => {
   const header = "[header]\nl=400\nh=800\nt=18\n[/header]\n";
   it("preserva saída de fresa pelas bordas esquerda e direita", () => {
