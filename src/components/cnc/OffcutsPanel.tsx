@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createOffcuts, deleteOffcut, listOffcuts } from "@/lib/offcuts.functions";
 import { detectOffcuts, isOffcutSizeValid, offcutMinArea, type Offcut } from "@/lib/cnc/offcuts";
+import {allowsGeneratedOffcutsForMaterial, filterGeneratedOffcuts} from "@/lib/cnc/offcut-generation";
 import { useCnc } from "@/lib/cnc/store";
 import { fmt } from "@/lib/cnc/geometry";
 
@@ -45,10 +46,12 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
   const [editedMaterial, setEditedMaterial] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
-  const detected = useMemo(
+  const allDetected = useMemo(
     () => (nesting && !nestingStale ? detectOffcuts(nesting.sheets, project.settings.sheet) : []),
     [nesting, nestingStale, project.settings.sheet],
   );
+  const detected=useMemo(()=>filterGeneratedOffcuts(allDetected,project.settings),
+    [allDetected,project.settings]);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["offcuts"] });
 
@@ -88,7 +91,8 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
         const thickness = Number.isFinite(thRaw) && thRaw > 0 ? thRaw : null;
         return { d, material, thickness };
       })
-      .filter((it) => it.material.length > 0 && it.thickness !== null)
+      .filter((it) => it.material.length > 0 && it.thickness !== null
+        && allowsGeneratedOffcutsForMaterial(it.material,project.settings))
       .map((it) => ({
         material: it.material,
         thickness: it.thickness!,
@@ -98,7 +102,7 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
         notes: `Chapa ${it.d.sheetIndex} · X ${fmt(it.d.x)} / Y ${fmt(it.d.y)}`,
         originProjectId: currentProjectId,
       }));
-    if (!items.length) { toast.error("Selecione as sobras e informe o nome do material (ex.: branco TX)."); return; }
+    if (!items.length) { toast.error("Nenhuma sobra selecionada atende ao material autorizado. Verifique a geração de sobras e o nome do material."); return; }
     setBusy(true);
     try {
       await create({ data: { items } });
@@ -184,6 +188,12 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
         </div>
       )}
 
+      {nesting && !nestingStale && allDetected.length>0 && detected.length===0 && (
+        <p className="mt-3 text-xs text-muted-foreground" role="status">
+          Nenhuma sobra deste plano corresponde à configuração de geração de sobras.
+          O aproveitamento das chapas e o uso de sobras existentes não mudam.
+        </p>
+      )}
       {detected.length > 0 && (
         <div className="mt-4 border-t border-border pt-3">
           <h3 className="tech-label mb-2">Sobras detectadas neste plano</h3>
