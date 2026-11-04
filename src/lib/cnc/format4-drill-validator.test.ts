@@ -53,12 +53,15 @@ describe("brocas F4Toolbox / F4Integrate: validação documental",()=>{
     expect(await zip.file("F4G_VERIFICACAO_FURACAO.csv")!.async("string")).toContain("PLANNED_3MM_TOOL");
     expect(await zip.file("F4G_MANIFESTO.csv")!.async("string")).toContain("FERRAMENTA Ø3 mm PLANEJADA");
   });
-  it("não autoriza furo Ø3 passante ou face inferior por cadastrar broca futura",()=>{
-    for (const hole of [drill({diameter:3,type:"THROUGH_HOLE",depth:19}), drill({diameter:3,face:"BOTTOM"})]) {
-      const result=buildFormat4ProfitH100(defaultProject(),[part([hole])]);
-      expect(result.programs).toHaveLength(0);
-      expect(result.blocked).toHaveLength(1);
-    }
+  it("mantém passante TOP bloqueado e ignora a face inferior",()=>{
+    const through=buildFormat4ProfitH100(defaultProject(),[part([drill({diameter:3,type:"THROUGH_HOLE",depth:19})])]);
+    expect(through.programs).toHaveLength(0);
+    expect(through.blocked).toHaveLength(1);
+    const bottom=buildFormat4ProfitH100(defaultProject(),[part([drill({diameter:3,face:"BOTTOM"})])]);
+    expect(bottom.programs).toHaveLength(1);
+    expect(bottom.blocked).toHaveLength(0);
+    expect(bottom.ignoredFaceAHoles?.[0]?.reason).toBe("FACE_B");
+    expect(bottom.programs[0]!.text).not.toContain("G90G81");
   });
   it("bloqueia broca Ø4 cega sem posição equivalente no Outfit de referência",()=>{
     const results=reviewFormat4Drilling([part([drill({diameter:4})])]);
@@ -82,11 +85,14 @@ describe("brocas F4Toolbox / F4Integrate: validação documental",()=>{
     expect(checks.some(f=>f.code==="Z0_UNVERIFIED")).toBe(true);
     expect(buildFormat4ProfitH100(defaultProject(),[piece]).programs).toHaveLength(0);
   });
-  it("mantém face desconhecida/inferior bloqueada e exige confirmação",()=>{
+  it("ignora face desconhecida e inferior apenas no pós F4, sem modificar validador compartilhado",()=>{
     for(const face of ["BOTTOM","unknown"] as const) {
       const piece=part([drill({face})]);
       expect(reviewFormat4Drilling([piece]).some(f=>f.code==="FACE_NOT_TOP"&&f.severity==="BLOCK")).toBe(true);
-      expect(buildFormat4ProfitH100(defaultProject(),[piece]).programs).toHaveLength(0);
+      const result=buildFormat4ProfitH100(defaultProject(),[piece]);
+      expect(result.programs).toHaveLength(1);
+      expect(result.ignoredFaceAHoles).toHaveLength(1);
+      expect(result.programs[0]!.text).not.toContain("G90G81");
     }
   });
   it("inclui diagnóstico de peças bloqueadas e aptas no ZIP junto da planilha",async()=>{

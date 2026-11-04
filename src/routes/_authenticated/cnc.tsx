@@ -10,6 +10,7 @@ import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, P
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildFormat4ProfitH100, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
+import { selectFormat4FaceAHoles } from "@/lib/cnc/format4-face-a-holes";
 import { crosscheckFormat4RhexFaces } from "@/lib/cnc/format4-rhex-crosscheck";
 import { reviewFormat4Drilling, format4DrillFindingCounts } from "@/lib/cnc/format4-drill-validator";
 import { FORMAT4_DRILL_REFERENCE } from "@/lib/cnc/format4-drill-reference";
@@ -105,11 +106,7 @@ function CncPage() {
   const [f4gFaceDecisions,setF4gFaceDecisions] = useState<F4gFaceDecisions>({});
   const [f4gDialogOpen, setF4gDialogOpen] = useState(false);
   const [f4gRhexReference,setF4gRhexReference] = useState<{data:unknown;filename:string}|null>(null);
-  // Contagem exclusivamente para o aviso da exportação F4G. Não altera peças nem outros exportadores.
-  const f4gRhexPendingFaceCount=useMemo(()=>pieces.reduce((total,p)=>total+
-    p.operations.filter(op=>op.face==="unknown"
-      && ["HOLE","DRILLING","BLIND_HOLE","THROUGH_HOLE"].includes(op.type)
-      && (op.metadata.source==="rhex" || /\.rhex$/i.test(p.origin.file))).length,0),[pieces]);
+
   const f4gRhexCrosscheck=useMemo(()=>f4gRhexReference
     ? crosscheckFormat4RhexFaces(pieces,f4gRhexReference.data,f4gRhexReference.filename)
     : null,[pieces,f4gRhexReference]);
@@ -119,6 +116,7 @@ function CncPage() {
     [pieces,f4gFaceDecisions]);
   const f4gReviewedPieces=useMemo(()=>applyF4gFaceDecisions(f4gExportPieces,f4gFaceDecisions),
     [f4gExportPieces,f4gFaceDecisions]);
+  const f4gFaceAScope=useMemo(()=>selectFormat4FaceAHoles(f4gReviewedPieces),[f4gReviewedPieces]);
   const f4gChannelChecks=useMemo(()=>format4NestorChannelPreflight(pieces),[pieces]);
   const f4gDrillFindings=useMemo(()=>reviewFormat4Drilling(f4gReviewedPieces),[f4gReviewedPieces]);
   const f4gDrillStats=useMemo(()=>format4DrillFindingCounts(f4gDrillFindings),[f4gDrillFindings]);
@@ -429,15 +427,24 @@ function CncPage() {
           <DialogHeader className="shrink-0 border-b border-border px-4 py-4 pr-12 sm:px-5">
             <DialogTitle>F4Integrate → FORMAT-4 profit H100 — F4G (piloto)</DialogTitle>
             <DialogDescription className="pt-1 text-left">
-              Exportação experimental por peça destinada ao F4Integrate/F4Create. O ZIP contém
-              a planilha XLSX Felder vinculada por ProgramName, o manifesto de bloqueios e os diagnósticos
-              das brocas/UL/Z0. Confira ferramentas, origem, parâmetros W, profundidades e simulação
-              antes de executar na máquina.
+              Apenas furos da face A (TOP/Upper) são considerados no F4G.
+              Furos laterais, da face B ou sem face comprovada são ignorados e listados no ZIP.
+              A planilha Felder e as validações de contorno, canais e ferramentas permanecem;
+              simule e homologue antes de executar na máquina.
             </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3 sm:px-5">
-            <div className="rounded border border-border bg-card px-3 py-2 text-sm">
-              <div className="font-medium">Referência RHEX opcional — somente para este ZIP F4Integrate</div>
+            <div role="status" className="rounded border border-border bg-card px-3 py-2 text-sm">
+              <strong>F4Integrate: somente furos da face A (TOP / Upper)</strong>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {f4gFaceAScope.selectedDrillCount} furo(s) de face A considerados;
+                {f4gFaceAScope.ignoredHoles.length} furo(s) de face lateral, face B ou não comprovada ignorados.
+                O ZIP incluirá F4G_FUROS_IGNORADOS_FACE_A.csv. Os furos ignorados não bloqueiam a peça;
+                furos passantes da face A continuam sujeitos às validações existentes.
+              </p>
+            </div>
+            <details className="rounded border border-border bg-card px-3 py-2 text-sm">
+              <summary className="cursor-pointer font-medium">Confronto RHEX opcional (apenas diagnóstico, não necessário para filtrar a face A)</summary>
               <p className="my-1 text-xs text-muted-foreground">
                 Compare o RHEX original por ID da peça, dimensões, centro, diâmetro e profundidade.
                 Apenas correspondências únicas acrescentam evidência documental LEFT/RIGHT; nenhuma furação lateral será exportada como G81 vertical.
@@ -473,12 +480,7 @@ function CncPage() {
                   Remover referência
                 </Button>}
               </div>
-              {!f4gRhexReference&&f4gRhexPendingFaceCount>0&&
-                <p role="status" className="mt-2 text-xs font-medium text-amber-600 dark:text-amber-400">
-                  ATENÇÃO: {f4gRhexPendingFaceCount} furo(s) RHEX sem face comprovada.
-                  Nenhum RHEX original foi selecionado para este ZIP. Os relatórios de confronto
-                  sairão vazios e o pacote registrará explicitamente essa ausência.
-                </p>}
+
               {f4gRhexCrosscheck&&
                 <p role="status" className="mt-2 text-xs font-medium">
                   Referência RHEX selecionada: {f4gRhexCrosscheck.filename} ·
@@ -495,9 +497,9 @@ function CncPage() {
                 {f4gRhexCrosscheck.ambiguousOperations} ambíguos.
                 Furos laterais e ambiguidades permanecem bloqueados para fabricação.
               </p>}
-            </div>
+            </details>
         <details className="rounded border border-border bg-card px-3 py-2 text-sm">
-          <summary className="cursor-pointer font-medium">Conferência de faces dos furos ({f4gFaceStats.pending} pendentes / {f4gFaceStats.total} desconhecidas)</summary>
+          <summary className="cursor-pointer font-medium">Revisão manual de furos sem face explícita ({f4gFaceStats.pending} pendentes / {f4gFaceStats.total})</summary>
           <p className="my-2 text-xs text-muted-foreground">A face não é deduzida pelo Nestor. Selecione TOP ou BOTTOM SOMENTE após conferir o desenho e a orientação física. A escolha é individual, temporária e não altera o projeto. Furos BOTTOM permanecem bloqueados no F4G piloto.</p>
           <div className="mb-2 flex items-center gap-2 text-xs">
             <span>{f4gFaceStats.top} confirmados TOP · {f4gFaceStats.bottom} confirmados BOTTOM</span>
@@ -592,8 +594,6 @@ function CncPage() {
           <DialogFooter className="shrink-0 gap-2 border-t border-border bg-card px-4 py-3 sm:px-5">
             <Button variant="outline" type="button" onClick={() => setF4gDialogOpen(false)}>Cancelar</Button>
         <Button variant="outline" disabled={!pieces.length} onClick={async()=>{
-          if(!f4gRhexReference && f4gRhexPendingFaceCount>0 &&
-            !window.confirm(`ATENÇÃO: ${f4gRhexPendingFaceCount} furo(s) de origem RHEX continuam sem face comprovada e nenhum arquivo RHEX original foi selecionado. O ZIP será somente documental para essas operações e os relatórios de confronto ficarão sem dados. Deseja gerar mesmo assim?`)) return;
           if(f4gFaceStats.top>0 &&
             !window.confirm(`Confirma que conferiu fisicamente a face SUPERIOR de ${f4gFaceStats.top} furo(s)? As decisões valem apenas para este ZIP piloto, que exige simulação no F4Integrate.`)) return;
           try {

@@ -11,6 +11,7 @@ import { auditFormat4Blocked } from "./format4-blocked-audit";
 import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
 import { auditFormat4UnconfirmedFaces, type Format4FaceReview } from "./format4-face-audit";
 import { auditFormat4HorizontalDrilling, type Format4HorizontalFinding } from "./format4-horizontal-preflight";
+import { selectFormat4FaceAHoles, type Format4IgnoredHole } from "./format4-face-a-holes";
 import type { Format4RhexCrosscheckFinding, Format4RhexCrosscheckResult } from "./format4-rhex-crosscheck";
 import type { Piece, Project } from "./types";
 
@@ -57,7 +58,7 @@ export type Format4RhexReferenceReceipt = Pick<Format4RhexCrosscheckResult,
   "filename" | "referencePartCount" | "referenceJobCount" | "referenceLateralJobCount"
   | "matchedOperations" | "indexedMatchedOperations" | "invalidIndexOperations"
   | "unmatchedOperations" | "ambiguousOperations">;
-export interface F4gExport { rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -66,24 +67,17 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   const programs: F4gProgram[] = [];
   const blocked: F4gExport["blocked"] = [];
   const names = new Set<string>();
-  const drillFindings = reviewFormat4Drilling(pieces);
-  const faceReview = auditFormat4UnconfirmedFaces(pieces);
-  const horizontalReview = auditFormat4HorizontalDrilling(pieces).rows;
+  const faceASelection=selectFormat4FaceAHoles(pieces);
+  // Todas as validações operacionais F4G usam SOMENTE as operações da face A.
+  // Os demais furos são excluídos do pós, mas auditados separadamente.
+  const selectedPieces=faceASelection.pieces;
+  const drillFindings = reviewFormat4Drilling(selectedPieces);
+  const faceReview = auditFormat4UnconfirmedFaces(selectedPieces);
+  const horizontalReview = auditFormat4HorizontalDrilling(selectedPieces).rows;
   const contourWFindings: NonNullable<F4gExport["contourWFindings"]> = [];
-  for (const p of pieces) {
-    // Verificação EXCLUSIVA F4Integrate. Não reescrever faces/metadata compartilhados.
-    // Trava exclusiva do pós F4: correspondência lateral dupla jamais vira G81 TOP,
-    // mesmo que uma revisão manual de face tenha sido selecionada no diálogo.
-    const ambiguousLateral=p.operations.find(op=>op.metadata["f4gRhexAmbiguousLateral"]===true);
-    if(ambiguousLateral){
-      blocked.push({code:p.code,reason:`Operação ${ambiguousLateral.id} [F4G_LATERAL_RHEX_AMBIGUA]: índice Job original ausente ou não comprovado; proibido converter Left/Right em furação TOP`});
-      continue;
-    }
-    const faceConflict = faceReview.find(issue=>issue.pieceId===p.id && issue.status==="FACE_ORIGINAL_CONFLITANTE");
-    if (faceConflict) {
-      blocked.push({code:p.code,reason:`Operação ${faceConflict.operationId} [FACE_ORIGINAL_CONFLITANTE]: face TOP e evidência RHEX lateral/contraditória; confirmar origem antes de exportar`});
-      continue;
-    }
+  for (const p of selectedPieces) {
+    // Face A: furos fora do escopo já foram retirados da cópia F4Integrate.
+    // Canais, contornos e demais operações mantêm as validações anteriores.
     const length = p.width, width = p.height, t = p.thickness;
     if (length === null || width === null || t === null ||
         ![length, width, t].every(n => Number.isFinite(n) && n > 0)) {
@@ -199,6 +193,8 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       "PILOTO: exige importação e simulação no F4Integrate antes da execução.",
       "Validar no F4Integrate: TemplateDivinize, G241, W, ferramenta T1004, G81, origem, profundidades e parâmetros de avanço.",
       "Furação piloto G90G81D...;0 somente para furos TOP não passantes. Sem calibração automática do F4Toolbox.",
+      ...(faceASelection.ignoredHoles.some(f=>f.pieceId===p.id) ?
+        [`FILTRO FACE A: ${faceASelection.ignoredHoles.filter(f=>f.pieceId===p.id).length} furo(s) de outras faces ou sem comprovação omitidos deste programa. Ver F4G_FUROS_IGNORADOS_FACE_A.csv.`] : []),
       ...(p.operations.some(op => ["HOLE","DRILLING","BLIND_HOLE"].includes(op.type) && op.diameter!==null && Math.abs(op.diameter-3)<=0.001)
         ? ["FERRAMENTA Ø3 mm PLANEJADA: programa gerado apenas para simulação; instalar e cadastrar broca cega no F4Toolbox/Outfit, validar UL/Z0 e testar antes de fabricação."]
         : []),
@@ -218,7 +214,8 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       ...(p.quantity > 1 ? [`Programa reutilizado para ${p.quantity} unidades; configurar quantidade na máquina.`] : []),
     ]});
   }
-  return { programs, blocked, drillFindings, contourWFindings, faceReview, horizontalReview };
+  return { programs, blocked, drillFindings, contourWFindings, faceReview, horizontalReview,
+    ignoredFaceAHoles:faceASelection.ignoredHoles,selectedFaceADrillCount:faceASelection.selectedDrillCount };
 }
 
 export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
@@ -361,6 +358,25 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
         : "Arquivo RHEX original nao foi selecionado neste pacote. Relatorios de confronto sem linhas nao provam ausencia de operacoes.",
     ].map(csv).join(";"),
   ].join("\r\n"));
+  // Omissão deliberada e auditável. Nunca usar estes furos para gerar G81.
+  zip.file("F4G_FUROS_IGNORADOS_FACE_A.csv", [
+    "peca;id_peca;operacao;tipo;face_projeto;face_original_rhex;face_lateral_rhex;x_mm;y_mm;diametro_mm;profundidade_mm;motivo;acao",
+    ...(result.ignoredFaceAHoles??[]).map(f=>[
+      f.pieceCode,f.pieceId,f.operationId,f.operationType,f.reportedFace,
+      f.rawRhexFace,f.lateralRhexFace,
+      f.xMm===null?"":String(f.xMm),f.yMm===null?"":String(f.yMm),
+      f.diameterMm===null?"":String(f.diameterMm),f.depthMm===null?"":String(f.depthMm),
+      f.reason,f.action,
+    ].map(csv).join(";")),
+  ].join("\r\n"));
+  zip.file("F4G_RESUMO_FUROS_FACE_A.csv", [
+    "classificacao;quantidade",
+    ["FUROS_FACE_A_CONSIDERADOS",String(result.selectedFaceADrillCount??0)].map(csv).join(";"),
+    ["FUROS_FORA_DA_FACE_A_IGNORADOS",String((result.ignoredFaceAHoles??[]).length)].map(csv).join(";"),
+    ...(["FACE_LATERAL","FACE_B","FACE_NAO_CONFIRMADA"] as const).map(reason=>[
+      reason,String((result.ignoredFaceAHoles??[]).filter(f=>f.reason===reason).length)
+    ].map(csv).join(";")),
+  ].join("\r\n"));
   const blockerAudit = auditFormat4Blocked(result);
   zip.file("F4G_PENDENCIAS_POR_PECA.csv", [
     "peca;categoria;proxima_acao;motivo_original",
@@ -387,7 +403,9 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "template TemplateDivinize, perfil, coordenadas, profundidades e colisões.",
     "A verificação documental de brocas não equivale a ferramenta montada nem Z0 homologado.",
     "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
-    "Veja F4G_FURACAO_HORIZONTAL_PENDENCIAS.csv e F4G_RESUMO_FURACAO_HORIZONTAL.csv para as provas em falta nos furos laterais. Nenhum G81 horizontal foi implementado.",
+    "FILTRO FACE A: o F4Integrate considera apenas os furos da face A (TOP / Upper). Furos laterais, face B e de face nao comprovada foram ignorados no F4G.",
+    "Confira F4G_FUROS_IGNORADOS_FACE_A.csv e F4G_RESUMO_FUROS_FACE_A.csv para todas as exclusoes e quantidades. Os furos ignorados continuam intactos no projeto.",
+    "Furos passantes da face A continuam sujeitos a homologacao especifica; ignorar outras faces nao libera automaticamente a producao.",
     "Veja F4G_REFERENCIA_RHEX_EXPORTACAO.csv: se a referencia nao foi selecionada, os relatórios de confronto vazios nao permitem concluir sobre LEFT/RIGHT.",
     "Veja F4G_VERIFICACAO_ORIENTACAO.csv para identificar Angle original/inferido; inferências não homologam o veio nem a face.",
     "Veja VALIDACAO_F4INTEGRATE.csv para a integridade estrutural F4G/XLSX, sem equivalência a homologação da máquina.",

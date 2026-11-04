@@ -30,10 +30,9 @@ describe("confronto F4Integrate opcional com RHEX original",()=>{
    expect(result.pieces[0]!.operations.map(op=>op.metadata.rhexLateralFace)).toEqual(["LEFT","RIGHT"]);
    expect(JSON.stringify(original)).toBe(snapshot);
    const exported=buildFormat4ProfitH100(defaultProject(),result.pieces);
-   expect(exported.programs).toHaveLength(0);
-   expect(exported.faceReview?.map(row=>row.status)).toEqual([
-     "FACE_LATERAL_SEM_POS_PROCESSADOR","FACE_LATERAL_SEM_POS_PROCESSADOR",
-   ]);
+   expect(exported.programs).toHaveLength(1);
+   expect(exported.ignoredFaceAHoles).toHaveLength(2);
+   expect(exported.programs[0]!.text).not.toContain("G90G81");
  });
  it("não usa apenas código ou diâmetro quando posição/profundidade divergem",()=>{
    const original=piece([hole("one",7.7,50)]);
@@ -62,7 +61,9 @@ describe("confronto F4Integrate opcional com RHEX original",()=>{
    const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
    const csv=await zip.file("F4G_CONFRONTO_RHEX_AMBIGUIDADES.csv")!.async("string");
    expect(csv).toContain('"9347";"p1";"one";"7.7";"50";"3";"10";"2";"LEFT,RIGHT";"0,1";"";"AMBIGUO"');
-   expect(result.programs).toHaveLength(0);
+   expect(result.programs).toHaveLength(1);
+   expect(result.ignoredFaceAHoles).toHaveLength(1);
+   expect(result.programs[0]!.text).not.toContain("G90G81");
    expect(p.operations[0]!.face).toBe("unknown");
  });
  it("confirma índice Job que já veio do importador, sem usar ordenação dos furos",async()=>{
@@ -78,7 +79,8 @@ describe("confronto F4Integrate opcional com RHEX original",()=>{
    expect(JSON.stringify(orig)).toBe(snapshot);
    const result=buildFormat4ProfitH100(defaultProject(),crossed.pieces);
    result.rhexIndexedProofs=crossed.indexedProofs;
-   expect(result.programs).toHaveLength(0);
+   expect(result.programs).toHaveLength(1);
+   expect(result.ignoredFaceAHoles).toHaveLength(1);
    const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
    const csv=await zip.file("F4G_CONFRONTO_RHEX_INDICES.csv")!.async("string");
    expect(csv).toContain('"9347";"one";"1";"RIGHT";"INDICE_ORIGINAL_CONFERIDO"');
@@ -105,9 +107,10 @@ describe("confronto F4Integrate opcional com RHEX original",()=>{
    const attempt=crossed.pieces.map(p=>({...p,operations:p.operations.map(op=>({...op,face:"TOP" as const,
      metadata:{...op.metadata,f4gFaceReviewed:true}}))}));
    const result=buildFormat4ProfitH100(defaultProject(),attempt);
-   expect(result.programs).toHaveLength(0);
-   expect(result.blocked[0]?.reason).toContain("F4G_LATERAL_RHEX_AMBIGUA");
-   expect(result.faceReview?.[0]?.status).toBe("FACE_LATERAL_AMBIGUA");
+   expect(result.programs).toHaveLength(1);
+   expect(result.blocked).toHaveLength(0);
+   expect(result.ignoredFaceAHoles?.[0]?.reason).toBe("FACE_LATERAL");
+   expect(result.programs[0]!.text).not.toContain("G90G81");
    expect(orig.operations[0]!.face).toBe("unknown");
  });
  it("recusa índice não numérico ou dados de outro importador",()=>{
@@ -156,7 +159,8 @@ describe("confronto F4Integrate opcional com RHEX original",()=>{
    expect(receipt).toContain('"REFERENCIA_SELECIONADA_E_CONFRONTADA";"1_SUELEN_1_COZINHA_SMART.rhex";"1";"2";"2";"0";"0";"1";"0";"0";"NAO_HOMOLOGADO_PARA_PRODUCAO"');
    expect(JSON.stringify(result.programs)).toBe(originalPrograms);
    expect(JSON.stringify(p)).toBe(snapshot);
-   expect(result.programs).toHaveLength(0); // ambiguidade continua bloqueando máquina
+   expect(result.programs).toHaveLength(1); // furo ambíguo ignorado; nenhum G81 correspondente
+   expect(result.programs[0]!.text).not.toContain("G90G81");
  });
  it("não altera o texto de programas F4G aptos ao acrescentar comprovante documental",async()=>{
    const p={...piece([]),width:300,height:200};
