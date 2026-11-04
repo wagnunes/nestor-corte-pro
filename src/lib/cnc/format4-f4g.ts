@@ -72,9 +72,12 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     // Bloqueio conservador: se a profundidade excede TODO UL compatível
     // cadastrado, não gerar F4G piloto silenciosamente para essa furação.
     const pieceDrillFindings=reviewFormat4Drilling([p]);
-    const insufficientUl=pieceDrillFindings.find(issue=>issue.code==="DEPTH_EXCEEDS_REFERENCE_UL");
-    if(insufficientUl){
-      blocked.push({code:p.code,reason:`Operação ${insufficientUl.operationId}: ${insufficientUl.message}`});
+    const unsupportedDrill=pieceDrillFindings.find(issue=>
+      issue.severity==="BLOCK" && [
+        "DEPTH_EXCEEDS_REFERENCE_UL", "NO_LIBRARY_DRILL", "NO_OUTFIT_SLOT",
+      ].includes(issue.code));
+    if(unsupportedDrill){
+      blocked.push({code:p.code,reason:`Operação ${unsupportedDrill.operationId} [${unsupportedDrill.code}]: ${unsupportedDrill.message}`});
       continue;
     }
     // Não interromper uma peça por um motivo genérico: informar qual operação
