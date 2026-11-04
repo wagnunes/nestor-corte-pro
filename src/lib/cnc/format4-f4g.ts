@@ -10,6 +10,7 @@ import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill
 import { auditFormat4Blocked } from "./format4-blocked-audit";
 import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
 import { auditFormat4UnconfirmedFaces, type Format4FaceReview } from "./format4-face-audit";
+import type { Format4RhexCrosscheckFinding } from "./format4-rhex-crosscheck";
 import type { Piece, Project } from "./types";
 
 const number = (n: number) => Number(n.toFixed(3)).toString();
@@ -50,7 +51,7 @@ export const FORMAT4_XLSX_HEADERS = [
 export type F4gSheetRecord = (string | number)[];
 export type Format4AngleOrigin = "FELDER_XLSX" | "GRAIN_RULE" | "PROVISIONAL";
 export interface F4gProgram { filename: string; text: string; warnings: string[]; sheetRow: F4gSheetRecord; angleOrigin: Format4AngleOrigin }
-export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -286,6 +287,15 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "status;evidencia_origem;operacoes",
     ...[...faceCounts].sort(([a],[b])=>a.localeCompare(b)).map(([key,n])=>
       [...key.split("|"),String(n)].map(csv).join(";")),
+  ].join("\r\n"));
+  zip.file("F4G_CONFRONTO_RHEX_AMBIGUIDADES.csv", [
+    "peca;id_peca;operacao;x_mm;y_mm;diametro_mm;profundidade_mm;quantidade_candidatos;faces_candidatas;status",
+    ...(result.rhexCrosscheckFindings??[]).map(f=>[
+      f.pieceCode,f.pieceId,f.operationId,
+      f.xMm===null?"":String(f.xMm),f.yMm===null?"":String(f.yMm),
+      f.diameterMm===null?"":String(f.diameterMm),f.depthMm===null?"":String(f.depthMm),
+      String(f.candidateCount),f.candidateFaces,f.status,
+    ].map(csv).join(";")),
   ].join("\r\n"));
   const blockerAudit = auditFormat4Blocked(result);
   zip.file("F4G_PENDENCIAS_POR_PECA.csv", [

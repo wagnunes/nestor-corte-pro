@@ -1,6 +1,7 @@
 import { describe,expect,it } from "vitest";
+import JSZip from "jszip";
 import { crosscheckFormat4RhexFaces } from "./format4-rhex-crosscheck";
-import { buildFormat4ProfitH100 } from "./format4-f4g";
+import { buildFormat4ProfitH100,format4ProfitH100Zip } from "./format4-f4g";
 import { defaultProject } from "./demo";
 import type { Piece,CNCOperation } from "./types";
 
@@ -50,7 +51,19 @@ describe("confronto F4Integrate opcional com RHEX original",()=>{
    const result=crosscheckFormat4RhexFaces([original],reference([job("Left"),job("Right")]),"duplicado.rhex");
    expect(result.matchedOperations).toBe(0);
    expect(result.ambiguousOperations).toBe(1);
+   expect(result.findings).toMatchObject([{pieceCode:"9347",operationId:"one",candidateCount:2,candidateFaces:"LEFT,RIGHT",status:"AMBIGUO"}]);
    expect(result.pieces[0]!.operations[0]!.face).toBe("unknown");
+ });
+ it("leva duas faces candidatas apenas para relatório do ZIP, sem criar F4G",async()=>{
+   const p=piece([hole("one",7.7,50)]);
+   const crosscheck=crosscheckFormat4RhexFaces([p],reference([job("Left"),job("Right")]),"suelen.rhex");
+   const result=buildFormat4ProfitH100(defaultProject(),crosscheck.pieces);
+   result.rhexCrosscheckFindings=crosscheck.findings;
+   const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+   const csv=await zip.file("F4G_CONFRONTO_RHEX_AMBIGUIDADES.csv")!.async("string");
+   expect(csv).toContain('"9347";"p1";"one";"7.7";"50";"3";"10";"2";"LEFT,RIGHT";"AMBIGUO"');
+   expect(result.programs).toHaveLength(0);
+   expect(p.operations[0]!.face).toBe("unknown");
  });
  it("não sobrescreve metadado RHEX anterior nem exporta TOP",()=>{
    const original=piece([{...hole("one",7.7,50),metadata:{source:"rhex",rhexRawFace:"Right"}}]);
