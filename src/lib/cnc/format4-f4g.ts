@@ -8,6 +8,7 @@ import { validateFormat4Export } from "./format4-validator";
 import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-proof";
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
 import { auditFormat4Blocked } from "./format4-blocked-audit";
+import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
 import type { Piece, Project } from "./types";
 
 const number = (n: number) => Number(n.toFixed(3)).toString();
@@ -235,6 +236,15 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "severidade;codigo;arquivo;mensagem",
     ...integrity.issues.map(issue =>
       [issue.severity, issue.code, issue.filename, issue.message].map(csv).join(";")),
+  ].join("\r\n"));
+  // Um furo costuma produzir vários diagnósticos; não duplicar a operação no CSV.
+  const through3mm = reviewFormat4Through3mm(result.drillFindings ?? []);
+  zip.file("F4G_PASSANTES_3MM_HOMOLOGACAO.csv", [
+    "peca;operacao;face;diametro_mm;profundidade_declarada_mm;status;pendencias",
+    ...through3mm.map(row => [
+      row.pieceCode,row.operationId,row.face,String(row.diameterMm),
+      row.depthMm===null?"":String(row.depthMm),row.status,row.pending,
+    ].map(csv).join(";")),
   ].join("\r\n"));
   const blockerAudit = auditFormat4Blocked(result);
   zip.file("F4G_PENDENCIAS_POR_PECA.csv", [
