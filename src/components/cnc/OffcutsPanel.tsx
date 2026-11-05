@@ -50,7 +50,7 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
     () => (nesting && !nestingStale ? detectOffcuts(nesting.sheets, project.settings.sheet) : []),
     [nesting, nestingStale, project.settings.sheet],
   );
-  const detected=useMemo(()=>filterGeneratedOffcuts(allDetected,project.settings),
+  const detected=useMemo(()=>filterGeneratedOffcuts(allDetected,project.settings,nesting?.sheets),
     [allDetected,project.settings]);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["offcuts"] });

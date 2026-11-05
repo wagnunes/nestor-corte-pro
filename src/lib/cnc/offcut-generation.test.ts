@@ -1,7 +1,7 @@
 import {describe,expect,it} from "vitest";
 import {defaultProject} from "./demo";
 import {detectOffcuts, type DetectedOffcut} from "./offcuts";
-import {allowsGeneratedOffcutsForMaterial,filterGeneratedOffcuts} from "./offcut-generation";
+import {allowsGeneratedOffcutsForMaterial,allowsGeneratedOffcutsForSheet,offcutSheetKey,filterGeneratedOffcuts} from "./offcut-generation";
 import type {NestedSheet,ProjectSettings} from "./types";
 
 const settings=():ProjectSettings=>defaultProject().settings;
@@ -54,6 +54,51 @@ describe("Nesting — geração de sobras por material",()=>{
     expect(detectOffcuts([sheet],disabled.sheet)).toEqual(raw);
     expect(filterGeneratedOffcuts(raw,disabled)).toHaveLength(0);
     expect(filterGeneratedOffcuts(raw,s)).toEqual(raw);
+  });
+  it("permite ligar/desligar individualmente chapas iguais do mesmo material e espessura",()=>{
+    const a:NestedSheet={index:1,materialIndex:1,material:"Branco TX",thickness:15,
+      width:1800,height:2750,items:[],usedArea:0,usableArea:4950000,utilization:0};
+    const b:NestedSheet={...a,index:2,materialIndex:2};
+    const c:NestedSheet={...a,index:3,material:"Preto TX",materialIndex:1};
+    const selected=[
+      {...data[0]!,sheetIndex:1},
+      {...data[0]!,key:"2:0:0",sheetIndex:2},
+      {...data[0]!,key:"3:0:0",sheetIndex:3,material:"Preto TX"},
+    ];
+    const settingsBySheet={...settings(),offcutGeneration:{
+      mode:"sheets" as const,excludedSheetKeys:[offcutSheetKey(b)],
+    }};
+    expect(offcutSheetKey(a)).not.toEqual(offcutSheetKey(b));
+    expect(allowsGeneratedOffcutsForSheet(a,settingsBySheet)).toBe(true);
+    expect(allowsGeneratedOffcutsForSheet(b,settingsBySheet)).toBe(false);
+    expect(allowsGeneratedOffcutsForSheet(c,settingsBySheet)).toBe(true);
+    expect(filterGeneratedOffcuts(selected,settingsBySheet,[a,b,c]).map(r=>r.sheetIndex))
+      .toEqual([1,3]);
+    // Na ausência da chapa original, nunca assumir que outra chapa é a selecionada.
+    expect(filterGeneratedOffcuts(selected,settingsBySheet)).toEqual([]);
+    expect(filterGeneratedOffcuts(selected,settingsBySheet,[a])).toEqual([selected[0]]);
+  });
+  it("separa chapas de espessuras distintas e sobras de estoque do mesmo material",()=>{
+    const first:NestedSheet={index:1,materialIndex:1,material:"Savana",thickness:15,
+      width:1800,height:2750,items:[],usedArea:0,usableArea:4950000,utilization:0};
+    const thick={...first,index:2,materialIndex:1,thickness:18};
+    const stock={...first,index:3,materialIndex:1,offcutId:"uuid-sobra"};
+    expect(new Set([offcutSheetKey(first),offcutSheetKey(thick),offcutSheetKey(stock)]).size).toBe(3);
+    const withDifferentCase={...first,material:" SAVANA "};
+    expect(offcutSheetKey(withDifferentCase)).toBe(offcutSheetKey(first));
+    const disabled={...settings(),offcutGeneration:{
+      mode:"sheets" as const,excludedSheetKeys:[offcutSheetKey(stock)],
+    }};
+    expect(allowsGeneratedOffcutsForSheet(first,disabled)).toBe(true);
+    expect(allowsGeneratedOffcutsForSheet(stock,disabled)).toBe(false);
+  });
+  it("modo por chapa com todas marcadas mantém o padrão de corte das sobras",()=>{
+    const sh:NestedSheet={index:1,materialIndex:1,material:"Branco TX",thickness:15,
+      width:1800,height:2750,items:[],usedArea:0,usableArea:4950000,utilization:0};
+    const d=[data[0]!];
+    expect(filterGeneratedOffcuts(d,{...settings(),offcutGeneration:{
+      mode:"sheets",excludedSheetKeys:[],
+    }},[sh])).toEqual(d);
   });
   it("configuração all explícita equivale à regra anterior",()=>{
     const s={...settings(),offcutGeneration:{mode:"all" as const}};
