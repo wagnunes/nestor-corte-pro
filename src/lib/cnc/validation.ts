@@ -7,6 +7,7 @@ import { checkClosedPolyline, createContour, hasSelfIntersection, rectContains }
 import type { Issue, NestingResult, Piece, ProjectSettings, Severity, Tool, ValidationStatus } from "./types";
 import { uid } from "./parser";
 import { validateNestingClearances } from "./nesting-validation";
+import {formatF4gCustomPendingMessage,isUnresolvedF4gCustom} from "./format4-custom-resolution";
 
 export interface ValidationResult {
   issues: Issue[];
@@ -81,9 +82,16 @@ export function validateProject(
 
     const outer = { x: 0, y: 0, width: p.width, height: p.height };
     for (const op of p.operations) {
+      // CUSTOM importada de F4G nunca fica fabricável por mero preenchimento
+      // de X/Y: somente decisão explícita de descartar ou CONVERTER para
+      // HOLE/CHANNEL retira a pendência.
+      if (isUnresolvedF4gCustom(op)) {
+        add("ERROR","OP_COORD_MISSING",formatF4gCustomPendingMessage(p,op),p,op.id);
+        continue;
+      }
       const r = opRect(p.width, p.height, op);
       if (!r) {
-        add("ERROR", "OP_COORD_MISSING", `Operação ${op.type} sem coordenadas suficientes.`, p, op.id);
+        add("ERROR", "OP_COORD_MISSING", `Peça ${p.code} (${p.origin.file}): operação ${op.type} sem coordenadas suficientes.`, p, op.id);
         continue;
       }
       if (!Number.isFinite(r.x) || !Number.isFinite(r.y))

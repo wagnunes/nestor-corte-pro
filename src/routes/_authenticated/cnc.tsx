@@ -7,7 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { customBrandLogo, ensureBrandProfiles, fetchMachineBrands, type MachineBrand } from "@/lib/cnc/machine-brands";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, Printer, Ruler, Save, Settings2, TextCursorInput, Trash2, TrendingUp, Upload, Wrench } from "lucide-react";
-import { useCnc } from "@/lib/cnc/store";
+import {openPieceEditor,useCnc} from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildFormat4ProfitH100, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
 import { selectFormat4FaceAHoles } from "@/lib/cnc/format4-face-a-holes";
@@ -66,7 +66,7 @@ const profileLogo = (profile: MachineProfile, brands: MachineBrand[] = []) => {
 };
 
 function CncPage() {
-  const { nesting, nestingStale, pieces, project, setProject, currentProjectId, audit, ocrReport } = useCnc();
+  const { nesting, nestingStale, pieces, project, setProject, currentProjectId, audit, ocrReport,validation } = useCnc();
   const createOffcutsFn = useServerFn(createOffcuts);
   const queryClient = useQueryClient();
   const savedOffcutsFor = useRef<{ nesting:unknown; savedKeys:Set<string> }|null>(null);
@@ -376,6 +376,15 @@ function CncPage() {
     cnc.activePostId===TURBO_DUO_POST_ID && r
       ? analyzeNk280bDrillProximity(r.ops,cnc.tools,nk280bProximityRadiusMm)
       : null,[cnc.activePostId,r?.ops,cnc.tools,nk280bProximityRadiusMm]);
+  const f4gCustomPendings=useMemo(()=>validation.issues
+    .filter(issue=>issue.code==="OP_COORD_MISSING" && !!issue.pieceId && !!issue.operationId)
+    .map(issue=>{
+      const piece=pieces.find(p=>p.id===issue.pieceId);
+      const operation=piece?.operations.find(op=>op.id===issue.operationId);
+      return piece&&operation&&operation.type==="CUSTOM"&&operation.metadata.source==="f4g"
+        ?{issue,piece,operation}:null;
+    }).filter((x):x is NonNullable<typeof x>=>x!==null),
+    [validation.issues,pieces]);
   const manufacturingGate = useMemo(() => evaluateManufacturingGate({ pieces, settings: project.settings, nesting, nestingStale, audit, ocrBlocked: !!ocrReport?.blocking }), [pieces, project.settings, nesting, nestingStale, audit, ocrReport]);
   const conflictIds = useMemo(
     () => validateNestingClearances(nesting, project.settings.sheet, pieces, project.settings).conflictingInstanceIds,
@@ -1305,6 +1314,29 @@ function CncPage() {
       </aside>
       )}
 
+      {tab === "simulacao"&&f4gCustomPendings.length>0&&(
+        <details open className="mx-3 my-2 shrink-0 rounded border border-critical/50 bg-critical/5 text-sm">
+          <summary className="cursor-pointer px-3 py-2 font-semibold text-critical">
+            Usinagens F4G não interpretadas — {f4gCustomPendings.length} pendência(s) bloqueantes
+          </summary>
+          <p className="px-3 pb-2 text-xs text-muted-foreground">
+            Nenhuma operação é descartada automaticamente. Selecione a peça para
+            descartar conscientemente a usinagem ou informar as coordenadas reais.
+          </p>
+          <div className="max-h-56 space-y-2 overflow-y-auto px-3 pb-3">
+            {f4gCustomPendings.map(({issue,piece,operation})=>(
+              <div key={issue.operationId} className="flex flex-wrap items-start justify-between gap-2 rounded border border-border bg-card p-2">
+                <p className="min-w-0 flex-1 break-all text-xs">{issue.message}</p>
+                <Link to="/pecas" search={{pieceId:piece.id,operationId:operation.id}}
+                  onClick={()=>openPieceEditor(piece.id,operation.id)}
+                  className="shrink-0 rounded border border-accent px-2 py-1 text-xs font-semibold text-accent hover:bg-accent/10">
+                  Ir para a peça
+                </Link>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
       {tab === "simulacao" && (!nesting || !r ? (
         <div className="technical-viewer flex min-h-0 flex-1 flex-col">
           <div className="flex justify-end border-b border-border bg-card px-4 py-2">{f4gToolbarButton}</div>

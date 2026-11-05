@@ -6,6 +6,7 @@ import { generatePieceDxf } from "@/lib/cnc/dxf";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { fmt } from "@/lib/cnc/geometry";
 import { switchF4gContourRole } from "@/lib/cnc/f4g-manual-contour";
+import {resolveF4gCustomPiece} from "@/lib/cnc/format4-custom-resolution";
 import {
   BandingRotationPanel,
   HingePanel,
@@ -15,6 +16,9 @@ import {
 } from "@/components/cnc/PieceEditor";
 
 export const Route = createFileRoute("/_authenticated/pecas_/editar/$pieceId")({
+  validateSearch:(search:Record<string,unknown>)=>({
+    operationId:typeof search.operationId==="string"?search.operationId:undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Editor de peça — CNC NEST PRO" },
@@ -30,6 +34,7 @@ export const Route = createFileRoute("/_authenticated/pecas_/editar/$pieceId")({
 
 function PieceEditorPage() {
   const { pieceId } = Route.useParams();
+  const {operationId:requestedOperationId}=Route.useSearch();
   const { pieces, updatePiece, updateOperation, addOperationToMatchingPieces, addOperationsToMatchingPieces, removeOperation, removePiece, canUndo, undo } = useCnc();
   const piece = pieces.find((p) => p.id === pieceId) ?? null;
 
@@ -39,7 +44,18 @@ function PieceEditorPage() {
   const highlightedOperationId = piece?.operations.some((op) => op.id === selectedOperationId)
     ? selectedOperationId : null;
 
-  useEffect(() => setSelectedOperationId(null), [pieceId]);
+  useEffect(() => setSelectedOperationId(requestedOperationId??null),
+    [pieceId,requestedOperationId]);
+  useEffect(()=>{
+    if(!highlightedOperationId)return;
+    // Lista lateral tem rolagem própria; destacar também centraliza o cartão.
+    const id=window.setTimeout(()=>{
+      const node=[...document.querySelectorAll("[data-active-operation]")]
+        .find(el=>el.getAttribute("data-active-operation")===highlightedOperationId);
+      node?.scrollIntoView({block:"center",behavior:"smooth"});
+    },200);
+    return ()=>window.clearTimeout(id);
+  },[highlightedOperationId]);
   useEffect(() => {
     const t = setTimeout(() => setWaiting(false), 5500);
     return () => clearTimeout(t);
@@ -116,6 +132,21 @@ function PieceEditorPage() {
             }}
             onAdd={(op, scope) => addOperationToMatchingPieces(piece.id, op, scope)}
             onAddMany={(ops, scope) => addOperationsToMatchingPieces(piece.id, ops, scope)}
+            onResolveUninterpreted={(opId,decision)=>{
+              try{
+                const updated=resolveF4gCustomPiece(piece,opId,decision);
+                updatePiece(piece.id,{
+                  operations:updated.operations,
+                  f4gManualResolutionHistory:updated.f4gManualResolutionHistory,
+                });
+                setSelectedOperationId(null);
+                toast.success(decision.kind==="DISCARD"
+                  ? "Operação F4G descartada, com histórico registrado. Reprocesse o nesting."
+                  : "Usinagem convertida e registrada no histórico. Confira a validação e reprocesse o nesting.");
+              }catch(e){
+                toast.error(e instanceof Error?e.message:"Não foi possível resolver a usinagem.");
+              }
+            }}
             onRemove={(opId) => {
               if (selectedOperationId === opId) setSelectedOperationId(null);
               removeOperation(piece.id, opId);

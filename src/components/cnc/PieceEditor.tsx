@@ -1,4 +1,5 @@
 import { duplicateOperation } from "@/lib/cnc/operation-duplicate";
+import {f4gCustomSource,isUnresolvedF4gCustom,resolveF4gCustomPiece,type F4gCustomDecision} from "@/lib/cnc/format4-custom-resolution";
 import { useEffect, useRef, useState } from "react";
 import { buildHardwareTemplate, detectHardwareKind, HARDWARE_BRANDS, HARDWARE_MODELS, type HardwareBrand, type HardwareKind } from "@/lib/cnc/hardware-templates";
 import { toast } from "sonner";
@@ -548,6 +549,109 @@ export function HingePanel({
   );
 }
 
+/** Duas ações EXPLÍCITAS. As caixas começam vazias: jamais extrair
+ * coordenadas de comandos desconhecidos ou inferir dimensões da peça.
+ */
+function UninterpretedF4gOperation({
+  piece,op,onResolve,
+}:{
+  piece:Piece;op:CNCOperation;
+  onResolve:(opId:string,decision:F4gCustomDecision)=>void;
+}){
+  const source=f4gCustomSource(piece,op);
+  const [kind,setKind]=useState<"HOLE"|"CHANNEL">(
+    source.command==="G81"?"HOLE":"CHANNEL");
+  const [x,setX]=useState<number|null>(null);
+  const [y,setY]=useState<number|null>(null);
+  const [diameter,setDiameter]=useState<number|null>(null);
+  const [width,setWidth]=useState<number|null>(null);
+  const [height,setHeight]=useState<number|null>(null);
+  const [depth,setDepth]=useState<number|null>(null);
+  const [error,setError]=useState<string|null>(null);
+  const confirmDiscard=()=>{
+    if(!window.confirm(
+      `Descartar a usinagem F4G não interpretada da peça ${piece.code}?
+Comando original: ${source.raw||"(ausente)"}
+Essa operação NÃO será executada pela CNC. A decisão ficará no histórico da peça e poderá ser desfeita pelo botão Desfazer.`))return;
+    onResolve(op.id,{kind:"DISCARD"});
+  };
+  const confirmConvert=()=>{
+    if(x===null||y===null||depth===null||
+       (kind==="HOLE"?diameter===null:width===null||height===null)){
+      setError("Informe X, Y, profundidade e o diâmetro ou comprimento/largura.");
+      return;
+    }
+    const decision:F4gCustomDecision=kind==="HOLE"
+      ?{kind:"CONVERT",type:"HOLE",x,y,depth,diameter:diameter!}
+      :{kind:"CONVERT",type:"CHANNEL",x,y,depth,width:width!,height:height!};
+    try{
+      // Validar geometricamente antes de pedir confirmação e antes de persistir.
+      resolveF4gCustomPiece(piece,op.id,decision);
+      setError(null);
+      if(!window.confirm(
+        `Substituir a usinagem F4G não interpretada por ${kind} na face A da peça ${piece.code}?
+Verifique as coordenadas e a profundidade digitadas: elas NÃO são inferidas do arquivo.
+A decisão ficará no histórico; o nesting deverá ser reprocessado.`))return;
+      onResolve(op.id,decision);
+    }catch(e){
+      setError(e instanceof Error?e.message:"Dados de usinagem inválidos.");
+    }
+  };
+  return (
+    <div className="mt-2 space-y-2 rounded-md border border-warning/50 bg-warning/5 p-3"
+      data-f4g-custom-pending={op.id}>
+      <p className="text-sm font-semibold text-warning">Usinagem não interpretada</p>
+      <p className="text-xs text-foreground">
+        {source.reason} — ${source.file}{source.line!==null?`, linha ${source.line}`:""}
+      </p>
+      <div className="max-h-24 overflow-auto rounded border border-border bg-card p-2">
+        <code className="whitespace-pre-wrap break-all text-[11px]">
+          {source.raw||"Comando original indisponível"}
+        </code>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Sem decisão do operador, a exportação permanece bloqueada.
+        Descartar registra o comando no histórico; converter exige coordenadas reais confirmadas.
+      </p>
+      <button type="button" onClick={confirmDiscard}
+        className="rounded border border-destructive px-2 py-1 text-xs text-destructive hover:bg-destructive/10">
+        Descartar operação
+      </button>
+      <div className="space-y-2 border-t border-border pt-2">
+        <label className="block">
+          <span className="tech-label">Informar coordenadas — converter para</span>
+          <select aria-label={`Converter usinagem não interpretada ${op.id}`}
+            className="mt-1 w-full rounded border border-input bg-background p-1.5 text-xs"
+            value={kind} onChange={e=>setKind(e.target.value as "CHANNEL"|"HOLE")}>
+            <option value="CHANNEL">Canal (CHANNEL)</option>
+            <option value="HOLE">Furo (HOLE)</option>
+          </select>
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <Num label="X (mm)" value={x} onChange={setX}/>
+          <Num label="Y (mm)" value={y} onChange={setY}/>
+          {kind==="HOLE"
+            ?<Num label="Diâmetro (mm)" value={diameter} onChange={setDiameter}/>
+            :<>
+              <Num label="Comprimento X (mm)" value={width} onChange={setWidth}/>
+              <Num label="Largura Y (mm)" value={height} onChange={setHeight}/>
+            </>}
+          <Num label="Profundidade (mm)" value={depth} onChange={setDepth}/>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Coordenadas locais da peça (X/Y) na face A. Profundidade menor que a espessura;
+          canais devem ficar dentro da peça. Outros bloqueios CNC continuam sujeitos à validação.
+        </p>
+        {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
+        <button type="button" onClick={confirmConvert}
+          className="rounded border border-accent bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent/20">
+          Confirmar coordenadas e converter
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function OperationsPanel({
   piece,
   pieces,
@@ -557,6 +661,7 @@ export function OperationsPanel({
   onAdd,
   onAddMany,
   onRemove,
+  onResolveUninterpreted,
   onSwitchContourRole,
 }: {
   piece: Piece;
@@ -567,6 +672,7 @@ export function OperationsPanel({
   onAdd: (op: CNCOperation, scope: OperationApplyScope) => void;
   onAddMany: (ops: CNCOperation[], scope: OperationApplyScope) => void;
   onRemove: (opId: string) => void;
+  onResolveUninterpreted:(opId:string,decision:F4gCustomDecision)=>void;
   onSwitchContourRole: (opId: string, role: "INNER_CUT" | "OUTER_CUT") => void;
 }) {
   const recognizedKind = detectHardwareKind(piece);
@@ -874,13 +980,13 @@ export function OperationsPanel({
               </button>
               <div className="flex items-center gap-2">
                 <span className="tech-label">{op.face}</span>
-                <button
+                {!isUnresolvedF4gCustom(op)&&<button
                   onClick={() => setDup(dup?.id === op.id ? null : { id: op.id, dx: 0, dy: 0, count: 1 })}
                   className="rounded border border-info/50 px-1.5 py-0.5 text-[10px] text-info hover:bg-info/10"
                 >
                   duplicar
-                </button>
-                <button
+                </button>}
+                {!isUnresolvedF4gCustom(op)&&<button
                   onClick={() => {
                     onRemove(op.id);
                     toast.success("Operação removida.");
@@ -888,7 +994,7 @@ export function OperationsPanel({
                   className="rounded border border-destructive/50 px-1.5 py-0.5 text-[10px] text-destructive hover:bg-destructive/10"
                 >
                   excluir
-                </button>
+                </button>}
               </div>
             </div>
             {dup?.id === op.id && (
@@ -930,7 +1036,10 @@ export function OperationsPanel({
                 <span className="mt-1 block text-muted-foreground">O contorno externo substitui o corte automático, sem duplicar a trajetória.</span>
               </label>
             )}
-            <div className="grid grid-cols-3 gap-1.5">
+            {isUnresolvedF4gCustom(op)
+              ?<UninterpretedF4gOperation key={op.id} piece={piece} op={op}
+                 onResolve={onResolveUninterpreted}/>
+              :<div className="grid grid-cols-3 gap-1.5">
               {(["x", "y", "width", "height", "diameter", "depth"] as const).map((f) => (
                 <label key={f} className="block">
                   <span className="tech-label">{f}</span>
@@ -945,9 +1054,28 @@ export function OperationsPanel({
                   />
                 </label>
               ))}
-            </div>
+            </div>}
           </div>
         ))}
+        {!!piece.f4gManualResolutionHistory?.length&&(
+          <details className="rounded border border-border bg-card p-2 text-xs">
+            <summary className="cursor-pointer font-semibold">
+              Histórico de decisões F4G ({piece.f4gManualResolutionHistory.length})
+            </summary>
+            <div className="mt-2 space-y-2">
+              {piece.f4gManualResolutionHistory.map((h,i)=>(
+                <div key={i} className="border-t border-border pt-2">
+                  <p className="font-medium">
+                    {h.action==="DISCARDED"?"Operação descartada":"Operação convertida para "+h.convertedType}
+                    {" · "}{h.at}{" · "}{h.sourceFile}{h.sourceLine!==null?` (linha ${h.sourceLine})`:""}
+                  </p>
+                  <p className="text-muted-foreground">Operação: {h.operationId}</p>
+                  <code className="break-all whitespace-pre-wrap">{h.originalCommand||"Comando original indisponível"}</code>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
         {piece.operations.length === 0 && (
           <p className="text-xs text-muted-foreground">
             Nenhuma operação associada — use “+ Furo” ou “+ Rasgo” para adicionar manualmente.
