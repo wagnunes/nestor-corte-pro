@@ -29,6 +29,7 @@ import { profileBrand } from "@/lib/cnc/cnc/profile-brand";
 import { mergeTools, parseVtdb } from "@/lib/cnc/cnc/vtdb-import";
 import { parseVectricPp } from "@/lib/cnc/cnc/vectric-pp";
 import { BUILTIN_POSTS, TURBO_DUO_POST_ID, builtinPost } from "@/lib/cnc/cnc/builtin-posts";
+import {analyzeNk280bDrillProximity} from "@/lib/cnc/cnc/nk280b-drill-proximity";
 import { cn } from "@/lib/utils";
 import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
 import { ToolPresetsPanel } from "@/components/cnc/ToolPresetsPanel";
@@ -141,6 +142,7 @@ function CncPage() {
   useEffect(()=>{setF4gFaceDecisions({});setF4gRhexReference(null);setF4gThrough3mmSample(null);},[currentProjectId]);
 
   const [idx, setIdx] = useState(0);
+  const [nk280bProximityRadiusMm,setNk280bProximityRadiusMm] = useState(75);
   const [profiles, setProfiles] = useState<MachineProfile[]>(() => loadProfiles());
   const [brands, setBrands] = useState<MachineBrand[]>([]);
   const [brandsReady, setBrandsReady] = useState(false);
@@ -370,6 +372,10 @@ function CncPage() {
     [nesting, pieces, project.settings],
   );
   const r = results[Math.min(idx, results.length - 1)];
+  const nk280bProximityReview=useMemo(()=>
+    cnc.activePostId===TURBO_DUO_POST_ID && r
+      ? analyzeNk280bDrillProximity(r.ops,cnc.tools,nk280bProximityRadiusMm)
+      : null,[cnc.activePostId,r?.ops,cnc.tools,nk280bProximityRadiusMm]);
   const manufacturingGate = useMemo(() => evaluateManufacturingGate({ pieces, settings: project.settings, nesting, nestingStale, audit, ocrBlocked: !!ocrReport?.blocking }), [pieces, project.settings, nesting, nestingStale, audit, ocrReport]);
   const conflictIds = useMemo(
     () => validateNestingClearances(nesting, project.settings.sheet, pieces, project.settings).conflictingInstanceIds,
@@ -992,6 +998,52 @@ function CncPage() {
               />
             </div>
           </Field>
+          {cnc.activePostId===TURBO_DUO_POST_ID && (
+            <details className="rounded border border-border bg-card px-3 py-2 text-sm">
+              <summary className="cursor-pointer font-semibold">
+                Prévia de furação por proximidade — Weihong NK280B
+              </summary>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Diagnóstico geométrico exclusivo da Turbo Duo DNA Aspire.
+                Furos de brocas diferentes com centros próximos são candidatos apenas.
+                Sem mapa de offsets do pente, acionamento comprovado e homologação,
+                não significa furação simultânea.
+              </p>
+              <label className="mt-2 block text-xs text-foreground">
+                Distância máxima entre centros (mm) — somente para análise
+                <input type="number" min={1} max={500} step={1}
+                  aria-label="Distância de análise do pente NK280B em milímetros"
+                  className="mt-1 w-full rounded border border-input bg-card px-2 py-1.5"
+                  value={nk280bProximityRadiusMm}
+                  onChange={e=>{
+                    const value=Number(e.target.value);
+                    if(Number.isFinite(value)&&value>=1&&value<=500)
+                      setNk280bProximityRadiusMm(value);
+                  }}/>
+              </label>
+              <p role="status" className="mt-2 text-xs font-medium">
+                {nk280bProximityReview
+                  ? `${nk280bProximityReview.groups.length} agrupamento(s) candidato(s) em ${r?.filename??"chapa"}; ${nk280bProximityReview.candidateHoles} furo(s) em grupos entre ${nk280bProximityReview.totalDrillHoles} operações DRILL.`
+                  : "Execute o Nesting para analisar os furos da chapa."}
+              </p>
+              {nk280bProximityReview?.groups.slice(0,6).map(group=>(
+                <div key={group.id} className="mt-2 rounded border border-border/60 p-2 text-xs">
+                  <strong>Grupo {group.id} — {group.holes.length} brocas candidatas</strong>
+                  <p className="text-muted-foreground">
+                    Maior distância entre centros: {group.maxCenterDistanceMm.toFixed(1)} mm.
+                  </p>
+                  <p className="mt-1 break-words text-muted-foreground">
+                    {group.holes.map(h=>`T${h.tool} Ø${h.diameterMm} (${Math.round(h.xMm)}, ${Math.round(h.yMm)})`).join(" · ")}
+                  </p>
+                </div>
+              ))}
+              {(nk280bProximityReview?.groups.length??0)>6&&
+                <p className="mt-2 text-xs text-muted-foreground">Exibindo os seis primeiros grupos desta chapa.</p>}
+              <p className="mt-2 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                NÃO HOMOLOGADO — nenhum comando M, G ou movimento TAP será alterado por esta prévia.
+              </p>
+            </details>
+          )}
           {(() => {
             const ap = cnc.customPosts?.find((x) => x.id === cnc.activePostId);  // embutidos têm sinal fixo
             if (!ap) return null;
@@ -1260,6 +1312,12 @@ function CncPage() {
               <div className="divide-y divide-border">
                 <div className="p-3">
                   <p className="tech-label mb-2">Operações programadas</p>
+                  {nk280bProximityReview&&(
+                    <p className="mb-2 text-xs text-muted-foreground">
+                      Pente NK280B: {nk280bProximityReview.groups.length} grupos geométricos candidatos
+                      (não executáveis) · altere o raio em Configurações CNC.
+                    </p>
+                  )}
                   <p className="mb-2 text-xs text-muted-foreground">
                     Sobras CNC: {project.settings.offcutGeneration?.mode==="none"
                       ? "recorte desativado"
