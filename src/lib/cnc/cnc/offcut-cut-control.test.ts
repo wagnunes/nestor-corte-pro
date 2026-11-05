@@ -1,6 +1,7 @@
 import {describe,expect,it} from "vitest";
 import {defaultProject} from "../demo";
 import {OFFCUT_LAYER} from "../dxf";
+import {offcutSheetKey} from "../offcut-generation";
 import type {NestedSheet,Piece,ProjectSettings} from "../types";
 import {exportSheetTap} from "./cnc-exporter";
 import {mapSheetOperations} from "./operation-mapper";
@@ -96,6 +97,44 @@ describe("CNC normal — habilitar/desabilitar recorte de sobras por material",(
       .toEqual(on.ops.filter(op=>op.layer!=="13_SOBRA"));
   });
 
+  it("dois programas TAP do mesmo material: recorta só a chapa 02 marcada",()=>{
+    const original=sheet("Branco TX");
+    const first={...original,index:1,materialIndex:1};
+    const second={...original,index:2,materialIndex:2};
+    const p=[piece("Branco TX")];
+    const s=settings();
+    const selected={...s,offcutGeneration:{
+      mode:"sheets" as const,excludedSheetKeys:[offcutSheetKey(first)],
+    }};
+    const a=exportSheetTap(first,p,selected);
+    const b=exportSheetTap(second,p,selected);
+    const originalA=exportSheetTap(first,p,s);
+    const originalB=exportSheetTap(second,p,s);
+    expect(offcuts(a)).toHaveLength(0);
+    expect(offcuts(b).length).toBeGreaterThan(0);
+    expect(a.text).not.toBeNull();
+    expect(b.text).not.toBeNull();
+    expect(a.issues.filter(x=>x.level==="ERROR")).toEqual([]);
+    expect(b.issues.filter(x=>x.level==="ERROR")).toEqual([]);
+    expect(a.ops.filter(x=>x.layer!==OFFCUT_LAYER))
+      .toEqual(originalA.ops.filter(x=>x.layer!==OFFCUT_LAYER));
+    expect(b.ops).toEqual(originalB.ops);
+    const firstCutOps=originalA.ops.filter(op=>op.layer===OFFCUT_LAYER);
+    expect(firstCutOps.length).toBeGreaterThan(0);
+    const firstCutIds=new Set(firstCutOps.map(op=>op.id));
+    expect(originalA.moves.some(m=>m.g==="G1"&&m.operationId&&firstCutIds.has(m.operationId))).toBe(true);
+    expect(a.moves.filter(m=>m.operationId&&firstCutIds.has(m.operationId))).toHaveLength(0);
+  });
+  it("seleção por chapa admite 15 e 18 mm do mesmo material de forma independente",()=>{
+    const a={...sheet("Branco TX"),index:1,materialIndex:1};
+    const b={...sheet("Branco TX"),index:2,materialIndex:1,thickness:15};
+    const p=[piece("Branco TX")];
+    const s={...settings(),offcutGeneration:{mode:"sheets" as const,excludedSheetKeys:[offcutSheetKey(a)]}};
+    expect(offcuts(mapSheetOperations(a,p,s,TEST_CNC_SETTINGS))).toHaveLength(0);
+    // Não usar mapSheetOperations para chapa com espessura diferente das peças:
+    // aqui avaliamos somente a política, em teste isolado de identidade.
+    expect(offcutSheetKey(a)).not.toBe(offcutSheetKey(b));
+  });
   it("todos explícito e preferência ausente geram os mesmos percursos 13_SOBRA",()=>{
     const s=settings();
     const sh=sheet("BRANCO TX"),p=[piece("BRANCO TX")];
