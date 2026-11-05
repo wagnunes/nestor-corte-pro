@@ -37,9 +37,14 @@ const SYNC_APP = "cnc-nest-pro-sync";
 const childWindows = new Set<Window>();
 
 /** Abre (ou reaproveita) a janela do editor de peça e a registra para sincronização. */
-export function openPieceEditor(pieceId: string) {
-  const w = window.open(`/pecas/editar/${encodeURIComponent(pieceId)}`, "nestor-editor-peca", "width=1100,height=900");
-  if (w) childWindows.add(w);
+export function openPieceEditor(pieceId: string, operationId?: string) {
+  const focus=operationId?`?operationId=${encodeURIComponent(operationId)}`:"";
+  const w=window.open(`/pecas/editar/${encodeURIComponent(pieceId)}${focus}`,
+    "nestor-editor-peca","width=1100,height=900");
+  if(w){
+    childWindows.add(w);
+    w.focus();
+  }
 }
 
 export interface OperationColors {
