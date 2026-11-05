@@ -1265,7 +1265,9 @@ function CncPage() {
                       ? "recorte desativado"
                       : project.settings.offcutGeneration?.mode==="material"
                         ? `somente ${project.settings.offcutGeneration.material||"material não selecionado"}`
-                        : "todos os materiais"} · configurável em Nesting.
+                        : project.settings.offcutGeneration?.mode==="sheets"
+                          ? "seleção individual por chapa"
+                          : "todos os materiais"} · configurável em Nesting.
                   </p>
                   <dl className="num space-y-1.5 text-xs">
                     {([
