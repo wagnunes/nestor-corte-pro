@@ -134,9 +134,6 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="tech-label">Sobras em estoque</h2>
-          <p className="text-xs text-muted-foreground">
-            Mínimo {offcutMinArea(project.settings.sheet).toLocaleString("pt-BR")} mm². Sobras compatíveis ficam reservadas ao salvar o plano. A baixa acontece somente ao bipar o ID na Produção.
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-2 text-sm">
@@ -197,7 +194,6 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
       {detected.length > 0 && (
         <div className="mt-4 border-t border-border pt-3">
           <h3 className="tech-label mb-2">Sobras detectadas neste plano</h3>
-          <p className="mb-2 text-xs text-muted-foreground">Informe o nome do material de cada sobra (ex.: branco TX) antes de salvar.</p>
           <ul className="num space-y-1.5 text-sm">
             {detected.map((d) => (
               <li key={d.key} className="flex flex-wrap items-center gap-2">

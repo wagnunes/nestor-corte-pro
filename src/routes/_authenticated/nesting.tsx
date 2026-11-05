@@ -14,7 +14,6 @@ import { cncSettingsOf } from "@/lib/cnc/cnc/cnc-exporter";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { sheetName } from "@/lib/cnc/sheet-naming";
 import { effectiveGrainAxis } from "@/lib/cnc/material-grain";
-import { calculateNestingAreaBounds } from "@/lib/cnc/nesting-lower-bound";
 import { offcutSheetKey, allowsGeneratedOffcutsForSheet } from "@/lib/cnc/offcut-generation";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 
@@ -172,9 +171,6 @@ function NestingPage() {
   const selectedItem = sheet?.items.find((i) => i.instanceId === selected) ?? null;
   const selectedPiece = pieces.find((p) => p.id === selectedItem?.pieceId) ?? null;
   const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet, pieces, project.settings);
-  // O cálculo pode percorrer centenas de contornos; não repetir ao mover/selecionar peças.
-  const areaBounds = useMemo(() => calculateNestingAreaBounds(pieces, project.settings), [pieces, project.settings]);
-
   return (
     <div className="nesting-page flex min-h-0 flex-col">
       <PageHeader title="Nesting" />
@@ -361,19 +357,6 @@ function NestingPage() {
                   </div>
                 </div>
               )}
-              <p className="mt-2 text-muted-foreground">
-                {generationMode==="none"
-                  ? "Não haverá percursos 13_SOBRA na CNC nem cadastro automático de novas sobras."
-                  : generationMode==="material"
-                    ? materialSelectionKnown
-                      ? "Somente sobras deste material terão percursos na CNC e cadastro automático."
-                      : "Material não presente no lote: nenhum recorte de sobra será programado."
-                    : generationMode==="sheets"
-                      ? "Somente as chapas marcadas terão recortes de sobras na CNC e cadastro automático das novas sobras."
-                      : "Os recortes de sobras de todos os materiais entram nos programas CNC."}
-                {" "}A seleção vale para os arquivos TAP e pós-processadores CNC, inclusive na simulação.
-                Não altera o encaixe das peças nem a opção “Usar sobras do estoque”.
-              </p>
             </fieldset>
             <Button onClick={run} className="mt-3 w-full" disabled={progress !== null}>
               <Play className="size-4" /> {nesting ? "Reprocessar" : "Gerar plano de corte"}
@@ -393,35 +376,6 @@ function NestingPage() {
             <section className="border-l-2 border-critical bg-critical/5 p-2 text-xs text-critical">
               <h2 className="font-semibold">CONFLITOS DE GAP E MARGEM</h2>
               <ul className="mt-2 space-y-1">{clearanceValidation.issues.slice(0, 12).map((issue) => <li key={issue.id}>{issue.message}</li>)}</ul>
-            </section>
-          )}
-          {nesting && areaBounds.length > 0 && (
-            <section className="rounded border border-border p-3 text-xs" aria-label="Limite teórico de chapas por área">
-              <h2 className="font-semibold text-foreground">Mínimo teórico por área</h2>
-              <p className="mt-1 text-muted-foreground">
-                Limite inferior matemático: não considera GAP, veio ou formatos que dificultem o encaixe.
-                Não garante que essa quantidade de chapas seja suficiente.
-                {nesting?.sheets.some((s) => !!s.offcutId) &&
-                  " Equivalente em chapas inteiras; sobras do estoque não estão contabilizadas."}
-              </p>
-              <div className="mt-2 space-y-1">
-                {areaBounds.map((g) => {
-                  const actual = nesting!.sheets.filter((s) =>
-                    !s.offcutId && (s.material ?? "").trim().toUpperCase() === g.material.toUpperCase()
-                    && s.thickness === g.thickness).length;
-                  return (
-                    <div key={`${g.material}|${g.thickness}`} className="flex justify-between gap-2 border-t border-border/50 pt-1">
-                      <span className="min-w-0 truncate text-muted-foreground" title={g.material}>
-                        {g.material} · {g.thickness ?? "?"} mm
-                      </span>
-                      <span className="shrink-0 font-medium text-foreground">
-                        {g.minimumFullSheets === null ? "Área incompleta" :
-                          `≥ ${g.minimumFullSheets} chapa(s) ${nesting!.sheets.some((s) => !!s.offcutId) ? "" : `/ atual: ${actual}`}`}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
             </section>
           )}
           <OffcutsPanel useStock={useStock} onUseStockChange={setUseStock} compact />
