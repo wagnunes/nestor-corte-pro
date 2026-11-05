@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect,useMemo, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { fmt } from "@/lib/cnc/geometry";
@@ -10,6 +10,10 @@ import { Inp, Num, StatusTag, TapeCell } from "@/components/cnc/PieceEditor";
 export { StatusTag };
 
 export const Route = createFileRoute("/_authenticated/pecas")({
+  validateSearch:(search:Record<string,unknown>)=>({
+    pieceId:typeof search.pieceId==="string"?search.pieceId:undefined,
+    operationId:typeof search.operationId==="string"?search.operationId:undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Peças importadas — CNC NEST PRO" },
@@ -30,8 +34,13 @@ const openEditor = openPieceEditor;
 
 function PecasPage() {
   const { pieces, addPiece, validation } = useCnc();
+  const {pieceId:requestedPieceId,operationId:requestedOperationId}=Route.useSearch();
   const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState(false);
+  const selectedPiece=pieces.find(p=>p.id===requestedPieceId);
+  useEffect(()=>{
+    if(selectedPiece)setFilter(selectedPiece.code);
+  },[requestedPieceId]);
 
   const filtered = useMemo(
     () =>
@@ -80,6 +89,18 @@ function PecasPage() {
         />
       )}
 
+      {selectedPiece&&requestedOperationId&&(
+        <div role="status" className="mx-3 mb-3 flex flex-wrap items-center justify-between gap-2 rounded border border-warning/50 bg-warning/5 p-3 text-xs">
+          <span>
+            Pendência selecionada: <strong>peça {selectedPiece.code}</strong>,
+            operação <strong>{requestedOperationId}</strong>.
+          </span>
+          <button type="button" onClick={()=>openEditor(selectedPiece.id,requestedOperationId)}
+            className="rounded border border-accent px-3 py-1.5 font-semibold text-accent hover:bg-accent/10">
+            Abrir editor com operação destacada
+          </button>
+        </div>
+      )}
       {pieces.length === 0 ? (
         <p className="panel p-4 text-sm text-muted-foreground">
           Nenhuma peça carregada. Importe CSV/JSON ou carregue o projeto de demonstração no dashboard.
@@ -109,10 +130,12 @@ function PecasPage() {
                       ? "WARNING"
                       : "VALID";
                 return (
-                  <tr key={p.id} className="odd:bg-card hover:bg-secondary">
+                  <tr key={p.id} className={p.id===requestedPieceId
+                    ?"bg-warning/10 outline outline-1 outline-warning/50"
+                    :"odd:bg-card hover:bg-secondary"}>
                     <td className="border-b border-border p-2">
                       <button
-                        onClick={() => openEditor(p.id)}
+                        onClick={() => openEditor(p.id,p.id===requestedPieceId?requestedOperationId:undefined)}
                         title="Abrir editor da peça em nova janela"
                         className="rounded border border-accent bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent hover:bg-accent/20"
                       >
