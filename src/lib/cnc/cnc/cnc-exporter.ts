@@ -10,7 +10,8 @@ import { generateTap, orderOperations } from "./tap-generator";
 import { validateTap } from "./tap-validator";
 import { DEFAULT_CNC_SETTINGS, type CncIssue, type CncMove, type CncOperation, type CncOpKind, type CncSettings } from "./types";
 import { parseVectricPp, vectricPostProcessor } from "./vectric-pp";
-import { builtinPost } from "./builtin-posts";
+import { builtinPost, TURBO_DUO_POST_ID } from "./builtin-posts";
+import {planNk280bSequentialDrilling, type Nk280bSequentialMetrics} from "./nk280b-sequential-drilling";
 
 export interface SheetTapResult {
   filename: string;
@@ -30,6 +31,8 @@ export interface SheetTapResult {
   travel: { rapid: number; cut: number };
   moveCounts: Record<"G00" | "G1" | "G2" | "G3", number>;
   toolsUsed: number[];
+  /** Diagnóstico de reordenação apenas para Turbo Duo; execução opcional. */
+  nk280bSequential?: {enabled:boolean;applied:boolean;metrics:Nk280bSequentialMetrics};
 }
 
 export function cncSettingsOf(settings: ProjectSettings): CncSettings {
@@ -99,10 +102,35 @@ export function exportSheetTap(
     : resolved0!;
   const gate = evaluateSheetManufacturingGate(sheet, pieces, settings);
   const mapped = mapSheetOperations(sheet, pieces, settings, cnc);
-  const ordered = orderOperations(mapped.ops);
+  const legacyOrdered=orderOperations(mapped.ops);
+  let ordered=legacyOrdered;
+  const isTurboDuo=!postOverride&&cnc.activePostId===TURBO_DUO_POST_ID;
+  const sequentialEnabled=isTurboDuo&&cnc.turboDuoSequentialDrilling?.enabled===true;
+  let nk280bSequential:SheetTapResult["nk280bSequential"];
+  let sequentialError:string|null=null;
+  if(isTurboDuo){
+    const radiusMm=cnc.turboDuoSequentialDrilling?.radiusMm??75;
+    try {
+      const plan=planNk280bSequentialDrilling(legacyOrdered,cnc.tools,radiusMm);
+      nk280bSequential={
+        enabled:sequentialEnabled,applied:sequentialEnabled&&plan.metrics.sequenceChanged,
+        metrics:plan.metrics,
+      };
+      if(sequentialEnabled)ordered=plan.ordered;
+    }catch(error){
+      if(sequentialEnabled)
+        sequentialError=error instanceof Error?error.message:"Configuração inválida de proximidade NK280B.";
+    }
+  }
   const counts = { DRILL: 0, BORE: 0, SLOT: 0, CHANNEL: 0, POCKET: 0, MARK: 0, INNER_CUT: 0, OUTER_CUT: 0 };
   for (const o of ordered) counts[o.kind]++;
   const issues = [...mapped.issues, ...gate.blockers.map((blocker) => ({ level: "ERROR" as const, message: `[${blocker.code}] ${blocker.message}` }))];
+  if(sequentialError)issues.push({level:"ERROR",message:`[NK280B_SEQUENCIAL] ${sequentialError}`});
+  if(nk280bSequential?.applied &&
+      nk280bSequential.metrics.toolChangesAfter>nk280bSequential.metrics.toolChangesBefore){
+    issues.push({level:"WARNING",message:
+      `Furação sequencial NK280B: ${nk280bSequential.metrics.toolChangesAfter} trocas de ferramenta previstas, versus ${nk280bSequential.metrics.toolChangesBefore} na sequência original. Revise simulação, M6 e tempo de ciclo antes do corte.`});
+  }
   let filename = sheetTapName(sheet);
   let text: string | null = null;
   let moves: CncMove[] = [];
@@ -134,7 +162,7 @@ export function exportSheetTap(
     if (m.g === "G00") travel.rapid += d; else travel.cut += d;
     px = x; py = y;
   }
-  return { filename, sheet, sheetOrigin: cnc.sheetOrigin ?? "bl", negativeCoords: negative, text, ops: ordered, moves, issues, counts, smallPieces: ordered.filter((o) => o.small).length, travel, moveCounts, toolsUsed };
+  return { filename, sheet, sheetOrigin: cnc.sheetOrigin ?? "bl", negativeCoords: negative, text, ops: ordered, moves, issues, counts, smallPieces: ordered.filter((o) => o.small).length, travel, moveCounts, toolsUsed, nk280bSequential };
 }
 
 export async function buildAllTapsZip(results: SheetTapResult[]): Promise<Blob | null> {
