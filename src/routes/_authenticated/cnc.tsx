@@ -77,7 +77,7 @@ function CncPage() {
     const alreadySaved=savedOffcutsFor.current?.nesting===nesting
       ? savedOffcutsFor.current.savedKeys : new Set<string>();
     const detected = filterGeneratedOffcuts(
-      detectOffcuts(nesting.sheets, project.settings.sheet),project.settings,
+      detectOffcuts(nesting.sheets, project.settings.sheet),project.settings,nesting.sheets,
     ).filter(d=>!alreadySaved.has(d.key));
     if (!detected.length) {
       toast.info(project.settings.offcutGeneration?.mode==="none"
