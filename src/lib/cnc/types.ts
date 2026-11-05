@@ -82,6 +82,27 @@ export interface PieceOrigin {
   jsonPath: string | null;
 }
 
+/** Auditoria de decisões explícitas sobre usinagens F4G não interpretadas.
+ * Mantida na peça mesmo se a operação descartada deixar de existir.
+ */
+export interface F4gManualResolutionHistory {
+  at: string;
+  action: "DISCARDED" | "CONVERTED";
+  operationId: string;
+  originalType: "CUSTOM";
+  originalCommandType: string;
+  originalCommand: string;
+  sourceFile: string;
+  sourceLine: number | null;
+  convertedType?: "HOLE" | "CHANNEL";
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  diameter?: number;
+  depth?: number;
+}
+
 export interface Piece {
   id: string;
   code: string;
@@ -114,6 +135,8 @@ export interface Piece {
   felderSheetLabels?: Record<string, string | null>;
   face: Face;
   operations: CNCOperation[];
+  /** Histórico persistente de decisões manuais sobre operações F4G CUSTOM. */
+  f4gManualResolutionHistory?: F4gManualResolutionHistory[];
   /**
    * Contorno real da peça (usinagem de contorno), em coordenadas locais mm,
    * origem inferior-esquerda. null/ausente = peça retangular simples.
