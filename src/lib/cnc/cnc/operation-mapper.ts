@@ -110,8 +110,11 @@ export function mapSheetOperations(
       return;
     }
     const zCut = surfaceZ - depth - (through ? cnc.throughOvercut : 0);
-    if (zCut < -2) {
-      issues.push({ level: "ERROR", message: `${piece.code}: ${kind} desceria a Z${zCut.toFixed(3)} (abaixo da mesa).`, ...ref });
+    if (!Number.isFinite(zCut) || zCut < -2) {
+      const diameter = src?.diameter !== null && src?.diameter !== undefined ? ` Ø${src.diameter} mm` : "";
+      const requested = src?.depth ?? "não informada";
+      issues.push({ level: "ERROR", message:
+        `${piece.code}: ${kind}${diameter} desceria a Z${Number.isFinite(zCut) ? zCut.toFixed(3) : "inválido"} (abaixo da mesa). Profundidade pedida: ${requested} mm; espessura da chapa: ${surfaceZ} mm; profundidade programada: ${depth} mm; margem de passagem: ${through ? cnc.throughOvercut : 0} mm.`, ...ref });
       return;
     }
     const g = build(tool.diameter);
@@ -130,10 +133,39 @@ export function mapSheetOperations(
     }
     const map = (x: number, y: number) => toSheet(placed, piece, x, y);
 
+    // Não usar a profundidade de um furo de borda para programar furação
+    // vertical. Para TOP comprovado, truncar a profundidade solicitada à
+    // espessura da chapa e acrescentar SOMENTE a margem de passagem configurada.
+    // BORE e POCKET não passam por esta regra.
+    const pushVerticalDrill = (src: CNCOperation, center: Pt, diameter: number, toolNumber: number) => {
+      const requested = src.depth;
+      const overDepth = requested !== null && Number.isFinite(requested) && requested > surfaceZ + 0.01;
+      const through = src.face === "TOP" && overDepth;
+      const before = ops.length;
+      push("DRILL", placed, piece, src, through ? surfaceZ : requested,
+        () => ({ diameter, point: center, paths: [] }), through, toolNumber);
+      if (through && ops.length > before) {
+        issues.push({ level: "WARNING", message:
+          `${piece.code}: furo Ø${diameter} mm pedia ${requested} mm numa chapa de ${surfaceZ} mm; cortado como passante, com margem de passagem ${cnc.throughOvercut} mm (Z${(-cnc.throughOvercut).toFixed(3)}). Confira a mesa de sacrifício e a fixação antes da CNC.`,
+          pieceCode: piece.code, operationId: src.id });
+      }
+    };
+
     for (const op of piece.operations) {
       if (op.type === "OUTER_CUT" && op.metadata?.["contour"] === true) continue;
       if (op.face === "BOTTOM") {
         issues.push({ level: "WARNING", message: `${piece.code}: operação ${op.type} na face inferior não entra no TAP (exige virar a chapa).`, pieceCode: piece.code, operationId: op.id });
+        continue;
+      }
+      const lateralFace = op.metadata?.["rhexLateralFace"];
+      if (lateralFace === "LEFT" || lateralFace === "RIGHT") {
+        const side = lateralFace === "LEFT" ? "ESQUERDA" : "DIREITA";
+        const origin = op.diameter !== null
+          ? `furo na lateral ${side} não entra no TAP (precisa de furação horizontal); Ø${op.diameter} mm`
+          : `usinagem ${op.type} na lateral ${side} não entra no TAP (precisa de usinagem lateral)`;
+        issues.push({ level: "WARNING", message:
+          `${piece.code}: ${origin}, profundidade pedida ${op.depth ?? "não informada"} mm, espessura da chapa ${surfaceZ} mm.`,
+          pieceCode: piece.code, operationId: op.id });
         continue;
       }
       let kind = kindOf(op);
@@ -175,7 +207,7 @@ export function mapSheetOperations(
             continue;
           }
           if (drill) {
-            push("DRILL", placed, piece, op, op.depth, () => ({ diameter: d, point: c, paths: [] }), false, t35.number);
+            pushVerticalDrill(op, c, d, t35.number);
           } else {
             push("BORE", placed, piece, op, op.depth, (toolD) => {
               const r = d / 2 - toolD / 2;
@@ -188,7 +220,7 @@ export function mapSheetOperations(
         const manual = tm.get(cnc.toolByLayer[layer] ?? null);
         const exact = manual && Math.abs(manual.diameter - d) <= 0.05 ? manual : (autoToolForLayer(layer, cnc) ?? undefined);
         if (exact) {
-          push("DRILL", placed, piece, op, op.depth, () => ({ diameter: d, point: c, paths: [] }), false, exact.number);
+          pushVerticalDrill(op, c, d, exact.number);
         } else {
           // Interpolação: prefere a ferramenta da camada se for menor que o furo; senão, a fresa padrão de BORE.
           const layerTool = tm.get(tm.toolNumberForLayer(layer, "BORE"));
