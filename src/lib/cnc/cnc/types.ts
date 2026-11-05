@@ -55,6 +55,11 @@ export interface CncSettings {
   customPosts?: CustomPost[];
   /** Pós ativo; ausente/null = Raizen embutido. */
   activePostId?: string | null;
+  /** Exclusivo do pós Turbo Duo DNA Aspire / NK280B: executa furos próximos
+   * SEQUENCIALMENTE com troca convencional M6; nenhuma broca simultânea.
+   * Ausente/desligado = ordem de fábrica; habilitação depende de simulação.
+   */
+  turboDuoSequentialDrilling?: { enabled: boolean; radiusMm: number };
   /** Derivado do pós ativo na geração (não salvar): coordenadas negativas a partir do zero. */
   negativeCoords?: boolean;
   unit: "mm";
