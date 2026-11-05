@@ -252,8 +252,12 @@ function NestingPage() {
                 ))}
               </select>
             </label>
-            <fieldset className="mt-3 text-xs text-muted-foreground">
-              <legend>Agrupar peças do mesmo tamanho</legend>
+            <details className="group mt-3 rounded-md border border-border text-xs">
+              <summary className="cursor-pointer select-none px-3 py-2 font-semibold text-foreground hover:bg-secondary/40">
+                Agrupar peças do mesmo tamanho
+              </summary>
+              <fieldset className="border-t border-border px-3 pb-2 pt-1 text-muted-foreground"
+                aria-label="Agrupar peças do mesmo tamanho">
               {(() => {
                 const mats = [...new Set(pieces.map((p) => (p.material || project.settings.sheet.material || "").trim()).filter(Boolean))].sort();
                 const sel = new Set((project.settings.groupSameSizeMaterials ?? []).map((m) => m.toUpperCase()));
@@ -272,9 +276,14 @@ function NestingPage() {
                 ));
               })()}
               <p className="mt-1">Vale ao gerar/reprocessar o plano.</p>
-            </fieldset>
-            <fieldset className="mt-3 rounded-md border border-border p-2.5 text-xs" aria-label="Recortes de sobras na CNC por material">
-              <legend className="px-1 font-semibold text-foreground">Recortar sobras na CNC</legend>
+              </fieldset>
+            </details>
+            <details className="group mt-3 rounded-md border border-border text-xs">
+              <summary className="cursor-pointer select-none px-3 py-2 font-semibold text-foreground hover:bg-secondary/40">
+                Recortar sobras na CNC
+              </summary>
+              <fieldset className="border-t border-border px-3 pb-2 pt-2"
+                aria-label="Recortes de sobras na CNC por material">
               <label className="block text-muted-foreground">
                 Executar recortes de sobras para
                 <select
@@ -357,7 +366,8 @@ function NestingPage() {
                   </div>
                 </div>
               )}
-            </fieldset>
+              </fieldset>
+            </details>
             <Button onClick={run} className="mt-3 w-full" disabled={progress !== null}>
               <Play className="size-4" /> {nesting ? "Reprocessar" : "Gerar plano de corte"}
             </Button>
