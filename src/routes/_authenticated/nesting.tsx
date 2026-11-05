@@ -15,6 +15,7 @@ import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { sheetName } from "@/lib/cnc/sheet-naming";
 import { effectiveGrainAxis } from "@/lib/cnc/material-grain";
 import { calculateNestingAreaBounds } from "@/lib/cnc/nesting-lower-bound";
+import { offcutSheetKey, allowsGeneratedOffcutsForSheet } from "@/lib/cnc/offcut-generation";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 
 export const Route = createFileRoute("/_authenticated/nesting")({
@@ -89,6 +90,26 @@ function NestingPage() {
   const selectedGenerationMaterial=materialChoices.find(m=>
     m.toLocaleUpperCase("pt-BR")===generationMaterial.trim().toLocaleUpperCase("pt-BR"));
   const materialSelectionKnown=Boolean(selectedGenerationMaterial);
+  const offcutSheetGroups=useMemo(()=>{
+    const groups=new Map<string,{label:string;sheets:NonNullable<typeof nesting>["sheets"]}>();
+    for(const sh of nesting?.sheets??[]){
+      const label=`${sh.material?.trim()||"NÃO INFORMADO"} · ${sh.thickness??"?"} mm`;
+      const key=JSON.stringify([(sh.material??"").trim().toLocaleUpperCase("pt-BR"),sh.thickness]);
+      const group=groups.get(key)??{label,sheets:[]};
+      group.sheets.push(sh);
+      groups.set(key,group);
+    }
+    return [...groups.values()].sort((a,b)=>a.label.localeCompare(b.label,"pt-BR"));
+  },[nesting?.sheets]);
+  const excludedOffcutSheets=project.settings.offcutGeneration?.excludedSheetKeys??[];
+  const selectedSheetCount=nesting?.sheets.filter(sh=>allowsGeneratedOffcutsForSheet(sh,project.settings)).length??0;
+  const setSheetCutting=(keys:string[],enabled:boolean)=>{
+    const excludes=new Set(excludedOffcutSheets);
+    for(const key of keys)if(enabled)excludes.delete(key);else excludes.add(key);
+    setProject({...project,settings:{...project.settings,offcutGeneration:{
+      ...project.settings.offcutGeneration,mode:"sheets",excludedSheetKeys:[...excludes].sort(),
+    }}});
+  };
   const [mode3d, setMode3d] = useState(false);
   const [style3d, setStyle3d] = useState<View3DStyle>("textured");
   const [ortho, setOrtho] = useState(false);
@@ -264,17 +285,18 @@ function NestingPage() {
                   aria-label="Selecionar recorte de sobras na CNC"
                   value={generationMode}
                   onChange={e=>{
-                    const mode=e.target.value as "all"|"material"|"none";
+                    const mode=e.target.value as "all"|"material"|"none"|"sheets";
                     const prior=generationMaterial.trim();
                     const selected=materialChoices.find(m=>m.toLocaleUpperCase("pt-BR")===prior.toLocaleUpperCase("pt-BR"))
                       ??materialChoices[0]??"";
                     setProject({...project,settings:{...project.settings,
-                      offcutGeneration:{mode,material:mode==="material"?selected:prior}}});
+                      offcutGeneration:{...project.settings.offcutGeneration,mode,material:mode==="material"?selected:prior}}});
                   }}
                   className="mt-1 block w-full rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground"
                 >
                   <option value="all">Todos os materiais</option>
                   <option value="material">Somente um material</option>
+                  <option value="sheets">Escolher por chapa</option>
                   <option value="none">Não recortar sobras</option>
                 </select>
               </label>
@@ -297,6 +319,48 @@ function NestingPage() {
                   </select>
                 </label>
               )}
+              {generationMode==="sheets"&&(
+                <div className="mt-3 space-y-2" aria-label="Selecionar recorte de sobras em cada chapa">
+                  <p className="text-xs text-muted-foreground">
+                    {selectedSheetCount} de {nesting?.sheets.length??0} chapa(s) com recorte de sobras ativado.
+                    Cada chapa tem seu próprio controle; desmarcar não remove os cortes das peças.
+                  </p>
+                  {!nesting?.sheets.length&&<p role="status" className="text-xs text-muted-foreground">
+                    Gere o plano de corte para selecionar as chapas individualmente.
+                  </p>}
+                  <div className="max-h-64 space-y-3 overflow-y-auto pr-1">
+                    {offcutSheetGroups.map(group=>(
+                      <div key={group.label} className="rounded border border-border/70 p-2">
+                        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground">{group.label}</span>
+                          <div className="flex gap-2">
+                            <button type="button" className="text-primary underline-offset-2 hover:underline"
+                              onClick={()=>setSheetCutting(group.sheets.map(offcutSheetKey),true)}>
+                              Todas
+                            </button>
+                            <button type="button" className="text-muted-foreground underline-offset-2 hover:underline"
+                              onClick={()=>setSheetCutting(group.sheets.map(offcutSheetKey),false)}>
+                              Nenhuma
+                            </button>
+                          </div>
+                        </div>
+                        <div className="space-y-1.5">
+                          {group.sheets.map(sh=>(
+                            <label key={offcutSheetKey(sh)} className="flex items-center gap-2 text-foreground">
+                              <input type="checkbox"
+                                aria-label={`Recortar sobras na CNC — ${sheetName(sh)}`}
+                                checked={allowsGeneratedOffcutsForSheet(sh,project.settings)}
+                                onChange={e=>setSheetCutting([offcutSheetKey(sh)],e.target.checked)}/>
+                              <span className="min-w-0 truncate" title={sheetName(sh)}>{sheetName(sh)}</span>
+                              {sh.offcutId&&<span className="text-muted-foreground">(sobra do estoque)</span>}
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <p className="mt-2 text-muted-foreground">
                 {generationMode==="none"
                   ? "Não haverá percursos 13_SOBRA na CNC nem cadastro automático de novas sobras."
@@ -304,7 +368,9 @@ function NestingPage() {
                     ? materialSelectionKnown
                       ? "Somente sobras deste material terão percursos na CNC e cadastro automático."
                       : "Material não presente no lote: nenhum recorte de sobra será programado."
-                    : "Os recortes de sobras de todos os materiais entram nos programas CNC."}
+                    : generationMode==="sheets"
+                      ? "Somente as chapas marcadas terão recortes de sobras na CNC e cadastro automático das novas sobras."
+                      : "Os recortes de sobras de todos os materiais entram nos programas CNC."}
                 {" "}A seleção vale para os arquivos TAP e pós-processadores CNC, inclusive na simulação.
                 Não altera o encaixe das peças nem a opção “Usar sobras do estoque”.
               </p>
