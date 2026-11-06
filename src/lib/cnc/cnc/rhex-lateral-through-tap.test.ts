@@ -27,7 +27,7 @@ const hole=(id:string,face:"TOP"|"BOTTOM"|"unknown",depth:number,diameter=8,
 const settings=()=>({...defaultProject().settings,cnc:TEST_CNC_SETTINGS});
 
 describe("RHEX -> TAP: furação lateral excluída, brocas TOP passantes controladas",()=>{
-  it("usa metadados originais RHEX Left/Right e mantém o furo TOP como único DRILL",()=>{
+  it("furação Left/Right já é ignorada no importador RHEX; TAP recebe apenas o furo TOP",()=>{
     const imported=parseRhex({
       Materials:[{Code:"M1",Description:"Branco TX",Thickness:15,XLength:1840,YLength:2750}],
       Parts:[{MaterialCode:"M1",Description:"LATERAL",XLength:600,YLength:400,Quantity:1,
@@ -40,16 +40,18 @@ describe("RHEX -> TAP: furação lateral excluída, brocas TOP passantes control
     const p={...imported.pieces[0]!,id:"p1",code:"6750"};
     const s={...sheet,items:[{...sheet.items[0]!,pieceId:"p1"}]};
     const out=mapSheetOperations(s,[p],settings(),TEST_CNC_SETTINGS);
-    expect(p.operations.map(op=>op.face)).toEqual(["unknown","unknown","TOP"]);
-    expect(p.operations.map(op=>op.metadata.rhexLateralFace)).toEqual(["LEFT","RIGHT",null]);
+    expect(p.operations.map(op=>op.face)).toEqual(["TOP"]);
+    expect(p.operations.map(op=>op.metadata.rhexLateralFace)).toEqual([null]);
+    expect(imported.warnings.filter(w=>w.includes("ignorado na importação RHEX"))).toHaveLength(2);
     const drilling=out.ops.filter(op=>op.kind==="DRILL");
     expect(drilling).toHaveLength(1);
     expect(drilling[0]).toMatchObject({depth:15,zCut:-0.2,diameter:8});
-    expect(drilling[0]!.operationId).toBe(p.operations[2]!.id);
+    expect(drilling[0]!.operationId).toBe(p.operations[0]!.id);
     expect(out.issues.filter(i=>i.level==="ERROR")).toHaveLength(0);
-    expect(out.issues.filter(i=>i.level==="WARNING"&&i.message.includes("furo na lateral"))).toHaveLength(2);
-    expect(out.issues.some(i=>i.message.includes("ESQUERDA")&&i.message.includes("22 mm"))).toBe(true);
-    expect(out.issues.some(i=>i.message.includes("DIREITA")&&i.message.includes("21.5 mm"))).toBe(true);
+    // Nenhum furo lateral chega ao mapeador, portanto não deve alertar duas vezes.
+    expect(out.issues.some(i=>i.message.includes("furo na lateral"))).toBe(false);
+    expect(imported.warnings.some(w=>w.includes("ESQUERDA")&&w.includes("22 mm"))).toBe(true);
+    expect(imported.warnings.some(w=>w.includes("DIREITA")&&w.includes("21.5 mm"))).toBe(true);
     expect(out.issues.some(i=>i.level==="WARNING"&&i.message.includes("cortado como passante"))).toBe(true);
   });
 

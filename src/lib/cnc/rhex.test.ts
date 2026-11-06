@@ -91,14 +91,65 @@ describe("face do Job SMART e rastreabilidade para F4Integrate", () => {
     expect(res.pieces[0]?.operations.map(o=>o.metadata["rhexRawFace"])).toEqual(["Upper","Superior","Inferior","Lower"]);
     expect(res.pieces[0]?.operations.map(o=>o.metadata["rhexJobIndex"])).toEqual([0,1,2,3]);
   });
-  it("distingue furos Left e Right do SMART sem convertê-los em furos superiores",()=>{
+  it("ignora furos Left e Right na IMPORTAÇÃO, preservando somente Upper",()=>{
     const result=parseRhex(data(["Left","Right","Upper"]), "cozinha.rhex");
     const ops=result.pieces[0]!.operations;
-    expect(ops.map(o=>o.face)).toEqual(["unknown","unknown","TOP"]);
-    expect(ops.map(o=>o.metadata["rhexLateralFace"])).toEqual(["LEFT","RIGHT",null]);
-    expect(ops.map(o=>o.metadata["rhexRawFace"])).toEqual(["Left","Right","Upper"]);
-    expect(result.warnings.filter(w=>w.includes("furação na face lateral"))).toHaveLength(2);
+    expect(ops).toHaveLength(1);
+    expect(ops.map(o=>o.face)).toEqual(["TOP"]);
+    expect(ops.map(o=>o.metadata["rhexLateralFace"])).toEqual([null]);
+    expect(ops.map(o=>o.metadata["rhexRawFace"])).toEqual(["Upper"]);
+    expect(ops.map(o=>o.metadata["rhexJobIndex"])).toEqual([2]);
+    expect(result.warnings.filter(w=>w.includes("ignorado na importação RHEX"))).toHaveLength(2);
+    expect(result.warnings.some(w=>w.includes("lateral ESQUERDA"))).toBe(true);
+    expect(result.warnings.some(w=>w.includes("lateral DIREITA"))).toBe(true);
     expect(result.warnings.some(w=>w.includes("face RHEX não reconhecida"))).toBe(false);
+    expect(result.structure).toContain("furos laterais ignorados (2)");
+    expect(result.structure).toContain("furos (1)");
+  });
+  it("ignora os quatro furos das faces ESQUERDO/DIREITO destacados no RHEX, mantendo os superiores e o canal",()=>{
+    // Exemplo observado na imagem: duas furações Ø3 P10 em cada borda,
+    // duas furações superiores Ø3 P15.5 e uma fresagem superior.
+    const fixture={
+      Materials:[{Code:"M1",Description:"BRANCO_TX_15MM",Thickness:15.5,XLength:1840,YLength:2750}],
+      Parts:[{MaterialCode:"M1",Description:"C_BASE_SUP",XLength:676,YLength:400,
+        Quantity:1,Jobs:[
+          {Face:"Upper",Radius:1.5,Depth:15.5,CenterX:150,CenterY:392.3},
+          {Face:"Upper",Radius:1.5,Depth:15.5,CenterX:526,CenterY:392.3},
+          {Face:"Left",Radius:1.5,Depth:10,CenterX:7.7,CenterY:350},
+          {Face:"Left",Radius:1.5,Depth:10,CenterX:7.7,CenterY:30},
+          {Face:"Right",Radius:1.5,Depth:10,CenterX:7.7,CenterY:350},
+          {Face:"Right",Radius:1.5,Depth:10,CenterX:7.7,CenterY:30},
+          {Face:"Upper",XLength:676,YLength:7,Depth:8,CenterX:338,CenterY:381.5},
+        ]}],
+    };
+    const unchanged=JSON.stringify(fixture);
+    const result=parseRhex(fixture,"captura.rhex");
+    const operations=result.pieces[0]!.operations;
+    expect(operations).toHaveLength(3);
+    expect(operations.filter(o=>o.diameter===3 && o.face==="TOP")).toHaveLength(2);
+    expect(operations.filter(o=>o.type==="CHANNEL" && o.face==="TOP")).toHaveLength(1);
+    expect(operations.every(o=>o.metadata.rhexLateralFace===null)).toBe(true);
+    expect(operations.map(o=>o.metadata.rhexJobIndex)).toEqual([0,1,6]);
+    expect(result.warnings.filter(w=>w.includes("ignorado na importação RHEX"))).toHaveLength(4);
+    expect(result.structure).toContain("furos (2)");
+    expect(result.structure).toContain("furos laterais ignorados (4)");
+    expect(JSON.stringify(fixture)).toBe(unchanged);
+  });
+  it("mantém usinagens não-furo das laterais para revisão, sem transformar em TOP",()=>{
+    const fixture={
+      Materials:[{Code:"M1",Description:"MDF",Thickness:15,XLength:1840,YLength:2750}],
+      Parts:[{MaterialCode:"M1",XLength:600,YLength:400,Quantity:1,
+        Jobs:[
+          {Face:"Left",XLength:150,YLength:7,Depth:5,CenterX:200,CenterY:80},
+          {Face:"Right",Radius:1.5,Depth:10,CenterX:10,CenterY:40},
+        ]}],
+    };
+    const result=parseRhex(fixture,"lado.rhex");
+    expect(result.pieces[0]!.operations).toHaveLength(1);
+    expect(result.pieces[0]!.operations[0]?.type).toBe("CHANNEL");
+    expect(result.pieces[0]!.operations[0]?.face).toBe("unknown");
+    expect(result.warnings.some(w=>w.includes("usinagem lateral LEFT")&&w.includes("mantida"))).toBe(true);
+    expect(result.structure).toContain("furos laterais ignorados (1)");
   });
   it("não presume TOP quando a face está ausente ou tem código desconhecido",()=>{
     const res=parseRhex(data([undefined,"SIDE_A",1]),"unknown.rhex");

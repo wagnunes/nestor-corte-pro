@@ -166,8 +166,9 @@ export function isRhexData(data: unknown): boolean {
 
 
 /** Apenas rótulos inequivocamente explícitos; nunca inferir pela posição do furo. */
-/** Faces laterais do RHEX são declaradas, mas o modelo TOP/BOTTOM ainda não
- * possui coordenadas CNC laterais homologadas. Preservar orientação em metadata. */
+/** Reconhece faces laterais explícitas do RHEX.
+ * Furos Left/Right são excluídos no importador (sem furação horizontal
+ * homologada); as demais operações ainda podem conservar a orientação. */
 function lateralFaceOf(raw: unknown): "LEFT" | "RIGHT" | null {
   const s = typeof raw === "string" ? raw.trim().toUpperCase() : "";
   if (s === "LEFT") return "LEFT";
@@ -605,6 +606,7 @@ export function parseRhex(data: unknown, fileName: string, options: RhexOptions 
 
   const pieces: Piece[] = [];
   let holes = 0;
+  let ignoredLateralHoles = 0;
   let rects = 0;
   let contours = 0;
   let client = "";
@@ -656,12 +658,25 @@ export function parseRhex(data: unknown, fileName: string, options: RhexOptions 
         warnings.push(`Peça ${code}: operação sem geometria reconhecível (sem Radius nem X/YLength).`);
         continue;
       }
-      // Preservar o índice original do Job para permitir confronto com o RHEX.
+      const lateral = op.metadata["rhexLateralFace"];
+      // A tela RHEX original separa ESQUERDO/DIREITO → FUROS. Esses furos
+      // representam furação horizontal nas bordas, NÃO furos da face A.
+      // Remover somente esses furos ANTES de adicioná-los à peça: eles não
+      // entram no editor, no nesting ou em qualquer arquivo CNC posterior.
+      // O RHEX original não é alterado; o aviso preserva a referência do Job.
+      if (op.diameter !== null && (lateral === "LEFT" || lateral === "RIGHT")) {
+        ignoredLateralHoles++;
+        const side = lateral === "LEFT" ? "ESQUERDA" : "DIREITA";
+        warnings.push(
+          `Peça ${code}, Job ${jobIndex + 1}: furo lateral ${side} Ø${op.diameter} mm, profundidade ${op.depth ?? "não informada"} mm, ignorado na importação RHEX (furação horizontal; não incluído no projeto).`,
+        );
+        continue;
+      }
+      // Preservar o índice original do Job dos itens realmente importados.
       op.metadata["rhexJobIndex"] = jobIndex;
       if (op.face === "unknown") {
-        const lateral = op.metadata["rhexLateralFace"];
         if (lateral === "LEFT" || lateral === "RIGHT")
-          warnings.push(`Peça ${code}, Job ${jobIndex + 1}: furação na face lateral ${lateral} declarada no RHEX; sem pós-processador lateral F4G homologado.`);
+          warnings.push(`Peça ${code}, Job ${jobIndex + 1}: usinagem lateral ${lateral} não é furo e foi mantida para revisão, sem face homologada.`);
         else
           warnings.push(`Peça ${code}, Job ${jobIndex + 1}: face RHEX não reconhecida (${JSON.stringify(job.Face ?? null)}); operação mantida sem face homologada.`);
       }
@@ -755,6 +770,7 @@ export function parseRhex(data: unknown, fileName: string, options: RhexOptions 
       `materiais (${materials.size})`,
       `peças (${pieces.length})`,
       `furos (${holes})`,
+      `furos laterais ignorados (${ignoredLateralHoles})`,
       `rasgos/rebaixos (${rects})`,
       `contornos (${contours})`,
       `fitas (${pieces.reduce(
