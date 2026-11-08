@@ -32,6 +32,8 @@ import { BUILTIN_POSTS, TURBO_DUO_POST_ID, builtinPost } from "@/lib/cnc/cnc/bui
 import {analyzeNk280bDrillProximity} from "@/lib/cnc/cnc/nk280b-drill-proximity";
 import { cn } from "@/lib/utils";
 import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
+import { SheetExportStatusSelect } from "@/components/cnc/SheetExportStatusSelect";
+import { sheetExportStatus } from "@/lib/cnc/cnc/sheet-export-status";
 import { ToolPresetsPanel } from "@/components/cnc/ToolPresetsPanel";
 import raizenLogo from "@/assets/logo-raizen.png.asset.json";
 import machLogo from "@/assets/logo-mach.png.asset.json";
@@ -1352,18 +1354,21 @@ function CncPage() {
           {!manufacturingGate.canExport && <p role="alert" className="border-b border-critical/40 bg-critical/10 px-4 py-2 text-xs text-critical">EXPORTAÇÃO BLOQUEADA: {manufacturingGate.blockers.length} pendência(s). {manufacturingGate.blockers.slice(0, 3).map((b) => b.message).join(" • ")}</p>}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
-              <span className={cn("size-2.5 shrink-0 rounded-full", r.text ? "bg-success" : "bg-critical")} />
+              <span className={cn("size-2.5 shrink-0 rounded-full",
+                sheetExportStatus(r,manufacturingGate.canExport)==="released"
+                  ? "bg-success" : "bg-critical")} />
               <div>
                 <h2 className="font-display text-sm font-semibold">Console de simulação CNC</h2>
                 <p className="num text-xs text-muted-foreground">{r.filename} · {r.sheet.width} × {r.sheet.height} mm · espessura {r.sheet.thickness ?? "NÃO INFORMADA"}</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <select aria-label="Selecionar chapa" className="h-8 rounded border border-input bg-card px-2 text-sm" value={idx} onChange={(e) => setIdx(Number(e.target.value))}>
-              {results.map((x, i) => (
-                <option key={i} value={i}>{x.filename.replace(".tap", "")} {x.text ? "✓" : "✗"}</option>
-              ))}
-              </select>
+              <SheetExportStatusSelect
+                results={results}
+                selectedIndex={idx}
+                onSelectedIndexChange={setIdx}
+                projectCanExport={manufacturingGate.canExport}
+              />
               {f4gToolbarButton}
               <button type="button" disabled={!r.text || !manufacturingGate.canExport} onClick={() => { if (!r.text || !manufacturingGate.canExport) return; downloadBlob(r.text, r.filename); toast.success(`${r.filename} exportado`); }} className="flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40">
               <Download className="size-4" /> EXPORTAR TAP
@@ -1445,11 +1450,16 @@ function CncPage() {
                     </div>
                   );
                 })()}
-                <div className={cn("p-3", r.text ? "text-success" : "text-critical")}>
+                <div className={cn("p-3",
+                  sheetExportStatus(r,manufacturingGate.canExport)==="released"
+                    ? "text-success" : "text-critical")}>
                   <p className="tech-label mb-2">Validação do arquivo</p>
                   <p className="flex items-start gap-1.5 text-sm font-semibold">
-                    {r.text ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0" />}
-                    {r.text ? "Aprovado para exportação" : "Exportação bloqueada"}
+                    {sheetExportStatus(r,manufacturingGate.canExport)==="released"
+                      ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+                      : <AlertTriangle className="mt-0.5 size-4 shrink-0" />}
+                    {sheetExportStatus(r,manufacturingGate.canExport)==="released"
+                      ? "Aprovado para exportação" : "Exportação bloqueada"}
                   </p>
                   {r.issues.length > 0 && <ul className="mt-2 space-y-1 break-words text-xs">{r.issues.map((i, k) => <li key={k}>{i.level === "ERROR" ? "ERRO" : "AVISO"}: {i.message}</li>)}</ul>}
                 </div>
