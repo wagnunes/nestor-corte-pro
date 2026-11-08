@@ -41,7 +41,7 @@ describe("RHEX -> TAP: furação lateral excluída, brocas TOP passantes control
     const s={...sheet,items:[{...sheet.items[0]!,pieceId:"p1"}]};
     const out=mapSheetOperations(s,[p],settings(),TEST_CNC_SETTINGS);
     expect(p.operations.map(op=>op.face)).toEqual(["TOP"]);
-    expect(p.operations.map(op=>op.metadata.rhexLateralFace)).toEqual([null]);
+    expect(p.operations.map(op=>op.metadata["rhexLateralFace"])).toEqual([null]);
     expect(imported.warnings.filter(w=>w.includes("ignorado na importação RHEX"))).toHaveLength(2);
     const drilling=out.ops.filter(op=>op.kind==="DRILL");
     expect(drilling).toHaveLength(1);

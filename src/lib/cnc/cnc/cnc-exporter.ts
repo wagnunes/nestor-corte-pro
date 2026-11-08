@@ -162,7 +162,7 @@ export function exportSheetTap(
     if (m.g === "G00") travel.rapid += d; else travel.cut += d;
     px = x; py = y;
   }
-  return { filename, sheet, sheetOrigin: cnc.sheetOrigin ?? "bl", negativeCoords: negative, text, ops: ordered, moves, issues, counts, smallPieces: ordered.filter((o) => o.small).length, travel, moveCounts, toolsUsed, nk280bSequential };
+  return { filename, sheet, sheetOrigin: cnc.sheetOrigin ?? "bl", negativeCoords: negative, text, ops: ordered, moves, issues, counts, smallPieces: ordered.filter((o) => o.small).length, travel, moveCounts, toolsUsed, ...(nk280bSequential ? { nk280bSequential } : {}) };
 }
 
 export async function buildAllTapsZip(results: SheetTapResult[]): Promise<Blob | null> {

@@ -383,7 +383,7 @@ function CncPage() {
     .map(issue=>{
       const piece=pieces.find(p=>p.id===issue.pieceId);
       const operation=piece?.operations.find(op=>op.id===issue.operationId);
-      return piece&&operation&&operation.type==="CUSTOM"&&operation.metadata.source==="f4g"
+      return piece&&operation&&operation.type==="CUSTOM"&&operation.metadata["source"]==="f4g"
         ?{issue,piece,operation}:null;
     }).filter((x):x is NonNullable<typeof x>=>x!==null),
     [validation.issues,pieces]);

@@ -36,7 +36,7 @@ describe("Importador F4G — resolução EXPLÍCITA de operação CUSTOM",()=>{
    expect(gate(piece).blockers.some(b=>b.code==="OP_COORD_MISSING")).toBe(true);
  });
  it("G231 com expressão faltando e G231 fora da peça preservam motivo e linha originais",()=>{
-   for(const [command,reason] of [
+   for(const [command,reason] of <Array<[string,string]>>[
      ["G90G231X10Y100K=L-20P8Z5","canal G231 não interpretado"],
      ["G90G231X900Y200K100P8Z5","canal G231 fora da peça"],
    ]){

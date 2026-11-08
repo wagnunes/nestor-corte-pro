@@ -11,8 +11,8 @@ export { StatusTag };
 
 export const Route = createFileRoute("/_authenticated/pecas")({
   validateSearch:(search:Record<string,unknown>)=>({
-    pieceId:typeof search.pieceId==="string"?search.pieceId:undefined,
-    operationId:typeof search.operationId==="string"?search.operationId:undefined,
+    pieceId:typeof search["pieceId"]==="string"?search["pieceId"]:undefined,
+    operationId:typeof search["operationId"]==="string"?search["operationId"]:undefined,
   }),
   head: () => ({
     meta: [

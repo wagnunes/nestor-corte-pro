@@ -128,8 +128,8 @@ describe("face do Job SMART e rastreabilidade para F4Integrate", () => {
     expect(operations).toHaveLength(3);
     expect(operations.filter(o=>o.diameter===3 && o.face==="TOP")).toHaveLength(2);
     expect(operations.filter(o=>o.type==="CHANNEL" && o.face==="TOP")).toHaveLength(1);
-    expect(operations.every(o=>o.metadata.rhexLateralFace===null)).toBe(true);
-    expect(operations.map(o=>o.metadata.rhexJobIndex)).toEqual([0,1,6]);
+    expect(operations.every(o=>o.metadata["rhexLateralFace"]===null)).toBe(true);
+    expect(operations.map(o=>o.metadata["rhexJobIndex"])).toEqual([0,1,6]);
     expect(result.warnings.filter(w=>w.includes("ignorado na importação RHEX"))).toHaveLength(4);
     expect(result.structure).toContain("furos (2)");
     expect(result.structure).toContain("furos laterais ignorados (4)");

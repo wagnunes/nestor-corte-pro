@@ -10,16 +10,16 @@ export type F4gCustomDecision =
       diameter?:number;width?:number;height?:number;depth:number};
 
 export function isUnresolvedF4gCustom(op:CNCOperation):boolean {
-  return op.type==="CUSTOM"&&op.metadata.source==="f4g"&&
-    typeof op.metadata.format4UnsupportedCommand==="string";
+  return op.type==="CUSTOM"&&op.metadata["source"]==="f4g"&&
+    typeof op.metadata["format4UnsupportedCommand"]==="string";
 }
 export function f4gCustomSource(piece:Piece,op:CNCOperation){
   const file=piece.origin.file?.trim()||"arquivo não informado";
-  const line=typeof op.metadata.line==="number"&&Number.isInteger(op.metadata.line)&&op.metadata.line>0
-    ? op.metadata.line:null;
-  const command=String(op.metadata.format4UnsupportedCommand??"CUSTOM");
-  const raw=typeof op.metadata.format4RawCommand==="string"?op.metadata.format4RawCommand:
-    typeof op.metadata.format4RawG81==="string"?op.metadata.format4RawG81:"";
+  const line=typeof op.metadata["line"]==="number"&&Number.isInteger(op.metadata["line"])&&op.metadata["line"]>0
+    ? op.metadata["line"]:null;
+  const command=String(op.metadata["format4UnsupportedCommand"]??"CUSTOM");
+  const raw=typeof op.metadata["format4RawCommand"]==="string"?op.metadata["format4RawCommand"]:
+    typeof op.metadata["format4RawG81"]==="string"?op.metadata["format4RawG81"]:"";
   const reason=command==="G231_OUTSIDE_PIECE"?"canal G231 fora da peça":
     command==="G231"?"canal G231 não interpretado":
     command==="G81"?"furo G81 não interpretado":

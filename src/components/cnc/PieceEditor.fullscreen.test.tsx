@@ -43,7 +43,7 @@ describe("visualização fullscreen do editor de peça", () => {
   it("operações e botões de inclusão continuam disponíveis na lateral", () => {
     const html = renderToStaticMarkup(createElement(OperationsPanel, {
       piece, pieces: [piece], selectedOperationId: null, onSelectOperation: () => {},
-      onUpdate: () => {}, onAdd: () => {}, onAddMany: () => {}, onRemove: () => {}, onSwitchContourRole: () => {},
+      onUpdate: () => {}, onAdd: () => {}, onAddMany: () => {}, onRemove: () => {}, onSwitchContourRole: () => {}, onResolveUninterpreted: () => {},
     }));
     expect(html).toContain("Operações (1)");
     expect(html).toContain("+ Furo");
@@ -54,7 +54,7 @@ describe("visualização fullscreen do editor de peça", () => {
   it("seleciona a descrição do canal e destaca o mesmo ID no SVG sem alterar coordenadas", () => {
     const selected = renderToStaticMarkup(createElement(OperationsPanel, {
       piece, pieces: [piece], selectedOperationId: "ch-1", onSelectOperation: () => {},
-      onUpdate: () => {}, onAdd: () => {}, onAddMany: () => {}, onRemove: () => {}, onSwitchContourRole: () => {},
+      onUpdate: () => {}, onAdd: () => {}, onAddMany: () => {}, onRemove: () => {}, onSwitchContourRole: () => {}, onResolveUninterpreted: () => {},
     }));
     expect(selected).toContain('aria-pressed="true"');
     expect(selected).toContain('data-active-operation="ch-1"');
@@ -101,7 +101,7 @@ describe("visualização fullscreen do editor de peça", () => {
     const panel = renderToStaticMarkup(createElement(OperationsPanel, {
       piece, pieces: [piece], selectedOperationId: null,
       onSelectOperation: () => {}, onUpdate: () => {}, onAdd: () => {}, onAddMany: () => {},
-      onRemove: () => {}, onSwitchContourRole: () => {},
+      onRemove: () => {}, onSwitchContourRole: () => {}, onResolveUninterpreted: () => {},
     }));
     expect(panel).toContain('aria-pressed="false"');
     expect(panel).not.toContain('data-active-operation="ch-1"');

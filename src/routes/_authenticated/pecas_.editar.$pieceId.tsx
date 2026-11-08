@@ -17,7 +17,7 @@ import {
 
 export const Route = createFileRoute("/_authenticated/pecas_/editar/$pieceId")({
   validateSearch:(search:Record<string,unknown>)=>({
-    operationId:typeof search.operationId==="string"?search.operationId:undefined,
+    operationId:typeof search["operationId"]==="string"?search["operationId"]:undefined,
   }),
   head: () => ({
     meta: [
@@ -137,7 +137,7 @@ function PieceEditorPage() {
                 const updated=resolveF4gCustomPiece(piece,opId,decision);
                 updatePiece(piece.id,{
                   operations:updated.operations,
-                  f4gManualResolutionHistory:updated.f4gManualResolutionHistory,
+                  ...(updated.f4gManualResolutionHistory ? { f4gManualResolutionHistory: updated.f4gManualResolutionHistory } : {}),
                 });
                 setSelectedOperationId(null);
                 toast.success(decision.kind==="DISCARD"
