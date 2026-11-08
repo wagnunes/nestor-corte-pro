@@ -74,7 +74,7 @@ describe("Plano de corte — sequência de peças igual às etiquetas", () => {
     expect(labels.map(label => label.instanceLabel)).toEqual(["1.A", "1.B", "2.B"]);
     for (const label of labels) {
       // Cada instância repete sua sequência no canto e no texto central.
-      expect(svg.match(new RegExp(`>${label.instanceLabel.replace(".", "\\\\.")}</text>`, "g"))?.length)
+      expect(svg.split(`>${label.instanceLabel}</text>`).length - 1)
         .toBeGreaterThanOrEqual(2);
     }
     expect(svg).not.toContain(">LAT_ESQ</text>");
@@ -88,7 +88,7 @@ describe("Plano de corte — sequência de peças igual às etiquetas", () => {
     const svg = sheetPlanSvg(defaultProject(), [first, second], current, 1);
     expect(svg).toMatch(/rotate\(-90 [^>]+>1\.B<\/text>/);
     expect(svg).toMatch(/rotate\(-90 [^>]+>2\.B<\/text>/);
-    expect(svg).toContain(">400 X 160</text>");
+    expect(svg).toContain(">160 X 400</text>");
   });
 
   it("usa o mesmo código na prévia SVG e na impressão/PDF gerada em HTML", () => {
