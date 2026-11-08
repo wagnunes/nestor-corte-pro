@@ -11,6 +11,7 @@ import { buildTapeRegistry, pieceTapes, type TapeRegistry } from "./tapes";
 import type { NestedSheet, NestingResult, Piece, PlacedPiece, Project, ProjectSettings } from "./types";
 import { PRINT_TECHNICAL_PALETTE as PALETTE } from "./visual-palette";
 import { sheetName } from "./sheet-naming";
+import { instanceCode } from "./labels";
 
 const PASTELS = ["#dceff1", "#e4f1ea", "#f8ead5", "#ece6f3", "#f5e2e2", "#e4edf5"];
 
@@ -277,8 +278,10 @@ export function sheetPlanSvg(
   const oy = HEADER_H;
 
   const tapeReg = buildTapeRegistry(pieces);
-  const codeOrder = new Map<string, number>();
-  pieces.forEach((p, i) => codeOrder.set(p.code, i));
+  // A sequência é definida pelo ID da peça, igual às etiquetas, para
+  // não confundir peças diferentes que compartilham um código original.
+  const letters = new Map<string, string>();
+  pieces.forEach((p, i) => letters.set(p.id, letterFor(i)));
 
   const flipY = (y: number, hh: number) => sheetRectToSvg(0, y, 0, hh, sheet.height, { x: ox, y: oy }).y;
 
@@ -287,8 +290,11 @@ export function sheetPlanSvg(
       const x = ox + it.x;
       const y = flipY(it.y, it.height);
       const piece = pieces.find((p) => p.id === it.pieceId);
-      const name = piece?.name || it.code;
-      const tag = `${it.copyIndex}.${letterFor(codeOrder.get(it.code) ?? 0)}`;
+      // O centro exibe a MESMA sequência impressa na etiqueta (ex.: 1.AE),
+      // nunca a descrição LAT_ESQ/LAT_DIR. Se a peça não existir no projeto,
+      // usar seu código real, sem inventar um ID sequencial.
+      const name = piece ? instanceCode(letters, it.pieceId, it.copyIndex) : it.code;
+      const tag = name;
       const fill = pieceColor(it.code);
       const small = it.width < 220 || it.height < 220;
       const cx = x + it.width / 2;
