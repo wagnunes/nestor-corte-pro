@@ -17,9 +17,9 @@ describe("Industry 4.0 — atalhos do painel inicial",()=>{
     expect(HOME_SHORTCUTS.find(x=>x.id==="ambiente")).toMatchObject({
       label:"Ambiente 3D",to:"/ambiente-3d",
     });
-    expect(HOME_SHORTCUTS.some(x=>x.to==="/designer")).toBe(false);
+    expect(HOME_SHORTCUTS.map(x=>String(x.to))).not.toContain("/designer");
   });
   it("não reativa o Nestor Produção pausado",()=>{
-    expect(HOME_SHORTCUTS.some(x=>x.to==="/nestor-producao")).toBe(false);
+    expect(HOME_SHORTCUTS.map(x=>String(x.to))).not.toContain("/nestor-producao");
   });
 });
