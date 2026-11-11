@@ -1,12 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  ArrowUpRight, BarChart3, Boxes, Cog, Cpu, Grid3x3,
-  Layers3, Monitor, Play, Tags,
-  type LucideIcon,
-} from "lucide-react";
+import { Play } from "lucide-react";
 import { round } from "@/lib/cnc/geometry";
 import { useCnc } from "@/lib/cnc/store";
-import { HOME_SHORTCUTS } from "@/lib/home-dashboard";
 import { ImportPanel } from "@/components/cnc/ImportPanel";
 import { ProjetoPanel } from "@/components/cnc/ProjetoPanel";
 import { Button } from "@/components/ui/button";
@@ -29,17 +24,6 @@ export const Route = createFileRoute("/_authenticated/")({
   component: Dashboard,
 });
 
-const SHORTCUT_ICONS: Record<(typeof HOME_SHORTCUTS)[number]["id"], LucideIcon> = {
-  nesting: Layers3,
-  plano: Grid3x3,
-  etiquetas: Tags,
-  cnc: Cpu,
-  ambiente: Monitor,
-  relatorios: BarChart3,
-  estoque: Boxes,
-  config: Cog,
-};
-
 function Dashboard() {
   const { pieces, nesting, validation, project } = useCnc();
   const totalPieces = pieces.reduce((a, p) => a + p.quantity, 0);
@@ -58,29 +42,6 @@ function Dashboard() {
         <Button asChild className="industry-hero-cta">
           <Link to="/nesting"><Play className="size-4" /> Gerar plano de corte</Link>
         </Button>
-      </section>
-
-      <section aria-label="Acesso rápido aos módulos" className="industry-modules">
-        <div className="industry-module-grid">
-          {HOME_SHORTCUTS.map((item) => {
-            const Icon = SHORTCUT_ICONS[item.id];
-            return (
-              <Link key={item.id} to={item.to}
-                aria-label={`Abrir ${item.label}`}
-                className="industry-module-card">
-                <div className="industry-module-art" aria-hidden="true">
-                  <span className="industry-module-outline" />
-                  <Icon className="industry-module-icon" strokeWidth={2.4} />
-                  <ArrowUpRight className="industry-module-arrow" strokeWidth={2.2} />
-                </div>
-                <div className="industry-module-caption">
-                  <h2>{item.label}</h2>
-                  <p>{item.description}</p>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
       </section>
 
       <div className="industry-statusbar" aria-label="Indicadores em tempo real do projeto">
