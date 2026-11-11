@@ -52,10 +52,12 @@ const NAV: { to: string; label: string; icon: typeof Gauge }[] = [
 export function AppShell({ children }: { children: ReactNode }) {
   const { nestingStale, project } = useCnc();
   const { theme, toggleTheme } = useTheme();
+  const isHome=useRouterState({select:s=>s.location.pathname==="/"});
   useMachineProfileSync();
 
   return (
-    <div className="app-workbench flex min-h-screen flex-col bg-background">
+    <div className={cn("app-workbench flex min-h-screen flex-col bg-background",
+      isHome&&"industry-home-shell")}>
       <header className="app-header sticky top-0 z-40 border-b border-border bg-header text-header-foreground shadow-sm">
         <div className="flex min-h-16 items-center gap-4 border-b border-border px-3 sm:px-5">
           <Link to="/" className="brand-link flex shrink-0 items-center" aria-label="Nestor Corte Pro — painel principal">
