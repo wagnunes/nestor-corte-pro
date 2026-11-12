@@ -52,12 +52,10 @@ const NAV: { to: string; label: string; icon: typeof Gauge }[] = [
 export function AppShell({ children }: { children: ReactNode }) {
   const { nestingStale, project } = useCnc();
   const { theme, toggleTheme } = useTheme();
-  const isHome=useRouterState({select:s=>s.location.pathname==="/"});
   useMachineProfileSync();
 
   return (
-    <div className={cn("app-workbench flex min-h-screen flex-col bg-background",
-      isHome&&"industry-home-shell")}>
+    <div className="app-workbench flex min-h-screen flex-col bg-background">
       <header className="app-header sticky top-0 z-40 border-b border-border bg-header text-header-foreground shadow-sm">
         <div className="flex min-h-16 items-center gap-4 border-b border-border px-3 sm:px-5">
           <Link to="/" className="brand-link flex shrink-0 items-center" aria-label="Nestor Corte Pro — painel principal">
@@ -112,7 +110,7 @@ function RibbonLink({ to, label, icon: Icon, accent = "cyan", emphasis = false }
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const active = to === "/" ? pathname === "/" : pathname.startsWith(to);
   return <Link to={to} aria-current={active ? "page" : undefined} className={cn("ribbon-action group flex min-w-[4.75rem] flex-col items-center justify-start gap-1 rounded-sm border border-transparent px-1.5 py-1 text-xs font-medium text-foreground", active && "ribbon-action-active", emphasis && !active && "font-semibold")}>
-    <span className={cn("ribbon-glyph relative grid size-11 place-items-center", `ribbon-accent-${accent}`)} aria-hidden="true">
+    <span className={cn("ribbon-glyph industry-ribbon-icon relative grid size-11 place-items-center", `ribbon-accent-${accent}`)} aria-hidden="true">
       <span className="ribbon-glyph-plate" />
       <Icon className="relative z-10 size-7" strokeWidth={2.25} />
       <span className="ribbon-glyph-marker" />
