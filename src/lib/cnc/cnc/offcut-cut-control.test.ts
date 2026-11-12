@@ -38,6 +38,34 @@ describe("CNC normal — habilitar/desabilitar recorte de sobras por material",(
     expect(offcuts(result).length).toBeGreaterThan(0);
   });
 
+  it("TAP gera um único recorte da maior sobra, sem linha horizontal interna",()=>{
+    const top:Piece={...piece("Branco TX"),id:"top",code:"TOP",width:1000,height:200};
+    const right:Piece={...piece("Branco TX"),id:"right",code:"RIGHT",width:200,height:450};
+    const sh:NestedSheet={
+      ...sheet("Branco TX"),width:1000,height:1000,
+      items:[
+        {instanceId:"top1",pieceId:"top",code:"TOP",x:0,y:800,
+          rotation:0,width:1000,height:200,copyIndex:0},
+        {instanceId:"right1",pieceId:"right",code:"RIGHT",x:800,y:350,
+          rotation:0,width:200,height:450,copyIndex:0},
+      ],
+    };
+    const base=settings();
+    const cfg={...base,sheet:{...base.sheet,width:1000,height:1000,
+      gap:10,offcutMinArea:250_000}};
+    const on=mapSheetOperations(sh,[top,right],cfg,TEST_CNC_SETTINGS);
+    const off=mapSheetOperations(sh,[top,right],{
+      ...cfg,offcutGeneration:{mode:"none"},
+    },TEST_CNC_SETTINGS);
+    expect(offcuts(on)).toHaveLength(1);
+    expect(offcuts(on)[0]!.instanceId).toBe("sobra-1:0:0");
+    expect(offcuts(on)[0]!.paths).toHaveLength(1);
+    expect(offcuts(off)).toHaveLength(0);
+    // Nenhuma operação das peças é removida/alterada pela mudança de sobras.
+    expect(on.ops.filter(op=>op.layer!==OFFCUT_LAYER))
+      .toEqual(off.ops.filter(op=>op.layer!==OFFCUT_LAYER));
+  });
+
   it("desligado remove todos os recortes 13_SOBRA, mas preserva corte externo da peça",()=>{
     const sh=sheet("Branco TX");
     const p=[piece("Branco TX")];
