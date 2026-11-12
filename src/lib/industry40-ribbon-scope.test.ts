@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 const css=readFileSync(new URL("../styles.css",import.meta.url),"utf8");
 const shell=readFileSync(new URL("../components/cnc/AppShell.tsx",import.meta.url),"utf8");
 const home=readFileSync(new URL("../routes/_authenticated/index.tsx",import.meta.url),"utf8");
-const scopedCss=css.slice(css.indexOf("Indústria 4.0 — SOMENTE os pictogramas"));
+const scopedCss=css.slice(css.indexOf("TESTE — Ícones industriais coral, pêssego e laranja"));
 
 describe("Indústria 4.0 — estilo somente dos ícones do ribbon superior",()=>{
   it("não aplica mais o tema amarelo ao dashboard nem altera a área de importação",()=>{
@@ -26,12 +26,17 @@ describe("Indústria 4.0 — estilo somente dos ícones do ribbon superior",()=>
     expect(scopedCss).toContain(".industry-ribbon-icon .ribbon-glyph-marker");
     expect(scopedCss).not.toMatch(/\.industry-(?:hero|statusbar|dashboard|modules|workspace)/);
   });
-  it("cores industriais são usadas nos ícones de qualquer rota e focos por teclado",()=>{
-    expect(scopedCss).toContain("oklch(0.956 0.193 105)");
-    expect(scopedCss).toContain("oklch(0.26 0.015 250)");
+  it("paleta coral, pêssego e grafite é usada apenas nos pictogramas, com foco acessível",()=>{
+    expect(scopedCss).toContain("#eb796e");
+    expect(scopedCss).toContain("#f8bd88");
+    expect(scopedCss).toContain("#ffe5da");
+    expect(scopedCss).toContain("#343138");
     expect(scopedCss).toContain('.ribbon-action:focus-visible .industry-ribbon-icon');
     expect(scopedCss).toContain('.ribbon-action[aria-current="page"] .industry-ribbon-icon');
     expect(scopedCss).not.toContain("industry-home-shell");
+    expect(scopedCss).not.toMatch(/\\.industry-(?:hero|dashboard|module|workspace|statusbar)/);
+    expect(scopedCss).not.toMatch(/\\.app-workbench\\s+\\.(?:ribbon-surface|app-header)\\s*\\{/);
+    expect(scopedCss).not.toContain("industry-icon-yellow");
   });
   it("preserva rotas da barra sem reativar o Nestor Produção",()=>{
     // Não remover ou redirecionar nenhuma opção do menu existente.
