@@ -92,6 +92,73 @@ describe("configuração e prévia de etiquetas", () => {
     expectNear(x + w + 15, y + h / 2);
   });
 
+  it("corrige a etiqueta JULIO_E_ANA_PAULA: Branco TX é B1 e Off White Suave é B2 no croqui e na legenda", () => {
+    const d: LabelData = {
+      ...label,client:"JULIO_E_ANA_PAULA",project:"1_BWC",module:"2264",
+      piece:"11402 - BASE_INF",code:"11402",
+      length:869,width:570,thickness:15.5,material:"BRANCO_TX_ULTRA_15MM",
+      instanceLabel:"1.AT",
+      banding:{top:true,bottom:true,left:true,right:true},
+      tapes:{
+        top:"Branco TX 0.45mm",
+        bottom:"Off White Suave 0.45mm",
+        left:"Branco TX 0.45mm",
+        right:"Branco TX 0.45mm",
+      },
+      tapeList:[
+        {name:"Branco TX 0.45mm",color:"#dc2626"},
+        {name:"Off White Suave 0.45mm",color:"#2563eb"},
+      ],
+    };
+    const svg=labelSvg(d);
+    expect(svg).toContain("B1: Branco TX 0.45mm  |  B2: Off White Suave 0.45mm");
+    expect(svg).not.toContain("B1: Off White Suave");
+    expect(svg.match(/>B1<\/text>/g)).toHaveLength(3);
+    expect(svg.match(/>B2<\/text>/g)).toHaveLength(1);
+    expect(labelsHtml([d])).toContain(svg);
+  });
+
+  it("B1/B2 acompanham o MATERIAL da fita mesmo quando a borda Off White aparece primeiro", () => {
+    const d: LabelData = {
+      ...label,
+      banding:{top:true,bottom:true,left:false,right:false},
+      tapes:{top:"Off White Suave 0,45mm",bottom:"Branco TX 0,45mm",left:null,right:null},
+      tapeList:[
+        {name:"Off White Suave 0,45mm",color:"#2563eb"},
+        {name:"Branco TX 0,45mm",color:"#dc2626"},
+      ],
+    };
+    const svg=labelSvg(d);
+    expect(svg).toContain("B2: Off White Suave 0,45mm  |  B1: Branco TX 0,45mm");
+    // O primeiro B2 é a aresta de cima; o seguinte B1 é a de baixo.
+    expect(svg.indexOf(">B2</text>")).toBeLessThan(svg.indexOf(">B1</text>"));
+    expect(svg.match(/>B1<\/text>/g)).toHaveLength(1);
+    expect(svg.match(/>B2<\/text>/g)).toHaveLength(1);
+  });
+
+  it("fitas distintas com Branco no nome não recebem códigos B1 duplicados", () => {
+    const d: LabelData = {
+      ...label,
+      banding:{top:true,bottom:true,left:true,right:false},
+      tapes:{
+        top:"Branco TX 0,45mm",bottom:"Branco Liso 0,45mm",
+        left:"Off White Suave 0,45mm",right:null,
+      },
+      tapeList:[
+        {name:"Branco TX 0,45mm",color:"#dc2626"},
+        {name:"Branco Liso 0,45mm",color:"#2563eb"},
+        {name:"Off White Suave 0,45mm",color:"#16a34a"},
+      ],
+    };
+    const svg=labelSvg(d);
+    expect(svg).toContain("B1: Branco TX 0,45mm");
+    expect(svg).toContain("B2: Branco Liso 0,45mm");
+    expect(svg).toContain("B3: Off White Suave 0,45mm");
+    expect(svg.match(/>B1<\/text>/g)).toHaveLength(1);
+    expect(svg.match(/>B2<\/text>/g)).toHaveLength(1);
+    expect(svg.match(/>B3<\/text>/g)).toHaveLength(1);
+  });
+
   it("desloca cada elemento em X/Y sem mover os demais e compartilha o SVG com a impressão", () => {
     const options = {
       company: "Oficina", logoDataUrl: "data:image/png;base64,AAAA",
