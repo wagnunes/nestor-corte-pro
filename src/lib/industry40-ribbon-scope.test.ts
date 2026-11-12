@@ -34,8 +34,8 @@ describe("Indústria 4.0 — estilo somente dos ícones do ribbon superior",()=>
     expect(scopedCss).toContain('.ribbon-action:focus-visible .industry-ribbon-icon');
     expect(scopedCss).toContain('.ribbon-action[aria-current="page"] .industry-ribbon-icon');
     expect(scopedCss).not.toContain("industry-home-shell");
-    expect(scopedCss).not.toMatch(/\\.industry-(?:hero|dashboard|module|workspace|statusbar)/);
-    expect(scopedCss).not.toMatch(/\\.app-workbench\\s+\\.(?:ribbon-surface|app-header)\\s*\\{/);
+    expect(scopedCss).not.toMatch(/\.industry-(?:hero|dashboard|module|workspace|statusbar)/);
+    expect(scopedCss).not.toMatch(/\.app-workbench\s+\.(?:ribbon-surface|app-header)\s*\{/);
     expect(scopedCss).not.toContain("industry-icon-yellow");
   });
   it("preserva rotas da barra sem reativar o Nestor Produção",()=>{
