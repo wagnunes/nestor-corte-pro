@@ -379,6 +379,44 @@ function featuresSvg(
   return out.join("\n");
 }
 
+/**
+ * B1 = fita branca base (quando declarada); B2+ = outras fitas distintas.
+ * "Off White" é um acabamento diferente de "Branco TX", não a mesma B1.
+ * O código é calculado por identidade da fita, nunca simplesmente pela
+ * presença de "White" no nome, e é compartilhado pelo croqui e pela legenda.
+ * Sem fita branca base, conserva a convenção anterior: primeira fita de
+ * acabamento colorido = B2. Nunca atribui a mesma sigla a fitas distintas.
+ */
+function labelTapeCodes(d: LabelData): Map<string, string> {
+  const ordered: string[] = [];
+  const seen = new Set<string>();
+  const add = (name: string | null | undefined) => {
+    if (!name?.trim()) return;
+    const key = tapeKey(name);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    ordered.push(name);
+  };
+  for (const tape of d.tapeList ?? []) add(tape.name);
+  for (const edge of ["top", "bottom", "left", "right"] as const) {
+    if (d.banding[edge]) add(d.tapes?.[edge]);
+  }
+
+  const isBaseWhite = (name: string) => {
+    const plain = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return /\b(branc[oa]|white)\b/i.test(plain) && !/\boff[\s_-]*white\b/i.test(plain);
+  };
+  const baseWhite = ordered.find(isBaseWhite);
+  const codes = new Map<string, string>();
+  if (baseWhite) codes.set(tapeKey(baseWhite), "B1");
+  let next = 2;
+  for (const name of ordered) {
+    const key = tapeKey(name);
+    if (!codes.has(key)) codes.set(key, `B${next++}`);
+  }
+  return codes;
+}
+
 function sketchSvg(d: LabelData, box: { x: number; y: number; w: number; h: number }): string {
   const pw = d.length ?? 0;
   const ph = d.width ?? 0;
@@ -419,8 +457,9 @@ function sketchSvg(d: LabelData, box: { x: number; y: number; w: number; h: numb
 ${arrowHeads}
 </g>`;
   })();
+  const tapeCodes = labelTapeCodes(d);
   const tapeCode = (name: string | null | undefined) =>
-    name && /\b(branc[oa]|white)\b/i.test(name.normalize("NFD").replace(/[\u0300-\u036f]/g, "")) ? "B1" : "B2";
+    name ? tapeCodes.get(tapeKey(name)) ?? "B2" : "B2";
   const col = (k: "top" | "bottom" | "left" | "right") => d.tapeColors?.[k] ?? EDGE_COLOR;
   const mark = (edge: "top" | "bottom" | "left" | "right", tx: number, ty: number, rotate = false) => {
     const code = tapeCode(d.tapes?.[edge]);
@@ -658,10 +697,9 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
     h: Math.max(0, innerH - sketchTop - (barcodeVisible ? 115 : 40)),
   };
 
-  // Legenda de fitas no canto inferior esquerdo: lista todas as fitas distintas
-  // com sua classificação B1 (branca) / B2 (colorida).
-  const tapeCodeOf = (name: string | null | undefined) =>
-    name && /\b(branc[oa]|white)\b/i.test(name.normalize("NFD").replace(/[\u0300-\u036f]/g, "")) ? "B1" : "B2";
+  // A legenda utiliza exatamente os mesmos códigos do croqui.
+  // Ex.: B1 = Branco TX 0,45 mm; B2 = Off White Suave 0,45 mm.
+  const tapeCodes = labelTapeCodes(d);
   const seenName = new Set<string>();
   const legendParts: string[] = [];
   for (const t of d.tapeList ?? []) {
@@ -669,7 +707,7 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
     const key = tapeKey(t.name);
     if (seenName.has(key)) continue;
     seenName.add(key);
-    legendParts.push(`${tapeCodeOf(t.name)}: ${t.name}`);
+    legendParts.push(`${tapeCodes.get(key) ?? "B2"}: ${t.name}`);
   }
   const legend = legendParts.length ? legendParts.join("  |  ") : "";
 
