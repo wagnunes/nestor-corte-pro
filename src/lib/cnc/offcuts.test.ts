@@ -33,9 +33,10 @@ describe("sobras", () => {
     expect(r.sheets[0]!.offcutId).toBeUndefined();
   });
 
-  it("recupera mais área em retângulos disjuntos quando o maior isolado não é ótimo", () => {
-    // Layout geométrico fixo: a seleção antiga recuperava 822.728 mm²
-    // em dois retângulos; sementes alternativas permitem três sobras úteis.
+  it("mantém a sobra principal maior mesmo quando alternativas fragmentadas somam mais área", () => {
+    // Layout geométrico fixo: regressão para priorização lexicográfica.
+    // A maior sobra individual nunca deve ser sacrificada só para aumentar
+    // a soma de áreas recuperadas em retângulos menores.
     const items = [
       { x: 500, y: 200, width: 600, height: 100 },
       { x: 1300, y: 550, width: 350, height: 250 },
@@ -49,10 +50,9 @@ describe("sobras", () => {
     } as unknown as ReturnType<typeof runNesting>["sheets"][number];
     const spec = { ...settings.sheet, gap: 12 };
     const results = detectOffcuts([sheet], spec);
-    const recovered = results.reduce((sum, r) => sum + r.width * r.height, 0);
-    expect(recovered).toBeGreaterThan(1_000_000);
-    expect(recovered).toBeGreaterThan(822_728);
-    expect(results.length).toBeGreaterThanOrEqual(3);
+    expect(results.length).toBeGreaterThan(0);
+    const mainArea = results[0]!.width * results[0]!.height;
+    expect(results.every(r => r.width * r.height <= mainArea)).toBe(true);
     expect(detectOffcuts([sheet], spec)).toEqual(results);
 
     // As sobras não invadem peças (incluindo 2 × GAP) nem se sobrepõem.
@@ -77,6 +77,59 @@ describe("sobras", () => {
       for (let j = i + 1; j < results.length; j++) {
         expect(intersects(r, results[j]!)).toBe(false);
       }
+    }
+  });
+
+  it("prioriza a maior sobra única em região inferior contínua, sem corte horizontal de divisão", () => {
+    // Layout equivalente à captura: fileira de peças na borda superior e
+    // coluna de peças à direita. O retângulo livre à esquerda mede 780×780.
+    // A estratégia antiga preferia uma faixa inteira 1000×330 mais uma
+    // sobra menor 780×450, pois somavam mais área (681.000 > 608.400 mm²).
+    // A nova estratégia preserva 780×780 como uma ÚNICA sobra.
+    const sheet = {
+      index: 1, material: "BRANCO TX", thickness: 15, width: 1000, height: 1000,
+      items: [
+        { x: 0, y: 800, width: 1000, height: 200 },
+        { x: 800, y: 350, width: 200, height: 450 },
+      ],
+      usedArea: 290_000, usableArea: 1_000_000, utilization: 29,
+    } as unknown as ReturnType<typeof runNesting>["sheets"][number];
+    const spec = { ...settings.sheet, gap: 10, offcutMinArea: 250_000 };
+    const result = detectOffcuts([sheet], spec);
+    expect(result).toMatchObject([{
+      key: "1:0:0", sheetIndex: 1, material: "BRANCO TX", thickness: 15,
+      x: 0, y: 0, width: 780, height: 780,
+    }]);
+    expect(result).toHaveLength(1);
+    // Não gerar uma segunda sobra com corte atravessando a área principal.
+    expect(result.filter(r => r.y === 330 || r.height === 330)).toHaveLength(0);
+    expect(detectOffcuts([sheet], spec)).toEqual(result);
+  });
+
+  it("sobra maior não invade peças, respeita a folga dupla e conserva outras sobras disjuntas", () => {
+    const sheet = {
+      index: 3, material: "MDF", thickness: 18, width: 1800, height: 1200,
+      items: [{ x: 700, y: 450, width: 300, height: 300 }],
+      usedArea: 90_000, usableArea: 2_160_000, utilization: 4,
+    } as unknown as ReturnType<typeof runNesting>["sheets"][number];
+    const spec = { ...settings.sheet, gap: 12 };
+    const result = detectOffcuts([sheet], spec);
+    expect(result.length).toBeGreaterThanOrEqual(2);
+    const maxArea = Math.max(...result.map(r=>r.width*r.height));
+    expect(result[0]!.width*result[0]!.height).toBe(maxArea);
+    const excluded = { x: 700-24, y: 450-24, width: 300+48, height: 300+48 };
+    const overlaps = (a: {x:number;y:number;width:number;height:number},
+      b:{x:number;y:number;width:number;height:number}) =>
+      a.x < b.x+b.width && a.x+a.width > b.x &&
+      a.y < b.y+b.height && a.y+a.height > b.y;
+    for (let i=0;i<result.length;i++) {
+      const r=result[i]!;
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.y).toBeGreaterThanOrEqual(0);
+      expect(r.x+r.width).toBeLessThanOrEqual(sheet.width);
+      expect(r.y+r.height).toBeLessThanOrEqual(sheet.height);
+      expect(overlaps(r,excluded)).toBe(false);
+      for (let j=i+1;j<result.length;j++)expect(overlaps(r,result[j]!)).toBe(false);
     }
   });
 
