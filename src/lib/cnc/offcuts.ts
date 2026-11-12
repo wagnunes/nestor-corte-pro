@@ -94,11 +94,17 @@ function freeRects(sheet: NestedSheet, spec: SheetSpec): R[] {
 }
 
 /**
- * Planos concorrentes de recuperação: o algoritmo anterior escolhia só o maior
- * retângulo disponível e descartava todas as alternativas que o cruzavam.
- * Avaliamos também sementes alternativas e dividimos o espaço residual após
- * cada escolha. A seleção só substitui o plano anterior se recuperar MAIS área.
- * Isso protege projetos existentes de regressões e mantém o custo limitado.
+ * Prioridade de recuperação de material:
+ * 1. A MAIOR sobra retangular livre possível permanece inteira.
+ * 2. Somente depois, aproveitar sobras menores que não reduzam essa primeira.
+ *
+ * Antes, um plano com várias sobras menores podia vencer pela soma das áreas,
+ * dividindo ao meio uma região que deveria permanecer em uma única sobra
+ * (ex.: faixa inferior inteira + metade superior à esquerda).
+ *
+ * Ambas as estratégias secundárias são obrigadas a preservar o retângulo
+ * máximo. Comparar a área total só DEPOIS de fixar a sobra principal impede
+ * que o algoritmo troque a maior sobra por várias menores.
  */
 function chooseOffcutRects(free: R[], minArea: number): R[] {
   const area = (r: R) => r.width * r.height;
@@ -108,32 +114,34 @@ function chooseOffcutRects(free: R[], minArea: number): R[] {
     .sort((a, b) => area(b) - area(a) || b.width - a.width || a.y - b.y || a.x - b.x);
 
   const original = candidates(free);
-  // Referência: comportamento da versão anterior, preservado como fallback.
-  const baseline: R[] = [];
-  for (const candidate of [...original].sort((a, b) => area(b) - area(a))) {
+  const largest = original[0];
+  if (!largest) return [];
+
+  // Alternativa conservadora: retângulos maximais já encontrados,
+  // sempre começando pela maior sobra da chapa.
+  const baseline: R[] = [largest];
+  for (const candidate of original.slice(1)) {
     if (!baseline.some((chosen) => inter(chosen, candidate))) baseline.push(candidate);
   }
 
-  let best = baseline;
-  let bestArea = baseline.reduce((sum, r) => sum + area(r), 0);
-  // Limites determinísticos evitam travar a interface em chapas muito densas.
-  if (free.length > 80) return best;
-  for (const seed of original.slice(0, 12)) {
-    const chosen: R[] = [seed];
-    let remaining = subtractRect(free, seed);
-    while (chosen.length < 20) {
-      const next = candidates(remaining)[0];
-      if (!next) break;
-      chosen.push(next);
-      remaining = subtractRect(remaining, next);
-    }
-    const recovered = chosen.reduce((sum, r) => sum + area(r), 0);
-    if (recovered > bestArea + 1e-6) {
-      best = chosen;
-      bestArea = recovered;
-    }
+  // Acima de 80 regiões livres, usar o plano conservador para evitar
+  // custo elevado em chapas densas (mantendo sempre a maior sobra).
+  if (free.length > 80) return baseline;
+
+  // Alternativa com aproveitamento residual: congelar a MAIOR sobra e
+  // subdividir apenas o espaço que efetivamente sobrou depois dela.
+  const recovered: R[] = [largest];
+  let remaining = subtractRect(free, largest);
+  while (recovered.length < 20) {
+    const next = candidates(remaining)[0];
+    if (!next) break;
+    recovered.push(next);
+    remaining = subtractRect(remaining, next);
   }
-  return best;
+
+  const baseArea = baseline.reduce((sum, r) => sum + area(r), 0);
+  const recoveredArea = recovered.reduce((sum, r) => sum + area(r), 0);
+  return recoveredArea > baseArea + 1e-6 ? recovered : baseline;
 }
 
 /**
