@@ -2,8 +2,29 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Json } from "@/integrations/supabase/types";
+import { OPERATOR_PLAN_CODE } from "./operator-plan";
 
 const idSchema = z.object({ id: z.string().uuid() });
+
+/** Guard de mutações em servidor. O Plano Operador é de consulta/impressão;
+ * salvar, criar ou excluir projetos requer plano com permissão de edição.
+ * A proteção de dados contra chamadas diretas deve continuar na RLS.
+ */
+async function ensureProjectWriteAllowed(supabase: any) {
+  const {data:platformAdmin,error:adminError}=await supabase.rpc("is_platform_admin");
+  if(adminError)throw new Error("Não foi possível conferir permissões de projeto.");
+  if(platformAdmin)return;
+  const {data:orgId,error:orgError}=await supabase.rpc("user_org_id");
+  if(orgError||!orgId)throw new Error("Empresa não identificada.");
+  const {data:subscription,error:subError}=await supabase.from("subscriptions")
+    .select("plan:plans(code)").eq("organization_id",orgId).maybeSingle();
+  if(subError)throw new Error("Não foi possível conferir o plano da empresa.");
+  const plan=(subscription as {plan?:{code?:string}|{code?:string}[]} | null)?.plan;
+  const code=Array.isArray(plan)?plan[0]?.code:plan?.code;
+  if(code===OPERATOR_PLAN_CODE)
+    throw new Error("Plano Operador: não é permitido criar, salvar ou excluir projetos.");
+}
+
 
 export const listProjects = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -56,6 +77,7 @@ export const saveProject = createServerFn({ method: "POST" })
   .inputValidator((d) => saveSchema.parse(d))
   .handler(async ({ data, context }) => {
     const sb = context.supabase;
+    await ensureProjectWriteAllowed(sb);
     const userId = context.userId;
     const row = {
       user_id: userId,
@@ -108,6 +130,7 @@ export const deleteProject = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => idSchema.parse(d))
   .handler(async ({ data, context }) => {
+    await ensureProjectWriteAllowed(context.supabase);
     const { error } = await context.supabase.from("projects").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
