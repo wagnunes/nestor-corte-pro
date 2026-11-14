@@ -25,6 +25,9 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCnc } from "@/lib/cnc/store";
+import { useAccount } from "@/lib/use-account";
+import { moduleForPath } from "@/lib/modules";
+import { OPERATOR_PLAN_CODE } from "@/lib/operator-plan";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -52,6 +55,14 @@ const NAV: { to: string; label: string; icon: typeof Gauge }[] = [
 export function AppShell({ children }: { children: ReactNode }) {
   const { nestingStale, project } = useCnc();
   const { theme, toggleTheme } = useTheme();
+  const account=useAccount();
+  const operator=account.data?.subscription?.plan?.code===OPERATOR_PLAN_CODE&&!account.data?.isPlatformAdmin;
+  const canOpen=(path:string)=>{
+    if(!account.data)return path==="/";
+    if(account.data.isPlatformAdmin)return true;
+    const mod=moduleForPath(path);
+    return !mod||account.data.modules[mod.key]!==false;
+  };
   useMachineProfileSync();
 
   return (
@@ -70,11 +81,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span className="tech-label ml-auto hidden shrink-0 lg:block">{project.client} · V{project.version} · 1:1 MM</span>
         </div>
         <div className="ribbon-surface flex min-h-28 items-stretch gap-2 overflow-x-auto px-3 py-2 xl:justify-between">
+          {account.data&&(operator ? (
+            <RibbonGroup label="Operador">
+              <RibbonLink to="/" label="Início" icon={Home} accent="cyan"/>
+              {canOpen("/plano-corte")&&<RibbonLink to="/plano-corte" label="Plano de corte" icon={MapIcon} accent="green"/>}
+              {canOpen("/etiquetas")&&<RibbonLink to="/etiquetas" label="Etiquetas" icon={Tags} accent="cyan"/>}
+              {canOpen("/producao")&&<RibbonLink to="/producao" label="Bipar sobras" icon={ScanBarcode} accent="green"/>}
+            </RibbonGroup>
+          ) : (
+            <>
           <RibbonGroup label="Indício"><RibbonLink to="/" label="Indício" icon={Home} accent="green" /></RibbonGroup>
           <RibbonGroup label="Preparação"><RibbonLink to="/pecas" label="Peças" icon={Puzzle} accent="cyan" /><RibbonLink to="/operacoes" label="Operações" icon={Wrench} accent="red" /><RibbonLink to="/ambiente-3d" label="Ambiente 3D" icon={Box} accent="cyan" /></RibbonGroup>
           <RibbonGroup label="Produção"><RibbonLink to="/nesting" label="Gerar nesting" icon={Grid3x3} accent="green" emphasis /><RibbonLink to="/chapas" label="Chapas" icon={Boxes} accent="cyan" /><RibbonLink to="/estoque" label="Estoque" icon={Package} accent="cyan" /><RibbonLink to="/producao" label="Bipar sobra" icon={ScanBarcode} accent="green" /><RibbonLink to="/nestor-producao" label="Nestor Produção" icon={Factory} accent="cyan" /><RibbonLink to="/texturas" label="Texturas" icon={Palette} accent="cyan" /><RibbonLink to="/plano-corte" label="Plano" icon={MapIcon} accent="green" /></RibbonGroup>
           <RibbonGroup label="Saída"><RibbonLink to="/dxf" label="DXF" icon={FileCode2} accent="green" /><RibbonLink to="/cnc" label="CNC .TAP" icon={Cpu} accent="green" /><RibbonLink to="/etiquetas" label="Etiquetas" icon={Tags} accent="cyan" /><RibbonLink to="/relatorios" label="Relatórios" icon={BarChart3} accent="cyan" /><RibbonLink to="/orcamento" label="Orçamento" icon={Calculator} accent="green" /></RibbonGroup>
           <RibbonGroup label="Sistema"><RibbonLink to="/maquinas" label="Máquinas" icon={Gauge} accent="cyan" /><RibbonLink to="/configuracoes" label="Configurações" icon={Cog} accent="green" /></RibbonGroup>
+            </>
+          ))}
           <div className="flex shrink-0 items-center gap-1.5 self-start pt-1 text-xs">
             {nestingStale && <span className="flex items-center gap-1 rounded border border-warning/40 bg-warning/10 px-2 py-1 font-medium text-warning"><AlertTriangle className="size-3.5" /> DESATUALIZADO</span>}
             <CloudProjects />
@@ -85,7 +107,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <nav className="flex gap-1 overflow-x-auto border-b border-border bg-sidebar px-2 py-1.5 lg:hidden">
-          {NAV.map(({ to, label }) => (
+          {NAV.filter(link=>canOpen(link.to)).filter(link=>!operator||["/","/plano-corte","/etiquetas","/producao"].includes(link.to)).map(({ to, label }) => (
             <Link
               key={to}
               to={to}
