@@ -2,6 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Download, Printer, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { useAccount } from "@/lib/use-account";
+import { OPERATOR_PLAN_CODE } from "@/lib/operator-plan";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
@@ -33,6 +35,8 @@ export const Route = createFileRoute("/_authenticated/plano-corte")({
 
 function PlanoCortePage() {
   const { project, pieces, nesting, nestingStale } = useCnc();
+  const account = useAccount();
+  const isOperator = account.data?.subscription?.plan?.code === OPERATOR_PLAN_CODE && !account.data?.isPlatformAdmin;
   const [current, setCurrent] = useState(0);
   const [showOps, setShowOps] = useState(true);
   const [showBanding, setShowBanding] = useState(true);
@@ -107,9 +111,9 @@ function PlanoCortePage() {
             <label className="flex items-center gap-2 py-2 text-sm"><input type="checkbox" checked={showBanding} onChange={(e) => setShowBanding(e.target.checked)} /> Fitas de borda</label>
           </section>
           <section className="space-y-2"><h2 className="tech-label mb-3">Exportar</h2>
-            <Button asChild variant="outline" className="w-full"><Link to="/marcacao-caneta">Gerar marcação com caneta</Link></Button>
+            {!isOperator && <Button asChild variant="outline" className="w-full"><Link to="/marcacao-caneta">Gerar marcação com caneta</Link></Button>}
             <Button className="w-full" onClick={openPdf} disabled={nestingStale}><Printer className="size-4" /> Baixar / visualizar PDF</Button>
-            <Button variant="outline" className="w-full" disabled={nestingStale} onClick={() => downloadBlob(svg, `${sheetFileBase(sheet)}.svg`, "image/svg+xml;charset=utf-8")}><Download className="size-4" /> SVG desta chapa</Button>
+            {!isOperator && <Button variant="outline" className="w-full" disabled={nestingStale} onClick={() => downloadBlob(svg, `${sheetFileBase(sheet)}.svg`, "image/svg+xml;charset=utf-8")}><Download className="size-4" /> SVG desta chapa</Button>}
           </section>
         </aside>
       </div>
