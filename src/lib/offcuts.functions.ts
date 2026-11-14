@@ -20,6 +20,24 @@ interface OffcutRow {
   reserved_at: string | null;
 }
 
+/** Bloqueia alterações gerenciais de estoque por empresas com Plano Operador.
+ * A autorização é validada em servidor com a identidade autenticada.
+ */
+async function requireOffcutManagementPermission(supabase: any) {
+  const { data: isAdmin, error: adminError } = await supabase.rpc("is_platform_admin");
+  if (adminError) throw new Error("Falha ao verificar permissões de estoque.");
+  if (isAdmin) return;
+  const { data: orgId, error: orgError } = await supabase.rpc("user_org_id");
+  if (orgError || !orgId) throw new Error("Empresa não identificada.");
+  const { data: subscription, error: subscriptionError } = await supabase
+    .from("subscriptions").select("plan:plans(code)")
+    .eq("organization_id", orgId).maybeSingle();
+  if (subscriptionError) throw new Error("Falha ao verificar o plano da empresa.");
+  const plan = (subscription as { plan?: { code?: string } | { code?: string }[] } | null)?.plan;
+  const code = Array.isArray(plan) ? plan[0]?.code : plan?.code;
+  if (code === "operador") throw new Error("Plano Operador: gestão do estoque não autorizada.");
+}
+
 export const listOffcuts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ projectId: z.string().uuid().nullable() }).parse(d))
@@ -75,6 +93,7 @@ export const createOffcuts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ items: z.array(offcutInput).min(1).max(200) }).parse(d))
   .handler(async ({ data, context }) => {
+    await requireOffcutManagementPermission(context.supabase);
     const rows = data.items.map((i) => ({
       user_id: context.userId,
       material: i.material,
@@ -94,6 +113,7 @@ export const deleteOffcut = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    await requireOffcutManagementPermission(context.supabase);
     // Não apagar uma sobra já consumida ou reservada: preserva o histórico
     // de estoque e impede apagar fisicamente uma reserva ativa por engano.
     const { data: deleted, error } = await (context.supabase as any).from("offcuts")
@@ -112,6 +132,7 @@ export const reserveProjectOffcuts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ projectId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    await requireOffcutManagementPermission(context.supabase);
     const result = await (context.supabase as any).rpc("reserve_project_offcuts", { p_project_id: data.projectId });
     if (result.error) {
       // O saveProject roda em outra transação. Se a reserva falhar (por exemplo,
@@ -168,6 +189,7 @@ export const releaseOffcutReservation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    await requireOffcutManagementPermission(context.supabase);
     const { data: released, error } = await (context.supabase as any).rpc("release_reserved_offcut", { p_offcut_id: data.id });
     if (error) throw new Error(error.message);
     return { released: !!released };
