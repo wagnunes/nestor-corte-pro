@@ -1,4 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useAccount } from "@/lib/use-account";
+import { OPERATOR_PLAN_CODE } from "@/lib/operator-plan";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -25,6 +27,8 @@ type Outcome = {
  */
 function ProducaoPage() {
   const consume = useServerFn(consumeOffcutByScan);
+  const account = useAccount();
+  const isOperator = account.data?.subscription?.plan?.code === OPERATOR_PLAN_CODE && !account.data?.isPlatformAdmin;
   const qc = useQueryClient();
   const [barcode, setBarcode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -64,7 +68,7 @@ function ProducaoPage() {
     <div className="offcut-scanner-page space-y-4">
       <PageHeader title="Produção · Baixa de sobras"
         description="Bipe a etiqueta com ID único para dar baixa automaticamente na sobra já reservada pelo nesting salvo."
-        actions={<Button asChild size="sm" variant="outline"><Link to="/estoque">Consultar estoque</Link></Button>} />
+        actions={!isOperator ? <Button asChild size="sm" variant="outline"><Link to="/estoque">Consultar estoque</Link></Button> : undefined} />
       <section className="panel mx-auto max-w-2xl space-y-4 p-5">
         <div className="flex items-center gap-2">
           <ScanBarcode className="size-6 text-primary" />
@@ -102,7 +106,7 @@ function ProducaoPage() {
         )}
         <p className="text-xs text-muted-foreground">
           A leitura com Enter realiza a baixa sem confirmação adicional. Etiquetas antigas apenas com medidas
-          não dão baixa: reimprima a etiqueta com ID único na tela Estoque. O projeto precisa estar
+          não dão baixa: {isOperator ? "solicite ao responsável uma etiqueta com ID único." : "reimprima a etiqueta com ID único na tela Estoque."} O projeto precisa estar
           salvo com a sobra reservada antes de iniciar o corte.
         </p>
       </section>
