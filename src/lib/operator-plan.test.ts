@@ -45,6 +45,11 @@ describe("Plano Operador — funções básicas da plataforma",()=>{
     expect(permissions.cnc_export).toBe(false);
     expect(permissions.operations).toBe(false);
     expect(effectiveModules({}, {cnc_export:true}, "operador").cnc_export).toBe(false);
+    const tampered = effectiveModules({...OPERATOR_PLAN_FEATURES, nesting:true, machines:true, company:true}, {nesting:true, machines:true, company:true}, "operador");
+    expect(tampered.nesting).toBe(false);
+    expect(tampered.machines).toBe(false);
+    expect(tampered.company).toBe(false);
+    expect(tampered.cut_plan).toBe(true);
   });
   it("mantém a compatibilidade dos planos anteriores com módulos novos",()=>{
     const original=effectiveModules({nesting:true,cnc_export:false},{});
