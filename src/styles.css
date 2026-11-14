@@ -1548,99 +1548,81 @@
 }
 
 /*
- * TESTE — Flat Industrial Coral: pictogramas originais inspirados na linguagem
- * gráfica da referência (coral, pêssego, creme e contorno grafite).
- * ESCOPO ESTRITO: somente ícones do ribbon superior; preserva cabeçalho,
- * menus, dashboard, botões, rotas, páginas, tamanhos e comportamento.
- * Não incorpora nem reproduz a imagem de referência.
+ * TESTE — Industry 4.0 Blue: contornos azul-escuro/grafite e placas
+ * azul-claro com detalhes azul intenso, inspirados na referência visual.
+ * ESCOPO: somente pictogramas da barra superior; não altera o ribbon,
+ * nomes, dimensão dos ícones, dashboard nem as páginas operacionais.
  */
 .app-workbench .industry-ribbon-icon {
-  --ribbon-art-ink: #302a29;
-  --ribbon-art-coral: #ed786d;
-  --ribbon-art-peach: #ffbf82;
-  --ribbon-art-blush: #fff0e9;
-  --ribbon-art-soft-coral: #ffc3ba;
+  --ribbon-art-ink: #142d45;
+  --ribbon-art-dark-blue: #16558c;
+  --ribbon-art-blue: #2187da;
+  --ribbon-art-sky: #45aeed;
+  --ribbon-art-ice: #e7f5ff;
+  --ribbon-art-light: #cdeaff;
   color: var(--ribbon-art-ink);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  isolation: isolate;
-  transition: transform 150ms ease;
+  border: 1px solid #3d8dbe;
+  border-radius: 0.4rem;
+  background: var(--ribbon-art-ice);
+  box-shadow: inset 0 1px 0 #fff, 0 1px 0 #0b304533;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
 }
 .app-workbench .industry-ribbon-icon .ribbon-glyph-plate {
-  inset: 4px 5px 5px;
-  border: 1.75px solid var(--ribbon-art-ink);
-  border-radius: 49% 44% 47% 42%;
+  inset: 5px;
+  border: 1px solid #8cc7ef;
+  border-radius: 0.3rem;
   clip-path: none;
-  background: var(--ribbon-art-blush);
+  background: linear-gradient(140deg, var(--ribbon-art-ice) 0%, var(--ribbon-art-light) 100%);
   box-shadow: none;
-  transform: rotate(-7deg);
-  transition: background-color 150ms ease, transform 150ms ease;
 }
 .app-workbench .industry-ribbon-icon.ribbon-accent-cyan .ribbon-glyph-plate {
-  background: var(--ribbon-art-blush);
+  background: linear-gradient(140deg, #ebf8ff 0%, #c8eaff 100%);
 }
 .app-workbench .industry-ribbon-icon.ribbon-accent-green .ribbon-glyph-plate {
-  background: var(--ribbon-art-peach);
-  border-radius: 43% 50% 42% 47%;
-  transform: rotate(7deg);
+  background: linear-gradient(140deg, #dff2ff 0%, #a9ddfc 100%);
 }
 .app-workbench .industry-ribbon-icon.ribbon-accent-red .ribbon-glyph-plate {
-  background: var(--ribbon-art-soft-coral);
-  border-radius: 47% 41% 50% 43%;
-  transform: rotate(-5deg);
+  background: linear-gradient(140deg, #d9efff 0%, #9fcff8 100%);
 }
 .app-workbench .industry-ribbon-icon > svg {
   color: var(--ribbon-art-ink);
   stroke: currentColor;
-  stroke-width: 1.9px;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  fill: none;
-  filter: none;
+  stroke-width: 2px;
+  filter: drop-shadow(0 0.5px 0 #fff);
 }
 .app-workbench .industry-ribbon-icon .ribbon-glyph-marker,
 .app-workbench .industry-ribbon-icon.ribbon-accent-green .ribbon-glyph-marker,
 .app-workbench .industry-ribbon-icon.ribbon-accent-red .ribbon-glyph-marker {
-  width: 11px;
-  height: 11px;
-  right: 1px;
-  bottom: 1px;
-  border: 1.5px solid var(--ribbon-art-ink);
-  border-radius: 50%;
-  background: var(--ribbon-art-coral);
+  width: 10px;
+  height: 10px;
+  right: 0;
+  bottom: 0;
+  border: 1px solid var(--ribbon-art-ink);
+  border-radius: 3px;
+  background: var(--ribbon-art-blue);
   clip-path: none;
-  transform: none;
-  box-shadow: none;
+  transform: rotate(-8deg);
 }
 .app-workbench .industry-ribbon-icon.ribbon-accent-green .ribbon-glyph-marker {
-  background: var(--ribbon-art-coral);
+  background: var(--ribbon-art-sky);
 }
 .app-workbench .industry-ribbon-icon.ribbon-accent-red .ribbon-glyph-marker {
-  background: var(--ribbon-art-peach);
+  border-radius: 50%;
+  background: var(--ribbon-art-dark-blue);
+  transform: none;
 }
 .app-workbench .ribbon-action:hover .industry-ribbon-icon,
 .app-workbench .ribbon-action:focus-visible .industry-ribbon-icon,
 .app-workbench .ribbon-action[aria-current="page"] .industry-ribbon-icon {
-  transform: translateY(-1px);
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
+  border-color: var(--ribbon-art-dark-blue);
+  background: #d6efff;
+  box-shadow: 0 0 0 2px #45aeed4d, inset 0 1px 0 #fff;
 }
 .app-workbench .ribbon-action:hover .industry-ribbon-icon .ribbon-glyph-plate,
 .app-workbench .ribbon-action:focus-visible .industry-ribbon-icon .ribbon-glyph-plate {
-  border-color: var(--ribbon-art-ink);
-  background: #ffd8b8;
-}
-.app-workbench .ribbon-action[aria-current="page"] .industry-ribbon-icon .ribbon-glyph-plate {
-  outline: 2px solid var(--ribbon-art-coral);
-  outline-offset: 1px;
+  border-color: var(--ribbon-art-blue);
+  background: linear-gradient(140deg, #dbf3ff 0%, #9fd7fc 100%);
 }
 @media (prefers-reduced-motion: reduce) {
-  .app-workbench .industry-ribbon-icon,
-  .app-workbench .industry-ribbon-icon .ribbon-glyph-plate { transition: none; }
-  .app-workbench .ribbon-action:hover .industry-ribbon-icon,
-  .app-workbench .ribbon-action:focus-visible .industry-ribbon-icon,
-  .app-workbench .ribbon-action[aria-current="page"] .industry-ribbon-icon { transform: none; }
+  .app-workbench .industry-ribbon-icon { transition: none; }
 }
