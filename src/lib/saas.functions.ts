@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import {OPERATOR_PLAN_DEFAULTS,OPERATOR_PLAN_CODE} from "./operator-plan";
 
 export type OrgRole = "admin" | "user" | "viewer";
 export type SubStatus = "TRIAL" | "ACTIVE" | "PAST_DUE" | "CANCELED" | "EXPIRED" | "SUSPENDED";
@@ -36,7 +37,7 @@ export const getMyAccount = createServerFn({ method: "GET" })
       supabase.rpc("org_limit", { _org: orgId, _key: "max_machines" }),
     ]);
     const { effectiveModules } = await import("@/lib/modules");
-    const plan = (sub.data as { plan?: { features?: unknown } } | null)?.plan;
+    const plan = (sub.data as { plan?: { features?: unknown; code?: string } } | null)?.plan;
     return {
       userId,
       email: (context.claims as { email?: string }).email ?? null,
@@ -50,7 +51,7 @@ export const getMyAccount = createServerFn({ method: "GET" })
       memberCount: members.count ?? 0,
       machineCount: machines.count ?? 0,
       machineLimit: (machineLimit.data as number | null) ?? null,
-      modules: effectiveModules(plan?.features, (org.data as { features?: unknown } | null)?.features),
+      modules: effectiveModules(plan?.features, (org.data as { features?: unknown } | null)?.features, plan?.code),
     };
   });
 
@@ -258,6 +259,35 @@ export const platformUpdateOrg = createServerFn({ method: "POST" })
     }
     await audit(context.userId, data.organizationId, "platform.org_updated", data);
     return { ok: true };
+  });
+
+/** Criação idempotente do Plano Operador — superadmin apenas.
+ * Não altera a assinatura de nenhuma empresa, nem valores existentes.
+ */
+export const platformCreateOperatorPlan = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await requirePlatformAdmin(context);
+    const a = await admin();
+    const { data: existing, error: readError } = await a.from("plans")
+      .select("id").eq("code", OPERATOR_PLAN_CODE).maybeSingle();
+    if (readError) throw new Error(readError.message);
+    if (existing) return { id: existing.id, created: false };
+    const { data: created, error } = await a.from("plans")
+      .insert({ ...OPERATOR_PLAN_DEFAULTS, limits: {}, features: OPERATOR_PLAN_DEFAULTS.features })
+      .select("id").single();
+    if (error || !created) {
+      // Corrida de administradores: código UNIQUE garante plano único.
+      if (error?.code === "23505") {
+        const { data: concurrent } = await a.from("plans")
+          .select("id").eq("code", OPERATOR_PLAN_CODE).maybeSingle();
+        if (concurrent) return { id: concurrent.id, created: false };
+      }
+      throw new Error(error?.message ?? "Não foi possível criar o Plano Operador.");
+    }
+    await audit(context.userId, null, "platform.operator_plan_created",
+      { id: created.id, code: OPERATOR_PLAN_CODE });
+    return { id: created.id, created: true };
   });
 
 export const platformUpdatePlan = createServerFn({ method: "POST" })

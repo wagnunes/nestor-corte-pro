@@ -5,6 +5,8 @@ import { Check, ChevronDown, ChevronUp, Download, ImagePlus, Printer, RotateCcw,
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
+import { useAccount } from "@/lib/use-account";
+import { OPERATOR_PLAN_CODE } from "@/lib/operator-plan";
 import { buildLabels, orderLabelsByCutLayout, labelSvg, labelsHtml, DEFAULT_LABEL_SIZE, DEFAULT_LABEL_SIZES, normalizeLabelSizes, LABEL_ELEMENTS, LABEL_FIELDS, type LabelElement, type LabelField, type LabelSizesConfig } from "@/lib/cnc/labels";
 import { downloadBlob } from "@/lib/cnc/exporters";
 
@@ -107,6 +109,8 @@ function loadProfiles(): LabelProfile[] {
 
 function EtiquetasPage() {
   const { project, pieces, nesting } = useCnc();
+  const account=useAccount();
+  const isOperator=account.data?.subscription?.plan?.code===OPERATOR_PLAN_CODE&&!account.data?.isPlatformAdmin;
   const [showSketch, setShowSketch] = useState(true);
   const [company, setCompany] = useState("");
   const [filter, setFilter] = useState("");
@@ -226,7 +230,9 @@ function EtiquetasPage() {
     );
   }, [labels, nesting, printOrder, filter, selectedMaterial]);
 
-  const options = {
+  const options = isOperator
+    ? {...DEFAULT_CONFIG, sizes:normalizeLabelSizes(DEFAULT_CONFIG.sizes)}
+    : {
     showSketch,
     company: company.trim(),
     widthMm: Math.max(20, widthMm || 0),
@@ -319,7 +325,7 @@ function EtiquetasPage() {
           <Tags className="size-4 text-muted-foreground" />
           <span className="num">{filtered.length}</span> etiquetas
         </span>
-        <label className="flex items-center gap-2">
+        {!isOperator&&<label className="flex items-center gap-2">
           Empresa
           <input
             value={company}
@@ -327,7 +333,7 @@ function EtiquetasPage() {
             placeholder="opcional"
             className="w-36 rounded border border-border bg-card px-2 py-1"
           />
-        </label>
+        </label>}
         <label className="flex items-center gap-2">
           Filtrar
           <input
@@ -365,7 +371,7 @@ function EtiquetasPage() {
         {!nesting && <span className="text-xs text-warning">Sem nesting — chapa de origem indefinida.</span>}
       </div>
 
-      <div className="panel labels-settings mb-4 p-3 text-sm">
+      {!isOperator&&<div className="panel labels-settings mb-4 p-3 text-sm">
         <div className="flex items-center justify-between gap-2">
           <h2 className="tech-label">Configuração da etiqueta</h2>
           <Button
@@ -600,8 +606,7 @@ function EtiquetasPage() {
         </fieldset>
         </div>
         )}
-      </div>
-
+      </div>}
 
       <h2 className="tech-label labels-preview-heading mb-3">Prévia antes da impressão · {filtered.length} etiquetas</h2>
       <div className="labels-preview-grid grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

@@ -7,7 +7,8 @@ import { PageHeader } from "@/components/cnc/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { platformDashboard, platformListReceipts, platformRecordPix, platformRejectReceipt, platformUpdateOrg, platformUpdatePlan, platformUpdateSettings, type SubStatus } from "@/lib/saas.functions";
+import { platformDashboard, platformCreateOperatorPlan, platformListReceipts, platformRecordPix, platformRejectReceipt, platformUpdateOrg, platformUpdatePlan, platformUpdateSettings, type SubStatus } from "@/lib/saas.functions";
+import { OPERATOR_PLAN_CODE, OPERATOR_ALLOWED_MODULES } from "@/lib/operator-plan";
 import { MODULES } from "@/lib/modules";
 import { fmtDate, fmtMoney, STATUS_LABEL, useAccount } from "@/lib/use-account";
 
@@ -23,6 +24,8 @@ function Plataforma() {
   const qc = useQueryClient();
   const dash = useQuery({ queryKey: ["platform"], queryFn: useServerFn(platformDashboard), enabled: !!acc?.isPlatformAdmin });
   const updOrg = useServerFn(platformUpdateOrg);
+  const createOperatorPlan = useServerFn(platformCreateOperatorPlan);
+  const [creatingOperator,setCreatingOperator] = useState(false);
   const [custom, setCustom] = useState<Dash["organizations"][number] | null>(null);
   const [pix, setPix] = useState<Dash["organizations"][number] | null>(null);
   const [receipt, setReceipt] = useState<{ id: string; amount: number | null } | null>(null);
@@ -78,6 +81,38 @@ function Plataforma() {
       {pix && <PixDialog org={pix} plans={plans} receipt={receipt} onClose={() => { setPix(null); setReceipt(null); }} onDone={() => { qc.invalidateQueries({ queryKey: ["platform"] }); qc.invalidateQueries({ queryKey: ["platform-receipts"] }); }} />}
       {custom && <OrgCustomize org={custom} plans={plans} onClose={() => setCustom(null)} onDone={() => qc.invalidateQueries({ queryKey: ["platform"] })} />}
       <SettingsCard dash={dash.data} onDone={() => qc.invalidateQueries({ queryKey: ["platform"] })} />
+      <section className="rounded-lg border border-border bg-card p-4 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-semibold">Plano Operador</h2>
+            <p className="text-muted-foreground">
+              Consulta de plano de corte, impressão de etiquetas e bipagem de sobras.
+              Sem edição de peças, nesting, configuração CNC ou administração.
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              O plano é por empresa; não altera automaticamente assinaturas ou papéis dos usuários.
+              Preço e limites ficam a definir.
+            </p>
+          </div>
+          {plans.some(p=>p.code===OPERATOR_PLAN_CODE)
+            ? <span role="status" className="rounded border border-success/40 px-3 py-2 text-success">Plano cadastrado — edite abaixo</span>
+            : <Button disabled={creatingOperator} onClick={async()=>{
+                setCreatingOperator(true);
+                try{
+                  const result=await createOperatorPlan();
+                  await qc.invalidateQueries({queryKey:["platform"]});
+                  toast.success(result.created?"Plano Operador criado.":"Plano Operador já cadastrado.");
+                }catch(e){toast.error(e instanceof Error?e.message:"Falha ao criar plano.");}
+                finally{setCreatingOperator(false);}
+              }}>
+                {creatingOperator?"Criando…":"Criar Plano Operador"}
+              </Button>}
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Módulos iniciais: {OPERATOR_ALLOWED_MODULES.map(key=>MODULES.find(m=>m.key===key)?.label??key).join(" · ")}.
+          As demais funções iniciam bloqueadas.
+        </p>
+      </section>
       <div className="grid gap-3 lg:grid-cols-2">{plans.map((p) => <PlanCard key={p.id} plan={p} onDone={() => qc.invalidateQueries({ queryKey: ["platform"] })} />)}</div>
     </div>
   );
@@ -109,7 +144,8 @@ function PlanCard({ plan, onDone }: { plan: Dash["plans"][number]; onDone: () =>
     name: plan.name, description: plan.description ?? "",
     monthly: plan.monthly_price?.toString() ?? "", yearly: plan.yearly_price?.toString() ?? "",
     limits: Object.fromEntries(LIMITS.map((k) => [k, lim[k]?.toString() ?? ""])),
-    features: Object.fromEntries(FEATURES.map((k) => [k, feat[k] ?? true])),
+    features: Object.fromEntries(FEATURES.map((k) => [k,
+      feat[k] ?? (plan.code===OPERATOR_PLAN_CODE ? false : true)])),
     active: plan.status === "active",
   });
   const num = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")));
