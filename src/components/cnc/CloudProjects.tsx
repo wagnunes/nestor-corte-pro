@@ -11,6 +11,7 @@ import { useCnc } from "@/lib/cnc/store";
 import { deleteProject, listProjects } from "@/lib/projects.functions";
 import { logEvent } from "@/lib/saas.functions";
 import { useAccount } from "@/lib/use-account";
+import { OPERATOR_PLAN_CODE } from "@/lib/operator-plan";
 import { supabase } from "@/integrations/supabase/client";
 
 export function CloudProjects() {
@@ -23,6 +24,9 @@ export function CloudProjects() {
   const del = useServerFn(deleteProject);
   const audit = useServerFn(logEvent);
   const account = useAccount();
+  const isOperator=account.data?.subscription?.plan?.code===OPERATOR_PLAN_CODE&&!account.data?.isPlatformAdmin;
+  // Não mostrar ações destrutivas enquanto a permissão da conta carrega.
+  const canWrite=!!account.data&&!isOperator;
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => list(), enabled: open });
 
   async function save() {
@@ -76,12 +80,12 @@ export function CloudProjects() {
         {dirty ? "NÃO SALVO" : currentProjectId ? "SALVO" : "LOCAL"}
       </span>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}><FolderOpen /> Projetos</Button>
-      <Button size="sm" onClick={save} disabled={saving}><CloudUpload /> {saving ? "Salvando…" : "Salvar"}</Button>
+      {canWrite&&<Button size="sm" onClick={save} disabled={saving}><CloudUpload /> {saving ? "Salvando…" : "Salvar"}</Button>}
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="outline" size="sm" aria-label="Conta" className="size-8 px-0"><UserCircle /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild><Link to="/conta">Minha conta</Link></DropdownMenuItem>
-          <DropdownMenuItem asChild><Link to="/empresa">Minha empresa</Link></DropdownMenuItem>
+          {account.data?.modules.company!==false&&<DropdownMenuItem asChild><Link to="/empresa">Minha empresa</Link></DropdownMenuItem>}
           <DropdownMenuItem asChild><Link to="/assinatura">Minha assinatura</Link></DropdownMenuItem>
           {account.data?.isPlatformAdmin && <DropdownMenuItem asChild><Link to="/plataforma">Painel da Plataforma</Link></DropdownMenuItem>}
           <DropdownMenuSeparator />
@@ -91,7 +95,7 @@ export function CloudProjects() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>Projetos salvos</DialogTitle></DialogHeader>
-          <Button variant="outline" size="sm" className="self-start" onClick={() => { if (!dirty || confirm("Descartar alterações não salvas?")) { newProject(); setOpen(false); } }}><FilePlus2 /> Novo projeto</Button>
+          {canWrite&&<Button variant="outline" size="sm" className="self-start" onClick={() => { if (!dirty || confirm("Descartar alterações não salvas?")) { newProject(); setOpen(false); } }}><FilePlus2 /> Novo projeto</Button>}
           <div className="max-h-96 space-y-1 overflow-y-auto">
             {projects.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
             {projects.error && <p className="text-sm text-destructive">Não foi possível carregar os projetos.</p>}
@@ -102,7 +106,7 @@ export function CloudProjects() {
                   <p className="truncate font-medium text-foreground">{p.name}{p.id === currentProjectId && " (aberto)"}</p>
                   <p className="tech-label">{p.client ?? "NÃO INFORMADO"} · {new Date(p.updated_at).toLocaleString("pt-BR")}</p>
                 </button>
-                <Button variant="ghost" size="sm" className="size-8 px-0" aria-label="Excluir" onClick={() => remove(p.id, p.name)}><Trash2 /></Button>
+                {canWrite&&<Button variant="ghost" size="sm" className="size-8 px-0" aria-label="Excluir" onClick={() => remove(p.id, p.name)}><Trash2 /></Button>}
               </div>
             ))}
           </div>
