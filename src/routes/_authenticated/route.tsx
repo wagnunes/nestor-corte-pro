@@ -21,6 +21,12 @@ const ALWAYS_OPEN = ["/assinatura", "/conta", "/empresa", "/plataforma"];
 function AuthenticatedLayout() {
   const { pathname } = useLocation();
   const account = useAccount();
+  if (account.isPending) return <AppShell><div role="status" className="p-6 text-sm text-muted-foreground">Carregando permissões…</div></AppShell>;
+  if (account.isError || !account.data) return <AppShell><div role="alert" className="mx-auto max-w-lg space-y-3 p-6">
+    <h1 className="text-lg font-semibold">Não foi possível verificar suas permissões</h1>
+    <p className="text-sm text-muted-foreground">Nenhum módulo foi aberto por segurança.</p>
+    <Button onClick={() => void account.refetch()}>Tentar novamente</Button>
+  </div></AppShell>;
   const blocked = account.data && !account.data.hasAccess && !account.data.isPlatformAdmin && !ALWAYS_OPEN.some((p) => pathname.startsWith(p));
   const mod = moduleForPath(pathname);
   if (!blocked && mod && account.data && !account.data.isPlatformAdmin && account.data.modules[mod.key] === false) return <AppShell><ModuleOff label={mod.label} /></AppShell>;
