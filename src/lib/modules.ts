@@ -31,7 +31,7 @@ export function effectiveModules(planFeatures: unknown, orgFeatures: unknown, pl
   const p = (planFeatures ?? {}) as Record<string, boolean>;
   const o = (orgFeatures ?? {}) as Record<string, boolean>;
   if (planCode === "operador") {
-    return Object.fromEntries(MODULES.map((m) => [m.key, p[m.key] === true && o[m.key] !== false]));
+    return Object.fromEntries(MODULES.map((m) => [m.key, (["cut_plan", "labels", "stock_scan"] as string[]).includes(m.key) && p[m.key] === true && o[m.key] !== false]));
   }
   return Object.fromEntries(MODULES.map((m) => [m.key, o[m.key] ?? p[m.key] ?? true]));
 }
