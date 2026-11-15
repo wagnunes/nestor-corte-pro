@@ -32,6 +32,49 @@ describe("Gabster/F4Integrate: G81 preservado sem inferência não homologada",(
     expect(explainF4gOperation(piece.operations[0]!,416,425,15)).toContain("não");
   });
 
+  it("reconhece a ordem original alternativa do subroutine_demo.f4g, sem modificar D5",()=>{
+    const command="G90G81X100Y0Z-5D5;0U0";
+    const fields=parseF4gG81Line(command);
+    expect(fields).toMatchObject({diameterMm:5,modifier:0,xMm:100,yMm:0,
+      xExpression:"100",yExpression:"0",zExpression:"-5",simpleBlindZ:true});
+    const original=parseF4g(head+command,"subroutine_demo.f4g");
+    expect(original.piece.operations[0]).toMatchObject({
+      type:"BLIND_HOLE",diameter:5,depth:5,x:100,y:0,face:"TOP",
+    });
+  });
+  it("preserva expressões do while_demo e parametrical_programming_demo sem resolver coordenadas",()=>{
+    for(const command of [
+      "G90G81X(i)Y(y/2)Z-5D5;0U0",
+      "G90G81D5;0X(x-10)Y(y-10)Z-5U0",
+    ]){
+      const fields=parseF4gG81Line(command);
+      expect(fields).toMatchObject({diameterMm:5,modifier:0,algebraicZ:-5,
+        xMm:null,yMm:null,simpleBlindZ:false});
+      const parsed=parseF4g(head+command,"example.f4g");
+      expect(parsed.piece.operations[0]).toMatchObject({
+        type:"HOLE",diameter:5,depth:null,face:"unknown",
+        metadata:{format4G81Unverified:true},
+      });
+      expect(parsed.piece.operations[0]?.metadata["format4RawG81"]).toBe(command);
+    }
+  });
+  it("lê o G91 relativo do do until sem convertê-lo em furo absoluto",()=>{
+    const command="G91G81D5;0X10Y10Z-5U0";
+    const fields=parseF4gG81Line(command);
+    expect(fields).toMatchObject({relativeCoordinates:true,diameterMm:5,
+      xMm:10,yMm:10,zExpression:"-5",simpleBlindZ:false});
+    const imported=parseF4g(head+command,"do_until_demo.f4g");
+    expect(imported.piece.operations[0]).toMatchObject({type:"HOLE",depth:null,
+      face:"unknown",metadata:{format4G81Unverified:true}});
+  });
+  it("mantém diâmetro Ø3 sem conversão e não homologa variantes passantes",()=>{
+    const alt="G90G81X100Y20Z-15+5D3;1U0";
+    expect(parseF4gG81Line(alt)).toMatchObject({diameterMm:3,modifier:1,
+      simpleBlindZ:false,zExpression:"-15+5"});
+    const imported=parseF4g(head+alt,"exemplo.f4g");
+    expect(imported.piece.operations[0]).toMatchObject({diameter:3,
+      type:"HOLE",depth:null,face:"unknown"});
+  });
   it("não trata Z composto em ;0 como profundidade de usinagem",()=>{
     const {piece}=parseF4g(head+"G90G81D4;0X15Y15Z-10+5F2000U0S6000","x.f4g");
     expect(piece.operations[0]).toMatchObject({type:"HOLE",depth:null,metadata:{format4ZExpression:"-10+5"}});
