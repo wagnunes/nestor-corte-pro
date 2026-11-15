@@ -94,3 +94,73 @@ export function inspectFormat4Through3mmSample(text:string,filename:string):Form
     commands,approval:"NAO_HOMOLOGADO",
   };
 }
+
+/** Confronto documental entre as pendências do lote e UMA amostra original F4G.
+ * Igualdade de espessura e ocorrência de D3 NÃO demonstram comando passante
+ * nem autorizam G81, ferramenta, Z0, UL/LL ou execução na profit H100.
+ */
+export type Format4Through3mmSampleMatchStatus =
+  | "AMOSTRA_ORIGINAL_AUSENTE"
+  | "UNIDADES_DA_AMOSTRA_NAO_METRICAS_OU_DESCONHECIDAS"
+  | "ESPESSURA_DA_AMOSTRA_AUSENTE"
+  | "G81_D3_ATIVO_NAO_ENCONTRADO"
+  | "ESPESSURA_DO_LOTE_AUSENTE"
+  | "ESPESSURA_DIVERGENTE"
+  | "MESMA_ESPESSURA_E_D3_SEM_PROVA_DE_PASSANTE";
+
+export interface Format4Through3mmSampleMatch {
+  thicknessMm: number|null;
+  depthDeclaredMm: number|null;
+  depthRelation: Format4Through3mmEvidenceRow["declaredDepthRelation"];
+  operations: number;
+  distinctPieces: number;
+  originalFilename: string;
+  sampleThicknessMm: number|null;
+  observedD3Count: number;
+  status: Format4Through3mmSampleMatchStatus;
+  machineStatus: "BLOQUEADO_PASSANTE_3MM_SEM_HOMOLOGACAO";
+}
+
+/** A comparação é por lote dimensional, nunca atribui um G81 a uma operação. */
+export function compareFormat4Through3mmSample(
+  rows: readonly Format4Through3mmEvidenceRow[],
+  sample?: Format4Through3mmSample,
+): Format4Through3mmSampleMatch[] {
+  const groups = new Map<string,{row:Format4Through3mmEvidenceRow;count:number;pieces:Set<string>}>();
+  for(const row of rows) {
+    const key=JSON.stringify([row.thicknessMm,row.depthDeclaredMm,row.declaredDepthRelation]);
+    const group=groups.get(key)??{row,count:0,pieces:new Set<string>()};
+    group.count++;
+    group.pieces.add(row.pieceId);
+    groups.set(key,group);
+  }
+  const readableD3 = sample?.commands.filter(c=>
+    c.parsingStatus==="G81_LEGIVEL_SEM_PROVA_DE_PASSANTE" &&
+    c.diameterMm!==null && near(c.diameterMm,3)).length??0;
+  return [...groups.values()].map(({row,count,pieces})=>{
+    const status:Format4Through3mmSampleMatchStatus = !sample
+      ? "AMOSTRA_ORIGINAL_AUSENTE"
+      : sample.units!=="METRICO_DECLARADO"
+        ? "UNIDADES_DA_AMOSTRA_NAO_METRICAS_OU_DESCONHECIDAS"
+        : sample.thicknessHeaderMm===null
+          ? "ESPESSURA_DA_AMOSTRA_AUSENTE"
+          : readableD3===0
+            ? "G81_D3_ATIVO_NAO_ENCONTRADO"
+            : row.thicknessMm===null
+              ? "ESPESSURA_DO_LOTE_AUSENTE"
+              : !near(row.thicknessMm,sample.thicknessHeaderMm)
+                ? "ESPESSURA_DIVERGENTE"
+                : "MESMA_ESPESSURA_E_D3_SEM_PROVA_DE_PASSANTE";
+    return {
+      thicknessMm:row.thicknessMm,depthDeclaredMm:row.depthDeclaredMm,
+      depthRelation:row.declaredDepthRelation,
+      operations:count,distinctPieces:pieces.size,
+      originalFilename:sample?.filename??"",
+      sampleThicknessMm:sample?.thicknessHeaderMm??null,
+      observedD3Count:readableD3,status,
+      machineStatus:"BLOQUEADO_PASSANTE_3MM_SEM_HOMOLOGACAO" as const,
+    };
+  }).sort((a,b)=>(a.thicknessMm??Infinity)-(b.thicknessMm??Infinity)||
+    (a.depthDeclaredMm??Infinity)-(b.depthDeclaredMm??Infinity)||
+    a.depthRelation.localeCompare(b.depthRelation));
+}
