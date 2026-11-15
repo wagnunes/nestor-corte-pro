@@ -42,13 +42,14 @@ export function reviewFormat4ThreeMm(
       if(!isThreeMmDrill(op))continue;
       const kind:Format4ThreeMmKind=op.type==="THROUGH_HOLE"?"PASSANTE":
         op.type==="BLIND_HOLE"?"CEGO":"TIPO_NAO_CONFIRMADO";
-      const validDims=valid(p.width)&&valid(p.height)&&p.width>0&&p.height>0;
-      const xy=valid(op.x)&&valid(op.y);
-      const centerInside=xy&&validDims&&op.x>=0&&op.y>=0&&op.x<=p.width&&op.y<=p.height;
-      const geometry:Format4ThreeMmGeometry=!xy||!validDims?"DIMENSOES_INVALIDAS":
-        !centerInside?"CENTRO_FORA":
+      let geometry:Format4ThreeMmGeometry="DIMENSOES_INVALIDAS";
+      if(valid(p.width)&&valid(p.height)&&p.width>0&&p.height>0&&
+          valid(op.x)&&valid(op.y)){
+        const centerInside=op.x>=0&&op.y>=0&&op.x<=p.width&&op.y<=p.height;
+        geometry=!centerInside?"CENTRO_FORA":
           op.x-1.5<0||op.y-1.5<0||op.x+1.5>p.width||op.y+1.5>p.height
             ?"INTERCEPTA_BORDA":"VALIDA_INTERNA";
+      }
       const zOK=valid(op.depth)&&op.depth>0&&valid(p.thickness)&&p.thickness>0;
       const depthRelation:Format4ThreeMmRow["depthRelation"]=!zOK
         ?"PROFUNDIDADE_INVALIDA":kind==="PASSANTE"?"PASSANTE_DECLARADO"

@@ -306,13 +306,14 @@ export function buildFormat4ProfitH100Complete(project:Project,pieces:Piece[]):F
   return {
     ...result,programs,blocked,inputPieceCount:pieces.length,
     // Recontar "gerado" após o filtro estrutural F4G/XLSX; não falsificar aprovação.
-    threeMmRows:result.threeMmRows?.map(row=>{
+    ...(result.threeMmRows?{threeMmRows:result.threeMmRows.map(row=>{
       const stillPresent=programs.some(p=>p.sourceIndex===row.sourceIndex);
       return stillPresent||row.generatedCnc!=="GERADO_F4G_PILOTO"?row:{
         ...row,generatedCnc:"REVISAO_F4INTEGRATE" as const,
         filename:"",observation:"Programa F4G removido após verificação de integridade; furo Ø3 permanece na revisão",
       };
-    }),    reviewDrafts:buildFormat4ReviewDrafts(project,pieces,indices,blocked),
+    })}:{}),
+    reviewDrafts:buildFormat4ReviewDrafts(project,pieces,indices,blocked),
     reviewOperationRows:format4ReviewOperationRows(pieces),
   };
 }
