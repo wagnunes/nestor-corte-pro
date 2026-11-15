@@ -8,6 +8,7 @@ import { validateFormat4Export } from "./format4-validator";
 import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-proof";
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
 import { FORMAT4_H100_V104_REPLACEMENT } from "./format4-drill-reference";
+import { reviewFormat4Partial15mm, format4Partial15Summary, type Format4Partial15Row } from "./format4-partial-15mm";
 import { auditFormat4Blocked } from "./format4-blocked-audit";
 import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
 import {reviewFormat4FaceAThrough3mm, compareFormat4Through3mmSample, type Format4Through3mmEvidenceRow, type Format4Through3mmSample} from "./format4-through-3mm-evidence";
@@ -60,7 +61,7 @@ export type Format4RhexReferenceReceipt = Pick<Format4RhexCrosscheckResult,
   "filename" | "referencePartCount" | "referenceJobCount" | "referenceLateralJobCount"
   | "matchedOperations" | "indexedMatchedOperations" | "invalidIndexOperations"
   | "unmatchedOperations" | "ambiguousOperations">;
-export interface F4gExport { through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -77,6 +78,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   const faceReview = auditFormat4UnconfirmedFaces(selectedPieces);
   const horizontalReview = auditFormat4HorizontalDrilling(selectedPieces).rows;
   const through3mmEvidence=reviewFormat4FaceAThrough3mm(selectedPieces);
+  const partial15mmRows=reviewFormat4Partial15mm(selectedPieces);
   const contourWFindings: NonNullable<F4gExport["contourWFindings"]> = [];
   for (const p of selectedPieces) {
     // Face A: furos fora do escopo já foram retirados da cópia F4Integrate.
@@ -219,7 +221,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   }
   return { programs, blocked, drillFindings, contourWFindings, faceReview, horizontalReview,
     ignoredFaceAHoles:faceASelection.ignoredHoles,selectedFaceADrillCount:faceASelection.selectedDrillCount,
-    through3mmEvidence };
+    through3mmEvidence, partial15mmRows };
 }
 
 export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
@@ -263,6 +265,53 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       toolV104.newZ0Validated?"SIM":"NAO",
       "TROCA_INFORMADA_NA_MESMA_POSICAO_SEM_HOMOLOGACAO",
     ].map(value=>csv(String(value))).join(";"),
+  ].join("\r\n"));
+  // Pré-homologação de Ø15 parcial: relatório de geometria somente leitura.
+  // Nenhum registro libera furação de borda ou modifica as instruções G81.
+  const partial15=result.partial15mmRows??[];
+  const partial15Summary=format4Partial15Summary(partial15);
+  zip.file("F4G_PARCIAIS_15MM_HOMOLOGACAO.csv",[
+    "peca;id_peca;operacao;tipo;face;diametro_mm;centro_x_mm;centro_y_mm;profundidade_mm;espessura_mm;comprimento_mm;largura_mm;geometria;bordas_interceptadas;excesso_maximo_mm;centro_dentro;profundidade_cega_valida;profundidade_dentro_ul;broca_referencia;posicao_referencia;ul_referencia_mm;status;pendencias",
+    ...partial15.map(p=>[
+      p.pieceCode,p.pieceId,p.operationId,p.type,p.face,String(p.diameterMm),
+      p.xMm===null?"":String(p.xMm),p.yMm===null?"":String(p.yMm),
+      p.depthMm===null?"":String(p.depthMm),
+      p.thicknessMm===null?"":String(p.thicknessMm),
+      p.lengthMm===null?"":String(p.lengthMm),
+      p.widthMm===null?"":String(p.widthMm),
+      p.geometry,p.crossedEdges.join(","),p.edgeOverhangMm===null?"":String(Number(p.edgeOverhangMm.toFixed(4))),
+      p.centerInside?"SIM":"NAO",p.blindDepthCompatible?"SIM":"NAO",
+      p.depthBelowReferenceUL?"SIM":"NAO",p.toolId,p.referenceOutfitSlot,
+      p.referenceUsableLengthMm===null?"":String(p.referenceUsableLengthMm),
+      p.status,p.pending,
+    ].map(csv).join(";")),
+  ].join("\r\n"));
+  zip.file("F4G_PARCIAIS_15MM_RESUMO.csv",[
+    "indicador;quantidade",
+    ...[
+      ["furos_15mm_total",partial15Summary.holes],
+      ["pecas_com_15mm",partial15Summary.pieces],
+      ["furos_internos",partial15Summary.internal],
+      ["furos_parciais_uma_borda",partial15Summary.partialEdge],
+      ["furos_parciais_canto",partial15Summary.partialCorner],
+      ["centro_fora_da_peca",partial15Summary.outsideCenter],
+      ["sem_intersecao",partial15Summary.disjoint],
+      ["parametros_invalidos",partial15Summary.invalid],
+      ["operacoes_homologadas_para_producao",partial15Summary.operationallyHomologated],
+    ].map(([k,v])=>[String(k),String(v)].map(csv).join(";")),
+  ].join("\r\n"));
+  zip.file("F4G_PARCIAIS_15MM_PLANO_TESTE.txt",[
+    "F4INTEGRATE FORMAT4 profit H100 — Ø15 MM FURO CEGO PARCIAL: PRE-HOMOLOGACAO",
+    "ESTE RELATORIO NAO AUTORIZA EXECUCAO NA MAQUINA.",
+    "1) Conferir cada centro X/Y, raio 7,5 mm, espessura, bordas interceptadas e excesso no CSV.",
+    "2) Confirmar a referencia BD_15 / V105 no F4Toolbox e Outfit REAL, inclusive geometria e UL.",
+    "3) Obter F4G original emitido/validado pela Felder para G81D15 parcial no mesmo tipo de chapa/face.",
+    "4) Conferir Z0, fixacao da chapa e apoio da borda; documentar a simulacao e a ausencia de colisoes.",
+    "5) Executar primeiro teste controlado somente com responsavel habilitado; medir geometria e profundidade.",
+    "6) Somente apos o procedimento operacional aprovado rever o bloqueio do exportador.",
+    "Furos com centro fora, canto duplo, dimensoes invalidas ou sem intersecao exigem avaliacao individual.",
+    "A profundidade declarada de 13 mm e o UL catalogado de 50 mm NAO homologam uma furação parcial.",
+    "O ZIP continua bloqueando cada operacao Ø15 parcial sem comprovacao; nenhuma linha G81D15 parcial e inserida.",
   ].join("\r\n"));
   zip.file("F4G_VERIFICACAO_FURACAO.csv", [
     "peca;operacao;tipo_broca;face;diametro_mm;profundidade_mm;gravidade;codigo;ferramentas_referencia;posicoes_referencia;observacao",
@@ -486,6 +535,10 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "A broca antiga Ø4 nao pode mais ser presumida disponivel em V104. Nao transferir UL/LL, ferramenta T, classe de broca ou Z0 da antiga Ø4 para a nova Ø3.",
     "Confira F4G_SUBSTITUICAO_BROCA_V104.csv: troca fisica informada nao confirma cadastro F4Toolbox nem liberação de passantes.",
     "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
+    "BROCA 15 MM: BD_15 (UL=50 mm) / V105 sao REFERENCIAS de cadastro, nao prova de montagem ou de furo de borda seguro.",
+    "F4G_PARCIAIS_15MM_HOMOLOGACAO.csv separa furo interno, uma borda, canto e centro fora, com excesso e pendencias por operacao.",
+    "F4G_PARCIAIS_15MM_RESUMO.csv apresenta contagens e zero operacoes parciais homologadas para producao.",
+    "F4G_PARCIAIS_15MM_PLANO_TESTE.txt especifica os passos de prova F4Integrate/H100; nenhum furo Ø15 parcial foi liberado automaticamente.",
     "FILTRO FACE A: o F4Integrate considera apenas os furos da face A (TOP / Upper). Furos laterais, face B e de face nao comprovada foram ignorados no F4G.",
     "Confira F4G_FUROS_IGNORADOS_FACE_A.csv e F4G_RESUMO_FUROS_FACE_A.csv para todas as exclusoes e quantidades. Os furos ignorados continuam intactos no projeto.",
     "Furos passantes da face A continuam sujeitos a homologacao especifica; ignorar outras faces nao libera automaticamente a producao.",
