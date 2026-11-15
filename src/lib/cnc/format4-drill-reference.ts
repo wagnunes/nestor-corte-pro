@@ -63,6 +63,41 @@ export const FORMAT4_H100_V104_REPLACEMENT = {
   programmedInF4ToolboxVerified:false,
   machiningApproved:false,
 } as const;
+/**
+ * Herança automática DOCUMENTAL solicitada para furo CEGO Ø3:
+ * parâmetros da antiga TD_4/CTD_4 Ø4 registrada na posição V104.
+ * Não converte o tipo físico ThroughDrill em BlindDrill, nem atesta nova
+ * ferramenta montada. A Ø3 usa o diâmetro da operação original.
+ * Referência física (UL/LL, haste, Z0) exige conferência antes de execução.
+ */
+export const FORMAT4_V104_LEGACY_BLIND_3MM = {
+  slot:"V104",
+  sourceToolId:"TD_4",
+  sourceOutfitId:"CTD_4",
+  sourceKind:"THROUGH" as const,
+  sourceDiameterMm:4,
+  targetDiameterMm:3,
+  targetOperationType:"BLIND_HOLE" as const,
+  proposedToolId:"TD_3_V104_REFERENCIA",
+  usableLengthMm:25,
+  lanceLengthMm:5,
+  shaftLengthMm:40,
+  shaftDiameterMm:10,
+  totalLengthFromConeMm:70,
+  minRpm:3000,
+  maxRpm:6000,
+  workingRpm:6000,
+  entryFeedMmMin:2000,
+  workingFeedMmMin:2000,
+  exitFeedMmMin:2000,
+  dwellTimeSeconds:0,
+  source:"Tools.sqlite TD_4 / Outfit.sqlite V104 histórico",
+  status:"HERDADO_PARA_PILOTO_SEM_HOMOLOGACAO" as const,
+  actualToolKindVerified:false,
+  z0Validated:false,
+  machiningApproved:false,
+} as const;
+
 /** Nomes encontrados em Outfit.sqlite Aggregate_Outfit_def, não prova de montagem. */
 export const FORMAT4_REFERENCE_OUTFIT = [
   {slot:"V101",toolId:"CBD_8",kind:"BLIND",diameterMm:8},
