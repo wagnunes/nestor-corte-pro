@@ -68,10 +68,16 @@ describe("pré-análise conservadora de canais do Nestor",()=>{
     expect(format4NestorChannelPreflight([p])[0]?.status).toBe("CANDIDATO_GEOMETRICO");
     expect(buildFormat4ProfitH100(defaultProject(),[p]).programs).toHaveLength(0);
   });
-  it("não recomenda canais sem face/diâmetro conhecido ou com profundidade passante",()=>{
+  it("separa geometria do diâmetro de fresa; não recomenda face/profundidade inválida",()=>{
+    expect(format4NestorChannelPreflight([piece([{...channel,diameter:null}])])[0]).toMatchObject({
+      status:"CANDIDATO_GEOMETRICO",channelWidthMm:7,toolDiameterMm:null,axis:"X",
+    });
+    expect(format4NestorChannelPreflight([piece([{...channel,diameter:6}])])[0]?.status)
+      .toBe("CANDIDATO_GEOMETRICO");
+    expect(format4NestorChannelPreflight([piece([{...channel,diameter:8}])])[0]?.status)
+      .toBe("REVISAR_FERRAMENTA");
     for(const op of [
       {...channel,face:"unknown" as const},
-      {...channel,diameter:null},
       {...channel,depth:18},
       {...channel,angle:90},
     ]){
