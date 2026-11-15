@@ -66,6 +66,7 @@ export function prepareFormat4Through3mmPilots(
       // Nenhuma exportação executável sem dados explícitos.
     }else if(row.face!=="TOP"||row.geometry!=="VALIDA_INTERNA"||
       !positive(thickness)||!positive(depth)||Math.abs(depth-thickness)>0.01||
+      !positive(row.pieceLengthMm)||!positive(row.pieceWidthMm)||
       !positive(row.x)||!positive(row.y)){
       status="REVISAO_GEOMETRIA";
       reason="Somente furo Ø3 passante de face TOP, centro interno, dimensões e profundidade nominal iguais à espessura; não alterar a operação original.";
@@ -104,9 +105,13 @@ export function prepareFormat4Through3mmPilots(
     const filename="SIM_PASSANTE_3MM_"+String(index+1).padStart(4,"0")+"_"+safe(first.pieceCode)+".f4g";
     const text=[
       "[version]",'versioninfo="1.7.5.185"',"[/version]",
-      "[header]","l=0","h=0",
+      "[header]","l="+number(first.pieceLengthMm!),
+      "h="+number(first.pieceWidthMm!),
       "t="+number(first.thicknessMm!),"isinch=0",'area="AD1"',
-      'outfit="Default"',"[/header]",
+      'outfit="Default"',"[/header]","",
+      'G107P"TemplateDivinize"X('+number(first.pieceLengthMm!)+
+        "/2)Y("+number(first.pieceWidthMm!)+"/2)V1W0S0Q0:",
+      "{Material}=(\" \" );".replace(" \" );"," \" );"), // marcador de compatibilidade do template (sem mudança de operação)
       "// NÃO EXECUTAR NA CNC — PILOTO PARA SIMULAÇÃO F4INTEGRATE",
       "// SOMENTE OS FUROS PASSANTES Ø3; SEM CONTORNO G241 OU CANAIS G231",
       "// HIPÓTESE G81D3;0: sintaxe/seleção TD_3 exige prova no F4Integrate.",
