@@ -198,7 +198,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       ...(faceASelection.ignoredHoles.some(f=>f.pieceId===p.id) ?
         [`FILTRO FACE A: ${faceASelection.ignoredHoles.filter(f=>f.pieceId===p.id).length} furo(s) de outras faces ou sem comprovação omitidos deste programa. Ver F4G_FUROS_IGNORADOS_FACE_A.csv.`] : []),
       ...(p.operations.some(op => ["HOLE","DRILLING","BLIND_HOLE"].includes(op.type) && op.diameter!==null && Math.abs(op.diameter-3)<=0.001)
-        ? ["FERRAMENTA Ø3 mm PLANEJADA: programa gerado apenas para simulação; instalar e cadastrar broca cega no F4Toolbox/Outfit, validar UL/Z0 e testar antes de fabricação."]
+        ? ["BROCA Ø3 mm INFORMADA COMO DISPONÍVEL: o programa usa o diâmetro Ø3 original; confirmar tipo/posição no F4Toolbox/Outfit, UL, Z0 e simulação antes de fabricar."]
         : []),
       ...[...new Set(pieceDrillFindings.filter(issue=>issue.severity==="REVIEW")
         .map(issue=>`${issue.code}: ${issue.message}`))],
@@ -464,6 +464,9 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "Não executar diretamente na máquina: importar e simular.",
     "template TemplateDivinize, perfil, coordenadas, profundidades e colisões.",
     "A verificação documental de brocas não equivale a ferramenta montada nem Z0 homologado.",
+    "BROCA Ø3: usuario informou broca compativel presente na H100. Furos cegos TOP preservam G81D3, sujeitos a verificacao de Outfit, UL, Z0 e simulacao.",
+    "PASSANTES Ø3: a disponibilidade da broca NAO valida comando passante G81 nem referencias Z0/LL; continuam bloqueados ate homologacao especifica.",
+    "Nenhum furo Ø3 foi convertido para Ø4. Outros exportadores e projetos permanecem com dados originais.",
     "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
     "FILTRO FACE A: o F4Integrate considera apenas os furos da face A (TOP / Upper). Furos laterais, face B e de face nao comprovada foram ignorados no F4G.",
     "Confira F4G_FUROS_IGNORADOS_FACE_A.csv e F4G_RESUMO_FUROS_FACE_A.csv para todas as exclusoes e quantidades. Os furos ignorados continuam intactos no projeto.",
