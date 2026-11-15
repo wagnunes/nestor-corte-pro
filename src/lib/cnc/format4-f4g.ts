@@ -8,6 +8,7 @@ import { validateFormat4Export } from "./format4-validator";
 import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-proof";
 import {format4NestorChannelPreflight,type Format4ChannelCandidate} from "./format4-channel-preflight";
 import {generateFormat4ChannelGeometryDxf} from "./format4-channel-dxf";
+import {reviewFormat4ThreeMm,generateFormat4ThreeMmDxf,format4ThreeMmSummary,type Format4ThreeMmRow} from "./format4-3mm-export";
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
 import { FORMAT4_H100_V104_REPLACEMENT, FORMAT4_REFERENCE_BD15_PILOT } from "./format4-drill-reference";
 import { auditFormat4Toolchain,format4ToolchainCsv,type Format4ToolchainPreflight } from "./format4-toolchain";
@@ -66,7 +67,7 @@ export type Format4RhexReferenceReceipt = Pick<Format4RhexCrosscheckResult,
   "filename" | "referencePartCount" | "referenceJobCount" | "referenceLateralJobCount"
   | "matchedOperations" | "indexedMatchedOperations" | "invalidIndexOperations"
   | "unmatchedOperations" | "ambiguousOperations">;
-export interface F4gExport { channelChecks?:Format4ChannelCandidate[]; inputPieceCount?:number; reviewDrafts?:Format4ReviewDraft[]; reviewOperationRows?:Format4ReviewOperation[]; toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { threeMmRows?:Format4ThreeMmRow[]; channelChecks?:Format4ChannelCandidate[]; inputPieceCount?:number; reviewDrafts?:Format4ReviewDraft[]; reviewOperationRows?:Format4ReviewOperation[]; toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -275,7 +276,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   }
   return { programs:safePrograms,toolchainAudit, blocked, drillFindings, contourWFindings, faceReview, horizontalReview,
     ignoredFaceAHoles:faceASelection.ignoredHoles,selectedFaceADrillCount:faceASelection.selectedDrillCount,
-    through3mmEvidence, partial15mmRows, channelChecks };
+    through3mmEvidence, partial15mmRows, channelChecks,threeMmRows:reviewFormat4ThreeMm(selectedPieces,safePrograms) };
 }
 
 /**
@@ -304,7 +305,14 @@ export function buildFormat4ProfitH100Complete(project:Project,pieces:Piece[]):F
     p.sourceIndex===undefined?[]:[p.sourceIndex]));
   return {
     ...result,programs,blocked,inputPieceCount:pieces.length,
-    reviewDrafts:buildFormat4ReviewDrafts(project,pieces,indices,blocked),
+    // Recontar "gerado" após o filtro estrutural F4G/XLSX; não falsificar aprovação.
+    threeMmRows:result.threeMmRows?.map(row=>{
+      const stillPresent=programs.some(p=>p.sourceIndex===row.sourceIndex);
+      return stillPresent||row.generatedCnc!=="GERADO_F4G_PILOTO"?row:{
+        ...row,generatedCnc:"REVISAO_F4INTEGRATE" as const,
+        filename:"",observation:"Programa F4G removido após verificação de integridade; furo Ø3 permanece na revisão",
+      };
+    }),    reviewDrafts:buildFormat4ReviewDrafts(project,pieces,indices,blocked),
     reviewOperationRows:format4ReviewOperationRows(pieces),
   };
 }
@@ -348,6 +356,36 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       XLSX.write(reviewBook,{bookType:"xlsx",type:"array"}));
   }
   const csv = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  // Exportação de geometria de TODOS os furos Ø3 da face A.
+  // F4G executável permanece restrito ao ciclo CEGO conhecido; os passantes
+  // são preparações DXF/CSV, sem inventar eixo Z ou modificador G81.
+  const threeMm=result.threeMmRows??[];
+  for(const dxf of generateFormat4ThreeMmDxf(threeMm))zip.file(dxf.filename,dxf.content);
+  zip.file("F4G_3MM_DXF_REVISAO/LEIA_ANTES_DE_USAR.txt",[
+    "FELDER H100 — FUROS 3MM CEGOS E PASSANTES — REFERENCIA GEOMETRICA",
+    "Arquivos DXF em mm; cada CIRCLE de raio 1,5 mm corresponde ao centro XY original.",
+    "Camadas FURO_CEGO_3MM, FURO_PASSANTE_3MM e FURO_TIPO_INCERTO_3MM.",
+    "O DXF nao contem comandos CNC, profundidade Z, compensacao, Z0, LL nem ferramentas.",
+    "Dados de profundidade/espessura e a origem de cada furo constam em F4G_FUROS_3MM_OPERACOES.csv.",
+    "G81D3;0 pode ser gerado pelo pos somente para furos cegos TOP internos e profundidade valida.",
+    "NUNCA converter furos passantes em cegos. Este ZIP nao inventa G81 passante.",
+    "A posicao V104 informada para substituir a broca Ø4 nao comprova familia, UL, LL ou Z0 da Ø3.",
+    "Verificar ferramenta, programa e simulacao no F4Integrate antes de executar.",
+  ].join("\r\n"));
+  zip.file("F4G_FUROS_3MM_OPERACOES.csv",[
+    "peca;indice_peca;id_peca;operacao;tipo_original;classificacao;face;centro_x_mm;centro_y_mm;diametro_mm;profundidade_original_mm;espessura_mm;geometria;relacao_profundidade;programa_f4g;estado_exportacao;comando_g81_original;observacao",
+    ...threeMm.map(row=>[
+      row.pieceCode,row.sourceIndex+1,row.pieceId,row.operationId,row.type,
+      row.kind,row.face,row.x??"",row.y??"",3,row.depthMm??"",
+      row.thicknessMm??"",row.geometry,row.depthRelation,
+      row.filename,row.generatedCnc,row.originalF4gG81,row.observation,
+    ].map(x=>csv(String(x))).join(";")),
+  ].join("\r\n"));
+  const threeSummary=format4ThreeMmSummary(threeMm);
+  zip.file("F4G_FUROS_3MM_RESUMO.csv",[
+    "indicador;quantidade",
+    ...Object.entries(threeSummary).map(([k,v])=>[k,String(v)].map(csv).join(";")),
+  ].join("\r\n"));
 
   // Geometria dos rasgos/canais e respectiva situação na exportação.
   // A ferramenta não é inferida da largura final da faixa. Um canal
@@ -762,6 +800,8 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "Furos sem correspondência de ferramenta, UL/RPM/F incompatíveis ou posições ambíguas são bloqueados, nunca substituídos por S6000.",
     "Sem biblioteca importada, permanece o G81 legado piloto F2000/S6000, explicitamente NÃO homologado para produção.",
     "BROCA Ø3: usuario informou broca compativel presente na H100. Furos cegos TOP preservam G81D3, sujeitos a verificacao de Outfit, UL, Z0 e simulacao.",
+    "F4G_FUROS_3MM_OPERACOES.csv e F4G_FUROS_3MM_RESUMO.csv listam ambos os tipos Ø3 sem perda de coordenadas ou profundidade.",
+    "F4G_3MM_DXF_REVISAO/ tem todos os furos Ø3 da face A em DXF por peça, com camadas separadas para cego/passante; é geometria, não programa de máquina.",
     "PASSANTES Ø3: a disponibilidade da broca NAO valida comando passante G81 nem referencias Z0/LL; continuam bloqueados ate homologacao especifica.",
     "Nenhum furo Ø3 foi convertido para Ø4. Outros exportadores e projetos permanecem com dados originais.",
     "SUBSTITUICAO V104: operador informou que a broca antiga Ø4 (CTD_4) sera substituida por Ø3 na mesma posicao V104.",
