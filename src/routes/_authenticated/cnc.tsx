@@ -13,6 +13,7 @@ import { buildFormat4ProfitH100Complete, format4ProfitH100Zip } from "@/lib/cnc/
 import type {Format4XlsxDimensionMode} from "@/lib/cnc/format4-dimensions";
 import { selectFormat4FaceAHoles } from "@/lib/cnc/format4-face-a-holes";
 import {inspectFormat4Through3mmSample, reviewFormat4FaceAThrough3mm, type Format4Through3mmSample} from "@/lib/cnc/format4-through-3mm-evidence";
+import type {Format4Through3mmPilotSetup} from "@/lib/cnc/format4-through-3mm-pilot";
 import { crosscheckFormat4RhexFaces } from "@/lib/cnc/format4-rhex-crosscheck";
 import { reviewFormat4Drilling, format4DrillFindingCounts } from "@/lib/cnc/format4-drill-validator";
 import { FORMAT4_DRILL_REFERENCE } from "@/lib/cnc/format4-drill-reference";
@@ -127,6 +128,15 @@ function CncPage() {
   const [f4gDialogOpen, setF4gDialogOpen] = useState(false);
   const [f4gXlsxDimensionMode,setF4gXlsxDimensionMode]=useState<Format4XlsxDimensionMode>("EXACT_MM");
   const [f4gThrough3mmSample,setF4gThrough3mmSample] = useState<Format4Through3mmSample|null>(null);
+  const [f4gThrough3mmPilot,setF4gThrough3mmPilot]=useState<Format4Through3mmPilotSetup>({
+    toolId:"",position:"V104",usableLengthMm:null,lanceLengthMm:null,
+    extraDepthMm:null,workingRpm:null,workingFeedMmMin:null,
+    g81Modifier:null,topSurfaceZConfirmed:false,g81ForThroughConfirmed:false,
+  });
+  const changeThrough3Number=(key:"usableLengthMm"|"lanceLengthMm"|"extraDepthMm"|
+    "workingRpm"|"workingFeedMmMin",value:string)=>{
+    setF4gThrough3mmPilot(prev=>({...prev,[key]:value.trim()===""?null:Number(value)}));
+  };
   const [f4gRhexReference,setF4gRhexReference] = useState<{data:unknown;filename:string}|null>(null);
 
   const f4gRhexCrosscheck=useMemo(()=>f4gRhexReference
@@ -522,10 +532,70 @@ function CncPage() {
                 {new Set(f4gThrough3mmRows.map(r=>r.pieceId)).size} peça(s) pendentes
               </summary>
               <p className="my-2 text-xs text-muted-foreground">
-                O relatório de homologação mostrará a profundidade declarada, a espessura real e a diferença.
-                Profundidade igual à espessura NÃO define o avanço ou o Z da máquina.
-                A amostra F4G original abaixo é opcional e somente documental: não habilita furação passante.
+                Configure o piloto Ø3 passante para simulação isolada no F4Integrate.
+                A profundidade nominal é apenas uma medida da peça; o Z final
+                depende da ultrapassagem e do referencial informados abaixo.
+                Nenhuma configuração ou validação física é presumida.
               </p>
+              <div className="rounded border border-border bg-background/50 p-3 space-y-2"
+                data-testid="pilot-passante-3mm">
+                <p className="font-semibold">Configuração de estudo — Ø3 passante (V104)</p>
+                <p className="text-xs text-muted-foreground">
+                  TD_4 antiga Ø4 usada somente como referência: UL 25 mm, ponta 5 mm,
+                  rotação 6000 RPM e avanço 2000 mm/min. Informe os valores da Ø3 sem cópia automática.
+                </p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <label className="text-xs">Identificador da broca Ø3
+                    <input className="mt-1 w-full rounded border border-border bg-background p-2"
+                      placeholder="TD_3 (a confirmar)" value={f4gThrough3mmPilot.toolId}
+                      onChange={e=>setF4gThrough3mmPilot(prev=>({...prev,toolId:e.target.value}))}/>
+                  </label>
+                  {([
+                    ["usableLengthMm","UL medida (mm)","Ex.: 25"],
+                    ["lanceLengthMm","Ponta LL (mm)","Ex.: 5"],
+                    ["extraDepthMm","Ultrapassagem Z (mm)","Informe valor"],
+                    ["workingRpm","Rotação S (RPM)","Ex.: 6000"],
+                    ["workingFeedMmMin","Avanço F (mm/min)","Ex.: 2000"],
+                  ] as const).map(([key,label,placeholder])=>
+                    <label className="text-xs" key={key}>{label}
+                      <input type="number" min="0" step="any"
+                        className="mt-1 w-full rounded border border-border bg-background p-2"
+                        placeholder={placeholder}
+                        value={f4gThrough3mmPilot[key]??""}
+                        onChange={e=>changeThrough3Number(key,e.target.value)}/>
+                    </label>)}
+                  <label className="text-xs">Modificador G81 de estudo
+                    <select className="mt-1 w-full rounded border border-border bg-background p-2"
+                      value={f4gThrough3mmPilot.g81Modifier===null?"":String(f4gThrough3mmPilot.g81Modifier)}
+                      onChange={e=>setF4gThrough3mmPilot(prev=>({...prev,
+                        g81Modifier:e.target.value===""?null:Number(e.target.value)}))}>
+                      <option value="">Não definido</option>
+                      <option value="0">;0 — hipótese para simular</option>
+                    </select>
+                  </label>
+                </div>
+                <label className="flex items-start gap-2 text-xs">
+                  <input type="checkbox" className="mt-0.5"
+                    checked={f4gThrough3mmPilot.topSurfaceZConfirmed}
+                    onChange={e=>setF4gThrough3mmPilot(prev=>({
+                      ...prev,topSurfaceZConfirmed:e.target.checked}))}/>
+                  Na simulação, assumirei Z0 na face superior; vou conferir origem,
+                  sinal e possível colisão com apoios no F4Integrate.
+                </label>
+                <label className="flex items-start gap-2 text-xs">
+                  <input type="checkbox" className="mt-0.5"
+                    checked={f4gThrough3mmPilot.g81ForThroughConfirmed}
+                    onChange={e=>setF4gThrough3mmPilot(prev=>({
+                      ...prev,g81ForThroughConfirmed:e.target.checked}))}/>
+                  Reconheço que G81D3;0 é uma hipótese não homologada para passantes
+                  e que os programas se destinam somente à simulação.
+                </label>
+                <p className="text-xs text-warning">
+                  Após preencher e confirmar, o ZIP inclui F4G_PASSANTES_3MM_SIMULACAO/.
+                  Se faltar informação, somente o diagnóstico CSV é gerado.
+                  A lista CNC principal continua separada.
+                </p>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <input type="file" accept=".f4g" className="max-w-full text-xs"
                   aria-label="Selecionar F4G original como evidência de furação passante Ø3 mm"
@@ -738,6 +808,7 @@ function CncPage() {
               felderXlsxDimensionMode:f4gXlsxDimensionMode}};
             const result=buildFormat4ProfitH100Complete(format4Project,f4gReviewedPieces);
             if(f4gThrough3mmSample)result.through3mmSample=f4gThrough3mmSample;
+            result.through3mmPilotSetup=f4gThrough3mmPilot;
             if (f4gRhexCrosscheck){
               result.rhexCrosscheckFindings=f4gRhexCrosscheck.findings;
               result.rhexIndexedProofs=f4gRhexCrosscheck.indexedProofs;
