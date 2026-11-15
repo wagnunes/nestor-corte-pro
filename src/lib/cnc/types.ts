@@ -161,6 +161,8 @@ export interface SheetSpec {
 }
 
 export interface ProjectSettings {
+  /** Precisão dimensional na planilha Felder: default exato; inteiro somente por opção explícita. */
+  felderXlsxDimensionMode?: "EXACT_MM"|"LEGACY_INTEGER";
   sheet: SheetSpec;
   unit: "mm";
   origin: "bottom-left";
