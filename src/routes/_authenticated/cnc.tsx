@@ -11,6 +11,7 @@ import {openPieceEditor,useCnc} from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildFormat4ProfitH100Complete, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
 import { auditFormat4ThroughStudy } from "@/lib/cnc/format4-through-study";
+import { parseFormat4F4NestResult } from "@/lib/cnc/format4-f4nest-result";
 import type {Format4XlsxDimensionMode} from "@/lib/cnc/format4-dimensions";
 import { selectFormat4FaceAHoles } from "@/lib/cnc/format4-face-a-holes";
 import {inspectFormat4Through3mmSample, reviewFormat4FaceAThrough3mm, type Format4Through3mmSample} from "@/lib/cnc/format4-through-3mm-evidence";
@@ -129,6 +130,7 @@ function CncPage() {
   const [f4gDialogOpen, setF4gDialogOpen] = useState(false);
   const [f4gXlsxDimensionMode,setF4gXlsxDimensionMode]=useState<Format4XlsxDimensionMode>("EXACT_MM");
   const [f4gThrough3mmSample,setF4gThrough3mmSample] = useState<Format4Through3mmSample|null>(null);
+  const [f4nestResult,setF4nestResult] = useState<{filename:string;xml:string;sheets:number;placements:number}|null>(null);
   const [f4gThrough3mmPilot,setF4gThrough3mmPilot]=useState<Format4Through3mmPilotSetup>({
     toolId:"",position:"V104",usableLengthMm:null,lanceLengthMm:null,
     extraDepthMm:null,workingRpm:null,workingFeedMmMin:null,
@@ -528,6 +530,37 @@ function CncPage() {
                 {" "}Os programas F4G e suas coordenadas de usinagem não são arredondados.
               </p>
             </div>
+            <details className="rounded border border-border bg-card px-3 py-2 text-sm">
+              <summary className="cursor-pointer font-semibold">Auditar resultado do F4Nest (.F4Nres) contra este lote</summary>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Selecione o XML .F4Nres exportado pelo F4Nest. O ZIP incluirá confronto
+                por peça, com destaque para diferenças de espessura, dimensões e rotação.
+                Nenhum comando CNC ou dado do projeto será alterado.
+              </p>
+              <input type="file" accept=".f4nres,.F4Nres,.xml,text/xml,application/xml"
+                aria-label="Importar resultado F4Nest F4Nres"
+                className="mt-2 block w-full text-xs"
+                onChange={async event=>{
+                  const file=event.target.files?.[0];
+                  if(!file)return;
+                  if(file.size>20_000_000){toast.error("F4Nres: arquivo maior que 20 MB");return;}
+                  try{
+                    const xml=await file.text();
+                    const parsed=parseFormat4F4NestResult(xml);
+                    setF4nestResult({filename:file.name,xml,
+                      sheets:parsed.binCount,placements:parsed.placementCount});
+                    toast.success("Resultado F4Nest lido: "+parsed.placementCount+" peça(s) em "+parsed.binCount+" chapa(s).");
+                  }catch(error){
+                    toast.error(error instanceof Error?error.message:"F4Nres inválido");
+                  }
+                  event.target.value="";
+                }}/>
+              {f4nestResult&&<div role="status" className="mt-2 flex items-center justify-between gap-2 text-xs">
+                <span>{f4nestResult.filename}: {f4nestResult.placements} peça(s) / {f4nestResult.sheets} chapa(s) — confronto no ZIP</span>
+                <Button type="button" variant="outline" size="sm"
+                  onClick={()=>setF4nestResult(null)}>Remover</Button>
+              </div>}
+            </details>
             <div role="status" className="rounded border border-border bg-card px-3 py-2 text-sm">
               <strong>F4Integrate: somente furos da face A (TOP / Upper)</strong>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -822,6 +855,7 @@ function CncPage() {
             const format4Project={...project,settings:{...project.settings,
               felderXlsxDimensionMode:f4gXlsxDimensionMode}};
             const result=buildFormat4ProfitH100Complete(format4Project,f4gReviewedPieces);
+            if(f4nestResult)result.f4nestResultXml=f4nestResult.xml;
             // Manual face decisions apply to operational copies only.
             result.originalStudyPieces=structuredClone(pieces);
             if(f4gThrough3mmSample)result.through3mmSample=f4gThrough3mmSample;
