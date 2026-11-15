@@ -10,6 +10,7 @@ import {format4NestorChannelPreflight,type Format4ChannelCandidate} from "./form
 import {generateFormat4ChannelGeometryDxf} from "./format4-channel-dxf";
 import {format4XlsxDimensionMode,format4XlsxDimensions,type Format4XlsxDimensionMode} from "./format4-dimensions";
 import {reviewFormat4ThreeMm,generateFormat4ThreeMmDxf,format4ThreeMmSummary,type Format4ThreeMmRow} from "./format4-3mm-export";
+import {prepareFormat4Through3mmPilots,format4Through3mmPilotCsv,type Format4Through3mmPilotSetup} from "./format4-through-3mm-pilot";
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
 import { FORMAT4_H100_V104_REPLACEMENT, FORMAT4_REFERENCE_BD15_PILOT } from "./format4-drill-reference";
 import { auditFormat4Toolchain,format4ToolchainCsv,type Format4ToolchainPreflight } from "./format4-toolchain";
@@ -68,7 +69,7 @@ export type Format4RhexReferenceReceipt = Pick<Format4RhexCrosscheckResult,
   "filename" | "referencePartCount" | "referenceJobCount" | "referenceLateralJobCount"
   | "matchedOperations" | "indexedMatchedOperations" | "invalidIndexOperations"
   | "unmatchedOperations" | "ambiguousOperations">;
-export interface F4gExport { threeMmRows?:Format4ThreeMmRow[]; channelChecks?:Format4ChannelCandidate[]; inputPieceCount?:number; reviewDrafts?:Format4ReviewDraft[]; reviewOperationRows?:Format4ReviewOperation[]; toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { through3mmPilotSetup?:Format4Through3mmPilotSetup; threeMmRows?:Format4ThreeMmRow[]; channelChecks?:Format4ChannelCandidate[]; inputPieceCount?:number; reviewDrafts?:Format4ReviewDraft[]; reviewOperationRows?:Format4ReviewOperation[]; toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -362,6 +363,42 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       XLSX.write(reviewBook,{bookType:"xlsx",type:"array"}));
   }
   const csv = (value: string) => `"${value.replace(/"/g, '""')}"`;
+
+  // Programa de ESTUDO Ø3 passante fica fora de F4G/ e nunca é
+  // incorporado à lista XLSX operacional. Só existe com parâmetros
+  // inseridos conscientemente pelo usuário para simulação F4Integrate.
+  const through3mmPilot=prepareFormat4Through3mmPilots(
+    result.threeMmRows??[],result.through3mmPilotSetup);
+  const pilotFolder="F4G_PASSANTES_3MM_SIMULACAO/";
+  for(const program of through3mmPilot.programs)
+    zip.file(pilotFolder+program.filename,program.content);
+  zip.file("F4G_PASSANTES_3MM_CONFIGURACAO_PILOTO.csv",
+    format4Through3mmPilotCsv(through3mmPilot));
+  zip.file("F4G_PASSANTES_3MM_RESUMO_PILOTO.csv",[
+    "indicador;quantidade",
+    ...[
+      ["furos_passantes_3mm",through3mmPilot.rows.length],
+      ["candidatos_para_simulacao",through3mmPilot.rows.filter(x=>x.status==="CANDIDATO_SIMULACAO").length],
+      ["f4g_pilotos_isolados",through3mmPilot.programs.length],
+      ["pendentes_para_simulacao",through3mmPilot.rows.filter(x=>x.status!=="CANDIDATO_SIMULACAO").length],
+      ["programas_liberados_para_producao",0],
+    ].map(([k,v])=>[String(k),String(v)].map(csv).join(";")),
+  ].join("\r\n"));
+  zip.file(pilotFolder+"LEIA_ANTES_DE_USAR.txt",[
+    "F4INTEGRATE / PROFIT H100 - RASCUNHOS G81 PASSANTE Ø3 PARA SIMULACAO ISOLADA",
+    "NÃO EXECUTAR ESTES ARQUIVOS NA CNC. PODEM CONTER G81 ATIVO.",
+    "O Nestor não conhece o modificador G81 passante homologado na H100.",
+    "Com dados manuais e marcação explícita de hipóteses, gera G81D3;0 apenas para revisão no F4Integrate.",
+    "Não colocar esta pasta na fila de produção ou na lista XLSX principal.",
+    "O programa contém SOMENTE furos passantes Ø3; não inclui cortes, canais ou demais operações.",
+    "Z da simulação = -(espessura + ultrapassagem informada). Não inferir Z0 a partir da profundidade declarada.",
+    "UL, LL, S, F, posição V104 e ferramenta TD_3 devem ser conferidas com a broca real e o F4Integrate.",
+    "Verifique possíveis colisões no apoio, mesa e fixadores: o sistema não conhece estes dados.",
+    "Confirme compatibilidade de G81D3;0, posicionamento e referencial Z no F4Integrate.",
+    "O arquivo de auditoria informa exatamente por que cada operação não recebeu piloto.",
+    "Sem configuração completa, nenhum arquivo G81 passante é gerado.",
+  ].join("\r\n"));
+
   // Confronto por programa entre dimensões físicas F4G e colunas G/H XLSX.
   // Não modifica a geometria das operações nem adapta contornos ao inteiro.
   const dimensionRows=result.programs.map(program=>{
@@ -844,6 +881,9 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "F4G_FUROS_3MM_OPERACOES.csv e F4G_FUROS_3MM_RESUMO.csv listam ambos os tipos Ø3 sem perda de coordenadas ou profundidade.",
     "F4G_3MM_DXF_REVISAO/ tem todos os furos Ø3 da face A em DXF por peça, com camadas separadas para cego/passante; é geometria, não programa de máquina.",
     "PASSANTES Ø3: a disponibilidade da broca NAO valida comando passante G81 nem referencias Z0/LL; continuam bloqueados ate homologacao especifica.",
+    "NOVO: F4G_PASSANTES_3MM_CONFIGURACAO_PILOTO.csv separa as pendências de ferramenta, geometria e hipótese G81 por furo.",
+    "NOVO: com parâmetros manuais completos, F4G_PASSANTES_3MM_SIMULACAO/ contém G81D3;0 de ESTUDO separado do lote CNC principal. NÃO EXECUTAR NA MÁQUINA.",
+    "NOVO: F4G_PASSANTES_3MM_RESUMO_PILOTO.csv quantifica os pilotos isolados e mantém produção liberada = 0.",
     "Nenhum furo Ø3 foi convertido para Ø4. Outros exportadores e projetos permanecem com dados originais.",
     "SUBSTITUICAO V104: operador informou que a broca antiga Ø4 (CTD_4) sera substituida por Ø3 na mesma posicao V104.",
     "A broca antiga Ø4 nao pode mais ser presumida disponivel em V104. Nao transferir UL/LL, ferramenta T, classe de broca ou Z0 da antiga Ø4 para a nova Ø3.",
