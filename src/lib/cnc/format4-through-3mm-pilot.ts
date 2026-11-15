@@ -111,7 +111,7 @@ export function prepareFormat4Through3mmPilots(
       'outfit="Default"',"[/header]","",
       'G107P"TemplateDivinize"X('+number(first.pieceLengthMm!)+
         "/2)Y("+number(first.pieceWidthMm!)+"/2)V1W0S0Q0:",
-      "{Material}=(\" \" );".replace(" \" );"," \" );"), // marcador de compatibilidade do template (sem mudança de operação)
+      '{Material}=(" ");',
       "// NÃO EXECUTAR NA CNC — PILOTO PARA SIMULAÇÃO F4INTEGRATE",
       "// SOMENTE OS FUROS PASSANTES Ø3; SEM CONTORNO G241 OU CANAIS G231",
       "// HIPÓTESE G81D3;0: sintaxe/seleção TD_3 exige prova no F4Integrate.",
@@ -125,8 +125,8 @@ export function prepareFormat4Through3mmPilots(
         "F"+number(setup.workingFeedMmMin!)+"U0S"+number(setup.workingRpm!)),
       "",
     ].join("\r\n");
-    // Não criar cabeçalho G107 ou contorno supostamente homologado.
-    // Programa é um snippet de estudo isolado para abrir no editor Felder.
+    // Não criar contorno G241 supostamente homologado.
+    // Programa é um exemplo isolado para simulação no editor Felder.
     for(const {record}of items)record.file=filename;
     programs.push({filename,content:text,sourceIndex:index,operations:items.map(x=>x.record.operationId)});
   }
