@@ -28,6 +28,7 @@ import { type OcrValidationReport } from "@/lib/cnc/ocr-validation";
 import { NOT_INFORMED } from "@/lib/cnc/types";
 import { applyImportedSheet } from "@/lib/cnc/import-sheet";
 import { parseF4g } from "@/lib/cnc/f4g-import";
+import { auditF4NestResult, type F4NestAudit } from "@/lib/cnc/format4-f4nest-audit";
 import { DEFAULT_DXF_IMPORT, parseDxfPieces } from "@/lib/cnc/dxf-import";
 import { addF4gSheetRow, isBinaryExcel, mergeF4gWithSheet, normProgram, parseF4gSheet, parseF4gSheetWorkbook, type F4gSheetRow } from "@/lib/cnc/f4g-sheet";
 import { Button } from "@/components/ui/button";
@@ -84,6 +85,7 @@ export function ImportPanel() {
   const [pdfStatus, setPdfStatus] = useState<string | null>(null);
   const [dxfLayers] = useState(DEFAULT_DXF_IMPORT.contourLayers.join(", "));
   const [felderWarnings, setFelderWarnings] = useState<string[]>([]);
+  const [f4NestAudit, setF4NestAudit] = useState<{filename:string;result:F4NestAudit} | null>(null);
 
   const applySheet = (res: PromobResult) => {
     // Convenção da casa: X (largura) = lado menor, Y (altura) = lado maior da chapa.
@@ -230,6 +232,19 @@ export function ImportPanel() {
     registerFile({ name: pieces.length === 1 ? progFiles[0]!.name : `${pieces.length} programas .f4g (lote)`, kind: "JSON", size });
     toast.success(`${pieces.length} peça(s) importada(s) de programas Felder (.f4g)${rows ? " com dados da planilha do lote" : ""}.${projectInfo}`);
     if (warnings.length) toast.warning(`${warnings.length} aviso(s): ${warnings.slice(0, 3).join(" · ")}${warnings.length > 3 ? " …" : ""}`, { duration: 10000 });
+  };
+
+  // Relatório F4Nest: leitura somente, sem sobrepor peças ou planos CNC.
+  const handleF4NestResultFile = async (file: File) => {
+    try {
+      const result = auditF4NestResult(await file.text());
+      setF4NestAudit({filename:file.name,result});
+      toast.success(`Resultado F4Nest: ${result.placementCount} peças, ${result.sheetCount} chapas e ${result.restCount} sobras analisadas.`);
+      registerFile({name:file.name,kind:"JSON",size:file.size});
+    } catch (e) {
+      setF4NestAudit(null);
+      toast.error(`${file.name}: ${(e as Error).message}`);
+    }
   };
 
   const handleDxfFiles = async (files: File[]) => {
@@ -383,6 +398,13 @@ export function ImportPanel() {
           onFiles={handleF4gFiles}
         />
         <DropZone
+          title="Resultado F4Nest (.F4NPres)"
+          accent="amber"
+          accept=".f4npres"
+          hint="Somente auditoria: orientações, chapas, sobras e referências F4G · não importa usinagens"
+          onFile={handleF4NestResultFile}
+        />
+        <DropZone
           title="DXF de peças"
           accent="violet"
           accept=".dxf"
@@ -403,6 +425,39 @@ export function ImportPanel() {
           onFiles={handlePdfFiles}
         />
       </div>
+
+      {f4NestAudit && (
+        <section className="panel mt-4 p-4" data-testid="f4nest-audit">
+          <h2 className="tech-label mb-3">Auditoria F4Nest — {f4NestAudit.filename}</h2>
+          <p className="text-sm text-muted-foreground">
+            Apenas leitura de resultados: não altera as peças, a orientação do nesting ou os arquivos CNC.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
+            <Info label="Materiais" value={String(f4NestAudit.result.projectCount)} />
+            <Info label="Chapas" value={String(f4NestAudit.result.sheetCount)} />
+            <Info label="Peças posicionadas" value={String(f4NestAudit.result.placementCount)} />
+            <Info label="Sobras" value={String(f4NestAudit.result.restCount)} />
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Programas F4G referenciados: {f4NestAudit.result.referencedPrograms.length}.
+            Diâmetros de nesting: {f4NestAudit.result.toolDiametersMm.join(", ") || "não informados"} mm
+            (não correspondem ao cadastro de brocas).
+            Outfit: {f4NestAudit.result.outfits.join(", ") || "não informado"}.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2 text-xs">
+            {f4NestAudit.result.rotationPairs.map((pair) => (
+              <span key={`${pair.fileConfiguredRotation}-${pair.pieceRotation}`} className="rounded border border-border px-2 py-1">
+                Rotation {pair.fileConfiguredRotation} / {pair.pieceRotation}: {pair.count}
+              </span>
+            ))}
+          </div>
+          {f4NestAudit.result.warnings.length>0 && (
+            <ul className="mt-3 max-h-40 overflow-y-auto text-xs text-warning">
+              {f4NestAudit.result.warnings.map((w,i)=><li key={i}>{w}</li>)}
+            </ul>
+          )}
+        </section>
+      )}
 
       {pdfStatus && (
         <p className="panel mt-4 animate-pulse p-3 text-sm text-primary">{pdfStatus}</p>
