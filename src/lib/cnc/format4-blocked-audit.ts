@@ -11,6 +11,10 @@ export interface Format4BlockerAuditRow {
 }
 
 export function classifyFormat4Blocker(reason: string): Pick<Format4BlockerAuditRow,"category"|"nextAction"> {
+  if (reason.includes("THROUGH_HOLE Ø3") && reason.includes("não homologados")) return {
+    category:"PASSANTE_3MM_COMANDO_NAO_HOMOLOGADO",
+    nextAction:"Broca Ø3 informada como disponível: validar sintaxe G81 passante, Z0/LL, Outfit e simulação no F4Integrate",
+  };
   if (reason.includes("[NO_LIBRARY_DRILL]")) {
     if (/broca passante Ø3(?:\.0+)? mm/.test(reason)) return {
       category:"PASSANTE_3MM_NAO_HOMOLOGADO",
