@@ -8,7 +8,7 @@ import {
   FORMAT4_H100_V104_REPLACEMENT, FORMAT4_V104_LEGACY_BLIND_3MM, type Format4DrillKind,
 } from "./format4-drill-reference";
 
-export type Format4DrillSeverity = "BLOCK" | "REVIEW";
+export type Format4DrillSeverity = "BLOCK" | "REVIEW" | "INFO";
 export interface Format4DrillFinding {
   pieceCode:string;
   pieceId:string;
@@ -73,12 +73,12 @@ export function reviewFormat4Drilling(pieces:readonly Piece[]):Format4DrillFindi
       "Operação genérica interpretada como cega pelo piloto; confirmar o tipo de furação");
     if(valid(op.depth)&&valid(piece.thickness)&&kind==="BLIND"&&op.depth>=piece.thickness)
       add("THROUGH_DEPTH","BLOCK","Furação classificada como cega atravessa a espessura");
-    if(operatorReported3mm) add("OPERATOR_REPORTED_3MM_TOOL","REVIEW",
+    if(operatorReported3mm) add("OPERATOR_REPORTED_3MM_TOOL",blind3V104Inherited?"INFO":"REVIEW",
       "Usuário informa broca Ø3 mm na H100; posição de substituição V104 declarada, mas tipo, UL/LL, Z0 e F4Toolbox precisam ser conferidos");
     if(plannedV104For3mm) add("3MM_V104_REPLACEMENT_REPORTED","REVIEW",
       "Ø4 passante da posição V104 será substituída por Ø3 na mesma posição; nova ferramenta ainda sem ID, UL/LL, Z0 e programa passante homologados");
     if(blind3V104Inherited){
-      add("3MM_BLIND_V104_REFERENCIA_HERDADA","REVIEW",
+      add("3MM_BLIND_V104_REFERENCIA_HERDADA","INFO",
         "BLIND Ø3: parâmetros atribuídos automaticamente de TD_4/V104 antiga: "+
         "S"+FORMAT4_V104_LEGACY_BLIND_3MM.workingRpm+
         " F"+FORMAT4_V104_LEGACY_BLIND_3MM.workingFeedMmMin+
