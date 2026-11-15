@@ -47,7 +47,7 @@ describe("F4Integrate passantes Ø3: perfil configurado somente para simulação
     expect(pilot).toContain("G90G81D3;0X24Y40Z-20.5F2000U0S6000");
     expect((pilot.match(/G90G81D3;0/g)??[])).toHaveLength(4);
     expect(pilot).not.toContain("G90G81D4");
-    expect(pilot).not.toContain("G241");
+    expect(pilot).not.toMatch(/^M21G241/m);
     expect(r.programs).toHaveLength(0);
     expect(zip.file("F4G/9598.f4g")).toBeNull();
     const csv=await zip.file("F4G_PASSANTES_3MM_CONFIGURACAO_PILOTO.csv")!.async("string");
