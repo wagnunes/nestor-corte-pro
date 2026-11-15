@@ -10,6 +10,7 @@ import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, P
 import {openPieceEditor,useCnc} from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildFormat4ProfitH100Complete, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
+import type {Format4XlsxDimensionMode} from "@/lib/cnc/format4-dimensions";
 import { selectFormat4FaceAHoles } from "@/lib/cnc/format4-face-a-holes";
 import {inspectFormat4Through3mmSample, reviewFormat4FaceAThrough3mm, type Format4Through3mmSample} from "@/lib/cnc/format4-through-3mm-evidence";
 import { crosscheckFormat4RhexFaces } from "@/lib/cnc/format4-rhex-crosscheck";
@@ -124,6 +125,7 @@ function CncPage() {
   // Decisões apenas da exportação atual, NÃO alteram dados nem a produção.
   const [f4gFaceDecisions,setF4gFaceDecisions] = useState<F4gFaceDecisions>({});
   const [f4gDialogOpen, setF4gDialogOpen] = useState(false);
+  const [f4gXlsxDimensionMode,setF4gXlsxDimensionMode]=useState<Format4XlsxDimensionMode>("EXACT_MM");
   const [f4gThrough3mmSample,setF4gThrough3mmSample] = useState<Format4Through3mmSample|null>(null);
   const [f4gRhexReference,setF4gRhexReference] = useState<{data:unknown;filename:string}|null>(null);
 
@@ -487,6 +489,24 @@ function CncPage() {
                 A homologação de usinagem permanece sob responsabilidade do operador no software Felder.
               </p>
             </div>
+            <div className="rounded border border-border bg-card px-3 py-2 text-sm" data-testid="felder-xlsx-dimension-mode">
+              <label htmlFor="f4g-dimensoes-planilha" className="font-semibold">
+                Precisão da lista Felder (Length / Width)
+              </label>
+              <select id="f4g-dimensoes-planilha"
+                className="mt-2 w-full rounded border border-border bg-background px-2 py-2 text-sm"
+                value={f4gXlsxDimensionMode}
+                onChange={event=>setF4gXlsxDimensionMode(event.target.value as Format4XlsxDimensionMode)}>
+                <option value="EXACT_MM">Exata (recomendado) — decimais iguais ao F4G</option>
+                <option value="LEGACY_INTEGER">Compatibilidade Felder antiga — números inteiros</option>
+              </select>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {f4gXlsxDimensionMode==="EXACT_MM"
+                  ?"A XLSX e o cabeçalho F4G usam o mesmo comprimento e largura em milímetros (até 3 decimais). Conferir aceitação no F4Integrate antes de executar."
+                  :"Modo legado: os valores numéricos da XLSX são truncados para inteiros, como na amostra original; diferenças ficam registradas e destacadas no relatório dimensional."}
+                {" "}Os programas F4G e suas coordenadas de usinagem não são arredondados.
+              </p>
+            </div>
             <div role="status" className="rounded border border-border bg-card px-3 py-2 text-sm">
               <strong>F4Integrate: somente furos da face A (TOP / Upper)</strong>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -714,7 +734,9 @@ function CncPage() {
           if(f4gFaceStats.top>0 &&
             !window.confirm(`Confirma que conferiu fisicamente a face SUPERIOR de ${f4gFaceStats.top} furo(s)? As decisões valem apenas para este ZIP piloto, que exige simulação no F4Integrate.`)) return;
           try {
-            const result=buildFormat4ProfitH100Complete(project,f4gReviewedPieces);
+            const format4Project={...project,settings:{...project.settings,
+              felderXlsxDimensionMode:f4gXlsxDimensionMode}};
+            const result=buildFormat4ProfitH100Complete(format4Project,f4gReviewedPieces);
             if(f4gThrough3mmSample)result.through3mmSample=f4gThrough3mmSample;
             if (f4gRhexCrosscheck){
               result.rhexCrosscheckFindings=f4gRhexCrosscheck.findings;
