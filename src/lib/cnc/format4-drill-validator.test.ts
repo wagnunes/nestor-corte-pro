@@ -42,8 +42,10 @@ describe("brocas F4Toolbox / F4Integrate: validação documental",()=>{
     const original=part([drill({diameter:3})]);
     const snapshot=JSON.stringify(original);
     const results=reviewFormat4Drilling([original]);
-    expect(results.some(f=>f.code==="OPERATOR_REPORTED_3MM_TOOL"&&f.severity==="REVIEW")).toBe(true);
-    expect(results.some(f=>f.code==="3MM_BLIND_OUTFIT_UNVERIFIED"&&f.severity==="REVIEW")).toBe(true);
+    expect(results.some(f=>f.code==="OPERATOR_REPORTED_3MM_TOOL"&&f.severity==="INFO")).toBe(true);
+    expect(results.some(f=>f.code==="3MM_BLIND_OUTFIT_UNVERIFIED")).toBe(false);
+    expect(results.some(f=>f.code==="3MM_BLIND_V104_REFERENCIA_HERDADA"&&f.severity==="INFO"&&
+      f.observedSlots.includes("V104")&&f.message.includes("S6000 F2000 UL=25 LL=5"))).toBe(true);
     expect(results.some(f=>f.code==="NO_LIBRARY_DRILL")).toBe(false);
     expect(results.some(f=>f.code==="NO_OUTFIT_SLOT")).toBe(false);
     expect(format4DrillFindingCounts(results).noLibraryTool).toBe(0);
@@ -57,6 +59,14 @@ describe("brocas F4Toolbox / F4Integrate: validação documental",()=>{
     expect(await zip.file("F4G_VERIFICACAO_FURACAO.csv")!.async("string")).toContain("OPERATOR_REPORTED_3MM_TOOL");
     expect(await zip.file("F4G_MANIFESTO.csv")!.async("string")).toContain("BROCA Ø3 mm INFORMADA COMO DISPONÍVEL");
     expect(JSON.stringify(original)).toBe(snapshot);
+  });
+  it("bloqueia furo cego Ø3 acima do UL de 25 mm herdado da V104",()=>{
+    const sample=part([drill({diameter:3,depth:26})],{thickness:36});
+    const findings=reviewFormat4Drilling([sample]);
+    expect(findings.some(f=>f.code==="3MM_BLIND_EXCEDE_UL_HERDADO"&&f.severity==="BLOCK")).toBe(true);
+    const exported=buildFormat4ProfitH100(defaultProject(),[sample]);
+    expect(exported.programs).toHaveLength(0);
+    expect(exported.blocked[0]?.reason).toContain("3MM_BLIND_EXCEDE_UL_HERDADO");
   });
   it("reconhece Ø3 também para passante, mas NÃO produz G81 cego nem libera sintaxe passante",()=>{
     const original=part([drill({id:"through-3",type:"THROUGH_HOLE",diameter:3,depth:19})]);
