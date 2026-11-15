@@ -4,6 +4,7 @@
  */
 import type {CNCOperation} from "./types";
 import type {Format4ToolchainSnapshot} from "./format4-toolchain";
+import {FORMAT4_V104_LEGACY_BLIND_3MM} from "./format4-drill-reference";
 
 export interface Format4G81ToolSelection {
   status:"NOT_IMPORTED"|"MATCH"|"BLOCK";
@@ -26,7 +27,18 @@ const holes=new Set(["HOLE","DRILLING","BLIND_HOLE"]);
 export function resolveFormat4G81Tool(op:Pick<CNCOperation,"type"|"diameter"|"depth">,
   snapshot:Format4ToolchainSnapshot|undefined):Format4G81ToolSelection {
   if(!holes.has(op.type))return result("BLOCK","Somente furos cegos G81 são mapeados neste pós");
-  if(!snapshot?.toolbox)return result("NOT_IMPORTED","Toolbox não importado: manter F4G piloto antigo e revisão obrigatória");
+  const blind3=op.type==="BLIND_HOLE"&&same(op.diameter,3);
+  const inherited=blind3?{
+    toolId:FORMAT4_V104_LEGACY_BLIND_3MM.proposedToolId,
+    slots:["V104"],diameterMm:3,
+    feedMmMin:FORMAT4_V104_LEGACY_BLIND_3MM.workingFeedMmMin,
+    rpm:FORMAT4_V104_LEGACY_BLIND_3MM.workingRpm,
+    usableLengthMm:FORMAT4_V104_LEGACY_BLIND_3MM.usableLengthMm,
+  }:undefined;
+  if(!snapshot?.toolbox)return result("NOT_IMPORTED",
+    blind3?"BLIND Ø3: parâmetros de TD_4/V104 herdados documentalmente para piloto; ferramenta Ø3 física não confirmada"
+      :"Toolbox não importado: manter F4G piloto antigo e revisão obrigatória",
+    inherited);
   if(!snapshot.outfit)return result("BLOCK","Toolbox importado sem auditoria do Outfit; nenhuma posição comprovada");
   if(op.diameter===null||!Number.isFinite(op.diameter)||op.diameter<=0||
       op.depth===null||!Number.isFinite(op.depth)||op.depth<=0)
@@ -43,7 +55,10 @@ export function resolveFormat4G81Tool(op:Pick<CNCOperation,"type"|"diameter"|"de
       s.toolPresentInLibrary&&same(s.diameterMm,t.diameterMm!))
     .map(s=>({t,s})));
   if(!positions.length)return result("BLOCK",
-    "Nenhuma broca cega com diâmetro e ToolId compatíveis no Toolbox e Outfit");
+    blind3
+      ?"BLIND Ø3: parâmetros TD_4/V104 atribuídos como referência (S6000 F2000 UL25). Toolbox/Outfit importado não confirma broca cega Ø3 compatível; F4G executável permanece em revisão"
+      :"Nenhuma broca cega com diâmetro e ToolId compatíveis no Toolbox e Outfit",
+    inherited);
   // Mais de uma posição da MESMA broca (BD_5) não gera ambiguidade.
   const toolIds=[...new Set(positions.map(p=>p.t.id))];
   if(toolIds.length!==1)return result("BLOCK",
