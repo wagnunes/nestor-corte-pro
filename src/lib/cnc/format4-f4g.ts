@@ -27,6 +27,7 @@ import type { Format4RhexCrosscheckFinding, Format4RhexCrosscheckResult } from "
 import type { Piece, Project } from "./types";
 import { auditFormat4ThroughStudy, format4ThroughStudyCsv, format4ThroughStudySummaryCsv } from "./format4-through-study";
 import { buildFormat4ThroughEditorDrafts, format4ThroughEditorManifestCsv } from "./format4-through-editor";
+import { format4ThreeMmCloneCsv, format4ThreeMmCloneJson, format4ThreeMmReviewReleaseCsv } from "./format4-3mm-clone";
 
 const number = (n: number) => Number(n.toFixed(3)).toString();
 const safe = (s: string) => s.replace(/[\r\n"();{}]/g, " ").trim().slice(0, 120);
@@ -356,6 +357,25 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   const editorFolder="F4G_PASSANTES_TODOS_EDICAO/";
   for(const draft of editorDrafts)zip.file(editorFolder+draft.filename,draft.content);
   zip.file(editorFolder+"MANIFESTO.csv",format4ThroughEditorManifestCsv(editorDrafts));
+  // Copia nominal de parâmetros da broca histórica Ø4 para DOIS perfis Ø3
+  // alternativos, sem manipular catálogo ativo ou fingir ferramenta física.
+  const cloneFolder="F4G_BROCA_3MM_COPIA_4MM_REVISAO/";
+  zip.file(cloneFolder+"PERFIS_CEGO_E_PASSANTE.csv",format4ThreeMmCloneCsv());
+  zip.file(cloneFolder+"PERFIS_DOCUMENTAIS.json",format4ThreeMmCloneJson());
+  zip.file(cloneFolder+"PASSANTES_3MM_LIBERADOS_REVISAO.csv",
+    format4ThreeMmReviewReleaseCsv(throughStudy,editorDrafts));
+  zip.file(cloneFolder+"LEIA_ANTES_DE_USAR.txt",[
+    "BROCA Ø3 MM — COPIA DOS PARAMETROS HISTORICOS DA TD_4/CTD_4 Ø4 V104.",
+    "Foram criados DOIS CENARIOS DOCUMENTAIS ALTERNATIVOS: CEGO e PASSANTE.",
+    "Cada perfil preserva todos os parametros conhecidos da referencia Ø4 e altera o diametro nominal para 3 mm.",
+    "ATENCAO: a nova broca Ø3 NAO foi medida; geometria real, UL, LL, ferramental e Z0 nao estao validados.",
+    "Os perfis nao sao dois equipamentos fisicos simultaneos em V104.",
+    "O JSON tem draftTools para consulta; nao e arquivo de instalacao no Toolbox nem de maquina.",
+    "Todas as operacoes passantes Ø3 podem ser EXPORTADAS para REVISAO sem homologacao.",
+    "O manifesto associa cada furo Ø3 ao seu rascunho F4G de edicao, incluindo pecas bloqueadas por outros motivos.",
+    "Nao gerar ou executar G81 passante pela copia: parametros de Ø4 nao comprovam ciclo de Ø3.",
+    "F4G/ e Lista de pecas Felder.xlsx continuam sendo apenas do lote operacional ja validado pelo pos.",
+  ].join("\r\n")+"\r\n");
   zip.file(editorFolder+"LEIA_ANTES_DE_USAR.txt",[
     "F4INTEGRATE: TODOS OS FUROS PASSANTES LIBERADOS PARA EDICAO, SEM EXIGIR HOMOLOGACAO.",
     "Cada peça com passantes originais tem arquivo F4G de edição (ou TXT se faltarem dimensões).",
@@ -921,6 +941,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "TODOS OS PASSANTES DISPONIVEIS PARA ESTUDO INDEPENDENTEMENTE DA HOMOLOGACAO: qualquer diametro e face, inclusive pecas bloqueadas por outros motivos.",
     "F4G_PASSANTES_TODOS_MODO_LIVRE.csv preserva uma linha por operacao original; F4G_PASSANTES_TODOS_RESUMO.csv totaliza por diametro e face, inclusive lote vazio.",
     "F4G_PASSANTES_TODOS_EDICAO/ inclui rascunho F4G de cada peça com passantes, sem homologação exigida para abrir e editar; sem comandos CNC ativos, nunca na pasta operacional.",
+    "F4G_BROCA_3MM_COPIA_4MM_REVISAO/: dois perfis documentais Ø3 (cego/passante) com todos os parâmetros históricos da Ø4, mais manifesto de TODOS os passantes Ø3 exportados para revisão. Não é homologação física.",
     "LIBERADO_PARA_ESTUDO_SEM_HOMOLOGACAO / NAO_LIBERADO_PARA_EXECUCAO: estudo nao exige F4Toolbox, Outfit, UL, LL ou Z0 e NAO libera comandos de maquina.",
     "XY sao dados originais locais, sem espelhamento ou projecao de face B/lateral; campos ausentes ficam declarados. Nenhum DXF lateral/B e inferido neste modo.",
     "Este modo livre nao gera G81 passante nem converte passantes em cegos; F4G/ e XLSX operacionais permanecem independentes. Offset Outfit -0,2 e apenas auditoria, nao ultrapassagem suficiente.",
