@@ -257,6 +257,16 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     ...result.programs.map(p=>[p.filename,String(p.sheetRow[5]),p.angleOrigin,
       p.angleOrigin==="FELDER_XLSX" ? "ORIGINAL_DA_PLANILHA" : "REVISAR_ANTES_DA_PRODUCAO"].map(csv).join(";")),
   ].join("\r\n"));
+  // Ø3 -> Ø4 documentado, mesmo quando o programa F4G for bloqueado.
+  zip.file("F4G_CONVERSAO_3_PARA_4.csv", [
+    "peca;id_peca;operacao;tipo;face;diametro_projeto_mm;diametro_preparado_f4_mm;profundidade_mm;estado;observacao",
+    ...(result.diameterConversions??[]).map(row=>[
+      row.pieceCode,row.pieceId,row.operationId,row.operationType,row.face,
+      String(row.originalDiameterMm),String(row.exportDiameterMm),
+      row.depthMm===null?"":String(row.depthMm),row.status,
+      "Somente F4Integrate; programa incluido no ZIP apenas se validacoes de maquina e Outfit permitirem",
+    ].map(csv).join(";")),
+  ].join("\r\n"));
   zip.file("F4G_VERIFICACAO_FURACAO.csv", [
     "peca;operacao;tipo_broca;face;diametro_mm;profundidade_mm;gravidade;codigo;ferramentas_referencia;posicoes_referencia;observacao",
     ...(result.drillFindings??[]).map(f=>[
@@ -270,8 +280,15 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     ...integrity.issues.map(issue =>
       [issue.severity, issue.code, issue.filename, issue.message].map(csv).join(";")),
   ].join("\r\n"));
-  // Um furo costuma produzir vários diagnósticos; não duplicar a operação no CSV.
-  const through3mm = reviewFormat4Through3mm(result.drillFindings ?? []);
+  // Os passantes Ø3 permanecem registrados pelo diâmetro ORIGINAL, mesmo
+  // que a cópia de análise F4Integrate tenha preparado Ø4.
+  const through3mm = result.through3mmEvidence
+    ? result.through3mmEvidence.map(row=>({
+      pieceCode:row.pieceCode,operationId:row.operationId,face:row.face,
+      diameterMm:3,depthMm:row.depthDeclaredMm,status:"NAO_HOMOLOGADO",
+      pending:"Conversão de diâmetro não homologa passante: comprovar comando, UL/LL, Outfit e Z0",
+    }))
+    : reviewFormat4Through3mm(result.drillFindings ?? []);
   zip.file("F4G_PASSANTES_3MM_HOMOLOGACAO.csv", [
     "peca;operacao;face;diametro_mm;profundidade_declarada_mm;status;pendencias",
     ...through3mm.map(row => [
@@ -473,6 +490,9 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "template TemplateDivinize, perfil, coordenadas, profundidades e colisões.",
     "A verificação documental de brocas não equivale a ferramenta montada nem Z0 homologado.",
     "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
+    "CONVERSAO F4INTEGRATE: furos Ø3 da face A preparados como Ø4 SOMENTE neste pos F4G; projeto e demais exportadores permanecem intactos.",
+    "Veja F4G_CONVERSAO_3_PARA_4.csv. Sem posicao de broca cega Ø4 confirmada no Outfit, os programas correspondentes permanecem BLOQUEADOS (NO_OUTFIT_SLOT).",
+    "Furos passantes permanecem bloqueados sem comando, UL/LL, Outfit e Z0 homologados; nunca executar sem validar na maquina.",
     "FILTRO FACE A: o F4Integrate considera apenas os furos da face A (TOP / Upper). Furos laterais, face B e de face nao comprovada foram ignorados no F4G.",
     "Confira F4G_FUROS_IGNORADOS_FACE_A.csv e F4G_RESUMO_FUROS_FACE_A.csv para todas as exclusoes e quantidades. Os furos ignorados continuam intactos no projeto.",
     "Furos passantes da face A continuam sujeitos a homologacao especifica; ignorar outras faces nao libera automaticamente a producao.",
