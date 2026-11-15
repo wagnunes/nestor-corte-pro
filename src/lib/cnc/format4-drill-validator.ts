@@ -5,7 +5,7 @@
 import type { CNCOperation, Piece } from "./types";
 import {
   FORMAT4_DRILL_REFERENCE, FORMAT4_REFERENCE_DRILLS, FORMAT4_REFERENCE_OUTFIT,
-  type Format4DrillKind,
+  FORMAT4_H100_V104_REPLACEMENT, type Format4DrillKind,
 } from "./format4-drill-reference";
 
 export type Format4DrillSeverity = "BLOCK" | "REVIEW";
@@ -38,15 +38,24 @@ export function reviewFormat4Drilling(pieces:readonly Piece[]):Format4DrillFindi
     // Não presume tipo físico de broca, slot no Outfit, UL/LL ou Z0.
     // O tipo passante continua dependente de comando F4G homologado.
     const operatorReported3mm = valid(op.diameter) && mm(op.diameter,3);
+    // A V104 antiga era Ø4 passante; o operador informou sua troca física
+    // por Ø3. Não usar V104 como broca Ø4 atual nem aplicar UL/LL da antiga.
     const slots=valid(op.diameter)
-      ? FORMAT4_REFERENCE_OUTFIT.filter(slot=>slot.kind===kind&&mm(slot.diameterMm,op.diameter!))
+      ? FORMAT4_REFERENCE_OUTFIT.filter(slot=>
+          slot.slot!==FORMAT4_H100_V104_REPLACEMENT.slot &&
+          slot.kind===kind&&mm(slot.diameterMm,op.diameter!))
       : [];
+    const plannedV104For3mm=operatorReported3mm && kind==="THROUGH" &&
+      FORMAT4_H100_V104_REPLACEMENT.physicalReplacementReportedByOperator;
+    const observedSlots=plannedV104For3mm
+      ? [...slots.map(s=>s.slot),FORMAT4_H100_V104_REPLACEMENT.slot]
+      : slots.map(s=>s.slot);
     const add=(code:string,severity:Format4DrillSeverity,message:string)=>{
       findings.push({
         pieceCode:piece.code,pieceId:piece.id,operationId:op.id,
         kind,diameterMm:op.diameter,depthMm:op.depth,face:op.face,
         code,severity,message,referenceToolIds:matching.map(t=>t.id),
-        observedSlots:slots.map(s=>s.slot),
+        observedSlots,
       });
     };
     if(op.face!=="TOP") add(
@@ -63,13 +72,15 @@ export function reviewFormat4Drilling(pieces:readonly Piece[]):Format4DrillFindi
     if(valid(op.depth)&&valid(piece.thickness)&&kind==="BLIND"&&op.depth>=piece.thickness)
       add("THROUGH_DEPTH","BLOCK","Furação classificada como cega atravessa a espessura");
     if(operatorReported3mm) add("OPERATOR_REPORTED_3MM_TOOL","REVIEW",
-      "Usuário informa broca Ø3 mm compatível na H100; verificar tipo real (cega/passante), posição Outfit, UL/LL, Z0 e simulação antes de produzir");
-    if(operatorReported3mm && !slots.length) add("3MM_OUTFIT_POSITION_UNCONFIRMED","REVIEW",
-      "Posição física da broca Ø3 mm no Outfit não comprovada; não inferir V ou T automaticamente");
+      "Usuário informa broca Ø3 mm na H100; posição de substituição V104 declarada, mas tipo, UL/LL, Z0 e F4Toolbox precisam ser conferidos");
+    if(plannedV104For3mm) add("3MM_V104_REPLACEMENT_REPORTED","REVIEW",
+      "Ø4 passante da posição V104 será substituída por Ø3 na mesma posição; nova ferramenta ainda sem ID, UL/LL, Z0 e programa passante homologados");
+    if(operatorReported3mm && !plannedV104For3mm) add("3MM_BLIND_OUTFIT_UNVERIFIED","REVIEW",
+      "A V104 antiga é cadastro passante Ø4: não atribuir automaticamente esta posição aos furos cegos Ø3");
     if(valid(op.diameter)&&!matching.length&&!operatorReported3mm)add("NO_LIBRARY_DRILL","BLOCK",
       `A biblioteca enviada não contém broca ${kind==="BLIND"?"cega":"passante"} Ø${op.diameter} mm. Verificar F4Toolbox atual`);
     if(matching.length&&!slots.length)add("NO_OUTFIT_SLOT","BLOCK",
-      "Broca encontrada na biblioteca, mas não há posição correspondente no Outfit de referência; não exportar G81");
+      "Broca encontrada na biblioteca, mas não há posição livre correspondente no Outfit ativo; posição V104 declarada para substituição por Ø3");
     if(matching.length&&slots.length)add("OUTFIT_NOT_VERIFIED","REVIEW",
       `Posições ${slots.map(s=>s.slot).join(", ")} são referências do Outfit, não confirmação de montagem`);
     if(valid(op.depth)&&matching.length) {
