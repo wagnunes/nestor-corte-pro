@@ -31,7 +31,7 @@ export interface Format4Partial15Row {
   referenceUsableLengthMm:number|null;
   depthBelowReferenceUL:boolean;
   blindDepthCompatible:boolean;
-  status:"GEOMETRIA_INTERNA_PILOTO"|"PENDENTE_HOMOLOGACAO_PARCIAL"|"BLOQUEADO_GEOMETRIA";
+  status:"GEOMETRIA_INTERNA_PILOTO"|"GERADO_PILOTO_PARCIAL_15MM"|"BLOQUEADO_GEOMETRIA";
   pending:string;
 }
 const EPS=1e-6;
@@ -64,9 +64,35 @@ export function classifyFormat4Partial15mm(
     return {geometry:touches?"CENTRO_FORA":"SEM_INTERSECAO",
       crossedEdges,edgeOverhangMm,centerInside:false};
   }
-  const geometry:Format4Partial15Geometry=crossedEdges.length>=2
-    ?"PARCIAL_CANTO":crossedEdges.length===1?"PARCIAL_BORDA":"INTERNO";
+  // Um círculo que cruza bordas opostas ou três/quatro bordas não é um
+  // furo parcial simples de borda/canto; classificar como geometria inválida.
+  const opposite=(crossedEdges.includes("ESQUERDA")&&crossedEdges.includes("DIREITA"))||
+    (crossedEdges.includes("SUPERIOR")&&crossedEdges.includes("INFERIOR"));
+  const geometry:Format4Partial15Geometry=opposite||crossedEdges.length>2
+    ?"PARAMETROS_INVALIDOS":crossedEdges.length===2
+      ?"PARCIAL_CANTO":crossedEdges.length===1?"PARCIAL_BORDA":"INTERNO";
   return {geometry,crossedEdges,edgeOverhangMm,centerInside:true};
+}
+
+/**
+ * Autorização DOCUMENTAL DE EXPORTAÇÃO PILOTO, não homologação de usinagem.
+ * Somente broca cega Ø15 em TOP com centro dentro da peça, profundidade
+ * estritamente cega, UL de referência suficiente e uma borda/canto simples.
+ * Não pode ser usada para passantes, canais ou diâmetros diferentes.
+ */
+export function isFormat4Partial15PilotAllowed(
+  op:CNCOperation,length:number,width:number,thickness:number,
+):boolean{
+  if(!isFormat4Blind15(op)||op.face!=="TOP"||!valid(thickness)||
+     !valid(op.depth)||op.depth>=thickness-EPS||
+     (op.angle!==null&&(!Number.isFinite(op.angle)||Math.abs(op.angle)>EPS)))
+    return false;
+  const geo=classifyFormat4Partial15mm(op.x,op.y,length,width);
+  if(!geo.centerInside||
+     !["PARCIAL_BORDA","PARCIAL_CANTO"].includes(geo.geometry))return false;
+  const availableUL=FORMAT4_REFERENCE_DRILLS.find(t=>t.id==="BD_15"&&t.kind==="BLIND"&&
+    Math.abs(t.diameterMm-15)<=0.001)?.usableLengthMm;
+  return typeof availableUL==="number"&&Number.isFinite(availableUL)&&op.depth<=availableUL+EPS;
 }
 
 const bd15=FORMAT4_REFERENCE_DRILLS.find(t=>t.id==="BD_15"&&
@@ -87,14 +113,18 @@ export function reviewFormat4Partial15mm(pieces:readonly Piece[]):Format4Partial
       op.depth<=referenceUsableLengthMm+EPS;
     const eligibleInternal=geo.geometry==="INTERNO"&&blindDepthCompatible&&depthBelowReferenceUL;
     const geometryPending=geo.geometry==="PARCIAL_BORDA"||geo.geometry==="PARCIAL_CANTO";
+    const exportable=geometryPending&&isFormat4Partial15PilotAllowed(
+      op,p.width??NaN,p.height??NaN,p.thickness??NaN);
     const status:Format4Partial15Row["status"]=eligibleInternal?"GEOMETRIA_INTERNA_PILOTO":
-      geometryPending&&blindDepthCompatible&&depthBelowReferenceUL
-        ?"PENDENTE_HOMOLOGACAO_PARCIAL":"BLOQUEADO_GEOMETRIA";
+      exportable?"GERADO_PILOTO_PARCIAL_15MM":"BLOQUEADO_GEOMETRIA";
     const pending=geo.geometry==="INTERNO"
       ?"Confirmar no F4Integrate: BD_15/V105, Z0, fixação, simulação e amostra física"
       :geometryPending
-        ?"Furo Ø15 intercepta "+geo.crossedEdges.join("+")+
-          "; exigir F4G original equivalente de furo parcial, validação da BD_15/V105, Z0, fixação, simulação e teste físico antes de liberar"
+        ?(exportable
+          ?"GERAÇÃO F4G PILOTO PERMITIDA: Ø15 cego na borda "+
+            geo.crossedEdges.join("+")+
+            "; BD_15/V105 referência documental. Conferir simulação, fixação e comportamento na H100 antes de executar"
+          :"Ø15 parcial fora das condições geométricas/de profundidade aceitas; revisar face, Z, UL e coordenadas")
         :"Geometria/face/profundidade incompatível ou centro fora da peça; reavaliar origem e usinagem real";
     rows.push({
       pieceCode:p.code,pieceId:p.id,operationId:op.id,face:op.face,type:op.type,
@@ -115,6 +145,7 @@ export function format4Partial15Summary(rows:readonly Format4Partial15Row[]){
     internal:rows.filter(r=>r.geometry==="INTERNO").length,
     partialEdge:rows.filter(r=>r.geometry==="PARCIAL_BORDA").length,
     partialCorner:rows.filter(r=>r.geometry==="PARCIAL_CANTO").length,
+    pilotAllowed:rows.filter(r=>r.status==="GERADO_PILOTO_PARCIAL_15MM").length,
     outsideCenter:rows.filter(r=>r.geometry==="CENTRO_FORA").length,
     disjoint:rows.filter(r=>r.geometry==="SEM_INTERSECAO").length,
     invalid:rows.filter(r=>r.geometry==="PARAMETROS_INVALIDOS").length,
