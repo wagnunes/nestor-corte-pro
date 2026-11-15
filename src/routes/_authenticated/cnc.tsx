@@ -10,6 +10,7 @@ import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, P
 import {openPieceEditor,useCnc} from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { buildFormat4ProfitH100Complete, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
+import { auditFormat4ThroughStudy } from "@/lib/cnc/format4-through-study";
 import type {Format4XlsxDimensionMode} from "@/lib/cnc/format4-dimensions";
 import { selectFormat4FaceAHoles } from "@/lib/cnc/format4-face-a-holes";
 import {inspectFormat4Through3mmSample, reviewFormat4FaceAThrough3mm, type Format4Through3mmSample} from "@/lib/cnc/format4-through-3mm-evidence";
@@ -809,6 +810,9 @@ function CncPage() {
             }}>Baixar triagem de canais (CSV)</Button>
         </details>
           </div>
+          <p role="status" className="px-4 py-2 text-xs text-muted-foreground sm:px-5">
+            {auditFormat4ThroughStudy(pieces).length} passante(s) liberado(s) para estudo, em todas as faces e diâmetros, sem homologação. NÃO liberados para execução; F4G e XLSX operacionais inalterados.
+          </p>
           <DialogFooter className="shrink-0 gap-2 border-t border-border bg-card px-4 py-3 sm:px-5">
             <Button variant="outline" type="button" onClick={() => setF4gDialogOpen(false)}>Cancelar</Button>
         <Button variant="outline" disabled={!pieces.length} onClick={async()=>{
@@ -818,6 +822,8 @@ function CncPage() {
             const format4Project={...project,settings:{...project.settings,
               felderXlsxDimensionMode:f4gXlsxDimensionMode}};
             const result=buildFormat4ProfitH100Complete(format4Project,f4gReviewedPieces);
+            // Manual face decisions apply to operational copies only.
+            result.originalStudyPieces=structuredClone(pieces);
             if(f4gThrough3mmSample)result.through3mmSample=f4gThrough3mmSample;
             if(f4gThrough3mmPilot.toolId.trim()||
               f4gThrough3mmPilot.usableLengthMm!==null||

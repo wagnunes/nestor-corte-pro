@@ -25,6 +25,7 @@ import { auditFormat4HorizontalDrilling, type Format4HorizontalFinding } from ".
 import { selectFormat4FaceAHoles, type Format4IgnoredHole } from "./format4-face-a-holes";
 import type { Format4RhexCrosscheckFinding, Format4RhexCrosscheckResult } from "./format4-rhex-crosscheck";
 import type { Piece, Project } from "./types";
+import { auditFormat4ThroughStudy, format4ThroughStudyCsv, format4ThroughStudySummaryCsv } from "./format4-through-study";
 
 const number = (n: number) => Number(n.toFixed(3)).toString();
 const safe = (s: string) => s.replace(/[\r\n"();{}]/g, " ").trim().slice(0, 120);
@@ -69,7 +70,7 @@ export type Format4RhexReferenceReceipt = Pick<Format4RhexCrosscheckResult,
   "filename" | "referencePartCount" | "referenceJobCount" | "referenceLateralJobCount"
   | "matchedOperations" | "indexedMatchedOperations" | "invalidIndexOperations"
   | "unmatchedOperations" | "ambiguousOperations">;
-export interface F4gExport { through3mmOutfitValidation?:Format4Through3mmOutfitValidationRow[]; through3mmPilotSetup?:Format4Through3mmPilotSetup; threeMmRows?:Format4ThreeMmRow[]; channelChecks?:Format4ChannelCandidate[]; inputPieceCount?:number; reviewDrafts?:Format4ReviewDraft[]; reviewOperationRows?:Format4ReviewOperation[]; toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { originalStudyPieces?:Piece[]; through3mmOutfitValidation?:Format4Through3mmOutfitValidationRow[]; through3mmPilotSetup?:Format4Through3mmPilotSetup; threeMmRows?:Format4ThreeMmRow[]; channelChecks?:Format4ChannelCandidate[]; inputPieceCount?:number; reviewDrafts?:Format4ReviewDraft[]; reviewOperationRows?:Format4ReviewOperation[]; toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -320,6 +321,7 @@ export function buildFormat4ProfitH100Complete(project:Project,pieces:Piece[]):F
     p.sourceIndex===undefined?[]:[p.sourceIndex]));
   return {
     ...result,programs,blocked,inputPieceCount:pieces.length,
+    originalStudyPieces:structuredClone(pieces),
     // Recontar "gerado" após o filtro estrutural F4G/XLSX; não falsificar aprovação.
     ...(result.threeMmRows?{threeMmRows:result.threeMmRows.map(row=>{
       const stillPresent=programs.some(p=>p.sourceIndex===row.sourceIndex);
@@ -342,6 +344,10 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     throw new Error(`Pacote F4G/XLSX inconsistente (${first?.code ?? "VALIDACAO"}): ${first?.message ?? "verifique os dados"}.`);
   }
   const zip = new JSZip();
+  // Study is based on originals, not the face-A/operational selection.
+  const throughStudy=auditFormat4ThroughStudy(result.originalStudyPieces??[]);
+  zip.file("F4G_PASSANTES_TODOS_MODO_LIVRE.csv",format4ThroughStudyCsv(throughStudy));
+  zip.file("F4G_PASSANTES_TODOS_RESUMO.csv",format4ThroughStudySummaryCsv(throughStudy));
   for (const p of result.programs) zip.file("F4G/" + p.filename, p.text);
   // Planilha é parte essencial do lote F4Integrate: mesma pasta dos F4G.
   const XLSX = await import("xlsx");
@@ -895,6 +901,11 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   ].join("\r\n"));
   zip.file("LEIA_ANTES_DE_USAR.txt", [
     "FORMAT-4 PROFIT H100 — EXPORTAÇÃO PILOTO NÃO VALIDADA PARA PRODUÇÃO",
+    "TODOS OS PASSANTES DISPONIVEIS PARA ESTUDO INDEPENDENTEMENTE DA HOMOLOGACAO: qualquer diametro e face, inclusive pecas bloqueadas por outros motivos.",
+    "F4G_PASSANTES_TODOS_MODO_LIVRE.csv preserva uma linha por operacao original; F4G_PASSANTES_TODOS_RESUMO.csv totaliza por diametro e face, inclusive lote vazio.",
+    "LIBERADO_PARA_ESTUDO_SEM_HOMOLOGACAO / NAO_LIBERADO_PARA_EXECUCAO: estudo nao exige F4Toolbox, Outfit, UL, LL ou Z0 e NAO libera comandos de maquina.",
+    "XY sao dados originais locais, sem espelhamento ou projecao de face B/lateral; campos ausentes ficam declarados. Nenhum DXF lateral/B e inferido neste modo.",
+    "Este modo livre nao gera G81 passante nem converte passantes em cegos; F4G/ e XLSX operacionais permanecem independentes. Offset Outfit -0,2 e apenas auditoria, nao ultrapassagem suficiente.",
     "Destino: F4Integrate/F4Create. Na pasta F4G estão os programas e a lista XLSX vinculada por ProgramName.",
     "Não executar diretamente na máquina: importar e simular.",
     "template TemplateDivinize, perfil, coordenadas, profundidades e colisões.",

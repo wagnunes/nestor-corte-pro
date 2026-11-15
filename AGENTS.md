@@ -33,3 +33,4 @@
 - Same-size grouping (`groupSameSizeMaterials`): selected materials pack same-size copies as row blocks (with GAP) in MaxRects and explode them before consolidation; contour lots and other materials keep the normal search.
 - Sheet clearance validation uses the project's configured margin, matching nesting geometry instead of imposing a separate fixed threshold.
 - F4Integrate through-hole Outfit reference auditing reuses face-A evidence and imported toolchain snapshots only; audit rows never enter machining or pilot generation, keeping documentary comparisons independent of production authorization.
+- Format4 all-through study auditing reads detached original Piece snapshots before face decisions, emits CSVs independently of operational gates, and never feeds machining or projects unconfirmed faces — this preserves documentary completeness without inventing CNC semantics.

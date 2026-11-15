@@ -1,3 +1,4 @@
+- [x] Liberar todos os THROUGH_HOLE originais para estudo em CSV/resumo, sem homologar CNC; F4G/XLSX e Outfit preservados — 17 testes novos, 839 testes totais passaram; ZIP verificado no navegador. Clique autenticado indisponível (Supabase externo); DXF opcional não adicionado para não inferir faces.
 - [x] Auditar documentalmente Outfit −0,2 mm por passante Ø3, exportar CSV e validar sem liberar CNC — 13 testes novos; 822 testes totais passaram; build automático OK.
 - [x] Aplicar a direção visual “Precisão industrial moderna” à estrutura compartilhada.
 - [x] Reorganizar o dashboard e seus importadores sem alterar funcionalidades.
