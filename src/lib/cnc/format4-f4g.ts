@@ -9,6 +9,7 @@ import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
 import { FORMAT4_H100_V104_REPLACEMENT } from "./format4-drill-reference";
 import { auditFormat4Toolchain,format4ToolchainCsv,type Format4ToolchainPreflight } from "./format4-toolchain";
+import { resolveFormat4G81Tool, type Format4G81ToolSelection } from "./format4-tool-resolver";
 import { reviewFormat4Partial15mm, format4Partial15Summary, type Format4Partial15Row } from "./format4-partial-15mm";
 import { auditFormat4Blocked } from "./format4-blocked-audit";
 import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
@@ -101,13 +102,19 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       contourWFindings.push({code:p.code,lengthMm:length,widthMm:width,thicknessMm:t,minSideMm:Math.min(length,width)});
       blocked.push({code:p.code,reason:"Parâmetro de contorno W não mapeado para peça estreita nesta espessura"}); continue;
     }
-    // Bloqueio conservador: se a profundidade excede TODO UL compatível
-    // cadastrado, não gerar F4G piloto silenciosamente para essa furação.
+    // A referência histórica é usada sem catálogo importado. Quando o
+    // operador informa Toolbox + Outfit, a ferramenta do cadastro atual
+    // substitui a referência histórica somente para furação cega validada.
+    const toolSelections=new Map<string,Format4G81ToolSelection>();
+    for(const op of p.operations){
+      if(!["HOLE","DRILLING","BLIND_HOLE"].includes(op.type))continue;
+      toolSelections.set(op.id,resolveFormat4G81Tool(op,project.felderToolchain));
+    }
     const pieceDrillFindings=reviewFormat4Drilling([p]);
     const unsupportedDrill=pieceDrillFindings.find(issue=>
       issue.severity==="BLOCK" && [
         "DEPTH_EXCEEDS_REFERENCE_UL", "NO_LIBRARY_DRILL", "NO_OUTFIT_SLOT",
-      ].includes(issue.code));
+      ].includes(issue.code) && toolSelections.get(issue.operationId)?.status!=="MATCH");
     if(unsupportedDrill){
       blocked.push({code:p.code,reason:`Operação ${unsupportedDrill.operationId} [${unsupportedDrill.code}]: ${unsupportedDrill.message}`});
       continue;
@@ -122,6 +129,16 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
         reason:`Operação ${invalid.op.type} (${invalid.op.id}): ${invalid.reason}`,
       });
       continue;
+    }
+    // Toolbox importado é vinculante para o pós piloto: sem correspondência
+    // unívoca no Outfit, não é permitido gerar F/S genéricos silenciosamente.
+    if(project.felderToolchain?.toolbox){
+      const mismatch=[...toolSelections.entries()].find(([,r])=>r.status!=="MATCH");
+      if(mismatch){
+        blocked.push({code:p.code,
+          reason:`F4G_TOOLBOX_SEM_CORRESPONDENCIA: furo ${mismatch[0]} — ${mismatch[1].reason}`});
+        continue;
+      }
     }
     const name = p.code.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48) || "PECA";
     const lines = [
@@ -145,9 +162,15 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       '{programaa}=(" ");', '{programab}=(" ");', '{imagema}=(" ")', "",
       // Contorno de referência: conferir T1004 e W na simulação F4Integrate.
       `M21G241T1004Z(-t-0,2);(-t-0,2)D0I10J0K1V1${contourW}S0B1`,
-      ...p.operations.map(op => op.type==="CHANNEL"
-        ? validatedOriginalG231(op)!
-        : `G90G81D${number(op.diameter!)};0X${number(op.x!)}Y${number(op.y!)}Z-${number(op.depth!)}F2000U0S6000`),
+      ...p.operations.map(op => {
+        if(op.type==="CHANNEL")return validatedOriginalG231(op)!;
+        const matched=toolSelections.get(op.id);
+        // Sem o catálogo, compatibilidade LEGADA piloto (F2000/S6000).
+        // Com catálogo+Outfit, somente parâmetros vinculados à broca.
+        const feed=matched?.status==="MATCH"?matched.feedMmMin!:2000;
+        const rpm=matched?.status==="MATCH"?matched.rpm!:6000;
+        return `G90G81D${number(op.diameter!)};0X${number(op.x!)}Y${number(op.y!)}Z-${number(op.depth!)}F${number(feed)}U0S${number(rpm)}`;
+      }),
     ];
     let filename = `${name}.f4g`;
     if (names.has(filename.toLowerCase())) filename = `${name}_${p.id.replace(/[^a-zA-Z0-9]/g,"").slice(0,12)}.f4g`;
@@ -198,7 +221,11 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     programs.push({ filename, sheetRow, angleOrigin, text: lines.join("\r\n") + "\r\n", warnings: [
       "PILOTO: exige importação e simulação no F4Integrate antes da execução.",
       "Validar no F4Integrate: TemplateDivinize, G241, W, ferramenta T1004, G81, origem, profundidades e parâmetros de avanço.",
-      "Furação piloto G90G81D...;0 somente para furos TOP não passantes. Sem calibração automática do F4Toolbox.",
+      project.felderToolchain?.toolbox
+        ?"G81 gerado com PworkingRPM e WorkingFeed do Toolbox cruzados com Outfit documental; confirmar parâmetros na máquina, Z0 e simulação."
+        :"Furação piloto G90G81D...;0: F2000/S6000 legado sem cruzamento com F4Toolbox; importar catálogo e Outfit antes de produzir.",
+      ...[...toolSelections.entries()].filter(([,r])=>r.status==="MATCH")
+        .map(([id,r])=>`G81 ${id}: ${r.toolId} em ${r.slots.join(",")} — F${number(r.feedMmMin!)} S${number(r.rpm!)} (cadastro, não homologação física).`),
       ...(faceASelection.ignoredHoles.some(f=>f.pieceId===p.id) ?
         [`FILTRO FACE A: ${faceASelection.ignoredHoles.filter(f=>f.pieceId===p.id).length} furo(s) de outras faces ou sem comprovação omitidos deste programa. Ver F4G_FUROS_IGNORADOS_FACE_A.csv.`] : []),
       ...(p.operations.some(op => ["HOLE","DRILLING","BLIND_HOLE"].includes(op.type) && op.diameter!==null && Math.abs(op.diameter-3)<=0.001)
@@ -220,8 +247,8 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       ...(p.quantity > 1 ? [`Programa reutilizado para ${p.quantity} unidades; configurar quantidade na máquina.`] : []),
     ]});
   }
-  // Verificação cruzada documental. Evidência importada ativa quarentena de
-  // comandos F4G que contrariem o cadastro, sem corrigir S/F nem escolher T.
+  // Verificação cruzada pós-geração: S/F utilizados provêm do Toolbox+Outfit
+  // quando há correspondência. Divergências residuais vão à quarentena.
   const toolchainAudit=auditFormat4Toolchain(programs,project.felderToolchain);
   const quarantine=project.felderToolchain?.toolbox
     ?new Set(toolchainAudit.quarantinedPrograms):new Set<string>();
@@ -564,7 +591,10 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "A verificação documental de brocas não equivale a ferramenta montada nem Z0 homologado.",
     "RELATORIO GERAL: veja F4G_HOMOLOGACAO_TODAS_FERRAMENTAS.csv e F4G_HOMOLOGACAO_FERRAMENTAS_RESUMO.txt para auditoria de S/F, Outfit, UL, familias e quarentena.",
     "Ferramentas não passam a LIBERADAS por importacao; programas com incompatibilidades identificadas ficam em quarentena no F4Integrate.",
-    "O programa original G81 com S6000 nao e reescrito automaticamente para S4000 ou S4500.",
+    "Com Toolbox e Outfit importados, comandos G81 cegos com mapeamento unico usam S=PworkingRPM e F=WorkingFeed do cadastro.",
+    "Exemplos documentais: BD_15 S4000; BD_35 S4500; verificar os valores no catálogo atual importado.",
+    "Furos sem correspondência de ferramenta, UL/RPM/F incompatíveis ou posições ambíguas são bloqueados, nunca substituídos por S6000.",
+    "Sem biblioteca importada, permanece o G81 legado piloto F2000/S6000, explicitamente NÃO homologado para produção.",
     "BROCA Ø3: usuario informou broca compativel presente na H100. Furos cegos TOP preservam G81D3, sujeitos a verificacao de Outfit, UL, Z0 e simulacao.",
     "PASSANTES Ø3: a disponibilidade da broca NAO valida comando passante G81 nem referencias Z0/LL; continuam bloqueados ate homologacao especifica.",
     "Nenhum furo Ø3 foi convertido para Ø4. Outros exportadores e projetos permanecem com dados originais.",
