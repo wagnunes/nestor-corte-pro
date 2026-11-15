@@ -91,10 +91,6 @@ export function proposeFormat4ThreeMmFromFourMm(
       "MinRPM","PworkingRPM","Max_RPM","DwellTime","CollisionDiameter",
       "CollisionHeight","Blowing","OffsetAxeRot","MaxCuttingStep"];
     const copiedWithoutPhysicalProof=dynamicFields.filter(key=>Object.prototype.hasOwnProperty.call(data,key));
-    if(kind.family==="ThroughDrill"&&(!same(data["LanceLength"],5)||
-      !same(data["UsableLength"],25))){
-      // Não exigir 5/25 para outros catálogos, apenas registrar sua proveniência.
-    }
     draftTools.push({
       sourceToolId:kind.source,proposedToolId:kind.target,family:kind.family,
       outfitReference:kind.slot,status:"RASCUNHO_NAO_HOMOLOGADO",
