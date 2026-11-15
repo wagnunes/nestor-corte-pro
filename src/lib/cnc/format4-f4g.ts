@@ -29,6 +29,7 @@ import { auditFormat4ThroughStudy, format4ThroughStudyCsv, format4ThroughStudySu
 import { buildFormat4ThroughEditorDrafts, format4ThroughEditorManifestCsv } from "./format4-through-editor";
 import { format4ThreeMmCloneCsv, format4ThreeMmCloneJson, format4ThreeMmReviewReleaseCsv } from "./format4-3mm-clone";
 import { auditFormat4F4NestImport, format4F4NestImportCsv, format4F4NestImportReadme } from "./format4-f4nest-compat";
+import { parseFormat4F4NestResult, auditFormat4F4NestResult, format4F4NestResultCsv, format4F4NestResultSummary } from "./format4-f4nest-result";
 
 const number = (n: number) => Number(n.toFixed(3)).toString();
 const safe = (s: string) => s.replace(/[\r\n"();{}]/g, " ").trim().slice(0, 120);
@@ -73,7 +74,7 @@ export type Format4RhexReferenceReceipt = Pick<Format4RhexCrosscheckResult,
   "filename" | "referencePartCount" | "referenceJobCount" | "referenceLateralJobCount"
   | "matchedOperations" | "indexedMatchedOperations" | "invalidIndexOperations"
   | "unmatchedOperations" | "ambiguousOperations">;
-export interface F4gExport { originalStudyPieces?:Piece[]; through3mmOutfitValidation?:Format4Through3mmOutfitValidationRow[]; through3mmPilotSetup?:Format4Through3mmPilotSetup; threeMmRows?:Format4ThreeMmRow[]; channelChecks?:Format4ChannelCandidate[]; inputPieceCount?:number; reviewDrafts?:Format4ReviewDraft[]; reviewOperationRows?:Format4ReviewOperation[]; toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { f4nestResultXml?:string; originalStudyPieces?:Piece[]; through3mmOutfitValidation?:Format4Through3mmOutfitValidationRow[]; through3mmPilotSetup?:Format4Through3mmPilotSetup; threeMmRows?:Format4ThreeMmRow[]; channelChecks?:Format4ChannelCandidate[]; inputPieceCount?:number; reviewDrafts?:Format4ReviewDraft[]; reviewOperationRows?:Format4ReviewOperation[]; toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -353,6 +354,14 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   zip.file("F4NEST_COMPATIBILIDADE_F4G_EXCEL.csv",format4F4NestImportCsv(f4nestChecks));
   zip.file("F4NEST_COMPATIBILIDADE_LEIA.txt",format4F4NestImportReadme(
     f4nestChecks,result.blocked.length));
+  // Resultado real .F4Nres opcional: compara peças efetivamente posicionadas
+  // contra F4G presentes neste lote. Não confunde espessura nominal e física.
+  if(result.f4nestResultXml){
+    const imported=parseFormat4F4NestResult(result.f4nestResultXml);
+    const checks=auditFormat4F4NestResult(imported,result.programs);
+    zip.file("F4NEST_RETORNO_COMPARACAO_F4G.csv",format4F4NestResultCsv(checks));
+    zip.file("F4NEST_RETORNO_RESUMO.txt",format4F4NestResultSummary(imported,checks));
+  }
   // Study is based on originals, not the face-A/operational selection.
   const throughStudy=auditFormat4ThroughStudy(result.originalStudyPieces??[]);
   zip.file("F4G_PASSANTES_TODOS_MODO_LIVRE.csv",format4ThroughStudyCsv(throughStudy));
@@ -950,6 +959,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "F4G_PASSANTES_TODOS_EDICAO/ inclui rascunho F4G de cada peça com passantes, sem homologação exigida para abrir e editar; sem comandos CNC ativos, nunca na pasta operacional.",
     "F4G_BROCA_3MM_COPIA_4MM_REVISAO/: dois perfis documentais Ø3 (cego/passante) com todos os parâmetros históricos da Ø4, mais manifesto de TODOS os passantes Ø3 exportados para revisão. Não é homologação física.",
     "F4NEST_COMPATIBILIDADE_F4G_EXCEL.csv e F4NEST_COMPATIBILIDADE_LEIA.txt: conferem vínculo F4G/Excel, precisão e rótulos antes da importação no F4Nest; exame estático, não homologação.",
+    "Se for importado resultado .F4Nres, F4NEST_RETORNO_COMPARACAO_F4G.csv confronta comprimento, largura, espessura, Angle, posições e programas do lote; não presume que a espessura nominal é a real.",
     "LIBERADO_PARA_ESTUDO_SEM_HOMOLOGACAO / NAO_LIBERADO_PARA_EXECUCAO: estudo nao exige F4Toolbox, Outfit, UL, LL ou Z0 e NAO libera comandos de maquina.",
     "XY sao dados originais locais, sem espelhamento ou projecao de face B/lateral; campos ausentes ficam declarados. Nenhum DXF lateral/B e inferido neste modo.",
     "Este modo livre nao gera G81 passante nem converte passantes em cegos; F4G/ e XLSX operacionais permanecem independentes. Offset Outfit -0,2 e apenas auditoria, nao ultrapassagem suficiente.",
