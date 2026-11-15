@@ -251,7 +251,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       ...(faceASelection.ignoredHoles.some(f=>f.pieceId===p.id) ?
         [`FILTRO FACE A: ${faceASelection.ignoredHoles.filter(f=>f.pieceId===p.id).length} furo(s) de outras faces ou sem comprovação omitidos deste programa. Ver F4G_FUROS_IGNORADOS_FACE_A.csv.`] : []),
       ...(p.operations.some(op=>op.type==="BLIND_HOLE"&&op.diameter!==null&&
-          Math.abs(op.diameter-3)<=0.001)
+          Math.abs(op.diameter-3)<=0.001&&toolSelections.get(op.id)?.status!=="MATCH")
         ? [`BLIND Ø3: parâmetros herdados AUTOMATICAMENTE da antiga TD_4/CTD_4 V104:
              S${FORMAT4_V104_LEGACY_BLIND_3MM.workingRpm} F${FORMAT4_V104_LEGACY_BLIND_3MM.workingFeedMmMin}
              UL${FORMAT4_V104_LEGACY_BLIND_3MM.usableLengthMm} LL${FORMAT4_V104_LEGACY_BLIND_3MM.lanceLengthMm}.
