@@ -15,6 +15,7 @@ import {inspectFormat4Through3mmSample, reviewFormat4FaceAThrough3mm, type Forma
 import { crosscheckFormat4RhexFaces } from "@/lib/cnc/format4-rhex-crosscheck";
 import { reviewFormat4Drilling, format4DrillFindingCounts } from "@/lib/cnc/format4-drill-validator";
 import { FORMAT4_DRILL_REFERENCE } from "@/lib/cnc/format4-drill-reference";
+import { resolveFormat4G81Tool } from "@/lib/cnc/format4-tool-resolver";
 import { applyF4gFaceDecisions, f4gUnknownFaceCandidates, f4gFaceReviewStats, type F4gFaceDecisions } from "@/lib/cnc/format4-face-review";
 import { format4NestorChannelPreflight } from "@/lib/cnc/format4-channel-preflight";
 import { estimateMachining, formatDuration, preflightChecks, preflightStatus } from "@/lib/cnc/cnc/preflight";
@@ -140,6 +141,14 @@ function CncPage() {
   const f4gChannelChecks=useMemo(()=>format4NestorChannelPreflight(pieces),[pieces]);
   const f4gDrillFindings=useMemo(()=>reviewFormat4Drilling(f4gFaceAScope.pieces),[f4gFaceAScope]);
   const f4gDrillStats=useMemo(()=>format4DrillFindingCounts(f4gDrillFindings),[f4gDrillFindings]);
+  const f4gToolboxPreflight=useMemo(()=>{
+    const rows=f4gFaceAScope.pieces.flatMap(p=>p.operations
+      .filter(op=>["HOLE","DRILLING","BLIND_HOLE"].includes(op.type))
+      .map(op=>({code:p.code,id:op.id,diameter:op.diameter,
+        check:resolveFormat4G81Tool(op,project.felderToolchain)})));
+    return {rows, matched:rows.filter(r=>r.check.status==="MATCH").length,
+      blocked:rows.filter(r=>r.check.status==="BLOCK").length};
+  },[f4gFaceAScope,project.felderToolchain]);
 
   useEffect(()=>{setF4gFaceDecisions({});setF4gRhexReference(null);setF4gThrough3mmSample(null);},[currentProjectId]);
 
@@ -463,8 +472,9 @@ function CncPage() {
             <DialogDescription className="pt-1 text-left">
               Apenas furos da face A (TOP/Upper) são considerados no F4G.
               Furos laterais, da face B ou sem face comprovada são ignorados e listados no ZIP.
-              A planilha Felder e as validações de contorno, canais e ferramentas permanecem;
-              simule e homologue antes de executar na máquina.
+              Com Toolbox e Outfit importados, furos cegos compatíveis utilizam o RPM
+              e o avanço da ferramenta cadastrada. Operações sem correspondência ficam bloqueadas.
+              Simule e homologue antes de executar na máquina.
             </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3 sm:px-5">
@@ -613,11 +623,35 @@ function CncPage() {
         </details>
         <details className="rounded border border-border bg-card px-3 py-2 text-sm">
           <summary className="cursor-pointer font-medium">
+            Compatibilidade F4Toolbox / Outfit — {f4gToolboxPreflight.matched} operação(ões) vinculada(s),
+            {f4gToolboxPreflight.blocked} pendente(s)
+          </summary>
+          <p className="my-2 text-xs text-muted-foreground">
+            Catálogo: {project.felderToolchain?.toolboxFilename || "não importado"} ·
+            Outfit: {project.felderToolchain?.outfitFilename || "não importado"}.
+            {project.felderToolchain?.toolbox
+              ? " O exportador utiliza PworkingRPM / WorkingFeed somente quando broca e posição correspondem. Sem correspondência, a peça é bloqueada."
+              : " Sem Toolbox importado, o F4G mantém F2000/S6000 como piloto não homologado."}
+          </p>
+          <p className="my-2 text-xs text-warning">
+            V104 Ø3: troca declarada, não comprovada no Outfit histórico.
+            V105 BD_15: vínculo documental; furos Ø15 parciais continuam bloqueados.
+            Fresas T1004 e canais G231 exigem validação independente.
+          </p>
+          <div className="max-h-44 space-y-1 overflow-y-auto text-xs">
+            {f4gToolboxPreflight.rows.filter(r=>r.check.status!=="MATCH").slice(0,80)
+              .map((r,i)=><p key={r.code+"-"+r.id+"-"+i}>
+                {r.code} · Ø{r.diameter??"?"} mm · {r.check.reason}
+              </p>)}
+          </div>
+        </details>
+        <details className="rounded border border-border bg-card px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium">
             Verificação das brocas H100 — {f4gDrillStats.blockedOperations} furo(s) com bloqueios, {f4gDrillStats.noLibraryTool} sem broca na biblioteca
           </summary>
           <p className="my-2 text-xs text-muted-foreground">
             Referência de Tools.sqlite e Outfit.sqlite: tipo de broca, diâmetro, comprimento útil UL e posições observadas.
-            A referência Z0 e a instalação física NÃO foram homologadas. Este relatório não seleciona ferramentas nem ajusta o G81.
+            A referência Z0 e a instalação física NÃO foram homologadas. O relatório histórico é independente do cruzamento Toolbox/Outfit acima.
           </p>
           <p className="mb-2 text-xs">
             {f4gDrillStats.reviewOperations} operação(ões) com avisos de revisão · Z0 validado: {FORMAT4_DRILL_REFERENCE.z0Validated?"sim":"não"}.
