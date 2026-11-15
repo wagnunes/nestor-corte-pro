@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, Copy, Crosshair, Download, Layers, Plus, Printer, Ruler, Save, Settings2, TextCursorInput, Trash2, TrendingUp, Upload, Wrench } from "lucide-react";
 import {openPieceEditor,useCnc} from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
-import { buildFormat4ProfitH100, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
+import { buildFormat4ProfitH100Complete, format4ProfitH100Zip } from "@/lib/cnc/format4-f4g";
 import { selectFormat4FaceAHoles } from "@/lib/cnc/format4-face-a-holes";
 import {inspectFormat4Through3mmSample, reviewFormat4FaceAThrough3mm, type Format4Through3mmSample} from "@/lib/cnc/format4-through-3mm-evidence";
 import { crosscheckFormat4RhexFaces } from "@/lib/cnc/format4-rhex-crosscheck";
@@ -468,16 +468,25 @@ function CncPage() {
       <Dialog open={f4gDialogOpen} onOpenChange={setF4gDialogOpen}>
         <DialogContent className="flex max-h-[88dvh] w-[min(96vw,960px)] max-w-[960px] flex-col gap-0 overflow-hidden p-0">
           <DialogHeader className="shrink-0 border-b border-border px-4 py-4 pr-12 sm:px-5">
-            <DialogTitle>F4Integrate → FORMAT-4 profit H100 — F4G (piloto)</DialogTitle>
+            <DialogTitle>F4Integrate → FORMAT-4 H100 — exportação completa para revisão</DialogTitle>
             <DialogDescription className="pt-1 text-left">
               Apenas furos da face A (TOP/Upper) são considerados no F4G.
               Furos laterais, da face B ou sem face comprovada são ignorados e listados no ZIP.
-              Com Toolbox e Outfit importados, furos cegos compatíveis utilizam o RPM
-              e o avanço da ferramenta cadastrada. Operações sem correspondência ficam bloqueadas.
-              Simule e homologue antes de executar na máquina.
+              Todas as peças serão incluídas no ZIP. O que tem comando CNC suportado
+              fica em F4G/; as demais peças recebem rascunhos sem usinagens ativas em F4G_REVISAO/.
+              Os comandos pendentes serão definidos e homologados no F4Integrate.
             </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3 sm:px-5">
+            <div role="note" className="rounded border border-border bg-card px-3 py-2 text-sm">
+              <strong>Exportação de 100% das peças para revisão no F4Integrate</strong>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Nenhuma peça será descartada do pacote por pendências de ferramenta,
+                canal, face ou furação. Rascunhos de revisão NÃO contêm movimentos CNC;
+                suas operações originais ficam em F4G_TODAS_OPERACOES_REVISAO.csv.
+                A homologação de usinagem permanece sob responsabilidade do operador no software Felder.
+              </p>
+            </div>
             <div role="status" className="rounded border border-border bg-card px-3 py-2 text-sm">
               <strong>F4Integrate: somente furos da face A (TOP / Upper)</strong>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -703,21 +712,21 @@ function CncPage() {
           if(f4gFaceStats.top>0 &&
             !window.confirm(`Confirma que conferiu fisicamente a face SUPERIOR de ${f4gFaceStats.top} furo(s)? As decisões valem apenas para este ZIP piloto, que exige simulação no F4Integrate.`)) return;
           try {
-            const result=buildFormat4ProfitH100(project,f4gReviewedPieces);
+            const result=buildFormat4ProfitH100Complete(project,f4gReviewedPieces);
             if(f4gThrough3mmSample)result.through3mmSample=f4gThrough3mmSample;
             if (f4gRhexCrosscheck){
               result.rhexCrosscheckFindings=f4gRhexCrosscheck.findings;
               result.rhexIndexedProofs=f4gRhexCrosscheck.indexedProofs;
               result.rhexReferenceReceipt=f4gRhexCrosscheck;
             }
-            if(!result.programs.length) toast.warning("Nenhum programa F4G apto. O pacote conterá os diagnósticos e a lista vazia.");
+            if(!result.programs.length) toast.warning(
+              "Nenhum programa CNC completo. Todas as peças estão no pacote de revisão para o F4Integrate.");
             const zip=await format4ProfitH100Zip(result);
             downloadBlob(zip,"F4INTEGRATE_FORMAT4_H100_PILOTO.zip","application/zip");
-            if(result.blocked.length)toast.warning(`${result.programs.length} F4G gerados; ${result.blocked.length} peça(s) bloqueada(s). Veja F4G_MANIFESTO.csv no ZIP.`);
-            else toast.success(`${result.programs.length} F4G piloto gerados. Simule antes de usar.`);
+            toast.success(`Lote exportado: ${result.programs.length} programa(s) piloto e ${result.reviewDrafts?.length??0} rascunho(s) para revisão. Homologue no F4Integrate.`);
           }catch(error){toast.error(error instanceof Error?error.message:"Falha na exportação F4G.");}
         }}>
-          <Download className="size-4"/> Gerar e baixar F4G (ZIP piloto)
+          <Download className="size-4"/> Exportar todas as peças para F4Integrate (ZIP)
         </Button>
           </DialogFooter>
         </DialogContent>
