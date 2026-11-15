@@ -85,7 +85,7 @@ export function CloudProjects() {
         <DropdownMenuTrigger asChild><Button variant="outline" size="sm" aria-label="Conta" className="size-8 px-0"><UserCircle /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild><Link to="/conta">Minha conta</Link></DropdownMenuItem>
-          {account.data?.modules.company!==false&&<DropdownMenuItem asChild><Link to="/empresa">Minha empresa</Link></DropdownMenuItem>}
+          {account.data?.modules["company"]!==false&&<DropdownMenuItem asChild><Link to="/empresa">Minha empresa</Link></DropdownMenuItem>}
           <DropdownMenuItem asChild><Link to="/assinatura">Minha assinatura</Link></DropdownMenuItem>
           {account.data?.isPlatformAdmin && <DropdownMenuItem asChild><Link to="/plataforma">Painel da Plataforma</Link></DropdownMenuItem>}
           <DropdownMenuSeparator />

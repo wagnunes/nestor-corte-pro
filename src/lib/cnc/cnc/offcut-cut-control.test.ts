@@ -3,6 +3,7 @@ import {defaultProject} from "../demo";
 import {OFFCUT_LAYER} from "../dxf";
 import {offcutSheetKey} from "../offcut-generation";
 import type {NestedSheet,Piece,ProjectSettings} from "../types";
+import type {CncOperation} from "./types";
 import {exportSheetTap} from "./cnc-exporter";
 import {mapSheetOperations} from "./operation-mapper";
 import {TEST_CNC_SETTINGS} from "./test-tools";
@@ -27,7 +28,7 @@ const sheet=(material:string,fromStock=false):NestedSheet=>({
   ...(fromStock?{offcutId:"oc1"}:{}),
   usedArea:240000,usableArea:1840*2740,utilization:240000/(1840*2740),
 });
-const offcuts=(m:{ops:{layer:string}[]})=>m.ops.filter(op=>op.layer===OFFCUT_LAYER);
+const offcuts=(m:{ops:CncOperation[]})=>m.ops.filter(op=>op.layer===OFFCUT_LAYER);
 
 describe("CNC normal — habilitar/desabilitar recorte de sobras por material",()=>{
   it("preserva o legado: em projeto sem preferência, executa camada 13_SOBRA",()=>{
