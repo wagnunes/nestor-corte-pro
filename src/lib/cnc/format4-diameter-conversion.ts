@@ -15,7 +15,7 @@ export interface Format4DiameterConversion {
   operationId:string;
   operationType:CNCOperation["type"];
   face:"TOP";
-  originalDiameterMm:3;
+  originalDiameterMm:number;
   exportDiameterMm:4;
   depthMm:number|null;
   status:"SOMENTE_PREPARACAO_F4INTEGRATE";
@@ -32,7 +32,7 @@ export function convertFormat4Drills3To4(
       changed=true;
       conversions.push({
         pieceId:piece.id,pieceCode:piece.code,operationId:op.id,
-        operationType:op.type,face:"TOP",originalDiameterMm:3,
+        operationType:op.type,face:"TOP",originalDiameterMm:op.diameter!,
         exportDiameterMm:4,depthMm:op.depth,
         status:"SOMENTE_PREPARACAO_F4INTEGRATE",
       });
