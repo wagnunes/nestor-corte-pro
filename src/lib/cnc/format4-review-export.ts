@@ -41,7 +41,6 @@ export interface Format4ReviewOperation {
 const numeric=(n:number)=>Number(n.toFixed(3)).toString();
 const valid=(n:number|null):n is number=>n!==null&&Number.isFinite(n)&&n>0;
 const clean=(s:string,max=130)=>s.replace(/[\r\n\t"();{}]/g," ").trim().slice(0,max);
-const lines=(s:string)=>s.split(/\r?\n/);
 const labelFields=["projeto","cliente","id","peca","dimensao","chapa",
   "obs","mod","programaa","programab","imagema"] as const;
 const safeName=(s:string)=>s.replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,38)||"PECA";
