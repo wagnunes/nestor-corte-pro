@@ -65,6 +65,7 @@ export function prepareFormat4Through3mmPilots(
     if(!setup){
       // Nenhuma exportação executável sem dados explícitos.
     }else if(row.face!=="TOP"||row.geometry!=="VALIDA_INTERNA"||
+      (row.drillAngle!==null&&(!Number.isFinite(row.drillAngle)||Math.abs(row.drillAngle)>0.001))||
       !positive(thickness)||!positive(depth)||Math.abs(depth-thickness)>0.01||
       !positive(row.pieceLengthMm)||!positive(row.pieceWidthMm)||
       !positive(row.x)||!positive(row.y)){
