@@ -12,6 +12,7 @@ export type Format4Partial15Geometry =
 export interface Format4Partial15Row {
   pieceCode:string;
   pieceId:string;
+  sourceIndex:number;
   operationId:string;
   face:string;
   type:string;
@@ -31,7 +32,7 @@ export interface Format4Partial15Row {
   referenceUsableLengthMm:number|null;
   depthBelowReferenceUL:boolean;
   blindDepthCompatible:boolean;
-  status:"GEOMETRIA_INTERNA_PILOTO"|"GERADO_PILOTO_PARCIAL_15MM"|"BLOQUEADO_GEOMETRIA";
+  status:"GEOMETRIA_INTERNA_PILOTO"|"ELEGIVEL_PILOTO_PARCIAL_15MM"|"BLOQUEADO_GEOMETRIA";
   pending:string;
 }
 const EPS=1e-6;
@@ -102,7 +103,7 @@ const outfit15=FORMAT4_REFERENCE_OUTFIT.find(s=>s.toolId==="CBD_15"&&
 
 export function reviewFormat4Partial15mm(pieces:readonly Piece[]):Format4Partial15Row[]{
   const rows:Format4Partial15Row[]=[];
-  for(const p of pieces)for(const op of p.operations){
+  for(const [sourceIndex,p] of pieces.entries())for(const op of p.operations){
     if(!isFormat4Blind15(op))continue;
     const geo=classifyFormat4Partial15mm(op.x,op.y,p.width,p.height);
     const blindDepthCompatible=valid(op.depth)&&valid(p.thickness)&&
@@ -116,7 +117,7 @@ export function reviewFormat4Partial15mm(pieces:readonly Piece[]):Format4Partial
     const exportable=geometryPending&&isFormat4Partial15PilotAllowed(
       op,p.width??NaN,p.height??NaN,p.thickness??NaN);
     const status:Format4Partial15Row["status"]=eligibleInternal?"GEOMETRIA_INTERNA_PILOTO":
-      exportable?"GERADO_PILOTO_PARCIAL_15MM":"BLOQUEADO_GEOMETRIA";
+      exportable?"ELEGIVEL_PILOTO_PARCIAL_15MM":"BLOQUEADO_GEOMETRIA";
     const pending=geo.geometry==="INTERNO"
       ?"Confirmar no F4Integrate: BD_15/V105, Z0, fixação, simulação e amostra física"
       :geometryPending
@@ -127,7 +128,7 @@ export function reviewFormat4Partial15mm(pieces:readonly Piece[]):Format4Partial
           :"Ø15 parcial fora das condições geométricas/de profundidade aceitas; revisar face, Z, UL e coordenadas")
         :"Geometria/face/profundidade incompatível ou centro fora da peça; reavaliar origem e usinagem real";
     rows.push({
-      pieceCode:p.code,pieceId:p.id,operationId:op.id,face:op.face,type:op.type,
+      pieceCode:p.code,pieceId:p.id,sourceIndex,operationId:op.id,face:op.face,type:op.type,
       xMm:op.x,yMm:op.y,diameterMm:15,depthMm:op.depth,
       thicknessMm:p.thickness,lengthMm:p.width,widthMm:p.height,
       ...geo,toolId:"BD_15",referenceOutfitSlot:outfit15?.slot??"",
@@ -145,7 +146,7 @@ export function format4Partial15Summary(rows:readonly Format4Partial15Row[]){
     internal:rows.filter(r=>r.geometry==="INTERNO").length,
     partialEdge:rows.filter(r=>r.geometry==="PARCIAL_BORDA").length,
     partialCorner:rows.filter(r=>r.geometry==="PARCIAL_CANTO").length,
-    pilotAllowed:rows.filter(r=>r.status==="GERADO_PILOTO_PARCIAL_15MM").length,
+    pilotAllowed:rows.filter(r=>r.status==="ELEGIVEL_PILOTO_PARCIAL_15MM").length,
     outsideCenter:rows.filter(r=>r.geometry==="CENTRO_FORA").length,
     disjoint:rows.filter(r=>r.geometry==="SEM_INTERSECAO").length,
     invalid:rows.filter(r=>r.geometry==="PARAMETROS_INVALIDOS").length,
