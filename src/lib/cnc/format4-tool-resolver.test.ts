@@ -103,16 +103,18 @@ describe("F4Integrate compatível com PworkingRPM e WorkingFeed do Toolbox",()=>
     expect(r4.blocked[0]?.reason).toContain("NO_OUTFIT_SLOT");
     expect(snap.outfit.v104Replacement3mmRegisteredInSnapshot).toBe(false);
   });
-  it("não libera furo passante Ø3 nem Ø15 parcial por existir Toolbox",()=>{
+  it("mantém passante Ø3 bloqueado e exporta Ø15 parcial com vínculo Toolbox e Outfit",()=>{
     const snap=mockSnapshot();
     const through=buildFormat4ProfitH100(project(snap),
       [piece([hole(3,18.5,100,100,"THROUGH_HOLE")])]);
     const partial=buildFormat4ProfitH100(project(snap),
       [piece([hole(15,13,3,100)])]);
     expect(through.programs).toHaveLength(0);
-    expect(partial.programs).toHaveLength(0);
+    expect(partial.programs).toHaveLength(1);
     expect(through.blocked[0]?.reason).toContain("THROUGH_HOLE");
-    expect(partial.blocked[0]?.reason).toContain("F4G_15MM_PARCIAL_NAO_HOMOLOGADO");
+    expect(partial.programs[0]?.text).toContain("G90G81D15;0X3Y100Z-13");
+    expect(partial.programs[0]?.text).toContain("S4000");
+    expect(partial.blocked).toHaveLength(0);
   });
   it("não escolhe arbitrariamente entre duas brocas de Ø15 ou ToolId repetido",()=>{
     const snap=mockSnapshot([
@@ -137,7 +139,7 @@ describe("F4Integrate compatível com PworkingRPM e WorkingFeed do Toolbox",()=>
   });
   it("mantém o G81 legado quando não há catálogo, mas identifica que não está homologado",()=>{
     const r=buildFormat4ProfitH100(defaultProject(),[piece([hole(15,13)])]);
-    expect(r.programs[0]?.text).toContain("G90G81D15;0X100Y100Z-13F2000U0S6000");
-    expect(r.programs[0]?.warnings.some(x=>x.includes("legado"))).toBe(true);
+    expect(r.programs[0]?.text).toContain("G90G81D15;0X100Y100Z-13F2000U0S4000");
+    expect(r.programs[0]?.warnings.some(x=>x.includes("tool15mm.json"))).toBe(true);
   });
 });
