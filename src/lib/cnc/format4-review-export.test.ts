@@ -37,13 +37,13 @@ describe("F4Integrate: exportação integral para homologação no software Feld
     const r=buildFormat4ProfitH100Complete(defaultProject(),pieces);
     expect(JSON.stringify(pieces)).toBe(original);
     expect(r.inputPieceCount).toBe(5);
-    expect(r.programs).toHaveLength(1);
-    expect(r.reviewDrafts).toHaveLength(4);
+    expect(r.programs).toHaveLength(2);
+    expect(r.reviewDrafts).toHaveLength(3);
     expect(r.programs.length+r.reviewDrafts!.length).toBe(pieces.length);
     const zip=await get(r);
     const paths=Object.keys(zip.files).filter(n=>!n.endsWith("/"));
-    expect(paths.filter(n=>/^F4G_REVISAO\/.*\.f4g$/.test(n))).toHaveLength(4);
-    expect(paths.filter(n=>/^F4G\/.*\.f4g$/.test(n))).toHaveLength(1);
+    expect(paths.filter(n=>/^F4G_REVISAO\/.*\.f4g$/.test(n))).toHaveLength(3);
+    expect(paths.filter(n=>/^F4G\/.*\.f4g$/.test(n))).toHaveLength(2);
     for(const draft of r.reviewDrafts!){
       const text=await zip.file("F4G_REVISAO/"+draft.filename)!.async("string");
       expect(text).toContain("NAO CONTEM COMANDOS DE USINAGEM ATIVOS");
@@ -53,6 +53,10 @@ describe("F4Integrate: exportação integral para homologação no software Feld
     }
     const main=await zip.file("F4G/OK.f4g")!.async("string");
     expect(main).toContain("G90G81D5;0X80Y50Z-4");
+    const border=await zip.file("F4G/PARCIAL15.f4g")!.async("string");
+    expect(border).toContain("G90G81D15;0X2Y50Z-13F2000U0S4000");
+    expect(r.programs.find(p=>p.filename==="PARCIAL15.f4g")?.warnings)
+      .toEqual(expect.arrayContaining([expect.stringContaining("FURO Ø15 PARCIAL GERADO EM PILOTO")]));
     const readme=await zip.file("F4G_REVISAO/LEIA_ANTES_DE_IMPORTAR.txt")!.async("string");
     expect(readme).toContain("NAO");
   });
