@@ -1,7 +1,7 @@
 /**
  * Leitura DOCUMENTAL do toolbox.json do F4Toolbox.
  * A estrutura foi conferida contra a amostra real do usuário: tools[].type,
- * data.ToolId, UsableDiameter/UsableLength, Measures, PworkingRPM e feeds.
+ * data["ToolId"], UsableDiameter/UsableLength, Measures, PworkingRPM e feeds.
  * TreeImage (base64) nunca é armazenada, exibida ou exportada.
  *
  * Importar o catálogo NÃO modifica peças, brocas montadas, Outfit, Z0 nem CNC.
@@ -76,41 +76,41 @@ export function parseFormat4ToolboxJson(text:string):Format4ToolboxAudit {
   } catch {
     throw Error("Toolbox: JSON inválido, verifique o arquivo original.");
   }
-  if(!record(root)||!Array.isArray(root.tools))
+  if(!record(root)||!Array.isArray(root["tools"]))
     throw Error("Toolbox: formato esperado é um objeto com a lista tools.");
-  if(root.tools.length>5000)throw Error("Toolbox: mais de 5.000 ferramentas; análise cancelada.");
+  if(root["tools"].length>5000)throw Error("Toolbox: mais de 5.000 ferramentas; análise cancelada.");
 
   const tools:Format4ToolboxTool[]=[];
   const globalFindings:Format4ToolboxFinding[]=[];
   const seenIds=new Set<string>();
-  for(const [index,raw] of root.tools.entries()){
-    if(!record(raw)||!record(raw.data)){
+  for(const [index,raw] of root["tools"].entries()){
+    if(!record(raw)||!record(raw["data"])){
       globalFindings.push({severity:"BLOCK",code:"INVALID_TOOL_ENTRY",
         message:"Item "+(index+1)+" sem objeto data válido."});
       continue;
     }
-    const data=raw.data;
-    const id=typeof data.ToolId==="string"&&data.ToolId.trim()
-      ?data.ToolId.trim():"(sem ID, item "+(index+1)+")";
-    const desc=typeof data.Description==="string"?data.Description.trim():"";
-    const rawType=typeof raw.type==="string"?raw.type:"";
+    const data=raw["data"];
+    const id=typeof data["ToolId"]==="string"&&data["ToolId"].trim()
+      ?data["ToolId"].trim():"(sem ID, item "+(index+1)+")";
+    const desc=typeof data["Description"]==="string"?data["Description"].trim():"";
+    const rawType=typeof raw["type"]==="string"?raw["type"]:"";
     const kind:Format4ToolboxKind=rawType==="BlindDrill"?"BLIND":
       rawType==="ThroughDrill"?"THROUGH":"UNCONFIRMED";
-    const diameterMm=positive(data.UsableDiameter);
-    const usableLengthMm=positive(data.UsableLength);
-    const totalLengthMm=positive(data.TotalLengthFromCone);
+    const diameterMm=positive(data["UsableDiameter"]);
+    const usableLengthMm=positive(data["UsableLength"]);
+    const totalLengthMm=positive(data["TotalLengthFromCone"]);
     // A amostra BD_15 não tem LanceLength: null significa desconhecido.
-    const lanceLengthMm=nonnegative(data.LanceLength);
-    const minRpm=positive(data.MinRPM),maxRpm=positive(data.Max_RPM);
-    const workingRpm=positive(data.PworkingRPM);
-    const entryFeed=positive(data.EntryFeed),workingFeed=positive(data.WorkingFeed);
-    const exitFeed=positive(data.ExitFeed);
-    const dwellTimeSeconds=nonnegative(data.DwellTime);
-    const measureCount=Array.isArray(data.Measures)?data.Measures.length:0;
+    const lanceLengthMm=nonnegative(data["LanceLength"]);
+    const minRpm=positive(data["MinRPM"]),maxRpm=positive(data["Max_RPM"]);
+    const workingRpm=positive(data["PworkingRPM"]);
+    const entryFeed=positive(data["EntryFeed"]),workingFeed=positive(data["WorkingFeed"]);
+    const exitFeed=positive(data["ExitFeed"]);
+    const dwellTimeSeconds=nonnegative(data["DwellTime"]);
+    const measureCount=Array.isArray(data["Measures"])?data["Measures"].length:0;
     const findings:Format4ToolboxFinding[]=[];
     const add=(severity:Format4ToolboxFinding["severity"],code:string,message:string)=>
       findings.push({severity,code,message});
-    if(data.IsDrill!==true)add("BLOCK","NOT_CONFIRMED_DRILL","IsDrill não é true.");
+    if(data["IsDrill"]!==true)add("BLOCK","NOT_CONFIRMED_DRILL","IsDrill não é true.");
     if(kind==="UNCONFIRMED")add("REVIEW","DRILL_KIND_UNCONFIRMED",
       "Tipo de broca não reconhecido como BlindDrill ou ThroughDrill; não inferir cega/passante.");
     if(diameterMm===null)add("BLOCK","DIAMETER_MISSING","UsableDiameter ausente ou inválido.");
@@ -125,14 +125,14 @@ export function parseFormat4ToolboxJson(text:string):Format4ToolboxAudit {
       add("BLOCK","RPM_RANGE_INVALID","MinRPM maior que Max_RPM.");
     if(workingRpm===null||workingFeed===null)
       add("REVIEW","WORKING_PARAMS_MISSING","Rotação ou avanço de trabalho não informado.");
-    if(!Array.isArray(data.Measures)||!measureCount)
+    if(!Array.isArray(data["Measures"])||!measureCount)
       add("REVIEW","GEOMETRY_MISSING","Measures da ferramenta não informado.");
     if(seenIds.has(id))add("BLOCK","TOOL_ID_DUPLICATE","ToolId repetido no catálogo.");
     seenIds.add(id);
     const tool:Format4ToolboxTool={id,description:desc,rawType,kind,diameterMm,
       usableLengthMm,totalLengthMm,lanceLengthMm,minRpm,maxRpm,workingRpm,
       entryFeed,workingFeed,exitFeed,dwellTimeSeconds,
-      isDrill:data.IsDrill===true,measureCount,findings};
+      isDrill:data["IsDrill"]===true,measureCount,findings};
     tools.push(tool);
     for(const f of findings)globalFindings.push({...f,message:id+": "+f.message});
   }
