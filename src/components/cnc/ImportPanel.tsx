@@ -30,6 +30,7 @@ import { applyImportedSheet } from "@/lib/cnc/import-sheet";
 import { parseF4g } from "@/lib/cnc/f4g-import";
 import { auditF4NestResult, type F4NestAudit } from "@/lib/cnc/format4-f4nest-audit";
 import { parseFormat4ToolboxJson, format4ToolboxAuditCsv, type Format4ToolboxAudit } from "@/lib/cnc/format4-toolbox";
+import {parseFormat4OutfitAuditJson,type Format4OutfitSnapshot} from "@/lib/cnc/format4-toolchain";
 import { DEFAULT_DXF_IMPORT, parseDxfPieces } from "@/lib/cnc/dxf-import";
 import { addF4gSheetRow, isBinaryExcel, mergeF4gWithSheet, normProgram, parseF4gSheet, parseF4gSheetWorkbook, type F4gSheetRow } from "@/lib/cnc/f4g-sheet";
 import { Button } from "@/components/ui/button";
@@ -88,6 +89,7 @@ export function ImportPanel() {
   const [felderWarnings, setFelderWarnings] = useState<string[]>([]);
   const [f4NestAudit, setF4NestAudit] = useState<{filename:string;result:F4NestAudit} | null>(null);
   const [toolboxAudit, setToolboxAudit] = useState<{filename:string;result:Format4ToolboxAudit} | null>(null);
+  const [outfitAudit, setOutfitAudit] = useState<{filename:string;result:Format4OutfitSnapshot} | null>(null);
 
   const applySheet = (res: PromobResult) => {
     // Convenção da casa: X (largura) = lado menor, Y (altura) = lado maior da chapa.
@@ -254,6 +256,8 @@ export function ImportPanel() {
     try {
       const result = parseFormat4ToolboxJson(await file.text());
       setToolboxAudit({filename:file.name,result});
+      setProject({...project,felderToolchain:{...project.felderToolchain,
+        toolbox:result,toolboxFilename:file.name}});
       registerFile({name:file.name,kind:"JSON",size:file.size});
       toast.success(`F4Toolbox: ${result.toolCount} ferramenta(s) analisada(s). ${result.v104.candidateToolIds.length} candidata(s) Ø3 mm.`);
       if(result.v104.status==="NO_3MM_DRILL_IN_TOOLBOX")
@@ -261,6 +265,22 @@ export function ImportPanel() {
     } catch(e){
       setToolboxAudit(null);
       toast.error(`${file.name}: ${(e as Error).message}`);
+    }
+  };
+
+  const handleFormat4OutfitFile = async (file: File) => {
+    try {
+      const result=parseFormat4OutfitAuditJson(await file.text());
+      setOutfitAudit({filename:file.name,result});
+      setProject({...project,felderToolchain:{...project.felderToolchain,
+        outfit:result,outfitFilename:file.name}});
+      registerFile({name:file.name,kind:"JSON",size:file.size});
+      toast.success("Outfit documental: "+result.drillSlots.length+" posições verificadas. Não comprova instalação física.");
+      if(!result.v104Replacement3mmRegisteredInSnapshot)
+        toast.warning("A broca Ø3 mm ainda NÃO consta na V104 deste Outfit. Troca física pendente de atualização do cadastro.");
+    }catch(e){
+      setOutfitAudit(null);
+      toast.error(file.name+": "+(e as Error).message);
     }
   };
 
@@ -427,11 +447,18 @@ export function ImportPanel() {
           onFiles={handleF4gFiles}
         />
         <DropZone
-          title="Ferramentas Felder (toolbox.json)"
+          title="Ferramentas Felder (toolbox.json / catálogo Tools.sqlite convertido)"
           accent="amber"
           accept=".json"
-          hint="Confere brocas, UL/LL e V104 · não altera programas CNC nem aplica parâmetros automaticamente"
+          hint="Cadastro de brocas, fresas e serras; confere RPM/avanço e habilita quarentena documental de divergências F4G"
           onFile={handleFormat4ToolboxFile}
+        />
+        <DropZone
+          title="Outfit Felder (auditoria JSON)"
+          accent="amber"
+          accept=".json"
+          hint="Importe F4Toolbox_Tools_Outfit_auditoria.json · compara posições reais do arquivo com a biblioteca, sem afirmar montagem na máquina"
+          onFile={handleFormat4OutfitFile}
         />
         <DropZone
           title="Resultado F4Nest (.F4NPres)"
@@ -462,6 +489,37 @@ export function ImportPanel() {
         />
       </div>
 
+      {(outfitAudit||project.felderToolchain?.outfit) && (
+        <section className="panel mt-4 p-4" data-testid="felder-outfit-audit">
+          <h2 className="tech-label mb-3">
+            Outfit Felder — {outfitAudit?.filename??project.felderToolchain?.outfitFilename??"catálogo do projeto"}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Referência documental: não libera ferramenta fisicamente na H100.
+            {((outfitAudit?.result??project.felderToolchain?.outfit)?.v104Replacement3mmRegisteredInSnapshot)
+              ?" V104 registra Ø3, mas montagem e Z0 seguem não comprovados."
+              :" V104 não comprova a substituição da Ø4 por Ø3."}
+          </p>
+          <div className="mt-3 max-h-56 overflow-auto">
+            <table className="w-full min-w-[480px] text-left text-xs">
+              <thead><tr className="border-b border-border">
+                <th className="p-2">Posição</th><th className="p-2">Ferramenta</th>
+                <th className="p-2">Ø mm</th><th className="p-2">Tipo</th>
+              </tr></thead>
+              <tbody>
+                {(outfitAudit?.result??project.felderToolchain?.outfit)?.drillSlots.map(slot=>(
+                  <tr key={slot.slot} className="border-b border-border/60">
+                    <td className="p-2">{slot.slot}</td>
+                    <td className="p-2">{slot.outfitEquipped} / {slot.toolId}</td>
+                    <td className="p-2">{slot.diameterMm??"—"}</td>
+                    <td className="p-2">{slot.type||"—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       {toolboxAudit && (
         <section className="panel mt-4 p-4" data-testid="felder-toolbox-audit">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -471,8 +529,9 @@ export function ImportPanel() {
             </Button>
           </div>
           <p className="mt-2 text-sm text-muted-foreground">
-            Cadastro analisado sem alterar o projeto ou a geração F4G. A imagem interna
-            da ferramenta não é importada. Posição V104: substituição informada de
+            Cadastro analisado e vinculado ao projeto para pré-validação da exportação F4G.
+            Divergências passam à quarentena, sem modificar S/F nem qualquer ferramenta.
+            A imagem interna da ferramenta não é importada. Posição V104: substituição informada de
             Ø4 para Ø3, pendente de confirmação no Outfit/F4Toolbox.
           </p>
           <div className="mt-3 grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
