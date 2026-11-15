@@ -2,7 +2,7 @@ import {describe,expect,it} from "vitest";
 import JSZip from "jszip";
 import {defaultProject} from "./demo";
 import {buildFormat4ProfitH100,format4ProfitH100Zip} from "./format4-f4g";
-import {inspectFormat4Through3mmSample,reviewFormat4FaceAThrough3mm} from "./format4-through-3mm-evidence";
+import {inspectFormat4Through3mmSample,reviewFormat4FaceAThrough3mm,compareFormat4Through3mmSample} from "./format4-through-3mm-evidence";
 import type {CNCOperation,Piece} from "./types";
 
 const hole=(id:string,depth:number,face:CNCOperation["face"]="TOP"):CNCOperation=>({
@@ -111,4 +111,42 @@ describe("F4Integrate: evidência de furo passante Ø3 somente face A",()=>{
    const name="F4G/"+result.programs[0]!.filename;
    expect(await a.file(name)!.async("string")).toBe(await b.file(name)!.async("string"));
  });
+ it("confronta amostra Ø3 original por espessura sem liberar nenhuma das duas famílias",async()=>{
+   const a=piece("A",15.5,[hole("through-15",15.5)]);
+   const b={...piece("B",18.5,[hole("through-18",18.5)]),id:"p2",
+     operations:[{...hole("through-18",18.5),pieceId:"p2"}]};
+   const report=buildFormat4ProfitH100(defaultProject(),[a,b]);
+   const before=JSON.stringify({programs:report.programs,blocked:report.blocked});
+   const sample3=inspectFormat4Through3mmSample(sample(
+     "G90G81D3;1X20Y25Z+5F2000U0S6000"),"original_15_5.f4g");
+   const comparison=compareFormat4Through3mmSample(report.through3mmEvidence!,sample3);
+   expect(comparison).toHaveLength(2);
+   expect(comparison.map(r=>[r.thicknessMm,r.status])).toEqual([
+     [15.5,"MESMA_ESPESSURA_E_D3_SEM_PROVA_DE_PASSANTE"],
+     [18.5,"ESPESSURA_DIVERGENTE"],
+   ]);
+   expect(comparison.every(r=>r.machineStatus==="BLOQUEADO_PASSANTE_3MM_SEM_HOMOLOGACAO")).toBe(true);
+   expect(compareFormat4Through3mmSample(report.through3mmEvidence!)[0]!.status).toBe("AMOSTRA_ORIGINAL_AUSENTE");
+   report.through3mmSample=sample3;
+   const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(report)).arrayBuffer());
+   const csv=await zip.file("F4G_PASSANTES_3MM_CONFRONTO_AMOSTRA.csv")!.async("string");
+   expect(csv).toContain("MESMA_ESPESSURA_E_D3_SEM_PROVA_DE_PASSANTE");
+   expect(csv).toContain("ESPESSURA_DIVERGENTE");
+   expect(csv).toContain("BLOQUEADO_PASSANTE_3MM_SEM_HOMOLOGACAO");
+   expect(JSON.stringify({programs:report.programs,blocked:report.blocked})).toBe(before);
+   expect(report.programs).toHaveLength(0);
+ });
+ it("recusa confronto favorável sem unidade métrica, espessura ou G81 Ø3 ativo",()=>{
+   const rows=reviewFormat4FaceAThrough3mm([piece("A",15.5,[hole("a",15.5)])]);
+   const metric=inspectFormat4Through3mmSample(sample(
+     "G90G81D3;1X20Y25Z+5F2000U0S6000"),"original.f4g");
+   expect(compareFormat4Through3mmSample(rows,{...metric,units:"POLEGADAS"})[0]!.status)
+     .toBe("UNIDADES_DA_AMOSTRA_NAO_METRICAS_OU_DESCONHECIDAS");
+   expect(compareFormat4Through3mmSample(rows,{...metric,thicknessHeaderMm:null})[0]!.status)
+     .toBe("ESPESSURA_DA_AMOSTRA_AUSENTE");
+   expect(compareFormat4Through3mmSample(rows,inspectFormat4Through3mmSample(
+     sample("//G90G81D3;1X20Y25Z+5F2000U0S6000"),"comentado.f4g"))[0]!.status)
+     .toBe("G81_D3_ATIVO_NAO_ENCONTRADO");
+ });
+
 });
