@@ -36,17 +36,17 @@ const first=(source:string,tag:string)=>blocks(source,tag)[0]??"";
 const txt=(source:string,tag:string)=>first(source,tag).trim();
 function val(source:string,tag:string):number|null{
   const s=txt(source,tag);
-  if(!s||!/^[+-]?\\d+(?:[.,]\\d+)?$/.test(s))return null;
+  if(!s||!/^[+-]?\d+(?:[.,]\d+)?$/.test(s))return null;
   const n=Number(s.replace(",","."));
   return Number.isFinite(n)?n:null;
 }
 function basename(path:string):string{
-  return path.replace(/\\\\/g,"/").split("/").pop()??"";
+  return path.replace(/\\/g,"/").split("/").pop()??"";
 }
 
 export function auditF4NestResult(xml:string):F4NestAudit{
   if(xml.length>10_000_000)throw Error("F4Nest: arquivo maior que 10 MB, análise cancelada.");
-  if(!/<ResultProjects(?:\\s|>)/i.test(xml)||!/<\\/ResultProjects>/i.test(xml))
+  if(!/<ResultProjects(?:\s|>)/i.test(xml)||!/<\/ResultProjects>/i.test(xml))
     throw Error("F4Nest: documento não reconhecido (ResultProjects ausente).");
   const projects=blocks(xml,"ResultProject");
   if(!projects.length)throw Error("F4Nest: não foram encontrados ResultProject.");
@@ -105,5 +105,5 @@ export function auditF4NestResult(xml:string):F4NestAudit{
   return {materials,projectCount:projects.length,sheetCount,placementCount,restCount,
     toolDiametersMm:[...tools].sort((a,b)=>a-b),outfits:[...outfits].sort(),
     rotationPairs,referencedPrograms:[...programNames].sort(),
-    warnings,hasEmbeddedG81:/G81D\\d/i.test(xml)};
+    warnings,hasEmbeddedG81:/G81D\d/i.test(xml)};
 }
