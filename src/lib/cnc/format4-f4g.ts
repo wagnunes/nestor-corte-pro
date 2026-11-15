@@ -12,7 +12,7 @@ import {format4XlsxDimensionMode,format4XlsxDimensions,type Format4XlsxDimension
 import {reviewFormat4ThreeMm,generateFormat4ThreeMmDxf,format4ThreeMmSummary,type Format4ThreeMmRow} from "./format4-3mm-export";
 import {prepareFormat4Through3mmPilots,format4Through3mmPilotCsv,type Format4Through3mmPilotSetup} from "./format4-through-3mm-pilot";
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
-import { FORMAT4_H100_V104_REPLACEMENT, FORMAT4_REFERENCE_BD15_PILOT } from "./format4-drill-reference";
+import { FORMAT4_H100_V104_REPLACEMENT, FORMAT4_REFERENCE_BD15_PILOT, FORMAT4_V104_LEGACY_BLIND_3MM } from "./format4-drill-reference";
 import { auditFormat4Toolchain,format4ToolchainCsv,type Format4ToolchainPreflight } from "./format4-toolchain";
 import { resolveFormat4G81Tool, type Format4G81ToolSelection } from "./format4-tool-resolver";
 import { reviewFormat4Partial15mm, format4Partial15Summary, isFormat4Partial15PilotAllowed, type Format4Partial15Row } from "./format4-partial-15mm";
@@ -177,10 +177,14 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
         // Com catálogo+Outfit, somente parâmetros vinculados à broca.
         const bd15=op.type==="BLIND_HOLE"&&op.diameter!==null&&
           Math.abs(op.diameter-FORMAT4_REFERENCE_BD15_PILOT.diameterMm)<=0.001;
+        const inheritedV104Blind3=op.type==="BLIND_HOLE"&&op.diameter!==null&&
+          Math.abs(op.diameter-FORMAT4_V104_LEGACY_BLIND_3MM.targetDiameterMm)<=0.001;
         const feed=matched?.status==="MATCH"?matched.feedMmMin!:
-          bd15?FORMAT4_REFERENCE_BD15_PILOT.workingFeedMmMin:2000;
+          bd15?FORMAT4_REFERENCE_BD15_PILOT.workingFeedMmMin:
+          inheritedV104Blind3?FORMAT4_V104_LEGACY_BLIND_3MM.workingFeedMmMin:2000;
         const rpm=matched?.status==="MATCH"?matched.rpm!:
-          bd15?FORMAT4_REFERENCE_BD15_PILOT.workingRpm:6000;
+          bd15?FORMAT4_REFERENCE_BD15_PILOT.workingRpm:
+          inheritedV104Blind3?FORMAT4_V104_LEGACY_BLIND_3MM.workingRpm:6000;
         return `G90G81D${number(op.diameter!)};0X${number(op.x!)}Y${number(op.y!)}Z-${number(op.depth!)}F${number(feed)}U0S${number(rpm)}`;
       }),
     ];
@@ -246,8 +250,12 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
         ? ["BROCA BD_15: referência documental F2000/S4000 do tool15mm.json; montagem física não comprovada."] : []),
       ...(faceASelection.ignoredHoles.some(f=>f.pieceId===p.id) ?
         [`FILTRO FACE A: ${faceASelection.ignoredHoles.filter(f=>f.pieceId===p.id).length} furo(s) de outras faces ou sem comprovação omitidos deste programa. Ver F4G_FUROS_IGNORADOS_FACE_A.csv.`] : []),
-      ...(p.operations.some(op => ["HOLE","DRILLING","BLIND_HOLE"].includes(op.type) && op.diameter!==null && Math.abs(op.diameter-3)<=0.001)
-        ? ["BROCA Ø3 mm INFORMADA COMO DISPONÍVEL: o programa usa o diâmetro Ø3 original; confirmar tipo/posição no F4Toolbox/Outfit, UL, Z0 e simulação antes de fabricar."]
+      ...(p.operations.some(op=>op.type==="BLIND_HOLE"&&op.diameter!==null&&
+          Math.abs(op.diameter-3)<=0.001)
+        ? [`BLIND Ø3: parâmetros herdados AUTOMATICAMENTE da antiga TD_4/CTD_4 V104:
+             S${FORMAT4_V104_LEGACY_BLIND_3MM.workingRpm} F${FORMAT4_V104_LEGACY_BLIND_3MM.workingFeedMmMin}
+             UL${FORMAT4_V104_LEGACY_BLIND_3MM.usableLengthMm} LL${FORMAT4_V104_LEGACY_BLIND_3MM.lanceLengthMm}.
+             Vínculo documental para piloto; a TD_4 era passante Ø4 e não prova uma broca cega Ø3 instalada.`.replace(/\s+/g," ").trim()]
         : []),
       ...[...new Set(pieceDrillFindings.filter(issue=>issue.severity==="REVIEW")
         .map(issue=>`${issue.code}: ${issue.message}`))],
@@ -438,6 +446,22 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   // F4G executável permanece restrito ao ciclo CEGO conhecido; os passantes
   // são preparações DXF/CSV, sem inventar eixo Z ou modificador G81.
   const threeMm=result.threeMmRows??[];
+  const blind3Rows=threeMm.filter(r=>r.kind==="CEGO");
+  const pilotGenerated=new Map(result.programs
+    .filter(p=>p.sourceIndex!==undefined).map(p=>[p.sourceIndex!,p.filename] as const));
+  const source3=FORMAT4_V104_LEGACY_BLIND_3MM;
+  zip.file("F4G_BROCAS_3MM_CEGAS_HERANCA_V104.csv",[
+    "peca;operacao;face;diametro_original_mm;profundidade_mm;posicao_referencia;cadastro_original;tipo_original;diametro_original_ferramenta_mm;id_proposto;rpm_herdado;avanco_herdado_mm_min;avanco_entrada_herdado;avanco_saida_herdado;ul_herdado_mm;ll_herdado_mm;pausa_herdada_s;estado;programa_piloto;gerado_no_lote",
+    ...blind3Rows.map(row=>[
+      row.pieceCode,row.operationId,row.face,3,row.depthMm??"",source3.slot,
+      source3.sourceToolId,source3.sourceKind,source3.sourceDiameterMm,
+      source3.proposedToolId,source3.workingRpm,source3.workingFeedMmMin,
+      source3.entryFeedMmMin,source3.exitFeedMmMin,source3.usableLengthMm,
+      source3.lanceLengthMm,source3.dwellTimeSeconds,source3.status,
+      pilotGenerated.get(row.sourceIndex)??"",
+      pilotGenerated.has(row.sourceIndex)?"SIM_PILOTO":"NAO_REVISAO",
+    ].map(v=>csv(String(v))).join(";")),
+  ].join("\r\n"));
   for(const dxf of generateFormat4ThreeMmDxf(threeMm))zip.file(dxf.filename,dxf.content);
   zip.file("F4G_3MM_DXF_REVISAO/LEIA_ANTES_DE_USAR.txt",[
     "FELDER H100 — FUROS 3MM CEGOS E PASSANTES — REFERENCIA GEOMETRICA",
@@ -877,7 +901,10 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "Exemplos documentais: BD_15 S4000; BD_35 S4500; verificar os valores no catálogo atual importado.",
     "Furos sem correspondência de ferramenta, UL/RPM/F incompatíveis ou posições ambíguas são bloqueados, nunca substituídos por S6000.",
     "Sem biblioteca importada, permanece o G81 legado piloto F2000/S6000, explicitamente NÃO homologado para produção.",
-    "BROCA Ø3: usuario informou broca compativel presente na H100. Furos cegos TOP preservam G81D3, sujeitos a verificacao de Outfit, UL, Z0 e simulacao.",
+    "BROCA Ø3: usuário informou broca compatível presente na H100. Furos cegos TOP preservam G81D3, sujeitos a conferência física de tipo/Outfit/Z0.",
+    "F4G_BROCAS_3MM_CEGAS_HERANCA_V104.csv documenta a atribuição automática da referência antiga TD_4/CTD_4 (V104) ao furo cego Ø3.",
+    "Parâmetros herdados V104: S6000, F2000, UL25, LL5, entrada/saída 2000 e pausa 0. Herança não transforma broca passante Ø4 em cega Ø3 instalada.",
+    "Com Toolbox e Outfit importados, a herança documental NÃO substitui broca cega Ø3 compatível para gerar F4G ativo; divergências seguem em revisão.",
     "F4G_FUROS_3MM_OPERACOES.csv e F4G_FUROS_3MM_RESUMO.csv listam ambos os tipos Ø3 sem perda de coordenadas ou profundidade.",
     "F4G_3MM_DXF_REVISAO/ tem todos os furos Ø3 da face A em DXF por peça, com camadas separadas para cego/passante; é geometria, não programa de máquina.",
     "PASSANTES Ø3: a disponibilidade da broca NAO valida comando passante G81 nem referencias Z0/LL; continuam bloqueados ate homologacao especifica.",
@@ -886,7 +913,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "NOVO: F4G_PASSANTES_3MM_RESUMO_PILOTO.csv quantifica os pilotos isolados e mantém produção liberada = 0.",
     "Nenhum furo Ø3 foi convertido para Ø4. Outros exportadores e projetos permanecem com dados originais.",
     "SUBSTITUICAO V104: operador informou que a broca antiga Ø4 (CTD_4) sera substituida por Ø3 na mesma posicao V104.",
-    "A broca antiga Ø4 nao pode mais ser presumida disponivel em V104. Nao transferir UL/LL, ferramenta T, classe de broca ou Z0 da antiga Ø4 para a nova Ø3.",
+    "A antiga TD_4/CTD_4 Ø4 NÃO é considerada instalada. Para furos cegos Ø3, os parâmetros UL/LL/S/F são herdados apenas como referência piloto; não transferir ferramenta T, família física nem Z0 como homologados.",
     "Confira F4G_SUBSTITUICAO_BROCA_V104.csv: troca fisica informada nao confirma cadastro F4Toolbox nem liberação de passantes.",
     "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
     "CANAIS/RASGOS: F4G_CANAIS_RASGOS_TRIAGEM.csv informa faixa, diâmetro de fresa separadamente, estado da geometria e se G231 original íntegro foi exportado.",
