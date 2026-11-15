@@ -11,6 +11,7 @@ import { FORMAT4_H100_V104_REPLACEMENT } from "./format4-drill-reference";
 import { auditFormat4Toolchain,format4ToolchainCsv,type Format4ToolchainPreflight } from "./format4-toolchain";
 import { resolveFormat4G81Tool, type Format4G81ToolSelection } from "./format4-tool-resolver";
 import { reviewFormat4Partial15mm, format4Partial15Summary, type Format4Partial15Row } from "./format4-partial-15mm";
+import { buildFormat4ReviewDrafts, format4ReviewOperationRows, type Format4ReviewDraft, type Format4ReviewOperation } from "./format4-review-export";
 import { auditFormat4Blocked } from "./format4-blocked-audit";
 import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
 import {reviewFormat4FaceAThrough3mm, compareFormat4Through3mmSample, type Format4Through3mmEvidenceRow, type Format4Through3mmSample} from "./format4-through-3mm-evidence";
@@ -57,13 +58,13 @@ export const FORMAT4_XLSX_HEADERS = [
 ] as const;
 export type F4gSheetRecord = (string | number)[];
 export type Format4AngleOrigin = "FELDER_XLSX" | "GRAIN_RULE" | "PROVISIONAL";
-export interface F4gProgram { filename: string; text: string; warnings: string[]; sheetRow: F4gSheetRecord; angleOrigin: Format4AngleOrigin }
+export interface F4gProgram { sourceIndex?:number; filename: string; text: string; warnings: string[]; sheetRow: F4gSheetRecord; angleOrigin: Format4AngleOrigin }
 /** Registro documental do arquivo de referência usado na exportação, sem homologação CNC. */
 export type Format4RhexReferenceReceipt = Pick<Format4RhexCrosscheckResult,
   "filename" | "referencePartCount" | "referenceJobCount" | "referenceLateralJobCount"
   | "matchedOperations" | "indexedMatchedOperations" | "invalidIndexOperations"
   | "unmatchedOperations" | "ambiguousOperations">;
-export interface F4gExport { toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { inputPieceCount?:number; reviewDrafts?:Format4ReviewDraft[]; reviewOperationRows?:Format4ReviewOperation[]; toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -82,7 +83,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   const through3mmEvidence=reviewFormat4FaceAThrough3mm(selectedPieces);
   const partial15mmRows=reviewFormat4Partial15mm(selectedPieces);
   const contourWFindings: NonNullable<F4gExport["contourWFindings"]> = [];
-  for (const p of selectedPieces) {
+  for (const [sourceIndex,p] of selectedPieces.entries()) {
     // Face A: furos fora do escopo já foram retirados da cópia F4Integrate.
     // Canais, contornos e demais operações mantêm as validações anteriores.
     const length = p.width, width = p.height, t = p.thickness;
@@ -218,7 +219,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       const value = metadata[field];
       lines[index] = `{${field}}=("${safe(value)}")${field === "imagema" ? "" : ";"}`;
     }
-    programs.push({ filename, sheetRow, angleOrigin, text: lines.join("\r\n") + "\r\n", warnings: [
+    programs.push({ sourceIndex, filename, sheetRow, angleOrigin, text: lines.join("\r\n") + "\r\n", warnings: [
       "PILOTO: exige importação e simulação no F4Integrate antes da execução.",
       "Validar no F4Integrate: TemplateDivinize, G241, W, ferramenta T1004, G81, origem, profundidades e parâmetros de avanço.",
       project.felderToolchain?.toolbox
@@ -265,6 +266,23 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     through3mmEvidence, partial15mmRows };
 }
 
+/**
+ * Ação da tela CNC: nenhuma peça do lote se perde na exportação.
+ * CNC comprovado fica em F4G/; peças sem programa completo recebem
+ * rascunho SEM COMANDOS DE MOVIMENTO em F4G_REVISAO/ para edição na Felder.
+ * Nunca se convertem blocos não homologados em operações máquinas presumidas.
+ */
+export function buildFormat4ProfitH100Complete(project:Project,pieces:Piece[]):F4gExport {
+  const result=buildFormat4ProfitH100(project,pieces);
+  const indices=new Set(result.programs.flatMap(p=>
+    p.sourceIndex===undefined?[]:[p.sourceIndex]));
+  return {
+    ...result,inputPieceCount:pieces.length,
+    reviewDrafts:buildFormat4ReviewDrafts(project,pieces,indices,result.blocked),
+    reviewOperationRows:format4ReviewOperationRows(pieces),
+  };
+}
+
 export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   // Confere nomes, dimensões e etiquetas antes de permitir um pacote
   // inconsistente. Não muda nem reinterpreta os comandos F4G.
@@ -287,7 +305,55 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   XLSX.utils.book_append_sheet(workbook,worksheet,"Worksheet");
   const workbookBytes = XLSX.write(workbook,{bookType:"xlsx",type:"array"});
   zip.file("F4G/Lista de pecas Felder.xlsx",workbookBytes);
+  const drafts=result.reviewDrafts??[];
+  for(const draft of drafts){
+    zip.file("F4G_REVISAO/"+draft.filename,draft.content);
+  }
+  if(result.reviewDrafts){
+    // Workbook separado: jamais misturar arquivos sem usinagem em lote CNC.
+    const reviewBook=XLSX.utils.book_new();
+    const reviewSheet=XLSX.utils.aoa_to_sheet([
+      [...FORMAT4_XLSX_HEADERS],
+      ...drafts.filter(d=>d.sheetRow!==null).map(d=>d.sheetRow!),
+    ]);
+    reviewSheet["!cols"]=worksheet["!cols"];
+    XLSX.utils.book_append_sheet(reviewBook,reviewSheet,"Worksheet");
+    zip.file("F4G_REVISAO/Lista de pecas Felder - REVISAO.xlsx",
+      XLSX.write(reviewBook,{bookType:"xlsx",type:"array"}));
+  }
   const csv = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  if(result.reviewDrafts){
+    const opRows=result.reviewOperationRows??[];
+    zip.file("F4G_TODAS_OPERACOES_REVISAO.csv",[
+      "indice_peca;peca;id_peca;operacao;tipo;face;x_mm;y_mm;largura_mm;altura_mm;profundidade_mm;diametro_mm;angulo;ferramenta;G_comando_original;status;observacao",
+      ...opRows.map(op=>[
+        op.sourceIndex+1,op.pieceCode,op.pieceId,op.operationId,
+        op.operationType,op.face,op.xMm??"",op.yMm??"",op.widthMm??"",
+        op.heightMm??"",op.depthMm??"",op.diameterMm??"",op.angle??"",
+        op.tool,op.originalF4gCommand,op.status,op.pendingReason,
+      ].map(x=>csv(String(x))).join(";")),
+    ].join("\r\n"));
+    zip.file("F4G_REVISAO_MANIFESTO.csv",[
+      "indice_peca;peca;id_peca;arquivo;formato;operacoes;status;pendencia",
+      ...drafts.map(d=>[
+        d.sourceIndex+1,d.pieceCode,d.pieceId,
+        "F4G_REVISAO/"+d.filename,d.kind,d.operationCount,
+        "RASCUNHO_INCOMPLETO_NAO_EXECUTAR",d.reason,
+      ].map(x=>csv(String(x))).join(";")),
+    ].join("\r\n"));
+    zip.file("F4G_REVISAO/LEIA_ANTES_DE_IMPORTAR.txt",[
+      "F4INTEGRATE H100 — LOTE LIBERADO PARA EXPORTACAO E REVISAO, NAO PARA PRODUCAO",
+      "F4G/ contém somente programas de usinagem suportados pelo pós piloto.",
+      "F4G_REVISAO/ contém arquivos .f4g SEM usinagens ativas, apenas estrutura e comentários.",
+      "Nao executar rascunhos: inserir e validar operações no F4Integrate antes de habilitar a maquina.",
+      "Arquivos *.pendencia.txt indicam dimensoes ausentes ou invalidas; nao sao programas F4G.",
+      "A planilha da pasta F4G_REVISAO cobre apenas rascunhos .f4g com dimensoes validas.",
+      "F4G_TODAS_OPERACOES_REVISAO.csv contém todas as operações originais, inclusive faces B e laterais.",
+      "Nenhum G81 passante, G231 desconhecido, furo Ø15 parcial, contorno especial ou fresa é inventado.",
+      "Uma ferramenta no Toolbox nao comprova fixacao, Z0, colisao ou homologacao no F4Integrate.",
+      "Responsavel pela CNC deve revisar cada rascunho e cada comando no ambiente Felder.",
+    ].join("\r\n"));
+  }
   zip.file("F4G_VERIFICACAO_ORIENTACAO.csv", [
     "programa;angle;origem_do_angle;status",
     ...result.programs.map(p=>[p.filename,String(p.sheetRow[5]),p.angleOrigin,
@@ -581,7 +647,9 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   zip.file("F4G_MANIFESTO.csv", [
     "status;arquivo;aviso_ou_motivo",
     ...result.programs.flatMap(p => p.warnings.map(w => ["GERADO", p.filename, w].map(csv).join(";"))),
-    ...result.blocked.map(b => ["BLOQUEADO", b.code, b.reason].map(csv).join(";")),
+    ...result.blocked.map(b => ["BLOQUEADO_CNC_MAS_INCLUIDO_EM_REVISAO", b.code, b.reason].map(csv).join(";")),
+    ...drafts.map(d => ["RASCUNHO_PARA_F4INTEGRATE","F4G_REVISAO/"+d.filename,
+      d.reason].map(csv).join(";")),
   ].join("\r\n"));
   zip.file("LEIA_ANTES_DE_USAR.txt", [
     "FORMAT-4 PROFIT H100 — EXPORTAÇÃO PILOTO NÃO VALIDADA PARA PRODUÇÃO",
@@ -615,7 +683,16 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "Veja F4G_REFERENCIA_RHEX_EXPORTACAO.csv: se a referencia nao foi selecionada, os relatórios de confronto vazios nao permitem concluir sobre LEFT/RIGHT.",
     "Veja F4G_VERIFICACAO_ORIENTACAO.csv para identificar Angle original/inferido; inferências não homologam o veio nem a face.",
     "Veja VALIDACAO_F4INTEGRATE.csv para a integridade estrutural F4G/XLSX, sem equivalência a homologação da máquina.",
-    "Peças bloqueadas são omitidas e listadas abaixo.",
+    ...(result.reviewDrafts?[
+      "EXPORTACAO COMPLETA DO LOTE: "+String(result.inputPieceCount??0)+" pecas na origem, "+
+        String(result.programs.length)+" programas piloto e "+
+        String(drafts.length)+" arquivos de revisao.",
+      "F4G_REVISAO contem rascunhos sem movimentos CNC ativos, nao programas completos.",
+      "F4G_TODAS_OPERACOES_REVISAO.csv preserva dados de TODAS as operacoes, incluindo faces nao A.",
+      "Operacoes desconhecidas nao sao transformadas em G81/G231/G241 artificiais.",
+      "A homologacao e montagem na H100 cabem ao tecnico no F4Integrate: nenhum rascunho esta liberado para usinagem.",
+    ]:[]),
+    "Peças impedidas de gerar CNC completo permanecem documentadas abaixo.",
     ...result.blocked.map(b => `${b.code}: ${b.reason}`),
   ].join("\r\n"));
   return zip.generateAsync({type:"blob"});
