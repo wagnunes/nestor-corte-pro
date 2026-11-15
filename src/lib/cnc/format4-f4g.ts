@@ -26,6 +26,7 @@ import { selectFormat4FaceAHoles, type Format4IgnoredHole } from "./format4-face
 import type { Format4RhexCrosscheckFinding, Format4RhexCrosscheckResult } from "./format4-rhex-crosscheck";
 import type { Piece, Project } from "./types";
 import { auditFormat4ThroughStudy, format4ThroughStudyCsv, format4ThroughStudySummaryCsv } from "./format4-through-study";
+import { buildFormat4ThroughEditorDrafts, format4ThroughEditorManifestCsv } from "./format4-through-editor";
 
 const number = (n: number) => Number(n.toFixed(3)).toString();
 const safe = (s: string) => s.replace(/[\r\n"();{}]/g, " ").trim().slice(0, 120);
@@ -348,6 +349,22 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   const throughStudy=auditFormat4ThroughStudy(result.originalStudyPieces??[]);
   zip.file("F4G_PASSANTES_TODOS_MODO_LIVRE.csv",format4ThroughStudyCsv(throughStudy));
   zip.file("F4G_PASSANTES_TODOS_RESUMO.csv",format4ThroughStudySummaryCsv(throughStudy));
+  // Liberação INDEPENDENTE de homologação para edição no F4Integrate:
+  // todos os passantes originais são apresentados por peça, mesmo se o
+  // programa CNC completo estiver bloqueado. Nenhum movimento é inventado.
+  const editorDrafts=buildFormat4ThroughEditorDrafts(result.originalStudyPieces??[]);
+  const editorFolder="F4G_PASSANTES_TODOS_EDICAO/";
+  for(const draft of editorDrafts)zip.file(editorFolder+draft.filename,draft.content);
+  zip.file(editorFolder+"MANIFESTO.csv",format4ThroughEditorManifestCsv(editorDrafts));
+  zip.file(editorFolder+"LEIA_ANTES_DE_USAR.txt",[
+    "F4INTEGRATE: TODOS OS FUROS PASSANTES LIBERADOS PARA EDICAO, SEM EXIGIR HOMOLOGACAO.",
+    "Cada peça com passantes originais tem arquivo F4G de edição (ou TXT se faltarem dimensões).",
+    "A face, o diâmetro e as coordenadas são preservados conforme a origem, inclusive face B e laterais.",
+    "Estes F4G não contêm G81, G231, G241 nem movimento ativo: NAO EXECUTAR NA CNC.",
+    "Não usar o offset Outfit -0,2 mm como profundidade suficiente para furo passante.",
+    "Preencher e conferir ciclos, referência Z0, ferramenta e percurso no F4Integrate antes de fabricar.",
+    "Os arquivos de produção continuam apenas em F4G/ e na XLSX operacional.",
+  ].join("\r\n")+"\r\n");
   for (const p of result.programs) zip.file("F4G/" + p.filename, p.text);
   // Planilha é parte essencial do lote F4Integrate: mesma pasta dos F4G.
   const XLSX = await import("xlsx");
@@ -903,6 +920,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "FORMAT-4 PROFIT H100 — EXPORTAÇÃO PILOTO NÃO VALIDADA PARA PRODUÇÃO",
     "TODOS OS PASSANTES DISPONIVEIS PARA ESTUDO INDEPENDENTEMENTE DA HOMOLOGACAO: qualquer diametro e face, inclusive pecas bloqueadas por outros motivos.",
     "F4G_PASSANTES_TODOS_MODO_LIVRE.csv preserva uma linha por operacao original; F4G_PASSANTES_TODOS_RESUMO.csv totaliza por diametro e face, inclusive lote vazio.",
+    "F4G_PASSANTES_TODOS_EDICAO/ inclui rascunho F4G de cada peça com passantes, sem homologação exigida para abrir e editar; sem comandos CNC ativos, nunca na pasta operacional.",
     "LIBERADO_PARA_ESTUDO_SEM_HOMOLOGACAO / NAO_LIBERADO_PARA_EXECUCAO: estudo nao exige F4Toolbox, Outfit, UL, LL ou Z0 e NAO libera comandos de maquina.",
     "XY sao dados originais locais, sem espelhamento ou projecao de face B/lateral; campos ausentes ficam declarados. Nenhum DXF lateral/B e inferido neste modo.",
     "Este modo livre nao gera G81 passante nem converte passantes em cegos; F4G/ e XLSX operacionais permanecem independentes. Offset Outfit -0,2 e apenas auditoria, nao ultrapassagem suficiente.",
