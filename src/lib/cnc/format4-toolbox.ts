@@ -117,6 +117,12 @@ export function parseFormat4ToolboxJson(text:string):Format4ToolboxAudit {
     const findings:Format4ToolboxFinding[]=[];
     const add=(severity:Format4ToolboxFinding["severity"],code:string,message:string)=>
       findings.push({severity,code,message});
+    // Perfis Ø3 gerados por espelhamento de Ø4 são rascunhos. Mesmo que
+    // alguém converta draftTools[] em tools[], nunca os homologar por engano.
+    if(data["NestorProfileStatus"]==="PROPOSTO_NAO_VALIDADO"||
+       data["NestorProfileStatus"]==="RASCUNHO_NAO_HOMOLOGADO")
+      add("BLOCK","CLONED_PROFILE_NOT_VALIDATED",
+        "Perfil derivado de ferramenta Ø4: diâmetro nominal não comprova UL, LL, RPM, avanço, Z0 ou montagem Ø3");
     if(!data["ToolId"]||typeof data["ToolId"]!=="string"||!data["ToolId"].trim())
       add("BLOCK","TOOL_ID_MISSING","ToolId ausente ou inválido.");
     if((category==="DRILL"||category==="SPECIAL_DRILL")&&data["IsDrill"]!==true)
