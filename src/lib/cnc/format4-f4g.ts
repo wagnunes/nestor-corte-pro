@@ -19,7 +19,7 @@ import { reviewFormat4Partial15mm, format4Partial15Summary, isFormat4Partial15Pi
 import { buildFormat4ReviewDrafts, format4ReviewOperationRows, type Format4ReviewDraft, type Format4ReviewOperation } from "./format4-review-export";
 import { auditFormat4Blocked } from "./format4-blocked-audit";
 import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
-import {reviewFormat4FaceAThrough3mm, compareFormat4Through3mmSample, type Format4Through3mmEvidenceRow, type Format4Through3mmSample} from "./format4-through-3mm-evidence";
+import {reviewFormat4FaceAThrough3mm, compareFormat4Through3mmSample, validateFormat4Through3mmOutfitReference, format4Through3mmOutfitReferenceCsv, type Format4Through3mmOutfitValidationRow, type Format4Through3mmEvidenceRow, type Format4Through3mmSample} from "./format4-through-3mm-evidence";
 import { auditFormat4UnconfirmedFaces, type Format4FaceReview } from "./format4-face-audit";
 import { auditFormat4HorizontalDrilling, type Format4HorizontalFinding } from "./format4-horizontal-preflight";
 import { selectFormat4FaceAHoles, type Format4IgnoredHole } from "./format4-face-a-holes";
@@ -69,7 +69,7 @@ export type Format4RhexReferenceReceipt = Pick<Format4RhexCrosscheckResult,
   "filename" | "referencePartCount" | "referenceJobCount" | "referenceLateralJobCount"
   | "matchedOperations" | "indexedMatchedOperations" | "invalidIndexOperations"
   | "unmatchedOperations" | "ambiguousOperations">;
-export interface F4gExport { through3mmPilotSetup?:Format4Through3mmPilotSetup; threeMmRows?:Format4ThreeMmRow[]; channelChecks?:Format4ChannelCandidate[]; inputPieceCount?:number; reviewDrafts?:Format4ReviewDraft[]; reviewOperationRows?:Format4ReviewOperation[]; toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { through3mmOutfitValidation?:Format4Through3mmOutfitValidationRow[]; through3mmPilotSetup?:Format4Through3mmPilotSetup; threeMmRows?:Format4ThreeMmRow[]; channelChecks?:Format4ChannelCandidate[]; inputPieceCount?:number; reviewDrafts?:Format4ReviewDraft[]; reviewOperationRows?:Format4ReviewOperation[]; toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -291,7 +291,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   }
   return { programs:safePrograms,toolchainAudit, blocked, drillFindings, contourWFindings, faceReview, horizontalReview,
     ignoredFaceAHoles:faceASelection.ignoredHoles,selectedFaceADrillCount:faceASelection.selectedDrillCount,
-    through3mmEvidence, partial15mmRows, channelChecks,threeMmRows:reviewFormat4ThreeMm(selectedPieces,safePrograms) };
+    through3mmEvidence, through3mmOutfitValidation:validateFormat4Through3mmOutfitReference(through3mmEvidence,project.felderToolchain), partial15mmRows, channelChecks,threeMmRows:reviewFormat4ThreeMm(selectedPieces,safePrograms) };
 }
 
 /**
@@ -703,6 +703,9 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   ].join("\r\n"));
   // Evidências Ø3 passantes de face A: nunca alteram programs/blocked/TOOLBOX.
   const throughRows=result.through3mmEvidence??[];
+  zip.file("F4G_PASSANTES_3MM_VALIDACAO_OUTFIT_MENOS_0_2.csv",
+    format4Through3mmOutfitReferenceCsv(result.through3mmOutfitValidation??
+      validateFormat4Through3mmOutfitReference(throughRows)));
   const groups=new Map<string,{rows:Format4Through3mmEvidenceRow[];pieceCodes:Set<string>}>();
   for(const row of throughRows){
     const key=JSON.stringify([row.thicknessMm,row.depthDeclaredMm,row.declaredDepthRelation]);
@@ -931,6 +934,10 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "FILTRO FACE A: o F4Integrate considera apenas os furos da face A (TOP / Upper). Furos laterais, face B e de face nao comprovada foram ignorados no F4G.",
     "Confira F4G_FUROS_IGNORADOS_FACE_A.csv e F4G_RESUMO_FUROS_FACE_A.csv para todas as exclusoes e quantidades. Os furos ignorados continuam intactos no projeto.",
     "Furos passantes da face A continuam sujeitos a homologacao especifica; ignorar outras faces nao libera automaticamente a producao.",
+    "F4G_PASSANTES_3MM_VALIDACAO_OUTFIT_MENOS_0_2.csv: hipótese de referência documental assinada -0,2 mm RELATIVA À FACE INFERIOR DA CHAPA; offset_validacao_outfit_mm=-0.2 e z_referencia_outfit_mm=-(espessura+0.2). Exemplo: 15,5 mm -> Z=-15,7 mm.",
+    "Não é tolerância de diâmetro, nem penetração suficiente para atravessar a ponta, nem referencial Z0 aprovado; NÃO usar como Z de usinagem. G241 não comprova G81 passante.",
+    "A comparação exige V104 ThroughDrill Ø3 atual vinculada ao Toolbox, sem herdar TD_4/CTD_4: UL >= espessura+0,2; LL > 0,2 gera PONTA_NAO_ATRAVESSA_COM_0_2. toolPenetrationMm é apenas valor declarado, não prova Z0 ou montagem física.",
+    "Mesmo com UL/LL compatíveis, Z0, montagem e G81 passante continuam não verificados; produção liberada = 0. Esta auditoria não altera comandos, medidas, XLSX, furos cegos ou ultrapassagem >= LL do piloto hipotético.",
     "PASSANTES 3 MM: F4G_PASSANTES_3MM_MEDIDAS_FACE_A.csv cruza profundidade declarada com espessura; diferenca 0 NAO prova Z0 nem avanco passante.",
     "F4G_PASSANTES_3MM_RESUMO_DIMENSOES.csv agrupa pendencias e F4G_PASSANTES_3MM_AMOSTRA_ORIGINAL.csv apenas descreve G81 de amostra opcional, sem liberar operacoes.",
     "F4G_PASSANTES_3MM_CONFRONTO_AMOSTRA.csv confronta apenas espessuras e G81 D3 ativos: correspondencia documental nao prova furo passante nem libera maquina.",

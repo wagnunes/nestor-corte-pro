@@ -1,3 +1,4 @@
+- [x] Auditar documentalmente Outfit −0,2 mm por passante Ø3, exportar CSV e validar sem liberar CNC — 13 testes novos; 822 testes totais passaram; build automático OK.
 - [x] Aplicar a direção visual “Precisão industrial moderna” à estrutura compartilhada.
 - [x] Reorganizar o dashboard e seus importadores sem alterar funcionalidades.
 - [x] Validar o dashboard e a navegação em desktop e celular.

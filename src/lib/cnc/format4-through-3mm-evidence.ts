@@ -4,6 +4,7 @@
  */
 import type { Piece } from "./types";
 import {parseF4gG81Line} from "./format4-g81";
+import type {Format4ToolchainSnapshot} from "./format4-toolchain";
 
 export interface Format4Through3mmEvidenceRow {
   pieceId:string;
@@ -60,6 +61,97 @@ export function reviewFormat4FaceAThrough3mm(pieces:readonly Piece[]):Format4Thr
     });
   }
   return rows;
+}
+
+export interface Format4Through3mmOutfitValidationRow {
+  pieceId:string;
+  pieceCode:string;
+  operationId:string;
+  thicknessMm:number|null;
+  offset_validacao_outfit_mm:-0.2;
+  z_referencia_outfit_mm:number|null;
+  slot:string|null;
+  toolId:string|null;
+  ulMm:number|null;
+  llMm:number|null;
+  toolPenetrationMm:number|null;
+  ulComparison:"SUFICIENTE_DOCUMENTAL"|"INSUFICIENTE"|"PENDENTE";
+  llComparison:"COMPATIVEL_COM_REFERENCIA"|"PONTA_NAO_ATRAVESSA_COM_0_2"|"PENDENTE";
+  status:"PENDENTE_VALIDACAO_OUTFIT"|"REVISAO_BLOQUEADA";
+  reason:string;
+  z0Status:"NAO_VERIFICADO";
+  releasedForProduction:0;
+}
+
+/** Hipótese assinada relativa à face inferior, NÃO um Z de usinagem.
+ * Mesmo LL <= 0,2 e UL suficiente não comprovam Z0, montagem ou G81 passante.
+ * TD_4/CTD_4 jamais fornecem UL/LL para esta comparação.
+ */
+export function validateFormat4Through3mmOutfitReference(
+  rows:readonly Format4Through3mmEvidenceRow[],
+  snapshot?:Format4ToolchainSnapshot,
+):Format4Through3mmOutfitValidationRow[] {
+  return rows.map(row=>{
+    const required=row.thicknessMm!==null&&valid(row.thicknessMm)
+      ?Number((row.thicknessMm+0.2).toFixed(4)):null;
+    const slots=snapshot?.outfit?.drillSlots.filter(s=>s.slot==="V104")??[];
+    const slot=slots.length===1?slots[0]:undefined;
+    const reasons:string[]=[];
+    if(required===null)reasons.push("ESPESSURA_NAO_INFORMADA");
+    if(!snapshot?.outfit)reasons.push("OUTFIT_NAO_IMPORTADO");
+    else if(!slot)reasons.push("V104_AUSENTE_OU_AMBIGUO");
+    const compatible=slot!==undefined&&slot.toolId!=="TD_4"&&
+      slot.outfitEquipped!=="CTD_4"&&slot.diameterMm!==null&&
+      near(slot.diameterMm,3)&&slot.type==="ThroughDrill";
+    if(slot&&!compatible)reasons.push("V104_NAO_COMPROVA_THROUGHDRILL_3MM_ATUAL");
+    const tools=compatible?snapshot?.toolbox?.tools.filter(t=>t.id===slot.toolId)??[]:[];
+    const tool=tools.length===1?tools[0]:undefined;
+    if(!snapshot?.toolbox)reasons.push("TOOLBOX_NAO_IMPORTADO");
+    const linked=compatible&&slot.toolPresentInLibrary&&tool!==undefined&&
+      tool.isDrill&&tool.rawType==="ThroughDrill"&&tool.kind==="THROUGH"&&
+      tool.diameterMm!==null&&near(tool.diameterMm,3)&&
+      !tool.findings.some(f=>f.severity==="BLOCK");
+    if(compatible&&!linked)reasons.push("VINCULO_V104_TOOLBOX_NAO_VERIFICADO");
+    const rawUl=linked?tool?.usableLengthMm??null:null;
+    const ul=valid(rawUl)?rawUl:null;
+    const rawLl=linked?tool?.lanceLengthMm??null:null;
+    const ll=rawLl!==null&&Number.isFinite(rawLl)&&rawLl>=0?rawLl:null;
+    const penetration=compatible&&slot.toolPenetrationMm!==null&&Number.isFinite(slot.toolPenetrationMm)
+      ?slot.toolPenetrationMm:null;
+    const ulComparison=ul===null||required===null?"PENDENTE"
+      :ul>=required?"SUFICIENTE_DOCUMENTAL":"INSUFICIENTE";
+    const llComparison=ll===null?"PENDENTE":ll>0.2
+      ?"PONTA_NAO_ATRAVESSA_COM_0_2":"COMPATIVEL_COM_REFERENCIA";
+    if(ul===null)reasons.push("UL_NAO_INFORMADO_OU_NAO_VERIFICADO");
+    else if(ulComparison==="INSUFICIENTE")reasons.push("UL_MENOR_QUE_ESPESSURA_MAIS_0_2");
+    if(ll===null)reasons.push("LL_NAO_INFORMADO_OU_NAO_VERIFICADO");
+    else if(llComparison==="PONTA_NAO_ATRAVESSA_COM_0_2")reasons.push(llComparison);
+    if(penetration===null)reasons.push("PENETRACAO_OUTFIT_NAO_INFORMADA_OU_NAO_VERIFICADA");
+    // toolPenetrationMm é apenas o valor declarado, não prova o referencial Z0.
+    reasons.push("Z0_NAO_VERIFICADO", "MONTAGEM_FISICA_E_G81_PASSANTE_NAO_VERIFICADOS");
+    return {
+      pieceId:row.pieceId,pieceCode:row.pieceCode,operationId:row.operationId,
+      thicknessMm:row.thicknessMm,offset_validacao_outfit_mm:-0.2,
+      z_referencia_outfit_mm:required===null?null:-required,
+      slot:slot?.slot??null,toolId:slot?.toolId??null,ulMm:ul,llMm:ll,
+      toolPenetrationMm:penetration,ulComparison,llComparison,
+      status:ulComparison==="INSUFICIENTE"||llComparison==="PONTA_NAO_ATRAVESSA_COM_0_2"
+        ?"REVISAO_BLOQUEADA":"PENDENTE_VALIDACAO_OUTFIT",
+      reason:reasons.join(" | "),z0Status:"NAO_VERIFICADO",releasedForProduction:0,
+    };
+  });
+}
+
+export function format4Through3mmOutfitReferenceCsv(rows:readonly Format4Through3mmOutfitValidationRow[]):string {
+  const q=(v:unknown)=>'"'+String(v??"NÃO INFORMADO").replace(/"/g,'""')+'"';
+  const header=["peca","id_peca","operacao","espessura_chapa_mm","offset_validacao_outfit_mm",
+    "z_referencia_outfit_mm","slot","toolId","UL_mm","LL_mm","toolPenetrationMm",
+    "comparacao_UL","comparacao_LL","status","motivo","Z0","producao_liberada"];
+  return [header.map(q).join(";"),...rows.map(r=>[
+    r.pieceCode,r.pieceId,r.operationId,r.thicknessMm,r.offset_validacao_outfit_mm,
+    r.z_referencia_outfit_mm,r.slot,r.toolId,r.ulMm,r.llMm,r.toolPenetrationMm,
+    r.ulComparison,r.llComparison,r.status,r.reason,r.z0Status,r.releasedForProduction,
+  ].map(q).join(";"))].join("\r\n");
 }
 
 /** Analisa uma AMOSTRA fornecida pelo operador. Não emite G81 nem muda biblioteca. */
