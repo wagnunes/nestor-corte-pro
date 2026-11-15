@@ -19,7 +19,7 @@ export function reviewFormat4Through3mm(findings: readonly Format4DrillFinding[]
     if (!unique.has(key)) unique.set(key,{
       pieceCode:f.pieceCode,operationId:f.operationId,face:f.face,diameterMm:3,
       depthMm:f.depthMm,status:"NAO_HOMOLOGADO",
-      pending:"Instalar broca passante Ø3; comprovar UL/LL, posição Outfit, Z0 e comando F4G original correspondente",
+      pending:"Broca Ø3 informada como disponível: comprovar tipo passante, UL/LL, posição Outfit, Z0 e comando F4G original correspondente; sem liberação de máquina",
     });
   }
   return [...unique.values()];
