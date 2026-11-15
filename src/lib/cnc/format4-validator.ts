@@ -57,8 +57,17 @@ function validateProgram(program: F4gProgram, issues: Format4ValidationIssue[]) 
     error("F4G_DIMENSIONS", "Dimensões físicas F4G ausentes ou inválidas");
     return;
   }
-  if (row[6] !== Math.trunc(l) || row[7] !== Math.trunc(h))
-    error("XLSX_DIMENSIONS", "Length/Width não correspondem às medidas F4G segundo a convenção da referência");
+  const exact=(a:unknown,b:number)=>typeof a==="number"&&Number.isFinite(a)&&close(a,b);
+  const mode=program.xlsxDimensionMode??"EXACT_MM";
+  const matchesExact=exact(row[6],l)&&exact(row[7],h);
+  const matchesLegacy=row[6]===Math.trunc(l)&&row[7]===Math.trunc(h);
+  if(mode==="EXACT_MM"&&!matchesExact)
+    error("XLSX_DIMENSIONS", "Length/Width não correspondem às dimensões físicas l/h do F4G (milímetros e até 3 decimais)");
+  if(mode==="LEGACY_INTEGER"){
+    if(!matchesLegacy)error("XLSX_DIMENSIONS", "Modo legado informado, mas Length/Width não correspondem ao truncamento esperado de l/h");
+    else if(!matchesExact)issues.push({severity:"WARNING",code:"XLSX_LEGACY_DIMENSION_LOSS",filename:file,
+      message:`Modo legado explicitamente selecionado: XLSX registra ${row[6]}x${row[7]} mm e F4G registra ${l}x${h} mm; confirmar importação na Felder`});
+  }
   const stem = file.replace(/\.f4g$/i,"");
   for (let i=0; i<labels.length; i++) {
     const key=labels[i]!;
