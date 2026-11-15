@@ -58,7 +58,7 @@ describe("F4Integrate: pré-homologação de furação parcial Ø15",()=>{
       {...hole("bottom",3,150),face:"BOTTOM" as const},
       {...hole("passante",3,150),type:"THROUGH_HOLE" as const},
       {...hole("too-deep",3,150,15,18.5)},
-      {...hole("d3",3,150,3,3)},
+      {...hole("d3",1,150,3,3)},
     ];
     expect(classifyFormat4Partial15mm(-2,150,500,300).geometry).toBe("CENTRO_FORA");
     expect(variants.map(v=>explainF4gOperation(v,500,300,18.5))).toEqual([
