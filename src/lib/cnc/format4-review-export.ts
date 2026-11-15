@@ -5,6 +5,7 @@
  * Operações não suportadas são transferidas integralmente ao CSV de pendências.
  */
 import type {Piece,Project,CNCOperation} from "./types";
+import {format4XlsxDimensionMode,format4XlsxDimensions} from "./format4-dimensions";
 import {explainF4gOperation} from "./format4-operation-proof";
 
 export interface Format4ReviewDraft {
@@ -114,9 +115,11 @@ export function buildFormat4ReviewDrafts(project:Project,pieces:readonly Piece[]
     };
     const angle=p.felderSheetAngle===1||p.felderSheetAngle===2
       ?p.felderSheetAngle:p.grainDirection==="horizontal"?1:2;
+    const [sheetLength,sheetWidth]=format4XlsxDimensions(
+      length,width,format4XlsxDimensionMode(project));
     const sheetRow:(string|number)[]=[
       material,program,0,valid(p.quantity)?Math.max(1,Math.trunc(p.quantity)):1,
-      0,angle,Math.trunc(length),Math.trunc(width),
+      0,angle,sheetLength,sheetWidth,
       ...labelFields.map(key=>key+'="'+clean(metadata[key])+'"'),
     ];
     const f4g=[
