@@ -274,11 +274,25 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
  */
 export function buildFormat4ProfitH100Complete(project:Project,pieces:Piece[]):F4gExport {
   const result=buildFormat4ProfitH100(project,pieces);
-  const indices=new Set(result.programs.flatMap(p=>
+  // Uma inconsistência estrutural de F4G/XLSX nunca cancela o ZIP inteiro:
+  // somente o programa afetado sai da área de CNC e vai para revisão manual.
+  const integrity=validateFormat4Export(result);
+  const errors=integrity.issues.filter(issue=>issue.severity==="ERROR");
+  const globalError=errors.some(issue=>!issue.filename);
+  const invalidNames=new Set(errors.map(issue=>issue.filename));
+  const toReview=result.programs.filter(p=>globalError||invalidNames.has(p.filename));
+  const programs=result.programs.filter(p=>!globalError&&!invalidNames.has(p.filename));
+  const blocked=[...result.blocked,...toReview.map(p=>({
+    code:p.sourceIndex!==undefined?pieces[p.sourceIndex]?.code??p.filename:p.filename,
+    reason:"VALIDACAO_ESTRUTURAL_PENDENTE_F4INTEGRATE: "+
+      errors.filter(issue=>globalError||issue.filename===p.filename)
+        .map(issue=>issue.code+" ("+issue.message+")").join(" | "),
+  }))];
+  const indices=new Set(programs.flatMap(p=>
     p.sourceIndex===undefined?[]:[p.sourceIndex]));
   return {
-    ...result,inputPieceCount:pieces.length,
-    reviewDrafts:buildFormat4ReviewDrafts(project,pieces,indices,result.blocked),
+    ...result,programs,blocked,inputPieceCount:pieces.length,
+    reviewDrafts:buildFormat4ReviewDrafts(project,pieces,indices,blocked),
     reviewOperationRows:format4ReviewOperationRows(pieces),
   };
 }
