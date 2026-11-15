@@ -26,6 +26,27 @@ export const FORMAT4_REFERENCE_DRILLS: readonly Format4LibraryDrill[] = [
   {id:"TD_8",kind:"THROUGH",diameterMm:8,usableLengthMm:50,lancetLengthMm:5},
   {id:"ATD_6",kind:"THROUGH",diameterMm:6.2,usableLengthMm:67,lancetLengthMm:4},
 ];
+/** Substituição informada pelo operador em 15/11/2026: broca Ø4 da V104 será
+ * substituída por Ø3 NA MESMA POSIÇÃO física da profit H100.
+ * A referência histórica de Tools.sqlite/Outfit.sqlite permanece intocada.
+ * NÃO presumir ID da nova broca, família cega/passante, UL, LL, Z0 ou
+ * parâmetros de corte a partir do cadastro antigo de Ø4.
+ */
+export const FORMAT4_H100_V104_REPLACEMENT = {
+  slot:"V104",
+  previousToolId:"CTD_4",
+  previousDiameterMm:4,
+  declaredNewDiameterMm:3,
+  previousKind:"THROUGH" as const,
+  newToolKindVerified:false,
+  newToolId:null,
+  newUsableLengthMm:null,
+  newLancetLengthMm:null,
+  newZ0Validated:false,
+  physicalReplacementReportedByOperator:true,
+  programmedInF4ToolboxVerified:false,
+  machiningApproved:false,
+} as const;
 /** Nomes encontrados em Outfit.sqlite Aggregate_Outfit_def, não prova de montagem. */
 export const FORMAT4_REFERENCE_OUTFIT = [
   {slot:"V101",toolId:"CBD_8",kind:"BLIND",diameterMm:8},
