@@ -38,20 +38,27 @@ describe("brocas F4Toolbox / F4Integrate: validação documental",()=>{
     expect(exported.programs[0]?.text).toContain("G90G81D8;0X50Y50Z-10");
     expect(exported.programs[0]?.text).not.toContain("V101");
   });
-  it("permite Ø3 cego como ferramenta futura apenas no piloto, com aviso explícito",async()=>{
-    const results=reviewFormat4Drilling([part([drill({diameter:3})])]);
-    expect(results.some(f=>f.code==="PLANNED_3MM_TOOL"&&f.severity==="REVIEW")).toBe(true);
-    expect(results.some(f=>f.code==="NO_LIBRARY_DRILL")).toBe(false);
-    expect(results.some(f=>f.code==="NO_OUTFIT_SLOT")).toBe(false);
-    expect(format4DrillFindingCounts(results).noLibraryTool).toBe(0);
-    const exported=buildFormat4ProfitH100(defaultProject(),[part([drill({diameter:3})])]);
-    expect(exported.blocked).toHaveLength(0);
-    expect(exported.programs).toHaveLength(1);
-    expect(exported.programs[0]?.text).toContain("G90G81D3;0X50Y50Z-10");
-    expect(exported.programs[0]?.warnings.some(w=>w.includes("FERRAMENTA Ø3 mm PLANEJADA"))).toBe(true);
+  it("converte Ø3 cego para Ø4 apenas no pós F4, sem burlar falta de broca no Outfit",async()=>{
+    const original=part([drill({diameter:3})]);
+    const snapshot=JSON.stringify(original);
+    // A validação avulsa não muda: é a cópia F4G que recebe Ø4.
+    const originalChecks=reviewFormat4Drilling([original]);
+    expect(originalChecks.some(f=>f.code==="PLANNED_3MM_TOOL")).toBe(true);
+    expect(format4DrillFindingCounts(originalChecks).noLibraryTool).toBe(0);
+    const exported=buildFormat4ProfitH100(defaultProject(),[original]);
+    expect(exported.diameterConversions).toMatchObject([{
+      pieceId:"p-1",operationId:"op-1",originalDiameterMm:3,exportDiameterMm:4,face:"TOP",
+    }]);
+    expect(exported.drillFindings?.some(f=>
+      f.operationId==="op-1" && f.diameterMm===4 && f.code==="NO_OUTFIT_SLOT")).toBe(true);
+    expect(exported.programs).toHaveLength(0);
+    expect(exported.blocked[0]?.reason).toContain("Conversão F4Integrate Ø3→Ø4");
+    expect(exported.blocked[0]?.reason).toContain("NO_OUTFIT_SLOT");
     const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(exported)).arrayBuffer());
-    expect(await zip.file("F4G_VERIFICACAO_FURACAO.csv")!.async("string")).toContain("PLANNED_3MM_TOOL");
-    expect(await zip.file("F4G_MANIFESTO.csv")!.async("string")).toContain("FERRAMENTA Ø3 mm PLANEJADA");
+    const csv=await zip.file("F4G_CONVERSAO_3_PARA_4.csv")!.async("string");
+    expect(csv).toContain('"6078";"p-1";"op-1";"BLIND_HOLE";"TOP";"3";"4";"10"');
+    expect(await zip.file("F4G_VERIFICACAO_FURACAO.csv")!.async("string")).toContain("NO_OUTFIT_SLOT");
+    expect(JSON.stringify(original)).toBe(snapshot);
   });
   it("mantém passante TOP bloqueado e ignora a face inferior",()=>{
     const through=buildFormat4ProfitH100(defaultProject(),[part([drill({diameter:3,type:"THROUGH_HOLE",depth:19})])]);
