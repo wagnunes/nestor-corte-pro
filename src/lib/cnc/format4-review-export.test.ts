@@ -49,7 +49,7 @@ describe("F4Integrate: exportação integral para homologação no software Feld
       expect(text).toContain("NAO CONTEM COMANDOS DE USINAGEM ATIVOS");
       expect(text).toContain("G107P");
       expect(text).not.toMatch(/(?:^|\n)\s*(?:M\d+G241|G90G81|G90G231|G100|G210)/);
-      expect(text).toContain("OPERACOES DECLARADAS");
+      expect(text).toContain("OPERAÇÕES DECLARADAS");
     }
     const main=await zip.file("F4G/OK.f4g")!.async("string");
     expect(main).toContain("G90G81D5;0X80Y50Z-4");
