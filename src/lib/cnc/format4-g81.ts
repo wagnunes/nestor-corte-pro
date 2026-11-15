@@ -33,7 +33,7 @@ export function parseF4gG81Line(line: string): F4gG81Fields | null {
   const core=source.slice(g81Index+3);
   const relativeCoordinates=/G91(?!\d)/i.test(prefix) && !/G90(?!\d)/i.test(prefix.slice(prefix.lastIndexOf("G91")+3));
   const tokens=new Map<string,{value:string;modifier:string|undefined}>();
-  const token=/([DXYZ])(\([^()]*\)|[+-]?\d+(?:\.\d+)?(?:[+-]\d+(?:\.\d+)?)*)?(?:;(\d+))?/gi;
+  const token=/([DXYZ])\s*(\([^()]*\)|[+-]?\d+(?:\.\d+)?(?:[+-]\d+(?:\.\d+)?)*)?(?:;(\d+))?/gi;
   for(const match of core.matchAll(token)){
     const key=match[1]!.toUpperCase();
     if(tokens.has(key)||!match[2])return null; // Sem adivinhar tokens duplicados/incompletos.
