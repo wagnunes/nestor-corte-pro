@@ -396,12 +396,16 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       "TROCA_INFORMADA_NA_MESMA_POSICAO_SEM_HOMOLOGACAO",
     ].map(value=>csv(String(value))).join(";"),
   ].join("\r\n"));
-  // Pré-homologação de Ø15 parcial: relatório de geometria somente leitura.
-  // Nenhum registro libera furação de borda ou modifica as instruções G81.
+  // Relatório pós-geração: elegibilidade geométrica não prova que a peça
+  // foi exportada (outros bloqueios podem impedir o arquivo F4G completo).
   const partial15=result.partial15mmRows??[];
   const partial15Summary=format4Partial15Summary(partial15);
+  const fileByIndex=new Map(result.programs.filter(p=>p.sourceIndex!==undefined)
+    .map(p=>[p.sourceIndex!,p.filename] as const));
+  const pilotExported=partial15.filter(p=>p.status==="ELEGIVEL_PILOTO_PARCIAL_15MM"&&
+    fileByIndex.has(p.sourceIndex)).length;
   zip.file("F4G_PARCIAIS_15MM_HOMOLOGACAO.csv",[
-    "peca;id_peca;operacao;tipo;face;diametro_mm;centro_x_mm;centro_y_mm;profundidade_mm;espessura_mm;comprimento_mm;largura_mm;geometria;bordas_interceptadas;excesso_maximo_mm;centro_dentro;profundidade_cega_valida;profundidade_dentro_ul;broca_referencia;posicao_referencia;ul_referencia_mm;status;pendencias",
+    "peca;id_peca;operacao;tipo;face;diametro_mm;centro_x_mm;centro_y_mm;profundidade_mm;espessura_mm;comprimento_mm;largura_mm;geometria;bordas_interceptadas;excesso_maximo_mm;centro_dentro;profundidade_cega_valida;profundidade_dentro_ul;broca_referencia;posicao_referencia;ul_referencia_mm;status;pendencias;arquivo_f4g;gerado_no_lote",
     ...partial15.map(p=>[
       p.pieceCode,p.pieceId,p.operationId,p.type,p.face,String(p.diameterMm),
       p.xMm===null?"":String(p.xMm),p.yMm===null?"":String(p.yMm),
@@ -413,7 +417,9 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       p.centerInside?"SIM":"NAO",p.blindDepthCompatible?"SIM":"NAO",
       p.depthBelowReferenceUL?"SIM":"NAO",p.toolId,p.referenceOutfitSlot,
       p.referenceUsableLengthMm===null?"":String(p.referenceUsableLengthMm),
-      p.status,p.pending,
+      p.status,p.pending,fileByIndex.get(p.sourceIndex)??"",
+      p.status==="ELEGIVEL_PILOTO_PARCIAL_15MM"&&fileByIndex.has(p.sourceIndex)
+        ?"SIM_PILOTO":"NAO",
     ].map(csv).join(";")),
   ].join("\r\n"));
   zip.file("F4G_PARCIAIS_15MM_RESUMO.csv",[
@@ -424,6 +430,9 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       ["furos_internos",partial15Summary.internal],
       ["furos_parciais_uma_borda",partial15Summary.partialEdge],
       ["furos_parciais_canto",partial15Summary.partialCorner],
+      ["elegiveis_exportacao_piloto",partial15Summary.pilotAllowed],
+      ["furos_parciais_gerados_piloto_no_lote",pilotExported],
+      ["elegiveis_bloqueados_por_outros_motivos",partial15Summary.pilotAllowed-pilotExported],
       ["centro_fora_da_peca",partial15Summary.outsideCenter],
       ["sem_intersecao",partial15Summary.disjoint],
       ["parametros_invalidos",partial15Summary.invalid],
@@ -431,17 +440,20 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     ].map(([k,v])=>[String(k),String(v)].map(csv).join(";")),
   ].join("\r\n"));
   zip.file("F4G_PARCIAIS_15MM_PLANO_TESTE.txt",[
-    "F4INTEGRATE FORMAT4 profit H100 — Ø15 MM FURO CEGO PARCIAL: PRE-HOMOLOGACAO",
-    "ESTE RELATORIO NAO AUTORIZA EXECUCAO NA MAQUINA.",
+    "F4INTEGRATE FORMAT4 profit H100 — Ø15 MM FURO CEGO PARCIAL: EXPORTACAO PILOTO",
+    "EXPORTACAO G81D15 PILOTO PERMITIDA PARA Ø15 CEGO DE BORDA/CANTO COM CENTRO DENTRO DA PECA.",
+    "ESTA GERACAO NAO EQUIVALE A HOMOLOGACAO OPERACIONAL DA MAQUINA.",
     "1) Conferir cada centro X/Y, raio 7,5 mm, espessura, bordas interceptadas e excesso no CSV.",
     "2) Confirmar a referencia BD_15 / V105 no F4Toolbox e Outfit REAL, inclusive geometria e UL.",
     "3) Obter F4G original emitido/validado pela Felder para G81D15 parcial no mesmo tipo de chapa/face.",
     "4) Conferir Z0, fixacao da chapa e apoio da borda; documentar a simulacao e a ausencia de colisoes.",
     "5) Executar primeiro teste controlado somente com responsavel habilitado; medir geometria e profundidade.",
-    "6) Somente apos o procedimento operacional aprovado rever o bloqueio do exportador.",
-    "Furos com centro fora, canto duplo, dimensoes invalidas ou sem intersecao exigem avaliacao individual.",
-    "A profundidade declarada de 13 mm e o UL catalogado de 50 mm NAO homologam uma furação parcial.",
-    "O ZIP continua bloqueando cada operacao Ø15 parcial sem comprovacao; nenhuma linha G81D15 parcial e inserida.",
+    "6) O exportador aceita G81D15 cego parcial PILOTO para uma borda ou duas bordas adjacentes.",
+    "Centro fora, bordas opostas, profundidade passante, UL insuficiente e faces nao TOP permanecem bloqueados.",
+    "A profundidade declarada de 13 mm e o UL catalogado de 50 mm NAO homologam uma furacao parcial.",
+    "SEM TOOLBOX: para Ø15 cego usar F2000/S4000 do BD_15 fornecido, nunca S6000 genérico.",
+    "COM TOOLBOX/OUTFIT: vinculo BD_15/V105 e parametros S/F importados devem ser coerentes.",
+    "A coluna gerado_no_lote indica se o F4G completo foi exportado, inclusive outras usinagens.",
   ].join("\r\n"));
   const tAudit=result.toolchainAudit;
   zip.file("F4G_HOMOLOGACAO_TODAS_FERRAMENTAS.csv",
@@ -694,6 +706,9 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "Confira F4G_SUBSTITUICAO_BROCA_V104.csv: troca fisica informada nao confirma cadastro F4Toolbox nem liberação de passantes.",
     "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
     "BROCA 15 MM: BD_15 (UL=50 mm) / V105 sao REFERENCIAS de cadastro, nao prova de montagem ou de furo de borda seguro.",
+    "FURO Ø15 CEGO DE BORDA: geração de G81D15;0 PILOTO aceita com centro dentro e borda/canto adjacente, mantendo profundidade cega e UL.",
+    "SEM TOOLBOX: G81D15 cego usa S4000/F2000 documentais da BD_15; com Toolbox usa o vínculo de ferramenta e Outfit.",
+    "Consulte gerado_no_lote no CSV parcial para distinguir elegibilidade geométrica da geração efetiva de F4G.",
     "F4G_PARCIAIS_15MM_HOMOLOGACAO.csv separa furo interno, uma borda, canto e centro fora, com excesso e pendencias por operacao.",
     "F4G_PARCIAIS_15MM_RESUMO.csv apresenta contagens e zero operacoes parciais homologadas para producao.",
     "F4G_PARCIAIS_15MM_PLANO_TESTE.txt especifica os passos de prova F4Integrate/H100; nenhum furo Ø15 parcial foi liberado automaticamente.",
