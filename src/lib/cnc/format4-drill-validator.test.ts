@@ -43,7 +43,7 @@ describe("brocas F4Toolbox / F4Integrate: validação documental",()=>{
     const snapshot=JSON.stringify(original);
     const results=reviewFormat4Drilling([original]);
     expect(results.some(f=>f.code==="OPERATOR_REPORTED_3MM_TOOL"&&f.severity==="REVIEW")).toBe(true);
-    expect(results.some(f=>f.code==="3MM_OUTFIT_POSITION_UNCONFIRMED"&&f.severity==="REVIEW")).toBe(true);
+    expect(results.some(f=>f.code==="3MM_BLIND_OUTFIT_UNVERIFIED"&&f.severity==="REVIEW")).toBe(true);
     expect(results.some(f=>f.code==="NO_LIBRARY_DRILL")).toBe(false);
     expect(results.some(f=>f.code==="NO_OUTFIT_SLOT")).toBe(false);
     expect(format4DrillFindingCounts(results).noLibraryTool).toBe(0);
@@ -63,6 +63,7 @@ describe("brocas F4Toolbox / F4Integrate: validação documental",()=>{
     const results=reviewFormat4Drilling([original]);
     expect(results.some(f=>f.code==="NO_LIBRARY_DRILL")).toBe(false);
     expect(results.some(f=>f.code==="OPERATOR_REPORTED_3MM_TOOL")).toBe(true);
+    expect(results.some(f=>f.code==="3MM_V104_REPLACEMENT_REPORTED" && f.observedSlots.includes("V104"))).toBe(true);
     expect(results.some(f=>f.code==="THROUGH_NOT_IMPLEMENTED"&&f.severity==="BLOCK")).toBe(true);
     const exported=buildFormat4ProfitH100(defaultProject(),[original]);
     expect(exported.programs).toHaveLength(0);
@@ -99,7 +100,8 @@ describe("brocas F4Toolbox / F4Integrate: validação documental",()=>{
     const piece=part([drill({type:"THROUGH_HOLE",diameter:4,depth:19})]);
     const checks=reviewFormat4Drilling([piece]);
     expect(checks.some(f=>f.code==="THROUGH_NOT_IMPLEMENTED"&&f.kind==="THROUGH")).toBe(true);
-    expect(checks.find(f=>f.code==="OUTFIT_NOT_VERIFIED")?.observedSlots).toContain("V104");
+    expect(checks.some(f=>f.code==="NO_OUTFIT_SLOT"&&f.severity==="BLOCK")).toBe(true);
+    expect(checks.some(f=>f.code==="OUTFIT_NOT_VERIFIED" && f.observedSlots.includes("V104"))).toBe(false);
     expect(checks.some(f=>f.code==="Z0_UNVERIFIED")).toBe(true);
     expect(buildFormat4ProfitH100(defaultProject(),[piece]).programs).toHaveLength(0);
   });
