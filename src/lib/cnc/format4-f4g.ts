@@ -13,7 +13,6 @@ import {reviewFormat4FaceAThrough3mm, compareFormat4Through3mmSample, type Forma
 import { auditFormat4UnconfirmedFaces, type Format4FaceReview } from "./format4-face-audit";
 import { auditFormat4HorizontalDrilling, type Format4HorizontalFinding } from "./format4-horizontal-preflight";
 import { selectFormat4FaceAHoles, type Format4IgnoredHole } from "./format4-face-a-holes";
-import { convertFormat4Drills3To4, type Format4DiameterConversion } from "./format4-diameter-conversion";
 import type { Format4RhexCrosscheckFinding, Format4RhexCrosscheckResult } from "./format4-rhex-crosscheck";
 import type { Piece, Project } from "./types";
 
@@ -60,7 +59,7 @@ export type Format4RhexReferenceReceipt = Pick<Format4RhexCrosscheckResult,
   "filename" | "referencePartCount" | "referenceJobCount" | "referenceLateralJobCount"
   | "matchedOperations" | "indexedMatchedOperations" | "invalidIndexOperations"
   | "unmatchedOperations" | "ambiguousOperations">;
-export interface F4gExport { diameterConversions?: Format4DiameterConversion[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -72,15 +71,11 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   const faceASelection=selectFormat4FaceAHoles(pieces);
   // Todas as validações operacionais F4G usam SOMENTE as operações da face A.
   // Os demais furos são excluídos do pós, mas auditados separadamente.
-  const originalFaceAPieces=faceASelection.pieces;
-  // Somente este pós-processador recebe a cópia com os furos TOP Ø3 -> Ø4.
-  const {pieces:selectedPieces,conversions:diameterConversions} =
-    convertFormat4Drills3To4(originalFaceAPieces);
-  // Validações de saída em Ø4; auditorias de origem preservam Ø3.
+  const selectedPieces=faceASelection.pieces;
   const drillFindings = reviewFormat4Drilling(selectedPieces);
-  const faceReview = auditFormat4UnconfirmedFaces(originalFaceAPieces);
-  const horizontalReview = auditFormat4HorizontalDrilling(originalFaceAPieces).rows;
-  const through3mmEvidence=reviewFormat4FaceAThrough3mm(originalFaceAPieces);
+  const faceReview = auditFormat4UnconfirmedFaces(selectedPieces);
+  const horizontalReview = auditFormat4HorizontalDrilling(selectedPieces).rows;
+  const through3mmEvidence=reviewFormat4FaceAThrough3mm(selectedPieces);
   const contourWFindings: NonNullable<F4gExport["contourWFindings"]> = [];
   for (const p of selectedPieces) {
     // Face A: furos fora do escopo já foram retirados da cópia F4Integrate.
@@ -110,10 +105,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
         "DEPTH_EXCEEDS_REFERENCE_UL", "NO_LIBRARY_DRILL", "NO_OUTFIT_SLOT",
       ].includes(issue.code));
     if(unsupportedDrill){
-      const converted=diameterConversions.some(row=>
-        row.pieceId===p.id&&row.operationId===unsupportedDrill.operationId);
-      const prefix=converted ? "Conversão F4Integrate Ø3→Ø4 aplicada, porém sem liberação para a H100. " : "";
-      blocked.push({code:p.code,reason:`${prefix}Operação ${unsupportedDrill.operationId} [${unsupportedDrill.code}]: ${unsupportedDrill.message}`});
+      blocked.push({code:p.code,reason:`Operação ${unsupportedDrill.operationId} [${unsupportedDrill.code}]: ${unsupportedDrill.message}`});
       continue;
     }
     // Não interromper uma peça por um motivo genérico: informar qual operação
@@ -205,8 +197,8 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       "Furação piloto G90G81D...;0 somente para furos TOP não passantes. Sem calibração automática do F4Toolbox.",
       ...(faceASelection.ignoredHoles.some(f=>f.pieceId===p.id) ?
         [`FILTRO FACE A: ${faceASelection.ignoredHoles.filter(f=>f.pieceId===p.id).length} furo(s) de outras faces ou sem comprovação omitidos deste programa. Ver F4G_FUROS_IGNORADOS_FACE_A.csv.`] : []),
-      ...(diameterConversions.some(row=>row.pieceId===p.id)
-        ? ["CONVERSÃO EXCLUSIVA F4INTEGRATE: furos Ø3 de face A ajustados para Ø4 neste F4G; projeto e outros pós-processadores inalterados. Conferir Ø4, Outfit, Z0 e simulação antes de produzir."]
+      ...(p.operations.some(op => ["HOLE","DRILLING","BLIND_HOLE"].includes(op.type) && op.diameter!==null && Math.abs(op.diameter-3)<=0.001)
+        ? ["FERRAMENTA Ø3 mm PLANEJADA: programa gerado apenas para simulação; instalar e cadastrar broca cega no F4Toolbox/Outfit, validar UL/Z0 e testar antes de fabricação."]
         : []),
       ...[...new Set(pieceDrillFindings.filter(issue=>issue.severity==="REVIEW")
         .map(issue=>`${issue.code}: ${issue.message}`))],
@@ -226,7 +218,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   }
   return { programs, blocked, drillFindings, contourWFindings, faceReview, horizontalReview,
     ignoredFaceAHoles:faceASelection.ignoredHoles,selectedFaceADrillCount:faceASelection.selectedDrillCount,
-    through3mmEvidence,diameterConversions };
+    through3mmEvidence };
 }
 
 export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
@@ -257,16 +249,6 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     ...result.programs.map(p=>[p.filename,String(p.sheetRow[5]),p.angleOrigin,
       p.angleOrigin==="FELDER_XLSX" ? "ORIGINAL_DA_PLANILHA" : "REVISAR_ANTES_DA_PRODUCAO"].map(csv).join(";")),
   ].join("\r\n"));
-  // Ø3 -> Ø4 documentado, mesmo quando o programa F4G for bloqueado.
-  zip.file("F4G_CONVERSAO_3_PARA_4.csv", [
-    "peca;id_peca;operacao;tipo;face;diametro_projeto_mm;diametro_preparado_f4_mm;profundidade_mm;estado;observacao",
-    ...(result.diameterConversions??[]).map(row=>[
-      row.pieceCode,row.pieceId,row.operationId,row.operationType,row.face,
-      String(row.originalDiameterMm),String(row.exportDiameterMm),
-      row.depthMm===null?"":String(row.depthMm),row.status,
-      "Somente F4Integrate; programa incluido no ZIP apenas se validacoes de maquina e Outfit permitirem",
-    ].map(csv).join(";")),
-  ].join("\r\n"));
   zip.file("F4G_VERIFICACAO_FURACAO.csv", [
     "peca;operacao;tipo_broca;face;diametro_mm;profundidade_mm;gravidade;codigo;ferramentas_referencia;posicoes_referencia;observacao",
     ...(result.drillFindings??[]).map(f=>[
@@ -280,15 +262,8 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     ...integrity.issues.map(issue =>
       [issue.severity, issue.code, issue.filename, issue.message].map(csv).join(";")),
   ].join("\r\n"));
-  // Os passantes Ø3 permanecem registrados pelo diâmetro ORIGINAL, mesmo
-  // que a cópia de análise F4Integrate tenha preparado Ø4.
-  const through3mm = result.through3mmEvidence
-    ? result.through3mmEvidence.map(row=>({
-      pieceCode:row.pieceCode,operationId:row.operationId,face:row.face,
-      diameterMm:3,depthMm:row.depthDeclaredMm,status:"NAO_HOMOLOGADO",
-      pending:"Conversão de diâmetro não homologa passante: comprovar comando, UL/LL, Outfit e Z0",
-    }))
-    : reviewFormat4Through3mm(result.drillFindings ?? []);
+  // Um furo costuma produzir vários diagnósticos; não duplicar a operação no CSV.
+  const through3mm = reviewFormat4Through3mm(result.drillFindings ?? []);
   zip.file("F4G_PASSANTES_3MM_HOMOLOGACAO.csv", [
     "peca;operacao;face;diametro_mm;profundidade_declarada_mm;status;pendencias",
     ...through3mm.map(row => [
@@ -490,9 +465,6 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "template TemplateDivinize, perfil, coordenadas, profundidades e colisões.",
     "A verificação documental de brocas não equivale a ferramenta montada nem Z0 homologado.",
     "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
-    "CONVERSAO F4INTEGRATE: furos Ø3 da face A preparados como Ø4 SOMENTE neste pos F4G; projeto e demais exportadores permanecem intactos.",
-    "Veja F4G_CONVERSAO_3_PARA_4.csv. Sem posicao de broca cega Ø4 confirmada no Outfit, os programas correspondentes permanecem BLOQUEADOS (NO_OUTFIT_SLOT).",
-    "Furos passantes permanecem bloqueados sem comando, UL/LL, Outfit e Z0 homologados; nunca executar sem validar na maquina.",
     "FILTRO FACE A: o F4Integrate considera apenas os furos da face A (TOP / Upper). Furos laterais, face B e de face nao comprovada foram ignorados no F4G.",
     "Confira F4G_FUROS_IGNORADOS_FACE_A.csv e F4G_RESUMO_FUROS_FACE_A.csv para todas as exclusoes e quantidades. Os furos ignorados continuam intactos no projeto.",
     "Furos passantes da face A continuam sujeitos a homologacao especifica; ignorar outras faces nao libera automaticamente a producao.",
