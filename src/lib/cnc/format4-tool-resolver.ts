@@ -38,7 +38,7 @@ export function resolveFormat4G81Tool(op:Pick<CNCOperation,"type"|"diameter"|"de
   if(!snapshot?.toolbox)return result("NOT_IMPORTED",
     blind3?"BLIND Ø3: parâmetros de TD_4/V104 herdados documentalmente para piloto; ferramenta Ø3 física não confirmada"
       :"Toolbox não importado: manter F4G piloto antigo e revisão obrigatória",
-    inherited);
+    inherited??{});
   if(!snapshot.outfit)return result("BLOCK","Toolbox importado sem auditoria do Outfit; nenhuma posição comprovada");
   if(op.diameter===null||!Number.isFinite(op.diameter)||op.diameter<=0||
       op.depth===null||!Number.isFinite(op.depth)||op.depth<=0)
@@ -58,7 +58,7 @@ export function resolveFormat4G81Tool(op:Pick<CNCOperation,"type"|"diameter"|"de
     blind3
       ?"BLIND Ø3: parâmetros TD_4/V104 atribuídos como referência (S6000 F2000 UL25). Toolbox/Outfit importado não confirma broca cega Ø3 compatível; F4G executável permanece em revisão"
       :"Nenhuma broca cega com diâmetro e ToolId compatíveis no Toolbox e Outfit",
-    inherited);
+    inherited??{});
   // Mais de uma posição da MESMA broca (BD_5) não gera ambiguidade.
   const toolIds=[...new Set(positions.map(p=>p.t.id))];
   if(toolIds.length!==1)return result("BLOCK",
