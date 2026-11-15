@@ -30,6 +30,7 @@ import { applyImportedSheet } from "@/lib/cnc/import-sheet";
 import { parseF4g } from "@/lib/cnc/f4g-import";
 import { auditF4NestResult, type F4NestAudit } from "@/lib/cnc/format4-f4nest-audit";
 import { parseFormat4ToolboxJson, format4ToolboxAuditCsv, type Format4ToolboxAudit } from "@/lib/cnc/format4-toolbox";
+import {proposeFormat4ThreeMmFromFourMm,format4ThreeMmProposalCsv,type Format4ThreeMmProposal} from "@/lib/cnc/format4-3mm-profile";
 import {parseFormat4OutfitAuditJson,type Format4OutfitSnapshot} from "@/lib/cnc/format4-toolchain";
 import { DEFAULT_DXF_IMPORT, parseDxfPieces } from "@/lib/cnc/dxf-import";
 import { addF4gSheetRow, isBinaryExcel, mergeF4gWithSheet, normProgram, parseF4gSheet, parseF4gSheetWorkbook, type F4gSheetRow } from "@/lib/cnc/f4g-sheet";
@@ -89,6 +90,7 @@ export function ImportPanel() {
   const [felderWarnings, setFelderWarnings] = useState<string[]>([]);
   const [f4NestAudit, setF4NestAudit] = useState<{filename:string;result:F4NestAudit} | null>(null);
   const [toolboxAudit, setToolboxAudit] = useState<{filename:string;result:Format4ToolboxAudit} | null>(null);
+  const [threeMmProposal,setThreeMmProposal]=useState<Format4ThreeMmProposal|null>(null);
   const [outfitAudit, setOutfitAudit] = useState<{filename:string;result:Format4OutfitSnapshot} | null>(null);
 
   const applySheet = (res: PromobResult) => {
@@ -254,8 +256,12 @@ export function ImportPanel() {
   // O toolbox.json é um cadastro documental. Não substitui o Outfit da máquina.
   const handleFormat4ToolboxFile = async (file: File) => {
     try {
-      const result = parseFormat4ToolboxJson(await file.text());
+      const source=await file.text();
+      const result = parseFormat4ToolboxJson(source);
       setToolboxAudit({filename:file.name,result});
+      // Perfil derivado de TD_4/BD_4: documentação sem alterar catálogo ativo.
+      try{setThreeMmProposal(proposeFormat4ThreeMmFromFourMm(source,file.name));}
+      catch{setThreeMmProposal(null);}
       setProject({...project,felderToolchain:{...project.felderToolchain,
         toolbox:result,toolboxFilename:file.name}});
       registerFile({name:file.name,kind:"JSON",size:file.size});
@@ -264,6 +270,7 @@ export function ImportPanel() {
         toast.warning("O arquivo não contém cadastro Ø3 mm validável para V104. Não libera furação passante.");
     } catch(e){
       setToolboxAudit(null);
+      setThreeMmProposal(null);
       toast.error(`${file.name}: ${(e as Error).message}`);
     }
   };
@@ -293,6 +300,19 @@ export function ImportPanel() {
     a.href=url;
     a.download="F4G_AUDITORIA_TOOLBOX.csv";
     a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadThreeMmProposal=(format:"json"|"csv")=>{
+    if(!threeMmProposal)return;
+    const content=format==="json"?JSON.stringify(threeMmProposal,null,2):
+      format4ThreeMmProposalCsv(threeMmProposal);
+    const blob=new Blob([content],{type:format==="json"?"application/json":"text/csv;charset=utf-8"});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    link.href=url;
+    link.download="F4TOOLBOX_BROCAS_3MM_RASCUNHO_NAO_IMPORTAR_MAQUINA."+format;
+    link.click();
     URL.revokeObjectURL(url);
   };
 
@@ -524,9 +544,20 @@ export function ImportPanel() {
         <section className="panel mt-4 p-4" data-testid="felder-toolbox-audit">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="tech-label">Auditoria F4Toolbox — {toolboxAudit.filename}</h2>
-            <Button size="sm" variant="outline" onClick={downloadToolboxAudit}>
-              Baixar auditoria CSV
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={downloadToolboxAudit}>
+                Baixar auditoria CSV
+              </Button>
+              {threeMmProposal && <Button size="sm" variant="outline"
+                data-testid="baixar-perfil-broca-3mm"
+                onClick={()=>downloadThreeMmProposal("json")}>
+                Criar perfil Ø3 a partir da Ø4 (JSON)
+              </Button>}
+              {threeMmProposal && <Button size="sm" variant="outline"
+                onClick={()=>downloadThreeMmProposal("csv")}>
+                Comparar Ø4 → Ø3 (CSV)
+              </Button>}
+            </div>
           </div>
           <p className="mt-2 text-sm text-muted-foreground">
             Cadastro analisado e vinculado ao projeto para pré-validação da exportação F4G.
@@ -534,6 +565,20 @@ export function ImportPanel() {
             A imagem interna da ferramenta não é importada. Posição V104: substituição informada de
             Ø4 para Ø3, pendente de confirmação no Outfit/F4Toolbox.
           </p>
+          {threeMmProposal && <div className="mt-3 rounded border border-amber-500/30 p-3 text-xs"
+            data-testid="proposta-broca-3mm">
+            <p className="font-semibold">Proposta documental de brocas Ø3 — NÃO importar diretamente na máquina</p>
+            <p className="mt-1 text-muted-foreground">
+              {threeMmProposal.draftTools.map(t=>t.proposedToolId+" ← "+t.sourceToolId).join(" · ")}.
+              Diâmetro/segmentos de corte ajustados para 3 mm; UL, LL, haste, RPM e avanços
+              permanecem valores copiados da Ø4, a confirmar na ferramenta física.
+              A V104 é referência histórica, não novo Outfit ativo.
+            </p>
+            <p className="mt-1 text-warning">
+              Os perfis baixados estão bloqueados para seleção automática F4G;
+              furação passante Ø3 ainda exige ciclo G81 e Z0 comprovados.
+            </p>
+          </div>}
           <div className="mt-3 grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
             <Info label="Ferramentas cadastradas" value={String(toolboxAudit.result.toolCount)} />
             <Info label="Candidatas Ø3" value={String(toolboxAudit.result.v104.candidateToolIds.length)} />
