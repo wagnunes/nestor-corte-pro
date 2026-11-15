@@ -29,6 +29,7 @@ import { NOT_INFORMED } from "@/lib/cnc/types";
 import { applyImportedSheet } from "@/lib/cnc/import-sheet";
 import { parseF4g } from "@/lib/cnc/f4g-import";
 import { auditF4NestResult, type F4NestAudit } from "@/lib/cnc/format4-f4nest-audit";
+import { parseFormat4ToolboxJson, format4ToolboxAuditCsv, type Format4ToolboxAudit } from "@/lib/cnc/format4-toolbox";
 import { DEFAULT_DXF_IMPORT, parseDxfPieces } from "@/lib/cnc/dxf-import";
 import { addF4gSheetRow, isBinaryExcel, mergeF4gWithSheet, normProgram, parseF4gSheet, parseF4gSheetWorkbook, type F4gSheetRow } from "@/lib/cnc/f4g-sheet";
 import { Button } from "@/components/ui/button";
@@ -86,6 +87,7 @@ export function ImportPanel() {
   const [dxfLayers] = useState(DEFAULT_DXF_IMPORT.contourLayers.join(", "));
   const [felderWarnings, setFelderWarnings] = useState<string[]>([]);
   const [f4NestAudit, setF4NestAudit] = useState<{filename:string;result:F4NestAudit} | null>(null);
+  const [toolboxAudit, setToolboxAudit] = useState<{filename:string;result:Format4ToolboxAudit} | null>(null);
 
   const applySheet = (res: PromobResult) => {
     // Convenção da casa: X (largura) = lado menor, Y (altura) = lado maior da chapa.
@@ -247,6 +249,33 @@ export function ImportPanel() {
     }
   };
 
+  // O toolbox.json é um cadastro documental. Não substitui o Outfit da máquina.
+  const handleFormat4ToolboxFile = async (file: File) => {
+    try {
+      const result = parseFormat4ToolboxJson(await file.text());
+      setToolboxAudit({filename:file.name,result});
+      registerFile({name:file.name,kind:"JSON",size:file.size});
+      toast.success(`F4Toolbox: ${result.toolCount} ferramenta(s) analisada(s). ${result.v104.candidateToolIds.length} candidata(s) Ø3 mm.`);
+      if(result.v104.status==="NO_3MM_DRILL_IN_TOOLBOX")
+        toast.warning("O arquivo não contém cadastro Ø3 mm validável para V104. Não libera furação passante.");
+    } catch(e){
+      setToolboxAudit(null);
+      toast.error(`${file.name}: ${(e as Error).message}`);
+    }
+  };
+
+  const downloadToolboxAudit = () => {
+    if(!toolboxAudit)return;
+    const blob=new Blob([format4ToolboxAuditCsv(toolboxAudit.result)],
+      {type:"text/csv;charset=utf-8"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url;
+    a.download="F4G_AUDITORIA_TOOLBOX.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleDxfFiles = async (files: File[]) => {
     const pieces: PromobResult["pieces"] = [];
     const warnings: string[] = [];
@@ -398,6 +427,13 @@ export function ImportPanel() {
           onFiles={handleF4gFiles}
         />
         <DropZone
+          title="Ferramentas Felder (toolbox.json)"
+          accent="amber"
+          accept=".json"
+          hint="Confere brocas, UL/LL e V104 · não altera programas CNC nem aplica parâmetros automaticamente"
+          onFile={handleFormat4ToolboxFile}
+        />
+        <DropZone
           title="Resultado F4Nest (.F4NPres)"
           accent="amber"
           accept=".f4npres"
@@ -425,6 +461,63 @@ export function ImportPanel() {
           onFiles={handlePdfFiles}
         />
       </div>
+
+      {toolboxAudit && (
+        <section className="panel mt-4 p-4" data-testid="felder-toolbox-audit">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="tech-label">Auditoria F4Toolbox — {toolboxAudit.filename}</h2>
+            <Button size="sm" variant="outline" onClick={downloadToolboxAudit}>
+              Baixar auditoria CSV
+            </Button>
+          </div>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Cadastro analisado sem alterar o projeto ou a geração F4G. A imagem interna
+            da ferramenta não é importada. Posição V104: substituição informada de
+            Ø4 para Ø3, pendente de confirmação no Outfit/F4Toolbox.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
+            <Info label="Ferramentas cadastradas" value={String(toolboxAudit.result.toolCount)} />
+            <Info label="Candidatas Ø3" value={String(toolboxAudit.result.v104.candidateToolIds.length)} />
+            <Info label="Cegas Ø3" value={String(toolboxAudit.result.v104.blindCandidateIds.length)} />
+            <Info label="Passantes Ø3" value={String(toolboxAudit.result.v104.throughCandidateIds.length)} />
+          </div>
+          <p className="mt-3 text-sm font-medium text-warning">
+            {toolboxAudit.result.v104.status==="NO_3MM_DRILL_IN_TOOLBOX"
+              ? "Nenhuma broca Ø3 mm reconhecida neste arquivo. V104, UL/LL, Z0 e comandos passantes seguem não homologados."
+              : "Há cadastro Ø3 mm compatível com o diâmetro, mas o arquivo não comprova montagem V104, Z0 ou sintaxe passante."}
+          </p>
+          <div className="mt-3 max-h-60 overflow-auto">
+            <table className="w-full min-w-[650px] text-left text-xs">
+              <thead><tr className="border-b border-border">
+                <th className="p-2">Ferramenta</th><th className="p-2">Tipo</th>
+                <th className="p-2">Ø (mm)</th><th className="p-2">UL / LL (mm)</th>
+                <th className="p-2">RPM trabalho</th><th className="p-2">Avanço</th>
+                <th className="p-2">Situação</th>
+              </tr></thead>
+              <tbody>
+                {toolboxAudit.result.tools.map((tool,i)=>(
+                  <tr key={`${tool.id}-${i}`} className="border-b border-border/60">
+                    <td className="p-2">{tool.id}</td>
+                    <td className="p-2">{tool.rawType || "Não identificado"}</td>
+                    <td className="p-2">{tool.diameterMm ?? "—"}</td>
+                    <td className="p-2">{tool.usableLengthMm ?? "—"} / {tool.lanceLengthMm ?? "—"}</td>
+                    <td className="p-2">{tool.workingRpm ?? "—"}</td>
+                    <td className="p-2">{tool.workingFeed ?? "—"}</td>
+                    <td className="p-2">{tool.findings.length
+                      ? tool.findings.map(f=>f.code).join(", ") : "Cadastro legível; máquina não homologada"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {toolboxAudit.result.findings.length>0 && (
+            <ul className="mt-3 max-h-40 overflow-y-auto text-xs text-warning">
+              {toolboxAudit.result.findings.map((f,i)=>
+                <li key={i}>{f.severity}: {f.code} — {f.message}</li>)}
+            </ul>
+          )}
+        </section>
+      )}
 
       {f4NestAudit && (
         <section className="panel mt-4 p-4" data-testid="f4nest-audit">
