@@ -82,11 +82,11 @@ describe("triagem Felder de rasgos e canais sem falso erro de Ø",()=>{
     const dxf=await dxfFile!.async("string");
     expect(dxf).toContain("LWPOLYLINE");
     expect(dxf).toContain("FAIXA_001");
-    expect(dxf).toContain("10\\r\\n10\\r\\n20\\r\\n40");
-    expect(dxf).toContain("10\\r\\n130\\r\\n20\\r\\n47");
+    expect(dxf).toContain("10\r\n10\r\n20\r\n40");
+    expect(dxf).toContain("10\r\n130\r\n20\r\n47");
     expect(dxf).not.toContain("G231");
     const readme=await zip.file("F4G_CANAIS_DXF_REVISAO/LEIA_ANTES_DE_IMPORTAR.txt")!.async("string");
-    expect(readme).toContain("SEM");
+    expect(readme).toContain("NAO usar como programa");
     const csv=await zip.file("F4G_CANAIS_RASGOS_TRIAGEM.csv")!.async("string");
     const summary=await zip.file("F4G_CANAIS_RASGOS_RESUMO.csv")!.async("string");
     expect(csv).toContain('"9598"');
