@@ -170,6 +170,18 @@ export function auditFormat4Toolchain(programs:readonly Program[],
       message:"Snapshot V104 ainda CTD_4/TD_4 Ø4; troca para Ø3 informada pelo operador não foi confirmada no arquivo"});
   for(const prog of programs){
     const lines=prog.text.split(/\r?\n/);
+    const headerIndex=lines.findIndex(line=>/^\s*outfit\s*=\s*"/i.test(line));
+    const headerName=headerIndex>=0?lines[headerIndex]!.match(/"([^"]+)"/)?.[1]??"":"";
+    if(snapshot?.outfit&&headerName&&
+       headerName.trim().toUpperCase()!==snapshot.outfit.outfitName.trim().toUpperCase()){
+      add({severity:"REVIEW",code:"OUTFIT_NOME_NAO_CONFERIDO",
+        program:prog.filename,line:headerIndex+1,toolId:"",slot:"",
+        command:"HEADER",diameterMm:null,rpmProgram:null,rpmToolbox:null,
+        feedProgram:null,feedToolbox:null,
+        message:"Cabeçalho F4G outfit="+headerName+
+          " difere do nome interno do snapshot ("+snapshot.outfit.outfitName+
+          "). Não trocar automaticamente: conferir associação no F4Integrate."});
+    }
     for(let index=0;index<lines.length;index++){
       const line=lines[index]!.trim();
       if(!line||line.startsWith("//"))continue;
