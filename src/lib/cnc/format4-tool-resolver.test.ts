@@ -99,7 +99,7 @@ describe("F4Integrate compatível com PworkingRPM e WorkingFeed do Toolbox",()=>
     const r4=buildFormat4ProfitH100(project(snap),[piece([hole(4,2)])]);
     expect(r3.programs).toHaveLength(0);
     expect(r4.programs).toHaveLength(0);
-    expect(r3.blocked[0]?.reason).toContain("NO_LIBRARY_DRILL");
+    expect(r3.blocked[0]?.reason).toContain("F4G_TOOLBOX_SEM_CORRESPONDENCIA");
     expect(r4.blocked[0]?.reason).toContain("NO_OUTFIT_SLOT");
     expect(snap.outfit.v104Replacement3mmRegisteredInSnapshot).toBe(false);
   });
