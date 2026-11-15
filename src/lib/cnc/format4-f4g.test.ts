@@ -107,7 +107,7 @@ describe("F4G FORMAT-4 piloto",()=>{
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({
     Material:"MDF",ProgramName:"1454752A.f4g",Mirror:0,Quantity:2,OptQuantity:0,
-    Angle:2,Length:645,Width:39,
+    Angle:2,Length:645.8,Width:39.47,
     LabelInfo1:'projeto="232797-Suite 4"',
     LabelInfo2:'cliente="Cliente de teste"',
     LabelInfo8:'mod="17 - Gaveta"',
@@ -171,7 +171,7 @@ describe("F4G FORMAT-4 piloto",()=>{
   )[0]!;
   expect(row).toMatchObject({
     Material:"NEBLINA_18MM",ProgramName:"6078.f4g",
-    Length:795,Width:360,Angle:2,
+    Length:795,Width:360.5,Angle:2,
     LabelInfo1:'projeto="1_GOURMET"',
     LabelInfo2:'cliente="JULIO"',
     LabelInfo3:'id="6078"',
