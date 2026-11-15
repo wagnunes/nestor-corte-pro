@@ -7,10 +7,10 @@ import JSZip from "jszip";
 import { validateFormat4Export } from "./format4-validator";
 import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-proof";
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
-import { FORMAT4_H100_V104_REPLACEMENT } from "./format4-drill-reference";
+import { FORMAT4_H100_V104_REPLACEMENT, FORMAT4_REFERENCE_BD15_PILOT } from "./format4-drill-reference";
 import { auditFormat4Toolchain,format4ToolchainCsv,type Format4ToolchainPreflight } from "./format4-toolchain";
 import { resolveFormat4G81Tool, type Format4G81ToolSelection } from "./format4-tool-resolver";
-import { reviewFormat4Partial15mm, format4Partial15Summary, type Format4Partial15Row } from "./format4-partial-15mm";
+import { reviewFormat4Partial15mm, format4Partial15Summary, isFormat4Partial15PilotAllowed, type Format4Partial15Row } from "./format4-partial-15mm";
 import { buildFormat4ReviewDrafts, format4ReviewOperationRows, type Format4ReviewDraft, type Format4ReviewOperation } from "./format4-review-export";
 import { auditFormat4Blocked } from "./format4-blocked-audit";
 import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
@@ -166,10 +166,14 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       ...p.operations.map(op => {
         if(op.type==="CHANNEL")return validatedOriginalG231(op)!;
         const matched=toolSelections.get(op.id);
-        // Sem o catálogo, compatibilidade LEGADA piloto (F2000/S6000).
+        // Ø15 cego sem catálogo usa S4000/F2000 da BD_15 fornecida.
         // Com catálogo+Outfit, somente parâmetros vinculados à broca.
-        const feed=matched?.status==="MATCH"?matched.feedMmMin!:2000;
-        const rpm=matched?.status==="MATCH"?matched.rpm!:6000;
+        const bd15=op.type==="BLIND_HOLE"&&op.diameter!==null&&
+          Math.abs(op.diameter-FORMAT4_REFERENCE_BD15_PILOT.diameterMm)<=0.001;
+        const feed=matched?.status==="MATCH"?matched.feedMmMin!:
+          bd15?FORMAT4_REFERENCE_BD15_PILOT.workingFeedMmMin:2000;
+        const rpm=matched?.status==="MATCH"?matched.rpm!:
+          bd15?FORMAT4_REFERENCE_BD15_PILOT.workingRpm:6000;
         return `G90G81D${number(op.diameter!)};0X${number(op.x!)}Y${number(op.y!)}Z-${number(op.depth!)}F${number(feed)}U0S${number(rpm)}`;
       }),
     ];
@@ -227,6 +231,11 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
         :"Furação piloto G90G81D...;0: F2000/S6000 legado sem cruzamento com F4Toolbox; importar catálogo e Outfit antes de produzir.",
       ...[...toolSelections.entries()].filter(([,r])=>r.status==="MATCH")
         .map(([id,r])=>`G81 ${id}: ${r.toolId} em ${r.slots.join(",")} — F${number(r.feedMmMin!)} S${number(r.rpm!)} (cadastro, não homologação física).`),
+      ...p.operations.filter(op=>isFormat4Partial15PilotAllowed(op,length,width,t))
+        .map(op=>`FURO Ø15 PARCIAL GERADO EM PILOTO: operação ${op.id}, X=${op.x}, Y=${op.y}, Z=${op.depth}, D15 preservados. Conferir simulação, fixação e Z0 antes de execução.`),
+      ...(p.operations.some(op=>op.type==="BLIND_HOLE"&&op.diameter!==null&&
+          Math.abs(op.diameter-15)<=0.001)&&!project.felderToolchain?.toolbox
+        ? ["BROCA BD_15: referência documental F2000/S4000 do tool15mm.json; montagem física não comprovada."] : []),
       ...(faceASelection.ignoredHoles.some(f=>f.pieceId===p.id) ?
         [`FILTRO FACE A: ${faceASelection.ignoredHoles.filter(f=>f.pieceId===p.id).length} furo(s) de outras faces ou sem comprovação omitidos deste programa. Ver F4G_FUROS_IGNORADOS_FACE_A.csv.`] : []),
       ...(p.operations.some(op => ["HOLE","DRILLING","BLIND_HOLE"].includes(op.type) && op.diameter!==null && Math.abs(op.diameter-3)<=0.001)
