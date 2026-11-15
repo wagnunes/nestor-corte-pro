@@ -8,6 +8,7 @@ import { validateFormat4Export } from "./format4-validator";
 import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-proof";
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
 import { FORMAT4_H100_V104_REPLACEMENT } from "./format4-drill-reference";
+import { auditFormat4Toolchain,format4ToolchainCsv,type Format4ToolchainPreflight } from "./format4-toolchain";
 import { reviewFormat4Partial15mm, format4Partial15Summary, type Format4Partial15Row } from "./format4-partial-15mm";
 import { auditFormat4Blocked } from "./format4-blocked-audit";
 import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
@@ -61,7 +62,7 @@ export type Format4RhexReferenceReceipt = Pick<Format4RhexCrosscheckResult,
   "filename" | "referencePartCount" | "referenceJobCount" | "referenceLateralJobCount"
   | "matchedOperations" | "indexedMatchedOperations" | "invalidIndexOperations"
   | "unmatchedOperations" | "ambiguousOperations">;
-export interface F4gExport { partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -219,7 +220,20 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       ...(p.quantity > 1 ? [`Programa reutilizado para ${p.quantity} unidades; configurar quantidade na máquina.`] : []),
     ]});
   }
-  return { programs, blocked, drillFindings, contourWFindings, faceReview, horizontalReview,
+  // Verificação cruzada documental. Evidência importada ativa quarentena de
+  // comandos F4G que contrariem o cadastro, sem corrigir S/F nem escolher T.
+  const toolchainAudit=auditFormat4Toolchain(programs,project.felderToolchain);
+  const quarantine=project.felderToolchain?.toolbox
+    ?new Set(toolchainAudit.quarantinedPrograms):new Set<string>();
+  const safePrograms=programs.filter(p=>!quarantine.has(p.filename));
+  for(const program of programs){
+    if(!quarantine.has(program.filename))continue;
+    const errors=toolchainAudit.findings.filter(f=>f.program===program.filename&&f.severity==="BLOCK");
+    blocked.push({code:String(program.sheetRow[1]??program.filename),
+      reason:"F4G_FERRAMENTAL_NAO_VALIDADO: "+errors.map(f=>f.code+" ("+f.toolId+
+        (f.diameterMm!==null?", Ø"+f.diameterMm:"")+")").join(" | ")});
+  }
+  return { programs:safePrograms,toolchainAudit, blocked, drillFindings, contourWFindings, faceReview, horizontalReview,
     ignoredFaceAHoles:faceASelection.ignoredHoles,selectedFaceADrillCount:faceASelection.selectedDrillCount,
     through3mmEvidence, partial15mmRows };
 }
@@ -312,6 +326,26 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "Furos com centro fora, canto duplo, dimensoes invalidas ou sem intersecao exigem avaliacao individual.",
     "A profundidade declarada de 13 mm e o UL catalogado de 50 mm NAO homologam uma furação parcial.",
     "O ZIP continua bloqueando cada operacao Ø15 parcial sem comprovacao; nenhuma linha G81D15 parcial e inserida.",
+  ].join("\r\n"));
+  const tAudit=result.toolchainAudit;
+  zip.file("F4G_HOMOLOGACAO_TODAS_FERRAMENTAS.csv",
+    tAudit?format4ToolchainCsv(tAudit):"programa;linha;comando;ferramenta;posicao;diametro_mm;rpm_g81;rpm_toolbox;avanco_g81;avanco_toolbox;severidade;codigo;pendencia");
+  zip.file("F4G_HOMOLOGACAO_FERRAMENTAS_RESUMO.txt",[
+    "FORMAT4 H100 — PREVALIDACAO DOCUMENTAL DE TODO O FERRAMENTAL",
+    "Nenhuma ferramenta fica liberada fisicamente por estes relatórios.",
+    "Biblioteca: "+(tAudit?.sourceToolbox||"NÃO IMPORTADA"),
+    "Outfit: "+(tAudit?.sourceOutfit||"NÃO IMPORTADO"),
+    "Ferramentas cadastradas: "+(tAudit?.registeredTools??0),
+    "Associações de Outfit compatíveis: "+(tAudit?.matchedSlots??0),
+    "Ferramentas sem associação neste snapshot: "+(tAudit?.catalogedButUnassigned??0),
+    "V104: "+(tAudit?.v104??"NAO_COMPROVADA"),
+    "V105: "+(tAudit?.v105??"NAO_COMPROVADA"),
+    "Programas em quarentena por incompatibilidade: "+(tAudit?.quarantinedPrograms.length??0),
+    "Máquina fisicamente homologada: NÃO. Aprovação para produção: 0.",
+    "Ferramentas Ø3 V104, broca BD_15 V105, Z0, G81 passante e Ø15 parcial exigem evidências específicas.",
+    "Desvios de S/F não são corrigidos automaticamente: são bloqueados até conferência F4Toolbox/F4Integrate.",
+    "A leitura de T1004/G241 não prova percurso de fresa, usinagem segura ou ferramenta instalada.",
+    "Os arquivos F4G emitidos seguem piloto, sujeitos à simulação e validação do responsável.",
   ].join("\r\n"));
   zip.file("F4G_VERIFICACAO_FURACAO.csv", [
     "peca;operacao;tipo_broca;face;diametro_mm;profundidade_mm;gravidade;codigo;ferramentas_referencia;posicoes_referencia;observacao",
@@ -528,6 +562,9 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "Não executar diretamente na máquina: importar e simular.",
     "template TemplateDivinize, perfil, coordenadas, profundidades e colisões.",
     "A verificação documental de brocas não equivale a ferramenta montada nem Z0 homologado.",
+    "RELATORIO GERAL: veja F4G_HOMOLOGACAO_TODAS_FERRAMENTAS.csv e F4G_HOMOLOGACAO_FERRAMENTAS_RESUMO.txt para auditoria de S/F, Outfit, UL, familias e quarentena.",
+    "Ferramentas não passam a LIBERADAS por importacao; programas com incompatibilidades identificadas ficam em quarentena no F4Integrate.",
+    "O programa original G81 com S6000 nao e reescrito automaticamente para S4000 ou S4500.",
     "BROCA Ø3: usuario informou broca compativel presente na H100. Furos cegos TOP preservam G81D3, sujeitos a verificacao de Outfit, UL, Z0 e simulacao.",
     "PASSANTES Ø3: a disponibilidade da broca NAO valida comando passante G81 nem referencias Z0/LL; continuam bloqueados ate homologacao especifica.",
     "Nenhum furo Ø3 foi convertido para Ø4. Outros exportadores e projetos permanecem com dados originais.",
