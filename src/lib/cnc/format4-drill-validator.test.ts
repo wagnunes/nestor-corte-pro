@@ -38,20 +38,38 @@ describe("brocas F4Toolbox / F4Integrate: validação documental",()=>{
     expect(exported.programs[0]?.text).toContain("G90G81D8;0X50Y50Z-10");
     expect(exported.programs[0]?.text).not.toContain("V101");
   });
-  it("permite Ø3 cego como ferramenta futura apenas no piloto, com aviso explícito",async()=>{
-    const results=reviewFormat4Drilling([part([drill({diameter:3})])]);
-    expect(results.some(f=>f.code==="PLANNED_3MM_TOOL"&&f.severity==="REVIEW")).toBe(true);
+  it("reconhece broca Ø3 informada pelo operador e mantém G81D3 cego sem converter Ø4",async()=>{
+    const original=part([drill({diameter:3})]);
+    const snapshot=JSON.stringify(original);
+    const results=reviewFormat4Drilling([original]);
+    expect(results.some(f=>f.code==="OPERATOR_REPORTED_3MM_TOOL"&&f.severity==="REVIEW")).toBe(true);
+    expect(results.some(f=>f.code==="3MM_OUTFIT_POSITION_UNCONFIRMED"&&f.severity==="REVIEW")).toBe(true);
     expect(results.some(f=>f.code==="NO_LIBRARY_DRILL")).toBe(false);
     expect(results.some(f=>f.code==="NO_OUTFIT_SLOT")).toBe(false);
     expect(format4DrillFindingCounts(results).noLibraryTool).toBe(0);
-    const exported=buildFormat4ProfitH100(defaultProject(),[part([drill({diameter:3})])]);
+    const exported=buildFormat4ProfitH100(defaultProject(),[original]);
     expect(exported.blocked).toHaveLength(0);
     expect(exported.programs).toHaveLength(1);
     expect(exported.programs[0]?.text).toContain("G90G81D3;0X50Y50Z-10");
-    expect(exported.programs[0]?.warnings.some(w=>w.includes("FERRAMENTA Ø3 mm PLANEJADA"))).toBe(true);
+    expect(exported.programs[0]?.text).not.toContain("G90G81D4;");
+    expect(exported.programs[0]?.warnings.some(w=>w.includes("BROCA Ø3 mm INFORMADA COMO DISPONÍVEL"))).toBe(true);
     const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(exported)).arrayBuffer());
-    expect(await zip.file("F4G_VERIFICACAO_FURACAO.csv")!.async("string")).toContain("PLANNED_3MM_TOOL");
-    expect(await zip.file("F4G_MANIFESTO.csv")!.async("string")).toContain("FERRAMENTA Ø3 mm PLANEJADA");
+    expect(await zip.file("F4G_VERIFICACAO_FURACAO.csv")!.async("string")).toContain("OPERATOR_REPORTED_3MM_TOOL");
+    expect(await zip.file("F4G_MANIFESTO.csv")!.async("string")).toContain("BROCA Ø3 mm INFORMADA COMO DISPONÍVEL");
+    expect(JSON.stringify(original)).toBe(snapshot);
+  });
+  it("reconhece Ø3 também para passante, mas NÃO produz G81 cego nem libera sintaxe passante",()=>{
+    const original=part([drill({id:"through-3",type:"THROUGH_HOLE",diameter:3,depth:19})]);
+    const results=reviewFormat4Drilling([original]);
+    expect(results.some(f=>f.code==="NO_LIBRARY_DRILL")).toBe(false);
+    expect(results.some(f=>f.code==="OPERATOR_REPORTED_3MM_TOOL")).toBe(true);
+    expect(results.some(f=>f.code==="THROUGH_NOT_IMPLEMENTED"&&f.severity==="BLOCK")).toBe(true);
+    const exported=buildFormat4ProfitH100(defaultProject(),[original]);
+    expect(exported.programs).toHaveLength(0);
+    expect(exported.blocked[0]?.reason).toContain("THROUGH_HOLE Ø3");
+    expect(exported.blocked[0]?.reason).toContain("não homologados");
+    expect(exported.through3mmEvidence).toHaveLength(1);
+    expect(exported.through3mmEvidence?.[0]?.diameterMm).toBe(3);
   });
   it("mantém passante TOP bloqueado e ignora a face inferior",()=>{
     const through=buildFormat4ProfitH100(defaultProject(),[part([drill({diameter:3,type:"THROUGH_HOLE",depth:19})])]);
