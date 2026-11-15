@@ -76,7 +76,7 @@ export function format4ReviewOperationRows(pieces:readonly Piece[]):Format4Revie
 export function buildFormat4ReviewDrafts(project:Project,pieces:readonly Piece[],
   generatedSourceIndices:ReadonlySet<number>,blocked:readonly {code:string;reason:string}[]
 ):Format4ReviewDraft[]{
-  return pieces.flatMap((p,index)=>{
+  return pieces.flatMap<Format4ReviewDraft>((p,index)=>{
     if(generatedSourceIndices.has(index))return [];
     const {program,document,stem}=namesFor(p,index);
     const blockers=blocked.filter(b=>b.code===p.code).map(b=>b.reason);
