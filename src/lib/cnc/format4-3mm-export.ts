@@ -19,6 +19,8 @@ export interface Format4ThreeMmRow {
   y:number|null;
   depthMm:number|null;
   thicknessMm:number|null;
+  pieceLengthMm:number|null;
+  pieceWidthMm:number|null;
   geometry:Format4ThreeMmGeometry;
   depthRelation:"CEGO_VALIDO"|"PASSANTE_DECLARADO"|"TIPO_NAO_CONFIRMADO"|"PROFUNDIDADE_INVALIDA";
   originalF4gG81:string;
@@ -63,7 +65,7 @@ export function reviewFormat4ThreeMm(
       rows.push({
         sourceIndex,pieceId:p.id,pieceCode:p.code,operationId:op.id,type:op.type,
         face:op.face,kind,x:op.x,y:op.y,depthMm:op.depth,thicknessMm:p.thickness,
-        geometry,depthRelation,
+        pieceLengthMm:p.width,pieceWidthMm:p.height,geometry,depthRelation,
         originalF4gG81:typeof op.metadata["format4RawG81"]==="string"
           ?op.metadata["format4RawG81"].slice(0,180):"",
         generatedCnc,
