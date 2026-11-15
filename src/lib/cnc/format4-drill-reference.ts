@@ -26,6 +26,22 @@ export const FORMAT4_REFERENCE_DRILLS: readonly Format4LibraryDrill[] = [
   {id:"TD_8",kind:"THROUGH",diameterMm:8,usableLengthMm:50,lancetLengthMm:5},
   {id:"ATD_6",kind:"THROUGH",diameterMm:6.2,usableLengthMm:67,lancetLengthMm:4},
 ];
+/**
+ * BD_15 fornecida em tool15mm.json: rpm de trabalho 4000, avanço 2000.
+ * Usado APENAS como referência F/S do G81D15 parcial em F4G piloto
+ * quando não há catálogo+Outfit selecionados no projeto. Não é prova
+ * de máquina atualizada, estabilidade na borda ou instalação física.
+ */
+export const FORMAT4_REFERENCE_BD15_PILOT = {
+  toolId:"BD_15",
+  diameterMm:15,
+  workingRpm:4000,
+  workingFeedMmMin:2000,
+  minRpm:3000,
+  maxRpm:6000,
+  usableLengthMm:50,
+  source:"tool15mm.json (cadastro documental fornecido pelo operador)",
+} as const;
 /** Substituição informada pelo operador em 15/11/2026: broca Ø4 da V104 será
  * substituída por Ø3 NA MESMA POSIÇÃO física da profit H100.
  * A referência histórica de Tools.sqlite/Outfit.sqlite permanece intocada.
