@@ -206,6 +206,8 @@ export interface Tool {
 }
 
 export interface Project {
+  /** Snapshot documental F4Toolbox/Outfit: não autoriza execução CNC. */
+  felderToolchain?: import("./format4-toolchain").Format4ToolchainSnapshot;
   id: string;
   name: string;
   client: string;
