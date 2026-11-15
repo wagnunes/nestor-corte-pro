@@ -686,21 +686,23 @@ function CncPage() {
         <details className="rounded border border-border bg-card px-3 py-2 text-sm">
           <summary className="cursor-pointer font-medium">Triagem de canais Nestor ({f4gChannelChecks.length})</summary>
           <p className="my-2 text-xs text-muted-foreground">
-            Os candidatos geométricos NÃO são exportados como G231. Precisamos validar ferramenta, offsets, orientação e parâmetros no F4Toolbox antes de gerar canais novos.
+            A largura do rasgo não precisa coincidir com o diâmetro da fresa. Canais e rasgos entram no ZIP para conferência, e G231 original inalterado é preservado. Para canais novos, definir a ferramenta e o percurso no F4Integrate.
           </p>
-          <div className="mb-2 text-xs">{f4gChannelChecks.filter(c=>c.status==="CANDIDATO_GEOMETRICO").length} candidato(s) geométrico(s); {f4gChannelChecks.filter(c=>c.status==="REVISAR_GEOMETRIA").length} pendente(s).</div>
+          <div className="mb-2 text-xs">{f4gChannelChecks.filter(c=>c.status==="CANDIDATO_GEOMETRICO").length} candidato(s) geométrico(s); {f4gChannelChecks.filter(c=>c.status==="REVISAR_FERRAMENTA").length} para revisar ferramenta; {f4gChannelChecks.filter(c=>c.status==="REVISAR_GEOMETRIA").length} para revisar geometria.</div>
           <div className="max-h-48 space-y-1 overflow-y-auto text-xs">
             {f4gChannelChecks.slice(0,80).map(c=><p key={c.pieceId+"-"+c.operationId}>
-              <strong>{c.pieceCode}</strong> · {c.operationType} · {c.status}: {c.reason}
+              <strong>{c.pieceCode}</strong> · {c.operationType} · {c.status} · faixa {c.channelWidthMm ?? "?"} mm · fresa Ø{c.toolDiameterMm ?? "não informada"}: {c.reason}
             </p>)}
           </div>
           <Button size="sm" variant="outline" type="button" disabled={!f4gChannelChecks.length}
             onClick={()=>{
               const esc=(value:string)=>'"'+value.replace(/"/g,'""')+'"';
-              const rows=["peca;operacao;tipo;status;motivo;X;Y;largura;altura;profundidade",
+              const rows=["peca;operacao;tipo;status;motivo;X;Y;largura;altura;profundidade;eixo;comprimento_canal_mm;largura_faixa_mm;diametro_fresa_mm;g231_original_preservado",
                 ...f4gChannelChecks.map(c=>[
                   c.pieceCode,c.operationId,c.operationType,c.status,c.reason,
                   c.x??"",c.y??"",c.width??"",c.height??"",c.depth??"",
+                  c.axis??"",c.channelLengthMm??"",c.channelWidthMm??"",
+                  c.toolDiameterMm??"",c.originalG231Preserved?"SIM":"NAO",
                 ].map(v=>esc(String(v))).join(";"))];
               downloadBlob(rows.join("\r\n"),"F4INTEGRATE_TRIAGEM_CANAIS.csv","text/csv;charset=utf-8");
             }}>Baixar triagem de canais (CSV)</Button>
