@@ -58,6 +58,9 @@ export function explainF4gOperation(op: CNCOperation, length:number, width:numbe
   }
   if (op.metadata["source"]==="f4g" && op.metadata["format4G81Unverified"]===true)
     return "G81 original não homologado: modificador e expressão Z exigem revisão no F4Integrate";
+  if (op.type==="THROUGH_HOLE" && op.diameter!==null && Number.isFinite(op.diameter) &&
+      Math.abs(op.diameter-3)<=0.001)
+    return "THROUGH_HOLE Ø3: broca informada como disponível, porém comando passante G81, referência Z0/LL e percurso não homologados; não converter em furo cego";
   if (!["HOLE","DRILLING","BLIND_HOLE"].includes(op.type))
     return `${op.type}: família de usinagem ainda não mapeada (furo passante/recorte não é furo cego)`;
   if (op.face!=="TOP") return `${op.type}: face ${op.face} não homologada; somente TOP`;
