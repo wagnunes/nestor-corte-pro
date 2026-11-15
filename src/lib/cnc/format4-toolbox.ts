@@ -9,10 +9,12 @@
 import { FORMAT4_H100_V104_REPLACEMENT } from "./format4-drill-reference";
 
 export type Format4ToolboxKind = "BLIND" | "THROUGH" | "UNCONFIRMED";
+export type Format4ToolboxCategory = "DRILL" | "SPECIAL_DRILL" | "CUTTER" | "SAW" | "OTHER";
 export interface Format4ToolboxTool {
   id: string;
   description: string;
   rawType: string;
+  category: Format4ToolboxCategory;
   kind: Format4ToolboxKind;
   diameterMm: number | null;
   usableLengthMm: number | null;
@@ -97,6 +99,10 @@ export function parseFormat4ToolboxJson(text:string):Format4ToolboxAudit {
     const rawType=typeof raw["type"]==="string"?raw["type"]:"";
     const kind:Format4ToolboxKind=rawType==="BlindDrill"?"BLIND":
       rawType==="ThroughDrill"?"THROUGH":"UNCONFIRMED";
+    const category:Format4ToolboxCategory=kind!=="UNCONFIRMED"?"DRILL":
+      ["SinkDrill","SawDrill"].includes(rawType)?"SPECIAL_DRILL":
+      ["CylindricCut","NoseBallCut","ProfiledCut","PencilCut"].includes(rawType)?"CUTTER":
+      rawType==="Saw"?"SAW":"OTHER";
     const diameterMm=positive(data["UsableDiameter"]);
     const usableLengthMm=positive(data["UsableLength"]);
     const totalLengthMm=positive(data["TotalLengthFromCone"]);
@@ -113,11 +119,15 @@ export function parseFormat4ToolboxJson(text:string):Format4ToolboxAudit {
       findings.push({severity,code,message});
     if(!data["ToolId"]||typeof data["ToolId"]!=="string"||!data["ToolId"].trim())
       add("BLOCK","TOOL_ID_MISSING","ToolId ausente ou inválido.");
-    if(data["IsDrill"]!==true)add("BLOCK","NOT_CONFIRMED_DRILL","IsDrill não é true.");
-    if(kind==="UNCONFIRMED")add("REVIEW","DRILL_KIND_UNCONFIRMED",
-      "Tipo de broca não reconhecido como BlindDrill ou ThroughDrill; não inferir cega/passante.");
-    if(diameterMm===null)add("BLOCK","DIAMETER_MISSING","UsableDiameter ausente ou inválido.");
-    if(usableLengthMm===null)add("REVIEW","UL_MISSING","UsableLength ausente ou inválido.");
+    if((category==="DRILL"||category==="SPECIAL_DRILL")&&data["IsDrill"]!==true)
+      add("BLOCK","NOT_CONFIRMED_DRILL","Ferramenta classificada como broca mas IsDrill não é true.");
+    if(kind==="UNCONFIRMED"&&(category==="SPECIAL_DRILL"||category==="OTHER"))
+      add("REVIEW","DRILL_KIND_UNCONFIRMED",
+        "Classe não homologada para ciclo G81 cego/passante; não inferir tipo de furação.");
+    if(diameterMm===null)add(category==="DRILL"?"BLOCK":"REVIEW",
+      "DIAMETER_MISSING","UsableDiameter ausente ou inválido; conferir geometria da ferramenta.");
+    if(usableLengthMm===null&&category!=="SAW")
+      add("REVIEW","UL_MISSING","UsableLength ausente ou inválido.");
     if(kind==="THROUGH"&&lanceLengthMm===null)
       add("REVIEW","LL_MISSING","LanceLength não informado para broca passante.");
     if(workingRpm!==null&&minRpm!==null&&workingRpm<minRpm)
@@ -135,7 +145,7 @@ export function parseFormat4ToolboxJson(text:string):Format4ToolboxAudit {
       add("BLOCK","TOOL_ID_DUPLICATE","ToolId repetido no catálogo.");
     }
     seenIds.add(id);
-    const tool:Format4ToolboxTool={id,description:desc,rawType,kind,diameterMm,
+    const tool:Format4ToolboxTool={id,description:desc,rawType,category,kind,diameterMm,
       usableLengthMm,totalLengthMm,lanceLengthMm,minRpm,maxRpm,workingRpm,
       entryFeed,workingFeed,exitFeed,dwellTimeSeconds,
       isDrill:data["IsDrill"]===true,measureCount,findings};
@@ -160,12 +170,12 @@ export function parseFormat4ToolboxJson(text:string):Format4ToolboxAudit {
 
 export function format4ToolboxAuditCsv(audit:Format4ToolboxAudit):string{
   const quote=(v:string|number|null)=>'"'+String(v??"").replace(/"/g,'""')+'"';
-  const head=["tool_id","tipo_cadastro","tipo_reconhecido","diametro_mm",
+  const head=["tool_id","tipo_cadastro","categoria","tipo_reconhecido","diametro_mm",
     "ul_mm","ll_mm","comprimento_total_mm","rpm_min","rpm_trabalho","rpm_max",
     "avanco_entrada","avanco_trabalho","avanco_saida","pausa_segundos",
     "eh_broca","alertas","status_v104"];
   const rows=audit.tools.map(t=>[
-    t.id,t.rawType,t.kind,t.diameterMm,t.usableLengthMm,t.lanceLengthMm,
+    t.id,t.rawType,t.category,t.kind,t.diameterMm,t.usableLengthMm,t.lanceLengthMm,
     t.totalLengthMm,t.minRpm,t.workingRpm,t.maxRpm,t.entryFeed,
     t.workingFeed,t.exitFeed,t.dwellTimeSeconds,t.isDrill?"SIM":"NAO",
     t.findings.map(f=>f.code).join(","),
