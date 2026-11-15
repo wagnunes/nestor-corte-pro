@@ -9,7 +9,7 @@ import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
 import { auditFormat4Blocked } from "./format4-blocked-audit";
 import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
-import {reviewFormat4FaceAThrough3mm, type Format4Through3mmEvidenceRow, type Format4Through3mmSample} from "./format4-through-3mm-evidence";
+import {reviewFormat4FaceAThrough3mm, compareFormat4Through3mmSample, type Format4Through3mmEvidenceRow, type Format4Through3mmSample} from "./format4-through-3mm-evidence";
 import { auditFormat4UnconfirmedFaces, type Format4FaceReview } from "./format4-face-audit";
 import { auditFormat4HorizontalDrilling, type Format4HorizontalFinding } from "./format4-horizontal-preflight";
 import { selectFormat4FaceAHoles, type Format4IgnoredHole } from "./format4-face-a-holes";
@@ -318,6 +318,18 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       "0","0","","","","","Nenhum G81 ativo na amostra",sample.approval
     ].map(csv).join(";")]),
   ].join("\r\n"));
+  // Confronto apenas dimensional/documental com UM F4G original.
+  // Não atribui G81 a furo específico e NUNCA libera programa passante.
+  zip.file("F4G_PASSANTES_3MM_CONFRONTO_AMOSTRA.csv", [
+    "espessura_lote_mm;profundidade_lote_mm;relacao;operacoes;pecas_distintas;arquivo_amostra;espessura_amostra_mm;g81_d3_legiveis;status_confronto;status_maquina",
+    ...compareFormat4Through3mmSample(throughRows,sample).map(row=>[
+      row.thicknessMm===null?"":String(row.thicknessMm),
+      row.depthDeclaredMm===null?"":String(row.depthDeclaredMm),
+      row.depthRelation,String(row.operations),String(row.distinctPieces),
+      row.originalFilename,row.sampleThicknessMm===null?"":String(row.sampleThicknessMm),
+      String(row.observedD3Count),row.status,row.machineStatus,
+    ].map(csv).join(";")),
+  ].join("\r\n"));
   zip.file("F4G_CONTORNO_W_PENDENCIAS.csv", [
     "peca;comprimento_mm;largura_mm;espessura_mm;menor_lado_mm;status;proxima_acao",
     ...(result.contourWFindings ?? []).map(f => [
@@ -458,6 +470,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "Furos passantes da face A continuam sujeitos a homologacao especifica; ignorar outras faces nao libera automaticamente a producao.",
     "PASSANTES 3 MM: F4G_PASSANTES_3MM_MEDIDAS_FACE_A.csv cruza profundidade declarada com espessura; diferenca 0 NAO prova Z0 nem avanco passante.",
     "F4G_PASSANTES_3MM_RESUMO_DIMENSOES.csv agrupa pendencias e F4G_PASSANTES_3MM_AMOSTRA_ORIGINAL.csv apenas descreve G81 de amostra opcional, sem liberar operacoes.",
+    "F4G_PASSANTES_3MM_CONFRONTO_AMOSTRA.csv confronta apenas espessuras e G81 D3 ativos: correspondencia documental nao prova furo passante nem libera maquina.",
     "Veja F4G_REFERENCIA_RHEX_EXPORTACAO.csv: se a referencia nao foi selecionada, os relatórios de confronto vazios nao permitem concluir sobre LEFT/RIGHT.",
     "Veja F4G_VERIFICACAO_ORIENTACAO.csv para identificar Angle original/inferido; inferências não homologam o veio nem a face.",
     "Veja VALIDACAO_F4INTEGRATE.csv para a integridade estrutural F4G/XLSX, sem equivalência a homologação da máquina.",
