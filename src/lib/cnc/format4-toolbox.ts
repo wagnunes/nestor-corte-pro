@@ -83,6 +83,7 @@ export function parseFormat4ToolboxJson(text:string):Format4ToolboxAudit {
   const tools:Format4ToolboxTool[]=[];
   const globalFindings:Format4ToolboxFinding[]=[];
   const seenIds=new Set<string>();
+  const duplicateIds=new Set<string>();
   for(const [index,raw] of root["tools"].entries()){
     if(!record(raw)||!record(raw["data"])){
       globalFindings.push({severity:"BLOCK",code:"INVALID_TOOL_ENTRY",
@@ -110,6 +111,8 @@ export function parseFormat4ToolboxJson(text:string):Format4ToolboxAudit {
     const findings:Format4ToolboxFinding[]=[];
     const add=(severity:Format4ToolboxFinding["severity"],code:string,message:string)=>
       findings.push({severity,code,message});
+    if(!data["ToolId"]||typeof data["ToolId"]!=="string"||!data["ToolId"].trim())
+      add("BLOCK","TOOL_ID_MISSING","ToolId ausente ou inválido.");
     if(data["IsDrill"]!==true)add("BLOCK","NOT_CONFIRMED_DRILL","IsDrill não é true.");
     if(kind==="UNCONFIRMED")add("REVIEW","DRILL_KIND_UNCONFIRMED",
       "Tipo de broca não reconhecido como BlindDrill ou ThroughDrill; não inferir cega/passante.");
@@ -127,7 +130,10 @@ export function parseFormat4ToolboxJson(text:string):Format4ToolboxAudit {
       add("REVIEW","WORKING_PARAMS_MISSING","Rotação ou avanço de trabalho não informado.");
     if(!Array.isArray(data["Measures"])||!measureCount)
       add("REVIEW","GEOMETRY_MISSING","Measures da ferramenta não informado.");
-    if(seenIds.has(id))add("BLOCK","TOOL_ID_DUPLICATE","ToolId repetido no catálogo.");
+    if(seenIds.has(id)){
+      duplicateIds.add(id);
+      add("BLOCK","TOOL_ID_DUPLICATE","ToolId repetido no catálogo.");
+    }
     seenIds.add(id);
     const tool:Format4ToolboxTool={id,description:desc,rawType,kind,diameterMm,
       usableLengthMm,totalLengthMm,lanceLengthMm,minRpm,maxRpm,workingRpm,
@@ -137,6 +143,7 @@ export function parseFormat4ToolboxJson(text:string):Format4ToolboxAudit {
     for(const f of findings)globalFindings.push({...f,message:id+": "+f.message});
   }
   const candidate=tools.filter(t=>t.isDrill&&same(t.diameterMm,3)&&
+    t.kind!=="UNCONFIRMED"&&!duplicateIds.has(t.id)&&
     !t.findings.some(f=>f.severity==="BLOCK"));
   const v104:Format4ToolboxV104Review={
     slot:FORMAT4_H100_V104_REPLACEMENT.slot,
