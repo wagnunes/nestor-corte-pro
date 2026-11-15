@@ -43,13 +43,16 @@ describe("F4Integrate: pré-homologação de furação parcial Ø15",()=>{
       referenceOutfitSlot:"V105",referenceUsableLengthMm:50,
       depthBelowReferenceUL:true,blindDepthCompatible:true,
       geometry:"PARCIAL_BORDA",crossedEdges:["ESQUERDA"],
-      status:"PENDENTE_HOMOLOGACAO_PARCIAL",
+      status:"ELEGIVEL_PILOTO_PARCIAL_15MM",
     });
     expect(format4Partial15Summary(a)).toMatchObject({
       holes:1,pieces:1,partialEdge:1,operationallyHomologated:0,
     });
-    expect(explainF4gOperation(p.operations[0]!,500,300,18.5))
-      .toContain("[F4G_15MM_PARCIAL_NAO_HOMOLOGADO]");
+    expect(explainF4gOperation(p.operations[0]!,500,300,18.5)).toBeNull();
+    const result=buildFormat4ProfitH100(defaultProject(),[p]);
+    expect(result.blocked).toHaveLength(0);
+    expect(result.programs[0]?.text).toContain("G90G81D15;0X3Y150Z-13F2000U0S4000");
+    expect(result.programs[0]?.text).not.toContain("G90G81D15;0X3Y150Z-13F2000U0S6000");
   });
   it("não libera centro fora, face B, passante, profundidade >= espessura ou Ø3",()=>{
     const original=piece();
@@ -78,34 +81,44 @@ describe("F4Integrate: pré-homologação de furação parcial Ø15",()=>{
     expect(result.blocked).toHaveLength(0);
     expect(result.programs[0]?.text).toContain("G90G81D15;0X50Y100Z-13");
     expect(result.partial15mmRows?.[0]?.geometry).toBe("INTERNO");
-    const bad=buildFormat4ProfitH100(defaultProject(),[piece()]);
+    const partial=buildFormat4ProfitH100(defaultProject(),[piece()]);
+    expect(partial.programs).toHaveLength(1);
+    expect(partial.blocked).toHaveLength(0);
+    expect(partial.programs[0]?.text).toContain("G90G81D15;0X3Y150Z-13F2000U0S4000");
+    const bad=buildFormat4ProfitH100(defaultProject(),[piece({operations:[hole("outside",-2,150)]})]);
     expect(bad.programs).toHaveLength(0);
     expect(bad.blocked[0]?.reason).toContain("F4G_15MM_PARCIAL_NAO_HOMOLOGADO");
     expect(auditFormat4Blocked(bad)[0]?.category).toBe("FURO_PARCIAL_15MM_NAO_HOMOLOGADO");
   });
-  it("gera relatório Ø15 com centro/borda/UL por operação, resumo e plano sem programas inseguros",async()=>{
+  it("gera relatório Ø15 com borda, canto, vínculo à F4G e avisos de piloto",async()=>{
     const p=piece({operations:[hole("left",2,50),hole("corner",2,2)]});
     const result=buildFormat4ProfitH100(defaultProject(),[p]);
-    expect(result.blocked).toHaveLength(1);
+    expect(result.blocked).toHaveLength(0);
     expect(result.partial15mmRows).toHaveLength(2);
-    expect(result.programs).toHaveLength(0);
+    expect(result.programs).toHaveLength(1);
+    expect(result.programs[0]?.text).toContain("G90G81D15;0X2Y50Z-13F2000U0S4000");
+    expect(result.programs[0]?.text).toContain("G90G81D15;0X2Y2Z-13F2000U0S4000");
     const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
     const csv=await zip.file("F4G_PARCIAIS_15MM_HOMOLOGACAO.csv")!.async("string");
     const summary=await zip.file("F4G_PARCIAIS_15MM_RESUMO.csv")!.async("string");
     const plan=await zip.file("F4G_PARCIAIS_15MM_PLANO_TESTE.txt")!.async("string");
-    const block=await zip.file("F4G_PENDENCIAS_POR_PECA.csv")!.async("string");
+    const manifest=await zip.file("F4G_MANIFESTO.csv")!.async("string");
     expect(csv).toContain('"PARCIAL_BORDA"');
     expect(csv).toContain('"PARCIAL_CANTO"');
     expect(csv).toContain('"ESQUERDA,INFERIOR"');
     expect(csv).toContain('"BD_15";"V105";"50"');
     expect(summary).toContain('"furos_parciais_uma_borda";"1"');
     expect(summary).toContain('"furos_parciais_canto";"1"');
+    expect(summary).toContain('"elegiveis_exportacao_piloto";"2"');
+    expect(summary).toContain('"furos_parciais_gerados_piloto_no_lote";"2"');
     expect(summary).toContain('"operacoes_homologadas_para_producao";"0"');
-    expect(plan).toContain("ESTE RELATORIO NAO AUTORIZA EXECUCAO");
-    expect(block).toContain("FURO_PARCIAL_15MM_NAO_HOMOLOGADO");
-    expect(zip.file("F4G/9460.f4g")).toBeNull();
+    expect(csv).toContain('"ELEGIVEL_PILOTO_PARCIAL_15MM"');
+    expect(csv).toContain('"9460.f4g";"SIM_PILOTO"');
+    expect(plan).toContain("GERACAO G81D15 PILOTO PERMITIDA");
+    expect(manifest).toContain("FURO Ø15 PARCIAL GERADO EM PILOTO");
+    expect(zip.file("F4G/9460.f4g")).not.toBeNull();
   });
-  it("gera quarenta pendências em dez peças para lote sintético sem liberar nenhuma",()=>{
+  it("exporta quarenta furos cegos parciais em dez peças sintéticas no modo piloto",()=>{
     const batch=Array.from({length:10},(_,i)=>{
       const id="P"+i;
       return piece({id,code:"test_"+i,
@@ -115,7 +128,8 @@ describe("F4Integrate: pré-homologação de furação parcial Ø15",()=>{
     const counts=format4Partial15Summary(result.partial15mmRows??[]);
     expect(counts).toMatchObject({holes:40,pieces:10,partialEdge:40,
       operationallyHomologated:0});
-    expect(result.programs).toHaveLength(0);
-    expect(result.blocked).toHaveLength(10);
+    expect(result.programs).toHaveLength(10);
+    expect(result.blocked).toHaveLength(0);
+    expect(result.programs.flatMap(p=>p.text.match(/G90G81D15;0/g)??[])).toHaveLength(40);
   });
 });
