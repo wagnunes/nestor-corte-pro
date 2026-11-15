@@ -6,6 +6,7 @@
 import JSZip from "jszip";
 import { validateFormat4Export } from "./format4-validator";
 import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-proof";
+import {format4NestorChannelPreflight,type Format4ChannelCandidate} from "./format4-channel-preflight";
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
 import { FORMAT4_H100_V104_REPLACEMENT, FORMAT4_REFERENCE_BD15_PILOT } from "./format4-drill-reference";
 import { auditFormat4Toolchain,format4ToolchainCsv,type Format4ToolchainPreflight } from "./format4-toolchain";
@@ -64,7 +65,7 @@ export type Format4RhexReferenceReceipt = Pick<Format4RhexCrosscheckResult,
   "filename" | "referencePartCount" | "referenceJobCount" | "referenceLateralJobCount"
   | "matchedOperations" | "indexedMatchedOperations" | "invalidIndexOperations"
   | "unmatchedOperations" | "ambiguousOperations">;
-export interface F4gExport { inputPieceCount?:number; reviewDrafts?:Format4ReviewDraft[]; reviewOperationRows?:Format4ReviewOperation[]; toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
+export interface F4gExport { channelChecks?:Format4ChannelCandidate[]; inputPieceCount?:number; reviewDrafts?:Format4ReviewDraft[]; reviewOperationRows?:Format4ReviewOperation[]; toolchainAudit?:Format4ToolchainPreflight; partial15mmRows?: Format4Partial15Row[]; through3mmEvidence?: Format4Through3mmEvidenceRow[]; through3mmSample?: Format4Through3mmSample; ignoredFaceAHoles?: Format4IgnoredHole[]; selectedFaceADrillCount?:number; rhexReferenceReceipt?: Format4RhexReferenceReceipt; programs: F4gProgram[]; blocked: { code: string; reason: string }[]; drillFindings?: Format4DrillFinding[]; faceReview?: Format4FaceReview[]; horizontalReview?: Format4HorizontalFinding[]; rhexCrosscheckFindings?: Format4RhexCrosscheckFinding[]; rhexIndexedProofs?: {pieceCode:string;operationId:string;originalJobIndex:number;lateralFace:string;status:string}[]; contourWFindings?: {code:string;lengthMm:number;widthMm:number;thicknessMm:number;minSideMm:number}[] }
 
 /** Apenas furos verticais com centro, diâmetro e profundidade conhecidos.
  * G90G81, D e Z reproduzem a família de comandos do pacote de referência.
@@ -82,6 +83,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   const horizontalReview = auditFormat4HorizontalDrilling(selectedPieces).rows;
   const through3mmEvidence=reviewFormat4FaceAThrough3mm(selectedPieces);
   const partial15mmRows=reviewFormat4Partial15mm(selectedPieces);
+  const channelChecks=format4NestorChannelPreflight(selectedPieces);
   const contourWFindings: NonNullable<F4gExport["contourWFindings"]> = [];
   for (const [sourceIndex,p] of selectedPieces.entries()) {
     // Face A: furos fora do escopo já foram retirados da cópia F4Integrate.
@@ -272,7 +274,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   }
   return { programs:safePrograms,toolchainAudit, blocked, drillFindings, contourWFindings, faceReview, horizontalReview,
     ignoredFaceAHoles:faceASelection.ignoredHoles,selectedFaceADrillCount:faceASelection.selectedDrillCount,
-    through3mmEvidence, partial15mmRows };
+    through3mmEvidence, partial15mmRows, channelChecks };
 }
 
 /**
@@ -345,6 +347,55 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       XLSX.write(reviewBook,{bookType:"xlsx",type:"array"}));
   }
   const csv = (value: string) => `"${value.replace(/"/g, '""')}"`;
+
+  // Geometria dos rasgos/canais e respectiva situação na exportação.
+  // A ferramenta não é inferida da largura final da faixa. Um canal
+  // original com G231 íntegro pode ser preservado; novo G231 não é inventado.
+  const channels=result.channelChecks??[];
+  const producedByIndex=new Map(result.programs
+    .filter(p=>p.sourceIndex!==undefined).map(p=>[p.sourceIndex!,p] as const));
+  const channelAction=(c:Format4ChannelCandidate)=>{
+    const file=producedByIndex.get(c.sourceIndex);
+    return c.originalG231Preserved&&file&&file.text.includes("G90G231")
+      ?"G231_ORIGINAL_PRESERVADO":c.status==="REVISAR_GEOMETRIA"
+        ?"GEOMETRIA_PENDENTE":"DADOS_EXPORTADOS_PARA_REVISAO";
+  };
+  zip.file("F4G_CANAIS_RASGOS_TRIAGEM.csv",[
+    "peca;indice_peca;operacao;tipo;eixo;centro_ou_origem_x;centro_ou_origem_y;largura_retangulo_mm;altura_retangulo_mm;comprimento_canal_mm;largura_faixa_mm;diametro_fresa_declarado_mm;profundidade_mm;status_geometria;motivo;g231_original_inalterado;programa_f4g;resultado_exportacao",
+    ...channels.map(c=>[
+      c.pieceCode,c.sourceIndex+1,c.operationId,c.operationType,c.axis??"",
+      c.x??"",c.y??"",c.width??"",c.height??"",
+      c.channelLengthMm??"",c.channelWidthMm??"",c.toolDiameterMm??"",
+      c.depth??"",c.status,c.reason,
+      c.originalG231Preserved?"SIM":"NAO",
+      producedByIndex.get(c.sourceIndex)?.filename??"",channelAction(c),
+    ].map(v=>csv(String(v))).join(";")),
+  ].join("\r\n"));
+  const channelCounts=[
+    ["operacoes_de_canais",channels.length],
+    ["candidatos_geometricos",channels.filter(c=>c.status==="CANDIDATO_GEOMETRICO").length],
+    ["revisar_ferramenta",channels.filter(c=>c.status==="REVISAR_FERRAMENTA").length],
+    ["revisar_geometria",channels.filter(c=>c.status==="REVISAR_GEOMETRIA").length],
+    ["g231_original_preservado",channels.filter(c=>channelAction(c)==="G231_ORIGINAL_PRESERVADO").length],
+    ["dados_para_revisao",channels.filter(c=>channelAction(c)==="DADOS_EXPORTADOS_PARA_REVISAO").length],
+  ] as const;
+  zip.file("F4G_CANAIS_RASGOS_RESUMO.csv",[
+    "indicador;quantidade",
+    ...channelCounts.map(([k,v])=>[k,String(v)].map(csv).join(";")),
+  ].join("\r\n"));
+  zip.file("F4G_CANAIS_RASGOS_LEIA.txt",[
+    "FORMAT4 H100 — TRIAGEM E EXPORTACAO DE CANAIS E RASGOS",
+    "A largura de canal e o diametro da fresa sao grandezas independentes.",
+    "Exemplo original Felder: G231T1004 com fresa Ø6 mm e parametro P7 (faixa de 7 mm).",
+    "CANDIDATO_GEOMETRICO indica que a faixa e suas coordenadas podem ser descritas; nao homologa trajeto G231.",
+    "Sem diametro de fresa: nao modificar largura da faixa; selecionar ferramenta e percurso no F4Integrate.",
+    "Canais SLOT e CHANNEL sem G231 original integro sao exportados como DADOS e em rascunhos F4G_REVISAO sem comandos ativos.",
+    "Canais com G231 original ativo, assinatura e dimensoes intactas seguem a preservacao ja validada do exportador.",
+    "Um canal elegivel pode estar em peca com outra operacao bloqueante, impedindo F4G CNC completo.",
+    "O caso 9598 tambem pode conter passantes Ø3 nao homologados, que continuam bloqueados independentemente do rasgo.",
+    "Este relatorio nao comprova configuracao fisica, ferramenta, origem Z0 nem percurso de corte novo.",
+  ].join("\r\n"));
+
   if(result.reviewDrafts){
     const opRows=result.reviewOperationRows??[];
     zip.file("F4G_TODAS_OPERACOES_REVISAO.csv",[
@@ -705,6 +756,9 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "A broca antiga Ø4 nao pode mais ser presumida disponivel em V104. Nao transferir UL/LL, ferramenta T, classe de broca ou Z0 da antiga Ø4 para a nova Ø3.",
     "Confira F4G_SUBSTITUICAO_BROCA_V104.csv: troca fisica informada nao confirma cadastro F4Toolbox nem liberação de passantes.",
     "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
+    "CANAIS/RASGOS: F4G_CANAIS_RASGOS_TRIAGEM.csv informa faixa, diâmetro de fresa separadamente, estado da geometria e se G231 original íntegro foi exportado.",
+    "F4G_CANAIS_RASGOS_RESUMO.csv contabiliza candidatos, revisões de ferramenta/geometria e comandos G231 originais preservados.",
+    "Canais novos sem G231 comprovado são documentados no ZIP e rascunho de revisão, não convertidos automaticamente em trajetória de usinagem.",
     "BROCA 15 MM: BD_15 (UL=50 mm) / V105 sao REFERENCIAS de cadastro, nao prova de montagem ou de furo de borda seguro.",
     "FURO Ø15 CEGO DE BORDA: geração de G81D15;0 PILOTO aceita com centro dentro e borda/canto adjacente, mantendo profundidade cega e UL.",
     "SEM TOOLBOX: G81D15 cego usa S4000/F2000 documentais da BD_15; com Toolbox usa o vínculo de ferramenta e Outfit.",
