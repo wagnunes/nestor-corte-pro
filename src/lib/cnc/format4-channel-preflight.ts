@@ -30,7 +30,7 @@ const eps=0.01;
 /** Geometria é independente da validação do tipo/diâmetro da fresa. */
 export function assessFormat4Channel(piece:Piece,op:CNCOperation,sourceIndex=0):Format4ChannelCandidate {
   const shape=num(op.width)&&num(op.height)&&op.width>0&&op.height>0;
-  const axis:Format4ChannelCandidate["axis"]=shape
+  const axis:Format4ChannelCandidate["axis"]=shape&&num(op.width)&&num(op.height)
     ?op.width>=op.height?"X":"Y":null;
   const bandWidth=shape?Math.min(op.width!,op.height!):null;
   const bandLength=shape?Math.max(op.width!,op.height!):null;
@@ -45,7 +45,7 @@ export function assessFormat4Channel(piece:Piece,op:CNCOperation,sourceIndex=0):
     toolDiameterMm:toolDiameter,originalG231Preserved,
   };
   const result=(status:Format4ChannelCandidate["status"],reason:string):Format4ChannelCandidate=>
-    {...base,status,reason};
+    ({...base,status,reason});
   if(op.face!=="TOP")return result("REVISAR_GEOMETRIA","Face da operação não confirmada como TOP");
   if(!num(op.x)||!num(op.y)||!shape||!num(op.depth)||
       !num(piece.width)||!num(piece.height)||!num(piece.thickness)||
