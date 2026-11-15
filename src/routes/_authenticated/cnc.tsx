@@ -740,11 +740,12 @@ function CncPage() {
             Outfit: {project.felderToolchain?.outfitFilename || "não importado"}.
             {project.felderToolchain?.toolbox
               ? " O exportador utiliza PworkingRPM / WorkingFeed somente quando broca e posição correspondem. Sem correspondência, a peça é bloqueada."
-              : " Sem Toolbox importado, o F4G mantém F2000/S6000 como piloto não homologado."}
+              : " Sem Toolbox, o BLIND Ø3 usa automaticamente a referência da antiga V104 (S6000/F2000); demais furos continuam seguindo as regras do piloto."}
           </p>
           <p className="my-2 text-xs text-warning">
-            V104 Ø3: troca declarada, não comprovada no Outfit histórico.
-            V105 BD_15: vínculo documental; furos Ø15 parciais continuam bloqueados.
+            BLIND Ø3: parâmetros da TD_4 antiga na V104 atribuídos automaticamente
+            (S6000, F2000, UL25, LL5) como referência piloto; ferramenta Ø3 física não homologada.
+            V105 BD_15: vínculo documental para furos Ø15 parciais piloto.
             Fresas T1004 e canais G231 exigem validação independente.
           </p>
           <div className="max-h-44 space-y-1 overflow-y-auto text-xs">
@@ -768,7 +769,7 @@ function CncPage() {
           <div className="max-h-44 space-y-1 overflow-y-auto text-xs">
             {f4gDrillFindings.filter(i=>i.code!=="Z0_UNVERIFIED").slice(0,80).map((i,idx)=>(
               <p key={i.pieceId+"-"+i.operationId+"-"+i.code+"-"+idx}>
-                <strong>{i.pieceCode}</strong> · {i.kind} Ø{i.diameterMm??"?"} × {i.depthMm??"?"} mm · {i.severity}: {i.message}
+                <strong>{i.pieceCode}</strong> · {i.kind} Ø{i.diameterMm??"?"} × {i.depthMm??"?"} mm · {i.code==="3MM_BLIND_V104_REFERENCIA_HERDADA"?"HERDADO (REFERÊNCIA)":i.severity}: {i.message}
               </p>
             ))}
           </div>
