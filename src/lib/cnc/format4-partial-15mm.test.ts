@@ -114,7 +114,7 @@ describe("F4Integrate: pré-homologação de furação parcial Ø15",()=>{
     expect(summary).toContain('"operacoes_homologadas_para_producao";"0"');
     expect(csv).toContain('"ELEGIVEL_PILOTO_PARCIAL_15MM"');
     expect(csv).toContain('"9460.f4g";"SIM_PILOTO"');
-    expect(plan).toContain("GERACAO G81D15 PILOTO PERMITIDA");
+    expect(plan).toContain("EXPORTACAO G81D15 PILOTO PERMITIDA");
     expect(manifest).toContain("FURO Ø15 PARCIAL GERADO EM PILOTO");
     expect(zip.file("F4G/9460.f4g")).not.toBeNull();
   });
