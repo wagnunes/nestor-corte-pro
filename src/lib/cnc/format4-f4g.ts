@@ -8,6 +8,7 @@ import { validateFormat4Export } from "./format4-validator";
 import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-proof";
 import {format4NestorChannelPreflight,type Format4ChannelCandidate} from "./format4-channel-preflight";
 import {generateFormat4ChannelGeometryDxf} from "./format4-channel-dxf";
+import {format4XlsxDimensionMode,format4XlsxDimensions,type Format4XlsxDimensionMode} from "./format4-dimensions";
 import {reviewFormat4ThreeMm,generateFormat4ThreeMmDxf,format4ThreeMmSummary,type Format4ThreeMmRow} from "./format4-3mm-export";
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
 import { FORMAT4_H100_V104_REPLACEMENT, FORMAT4_REFERENCE_BD15_PILOT } from "./format4-drill-reference";
@@ -61,7 +62,7 @@ export const FORMAT4_XLSX_HEADERS = [
 ] as const;
 export type F4gSheetRecord = (string | number)[];
 export type Format4AngleOrigin = "FELDER_XLSX" | "GRAIN_RULE" | "PROVISIONAL";
-export interface F4gProgram { sourceIndex?:number; filename: string; text: string; warnings: string[]; sheetRow: F4gSheetRecord; angleOrigin: Format4AngleOrigin }
+export interface F4gProgram { sourceIndex?:number; filename: string; text: string; warnings: string[]; sheetRow: F4gSheetRecord; angleOrigin: Format4AngleOrigin; xlsxDimensionMode?:Format4XlsxDimensionMode }
 /** Registro documental do arquivo de referência usado na exportação, sem homologação CNC. */
 export type Format4RhexReferenceReceipt = Pick<Format4RhexCrosscheckResult,
   "filename" | "referencePartCount" | "referenceJobCount" | "referenceLateralJobCount"
@@ -76,6 +77,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
   const programs: F4gProgram[] = [];
   const blocked: F4gExport["blocked"] = [];
   const names = new Set<string>();
+  const xlsxDimensionMode=format4XlsxDimensionMode(project);
   const faceASelection=selectFormat4FaceAHoles(pieces);
   // Todas as validações operacionais F4G usam SOMENTE as operações da face A.
   // Os demais furos são excluídos do pós, mas auditados separadamente.
@@ -188,7 +190,8 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     const programId = filename.replace(/\.f4g$/i, "");
     const label = (key: string, value: string) => `${key}="${value.replace(/[\r\n"]/g," ").trim()}"`;
     const material = (p.material || project.settings.sheet.material || "").trim();
-    const l = Math.trunc(length), w = Math.trunc(width), thickness = number(t);
+    const [l,w]=format4XlsxDimensions(length,width,xlsxDimensionMode);
+    const thickness=number(t);
     // Exemplo de referência: 362 linhas principais, 14 programas B complementares.
     // Não criar referência programab a arquivo B que não tenha sido exportado.
     // A planilha Felder e as variáveis visíveis no F4Integrate usam uma única
@@ -199,7 +202,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       id: safe(programId),
       peca: safe(p.felderSheetLabels?.["peca"] || p.name || p.code),
       // LabelInfo5 é exibido pelo F4Integrate: não truncar medidas decimais.
-      // Length/Width numéricos da XLSX permanecem inteiros pelo padrão do lote Felder.
+      // Length/Width da XLSX preservam l/h do F4G, salvo modo legado explícito.
       dimensao: `${number(length)}x${number(width)}x${thickness}`,
       chapa: safe(p.felderSheetLabels?.["chapa"] || material),
       obs: safe(p.felderSheetLabels?.["obs"] || ""),
@@ -227,7 +230,7 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       const value = metadata[field];
       lines[index] = `{${field}}=("${safe(value)}")${field === "imagema" ? "" : ";"}`;
     }
-    programs.push({ sourceIndex, filename, sheetRow, angleOrigin, text: lines.join("\r\n") + "\r\n", warnings: [
+    programs.push({ sourceIndex, filename, sheetRow, angleOrigin, xlsxDimensionMode, text: lines.join("\r\n") + "\r\n", warnings: [
       "PILOTO: exige importação e simulação no F4Integrate antes da execução.",
       "Validar no F4Integrate: TemplateDivinize, G241, W, ferramenta T1004, G81, origem, profundidades e parâmetros de avanço.",
       project.felderToolchain?.toolbox
@@ -257,7 +260,9 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
       ...(angleOrigin === "FELDER_XLSX" ? [] : [
         `ANGLE_${angleOrigin}: código ${angle} inferido sem informação de orientação Felder; conferir antes de fabricar.`,
       ]),
-      "Comprimento/largura na XLSX são valores inteiros, como na amostra Felder; dimensões precisas permanecem no F4G.",
+      xlsxDimensionMode==="EXACT_MM"
+        ?"DIMENSÕES F4G/XLSX: Length/Width numéricos preservam a precisão física de l/h (até 3 casas decimais). Conferir importação dos decimais no F4Integrate."
+        :"MODO LEGADO FELDER: Length/Width numéricos truncados para inteiros por escolha explícita; existe divergência dimensional em peças fracionárias. Conferir impacto no F4Integrate.",
       ...(p.quantity > 1 ? [`Programa reutilizado para ${p.quantity} unidades; configurar quantidade na máquina.`] : []),
     ]});
   }
@@ -357,6 +362,41 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
       XLSX.write(reviewBook,{bookType:"xlsx",type:"array"}));
   }
   const csv = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  // Confronto por programa entre dimensões físicas F4G e colunas G/H XLSX.
+  // Não modifica a geometria das operações nem adapta contornos ao inteiro.
+  const dimensionRows=result.programs.map(program=>{
+    const physicalLength=program.text.match(/^l=([-+]?\\d+(?:\\.\\d+)?)\\r?$/m);
+    const physicalWidth=program.text.match(/^h=([-+]?\\d+(?:\\.\\d+)?)\\r?$/m);
+    const length=physicalLength?Number(physicalLength[1]):NaN;
+    const width=physicalWidth?Number(physicalWidth[1]):NaN;
+    const listedLength=Number(program.sheetRow[6]);
+    const listedWidth=Number(program.sheetRow[7]);
+    const deltaLength=Number((length-listedLength).toFixed(3));
+    const deltaWidth=Number((width-listedWidth).toFixed(3));
+    const difference=Math.abs(deltaLength)>0.001||Math.abs(deltaWidth)>0.001;
+    const mode=program.xlsxDimensionMode??"EXACT_MM";
+    const status=difference
+      ?mode==="LEGACY_INTEGER"?"TRUNCAMENTO_LEGADO_EXPLICITO":"ERRO_DIMENSIONAL"
+      :"DIMENSOES_IDENTICAS";
+    return {filename:program.filename,length,width,listedLength,listedWidth,
+      deltaLength,deltaWidth,mode,status};
+  });
+  zip.file("F4G_CONFRONTO_DIMENSOES_F4G_XLSX.csv",[
+    "programa;comprimento_f4g_mm;largura_f4g_mm;length_xlsx_mm;width_xlsx_mm;delta_length_mm;delta_width_mm;modo_xlsx;status",
+    ...dimensionRows.map(row=>[
+      row.filename,row.length,row.width,row.listedLength,row.listedWidth,
+      row.deltaLength,row.deltaWidth,row.mode,row.status,
+    ].map(v=>csv(String(v))).join(";")),
+  ].join("\r\n"));
+  zip.file("F4G_RESUMO_PRECISAO_DIMENSIONAL.csv",[
+    "indicador;quantidade",
+    ...[
+      ["programas_auditados",dimensionRows.length],
+      ["dimensoes_identicas",dimensionRows.filter(row=>row.status==="DIMENSOES_IDENTICAS").length],
+      ["divergencia_legada_declarada",dimensionRows.filter(row=>row.status==="TRUNCAMENTO_LEGADO_EXPLICITO").length],
+      ["erros_dimensionais",dimensionRows.filter(row=>row.status==="ERRO_DIMENSIONAL").length],
+    ].map(([k,v])=>[String(k),String(v)].map(csv).join(";")),
+  ].join("\r\n"));
   // Exportação de geometria de TODOS os furos Ø3 da face A.
   // F4G executável permanece restrito ao ciclo CEGO conhecido; os passantes
   // são preparações DXF/CSV, sem inventar eixo Z ou modificador G81.
@@ -829,6 +869,10 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "Veja F4G_REFERENCIA_RHEX_EXPORTACAO.csv: se a referencia nao foi selecionada, os relatórios de confronto vazios nao permitem concluir sobre LEFT/RIGHT.",
     "Veja F4G_VERIFICACAO_ORIENTACAO.csv para identificar Angle original/inferido; inferências não homologam o veio nem a face.",
     "Veja VALIDACAO_F4INTEGRATE.csv para a integridade estrutural F4G/XLSX, sem equivalência a homologação da máquina.",
+    "DIMENSÕES: F4G_CONFRONTO_DIMENSOES_F4G_XLSX.csv detalha l/h físicos vs Length/Width e divergências por programa.",
+    "PADRÃO XLSX: comprimento e largura com até 3 casas decimais, iguais ao cabeçalho F4G. Testar a importação de valores fracionários no F4Integrate.",
+    "MODO LEGADO OPCIONAL: manter Length/Width inteiros como os exemplos originais. Para dimensões fracionárias, relatório registra truncamento explícito e aviso.",
+    "F4G_RESUMO_PRECISAO_DIMENSIONAL.csv identifica divergências legadas e erros reais; nenhuma geometria ou furo é arredondado no F4G.",
     ...(result.reviewDrafts?[
       "EXPORTACAO COMPLETA DO LOTE: "+String(result.inputPieceCount??0)+" pecas na origem, "+
         String(result.programs.length)+" programas piloto e "+
