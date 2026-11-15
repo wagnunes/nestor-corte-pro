@@ -72,6 +72,23 @@ describe("brocas F4Toolbox / F4Integrate: validação documental",()=>{
     expect(exported.through3mmEvidence).toHaveLength(1);
     expect(exported.through3mmEvidence?.[0]?.diameterMm).toBe(3);
   });
+  it("documenta troca física V104 Ø4→Ø3 sem importar parâmetros antigos ou alterar outros diâmetros",async()=>{
+    const original=part([drill({diameter:3,type:"THROUGH_HOLE",depth:19})]);
+    const exported=buildFormat4ProfitH100(defaultProject(),[original]);
+    expect(exported.programs).toHaveLength(0);
+    const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(exported)).arrayBuffer());
+    const csv=await zip.file("F4G_SUBSTITUICAO_BROCA_V104.csv")!.async("string");
+    expect(csv).toContain('"V104";"CTD_4";"4";"3";"NAO"');
+    expect(csv).toContain("TROCA_INFORMADA_NA_MESMA_POSICAO_SEM_HOMOLOGACAO");
+    expect(csv).not.toContain("BD_3");
+    expect(original.operations[0]?.diameter).toBe(3);
+    const old4=reviewFormat4Drilling([part([drill({type:"THROUGH_HOLE",diameter:4,depth:19})])]);
+    expect(old4.some(f=>f.code==="NO_OUTFIT_SLOT")).toBe(true);
+    expect(old4.some(f=>f.observedSlots.includes("V104"))).toBe(false);
+    const new3=reviewFormat4Drilling([original]);
+    expect(new3.some(f=>f.code==="3MM_V104_REPLACEMENT_REPORTED" && f.observedSlots.includes("V104"))).toBe(true);
+    expect(new3.some(f=>f.code==="THROUGH_NOT_IMPLEMENTED")).toBe(true);
+  });
   it("mantém passante TOP bloqueado e ignora a face inferior",()=>{
     const through=buildFormat4ProfitH100(defaultProject(),[part([drill({diameter:3,type:"THROUGH_HOLE",depth:19})])]);
     expect(through.programs).toHaveLength(0);
