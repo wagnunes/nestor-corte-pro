@@ -7,6 +7,7 @@ import JSZip from "jszip";
 import { validateFormat4Export } from "./format4-validator";
 import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-proof";
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
+import { FORMAT4_H100_V104_REPLACEMENT } from "./format4-drill-reference";
 import { auditFormat4Blocked } from "./format4-blocked-audit";
 import { reviewFormat4Through3mm } from "./format4-through-3mm-audit";
 import {reviewFormat4FaceAThrough3mm, compareFormat4Through3mmSample, type Format4Through3mmEvidenceRow, type Format4Through3mmSample} from "./format4-through-3mm-evidence";
@@ -249,6 +250,20 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     ...result.programs.map(p=>[p.filename,String(p.sheetRow[5]),p.angleOrigin,
       p.angleOrigin==="FELDER_XLSX" ? "ORIGINAL_DA_PLANILHA" : "REVISAR_ANTES_DA_PRODUCAO"].map(csv).join(";")),
   ].join("\r\n"));
+  const toolV104=FORMAT4_H100_V104_REPLACEMENT;
+  zip.file("F4G_SUBSTITUICAO_BROCA_V104.csv",[
+    "posicao_outfit;ferramenta_antiga;diametro_antigo_mm;diametro_novo_mm;tipo_ferramenta_nova_confirmado;id_ferramenta_nova;ul_novo_mm;ll_novo_mm;f4toolbox_confirmado;z0_homologado;status",
+    [
+      toolV104.slot,toolV104.previousToolId,String(toolV104.previousDiameterMm),
+      String(toolV104.declaredNewDiameterMm),
+      toolV104.newToolKindVerified?"SIM":"NAO",
+      toolV104.newToolId??"",toolV104.newUsableLengthMm??"",
+      toolV104.newLancetLengthMm??"",
+      toolV104.programmedInF4ToolboxVerified?"SIM":"NAO",
+      toolV104.newZ0Validated?"SIM":"NAO",
+      "TROCA_INFORMADA_NA_MESMA_POSICAO_SEM_HOMOLOGACAO",
+    ].map(value=>csv(String(value))).join(";"),
+  ].join("\r\n"));
   zip.file("F4G_VERIFICACAO_FURACAO.csv", [
     "peca;operacao;tipo_broca;face;diametro_mm;profundidade_mm;gravidade;codigo;ferramentas_referencia;posicoes_referencia;observacao",
     ...(result.drillFindings??[]).map(f=>[
@@ -467,6 +482,9 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "BROCA Ø3: usuario informou broca compativel presente na H100. Furos cegos TOP preservam G81D3, sujeitos a verificacao de Outfit, UL, Z0 e simulacao.",
     "PASSANTES Ø3: a disponibilidade da broca NAO valida comando passante G81 nem referencias Z0/LL; continuam bloqueados ate homologacao especifica.",
     "Nenhum furo Ø3 foi convertido para Ø4. Outros exportadores e projetos permanecem com dados originais.",
+    "SUBSTITUICAO V104: operador informou que a broca antiga Ø4 (CTD_4) sera substituida por Ø3 na mesma posicao V104.",
+    "A broca antiga Ø4 nao pode mais ser presumida disponivel em V104. Nao transferir UL/LL, ferramenta T, classe de broca ou Z0 da antiga Ø4 para a nova Ø3.",
+    "Confira F4G_SUBSTITUICAO_BROCA_V104.csv: troca fisica informada nao confirma cadastro F4Toolbox nem liberação de passantes.",
     "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
     "FILTRO FACE A: o F4Integrate considera apenas os furos da face A (TOP / Upper). Furos laterais, face B e de face nao comprovada foram ignorados no F4G.",
     "Confira F4G_FUROS_IGNORADOS_FACE_A.csv e F4G_RESUMO_FUROS_FACE_A.csv para todas as exclusoes e quantidades. Os furos ignorados continuam intactos no projeto.",
