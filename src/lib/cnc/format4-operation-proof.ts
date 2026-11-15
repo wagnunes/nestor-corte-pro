@@ -2,7 +2,7 @@
  * Sem catálogo homologado no F4Toolbox, NUNCA inventa instruções de canal.
  */
 import type { CNCOperation } from "./types";
-import { classifyFormat4Partial15mm, isFormat4Blind15 } from "./format4-partial-15mm";
+import { classifyFormat4Partial15mm, isFormat4Blind15, isFormat4Partial15PilotAllowed } from "./format4-partial-15mm";
 
 export function f4gOperationSignature(op: CNCOperation): string {
   return JSON.stringify([
@@ -76,15 +76,18 @@ export function explainF4gOperation(op: CNCOperation, length:number, width:numbe
   if (op.depth>=thickness) return `${op.type}: profundidade ${op.depth} mm atravessa a chapa de ${thickness} mm; exige furo passante homologado`;
   if (isFormat4Blind15(op)) {
     const geo=classifyFormat4Partial15mm(op.x,op.y,length,width);
-    if (geo.geometry!=="INTERNO") {
+    if(geo.geometry!=="INTERNO"){
+      if(isFormat4Partial15PilotAllowed(op,length,width,thickness))
+        return null; // Permite gerar G81D15 PILOTO sem mover coordenadas.
       const shape=geo.geometry==="PARCIAL_BORDA"||geo.geometry==="PARCIAL_CANTO"
         ? `intercepta ${geo.crossedEdges.join("+")} (excesso máx. ${geo.edgeOverhangMm?.toFixed(3)} mm)`
         : `geometria ${geo.geometry}; verificar origem XY`;
-      return `[F4G_15MM_PARCIAL_NAO_HOMOLOGADO] ${op.type}: furo Ø15 invade a borda ou não tem interseção comprovada; ${shape}; BD_15/V105 são somente referência. Não gerar G81 sem prova operacional do furo parcial na H100`;
+      return `[F4G_15MM_PARCIAL_NAO_HOMOLOGADO] ${op.type}: Ø15 fora das condições geométricas do pós piloto; ${shape}; verificar face TOP, centro dentro da peça, profundidade cega e UL`;
     }
   }
-  if (op.x-op.diameter/2 < -1e-6 || op.x+op.diameter/2>length+1e-6 ||
-      op.y-op.diameter/2 < -1e-6 || op.y+op.diameter/2>width+1e-6)
+  if (!isFormat4Blind15(op) &&
+      (op.x-op.diameter/2 < -1e-6 || op.x+op.diameter/2>length+1e-6 ||
+       op.y-op.diameter/2 < -1e-6 || op.y+op.diameter/2>width+1e-6))
     return `${op.type}: furo Ø${op.diameter} invade a borda; não há mapeamento confirmado para furo parcial`;
   return null;
 }
