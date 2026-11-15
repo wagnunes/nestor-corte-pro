@@ -28,6 +28,7 @@ import type { Piece, Project } from "./types";
 import { auditFormat4ThroughStudy, format4ThroughStudyCsv, format4ThroughStudySummaryCsv } from "./format4-through-study";
 import { buildFormat4ThroughEditorDrafts, format4ThroughEditorManifestCsv } from "./format4-through-editor";
 import { format4ThreeMmCloneCsv, format4ThreeMmCloneJson, format4ThreeMmReviewReleaseCsv } from "./format4-3mm-clone";
+import { auditFormat4F4NestImport, format4F4NestImportCsv, format4F4NestImportReadme } from "./format4-f4nest-compat";
 
 const number = (n: number) => Number(n.toFixed(3)).toString();
 const safe = (s: string) => s.replace(/[\r\n"();{}]/g, " ").trim().slice(0, 120);
@@ -346,6 +347,12 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     throw new Error(`Pacote F4G/XLSX inconsistente (${first?.code ?? "VALIDACAO"}): ${first?.message ?? "verifique os dados"}.`);
   }
   const zip = new JSZip();
+  // A compatibilidade F4Nest é documental: configurações do EXE e conteúdo
+  // real das linhas de XLSX; não afirma teste de importação no Windows.
+  const f4nestChecks=auditFormat4F4NestImport(result.programs);
+  zip.file("F4NEST_COMPATIBILIDADE_F4G_EXCEL.csv",format4F4NestImportCsv(f4nestChecks));
+  zip.file("F4NEST_COMPATIBILIDADE_LEIA.txt",format4F4NestImportReadme(
+    f4nestChecks,result.blocked.length));
   // Study is based on originals, not the face-A/operational selection.
   const throughStudy=auditFormat4ThroughStudy(result.originalStudyPieces??[]);
   zip.file("F4G_PASSANTES_TODOS_MODO_LIVRE.csv",format4ThroughStudyCsv(throughStudy));
@@ -942,6 +949,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "F4G_PASSANTES_TODOS_MODO_LIVRE.csv preserva uma linha por operacao original; F4G_PASSANTES_TODOS_RESUMO.csv totaliza por diametro e face, inclusive lote vazio.",
     "F4G_PASSANTES_TODOS_EDICAO/ inclui rascunho F4G de cada peça com passantes, sem homologação exigida para abrir e editar; sem comandos CNC ativos, nunca na pasta operacional.",
     "F4G_BROCA_3MM_COPIA_4MM_REVISAO/: dois perfis documentais Ø3 (cego/passante) com todos os parâmetros históricos da Ø4, mais manifesto de TODOS os passantes Ø3 exportados para revisão. Não é homologação física.",
+    "F4NEST_COMPATIBILIDADE_F4G_EXCEL.csv e F4NEST_COMPATIBILIDADE_LEIA.txt: conferem vínculo F4G/Excel, precisão e rótulos antes da importação no F4Nest; exame estático, não homologação.",
     "LIBERADO_PARA_ESTUDO_SEM_HOMOLOGACAO / NAO_LIBERADO_PARA_EXECUCAO: estudo nao exige F4Toolbox, Outfit, UL, LL ou Z0 e NAO libera comandos de maquina.",
     "XY sao dados originais locais, sem espelhamento ou projecao de face B/lateral; campos ausentes ficam declarados. Nenhum DXF lateral/B e inferido neste modo.",
     "Este modo livre nao gera G81 passante nem converte passantes em cegos; F4G/ e XLSX operacionais permanecem independentes. Offset Outfit -0,2 e apenas auditoria, nao ultrapassagem suficiente.",
