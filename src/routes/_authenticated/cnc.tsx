@@ -162,7 +162,17 @@ function CncPage() {
       blocked:rows.filter(r=>r.check.status==="BLOCK").length};
   },[f4gFaceAScope,project.felderToolchain]);
 
-  useEffect(()=>{setF4gFaceDecisions({});setF4gRhexReference(null);setF4gThrough3mmSample(null);},[currentProjectId]);
+  useEffect(()=>{
+    setF4gFaceDecisions({});
+    setF4gRhexReference(null);
+    setF4gThrough3mmSample(null);
+    // O piloto pertence ao lote; não reutilizar Z/UL/S/F ao trocar projeto.
+    setF4gThrough3mmPilot({
+      toolId:"",position:"V104",usableLengthMm:null,lanceLengthMm:null,
+      extraDepthMm:null,workingRpm:null,workingFeedMmMin:null,
+      g81Modifier:null,topSurfaceZConfirmed:false,g81ForThroughConfirmed:false,
+    });
+  },[currentProjectId]);
 
   const [idx, setIdx] = useState(0);
   const nk280bProximityRadiusMm=cnc.turboDuoSequentialDrilling?.radiusMm??75;
@@ -808,7 +818,15 @@ function CncPage() {
               felderXlsxDimensionMode:f4gXlsxDimensionMode}};
             const result=buildFormat4ProfitH100Complete(format4Project,f4gReviewedPieces);
             if(f4gThrough3mmSample)result.through3mmSample=f4gThrough3mmSample;
-            result.through3mmPilotSetup=f4gThrough3mmPilot;
+            if(f4gThrough3mmPilot.toolId.trim()||
+              f4gThrough3mmPilot.usableLengthMm!==null||
+              f4gThrough3mmPilot.extraDepthMm!==null||
+              f4gThrough3mmPilot.workingRpm!==null||
+              f4gThrough3mmPilot.workingFeedMmMin!==null||
+              f4gThrough3mmPilot.g81Modifier!==null||
+              f4gThrough3mmPilot.topSurfaceZConfirmed||
+              f4gThrough3mmPilot.g81ForThroughConfirmed)
+              result.through3mmPilotSetup=f4gThrough3mmPilot;
             if (f4gRhexCrosscheck){
               result.rhexCrosscheckFindings=f4gRhexCrosscheck.findings;
               result.rhexIndexedProofs=f4gRhexCrosscheck.indexedProofs;
