@@ -7,6 +7,7 @@ import JSZip from "jszip";
 import { validateFormat4Export } from "./format4-validator";
 import { explainF4gOperation, validatedOriginalG231 } from "./format4-operation-proof";
 import {format4NestorChannelPreflight,type Format4ChannelCandidate} from "./format4-channel-preflight";
+import {generateFormat4ChannelGeometryDxf} from "./format4-channel-dxf";
 import { reviewFormat4Drilling, type Format4DrillFinding } from "./format4-drill-validator";
 import { FORMAT4_H100_V104_REPLACEMENT, FORMAT4_REFERENCE_BD15_PILOT } from "./format4-drill-reference";
 import { auditFormat4Toolchain,format4ToolchainCsv,type Format4ToolchainPreflight } from "./format4-toolchain";
@@ -352,6 +353,17 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   // A ferramenta não é inferida da largura final da faixa. Um canal
   // original com G231 íntegro pode ser preservado; novo G231 não é inventado.
   const channels=result.channelChecks??[];
+  const channelDxf=generateFormat4ChannelGeometryDxf(channels);
+  for(const file of channelDxf)zip.file(file.filename,file.content);
+  zip.file("F4G_CANAIS_DXF_REVISAO/LEIA_ANTES_DE_IMPORTAR.txt",[
+    "F4INTEGRATE — DXF DE REFERENCIA DE CANAIS / RASGOS (UNIDADES MM)",
+    "Contem SOMENTE o contorno retangular de faixas nas coordenadas XY locais da peca.",
+    "Nao contem trajetoria da fresa, compensacao, entrada/saida, profundidade ou ciclo G231.",
+    "NAO usar como programa de maquina; importar no ambiente CAD para conferir a geometria.",
+    "Nome 0001_codigo.dxf identifica indice da peca e codigo original.",
+    "Em F4G_CANAIS_RASGOS_TRIAGEM.csv constam IDs, medidas, profundidades e pendencias individuais.",
+    "Fresa Ø6 e canal 7 mm sao compatíveis na triagem, mas nao bastam para homologar G231.",
+  ].join("\r\n"));
   const producedByIndex=new Map(result.programs
     .filter(p=>p.sourceIndex!==undefined).map(p=>[p.sourceIndex!,p] as const));
   const channelAction=(c:Format4ChannelCandidate)=>{
@@ -389,7 +401,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "Exemplo original Felder: G231T1004 com fresa Ø6 mm e parametro P7 (faixa de 7 mm).",
     "CANDIDATO_GEOMETRICO indica que a faixa e suas coordenadas podem ser descritas; nao homologa trajeto G231.",
     "Sem diametro de fresa: nao modificar largura da faixa; selecionar ferramenta e percurso no F4Integrate.",
-    "Canais SLOT e CHANNEL sem G231 original integro sao exportados como DADOS e em rascunhos F4G_REVISAO sem comandos ativos.",
+    "Canais SLOT e CHANNEL sem G231 original integro sao exportados como DADOS, DXF geométrico e em rascunhos F4G_REVISAO sem comandos ativos.",
     "Canais com G231 original ativo, assinatura e dimensoes intactas seguem a preservacao ja validada do exportador.",
     "Um canal elegivel pode estar em peca com outra operacao bloqueante, impedindo F4G CNC completo.",
     "O caso 9598 tambem pode conter passantes Ø3 nao homologados, que continuam bloqueados independentemente do rasgo.",
@@ -757,6 +769,7 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
     "Confira F4G_SUBSTITUICAO_BROCA_V104.csv: troca fisica informada nao confirma cadastro F4Toolbox nem liberação de passantes.",
     "Veja F4G_VERIFICACAO_FURACAO.csv para diâmetro/tipo/UL/face e os avisos de Z0.",
     "CANAIS/RASGOS: F4G_CANAIS_RASGOS_TRIAGEM.csv informa faixa, diâmetro de fresa separadamente, estado da geometria e se G231 original íntegro foi exportado.",
+    "F4G_CANAIS_DXF_REVISAO/ tem DXF geométricos dos canais elegíveis, sem trajetórias CNC ou G231; importar apenas para conferência CAD.",
     "F4G_CANAIS_RASGOS_RESUMO.csv contabiliza candidatos, revisões de ferramenta/geometria e comandos G231 originais preservados.",
     "Canais novos sem G231 comprovado são documentados no ZIP e rascunho de revisão, não convertidos automaticamente em trajetória de usinagem.",
     "BROCA 15 MM: BD_15 (UL=50 mm) / V105 sao REFERENCIAS de cadastro, nao prova de montagem ou de furo de borda seguro.",
