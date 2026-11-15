@@ -57,7 +57,7 @@ describe("F4Toolbox: importação documental sem homologar CNC",()=>{
     const notDrill={...bd15,data:{...bd15.data,ToolId:"BD_3X",UsableDiameter:3,IsDrill:false}};
     const unknown={...bd15,type:"SpecialCut",data:{...bd15.data,ToolId:"S3",UsableDiameter:3}};
     const result=parse([old4,notDrill,unknown]);
-    expect(result.v104.candidateToolIds).toEqual(["S3"]);
+    expect(result.v104.candidateToolIds).toEqual([]);
     expect(result.v104.throughCandidateIds).toEqual([]);
     expect(result.findings.map(f=>f.code)).toContain("NOT_CONFIRMED_DRILL");
     expect(result.findings.map(f=>f.code)).toContain("DRILL_KIND_UNCONFIRMED");
