@@ -31,6 +31,19 @@ type P = { x: number; y: number };
 interface Shape { layer: string; pts: P[]; closed: boolean; thickness: number | null }
 interface Circle { layer: string; c: P; r: number }
 
+/** Leitura documental de camadas Felder, SEM inferir profundidade de furação
+ * ou ferramenta instalada. Exemplo: D%Z#-8%T%R, D%T#1125%Z#-8%R#.
+ */
+export function inspectFelderDxfDrillLayer(layer:string):{
+  rawLayer:string;rawZ:string|null;rawToolCode:string|null;hasRMarker:boolean;
+} | null {
+  if(!/^D%/i.test(layer))return null;
+  const z=layer.match(/(?:^|%)Z#([+-]?\d+(?:[.,]\d+)?)(?=%|$)/i);
+  const tool=layer.match(/(?:^|%)T#([^%]+)(?=%|$)/i);
+  return {rawLayer:layer,rawZ:z?.[1]??null,rawToolCode:tool?.[1]??null,
+    hasRMarker:/(?:^|%)R(?:#(?=%|$)|(?=%|$))/i.test(layer)};
+}
+
 const TOL = 0.01;
 const near = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y) <= TOL;
 
@@ -218,6 +231,7 @@ export function parseDxfPieces(text: string, fileName: string, opts: DxfImportOp
   if (!outers.length) throw new Error(`${fileName}: nenhum contorno fechado nas camadas ${layers.join(", ") || "(todas)"}.`);
   const fromName = infoFromFileName(fileName);
   const base = fileName.replace(/\.[^.]+$/, "");
+  const notedDrillLayers=new Set<string>();
   const pieces: Piece[] = outers.map((s, idx) => {
     const fileTh = s.thickness && s.thickness > 0 ? s.thickness : null;
     const thickness = fileTh ?? fromName.thickness ?? opts.thickness;
@@ -231,11 +245,29 @@ export function parseDxfPieces(text: string, fileName: string, opts: DxfImportOp
     const id = `dxf-${base}-${idx + 1}`;
     const ops: CNCOperation[] = circles
       .filter((c) => inside(c.c, s.pts))
-      .map((c, k) => ({
-        id: `${id}-f${k + 1}`, pieceId: id, type: "THROUGH_HOLE", x: c.c.x - dx, y: c.c.y - dy,
-        width: null, height: null, diameter: c.r * 2, depth: thickness, angle: null, face: "TOP", tool: null,
-        metadata: { source: "DXF", layer: c.layer },
-      }));
+      .map((c, k) => {
+        const layerData=inspectFelderDxfDrillLayer(c.layer);
+        if(layerData&&!notedDrillLayers.has(c.layer)){
+          notedDrillLayers.add(c.layer);
+          warnings.push(`${fileName}: camada Felder "${c.layer}" identificada; Z/T documentados, sem interpretar profundidade/ ferramenta nem converter Ø4 em Ø3 automaticamente.`);
+        }
+        return {
+          id: `${id}-f${k + 1}`, pieceId:id,
+          // Z# da camada não comprova furo passante nem cego.
+          type:layerData?"HOLE" as const:"THROUGH_HOLE" as const,
+          x:c.c.x-dx,y:c.c.y-dy,width:null,height:null,diameter:c.r*2,
+          depth:layerData?null:thickness,angle:null,
+          face:layerData?"unknown" as const:"TOP" as const,tool:null,
+          metadata:{source:"DXF",layer:c.layer,
+            ...(layerData?{
+              format4DxfLayerZRaw:layerData.rawZ,
+              format4DxfLayerToolCode:layerData.rawToolCode,
+              format4DxfLayerRMarker:layerData.hasRMarker,
+              format4DxfLayerUnverified:true,
+            }:{}),
+          },
+        };
+      });
     const inner = closed.filter((o) => o !== s && inside(o.pts[0]!, s.pts));
     if (inner.length) warnings.push(`${fileName}: ${inner.length} contorno(s) interno(s) não importado(s) como recorte — confira a peça.`);
     const isRect = pts.length === 4 && Math.abs(Math.abs(area(pts)) - (maxX - minX) * (maxY - minY)) < 0.5;
