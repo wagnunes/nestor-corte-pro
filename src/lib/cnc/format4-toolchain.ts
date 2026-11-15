@@ -199,22 +199,25 @@ export function auditFormat4Toolchain(programs:readonly Program[],
         continue;
       }
       if(!matching.length){
-        call("BLOCK",drill?"BROCA_NAO_CADASTRADA":"FRESA_NAO_CADASTRADA",
-          "Ferramenta e diâmetro/tipo não identificados no catálogo de referência");
+        if(drill)call("BLOCK","BROCA_NAO_CADASTRADA",
+          "Furo G81 sem broca cega do diâmetro correto no Toolbox importado");
+        else call("REVIEW","FRESA_T_NAO_COMPROVADA",
+          "T do G241/G231 ausente do catálogo somente de brocas; verificar fresa com programa original e Outfit de fresamento");
         continue;
       }
       const outfitted=matching.flatMap(t=>
-        slots.filter(s=>s.toolId===t.id&&same(s.diameterMm,t.diameterMm))
+        slots.filter(s=>s.toolId===t.id&&same(s.diameterMm,t.diameterMm)&&
+          s.toolPresentInLibrary&&(!drill||s.type==="BlindDrill"))
           .map(s=>({tool:t,slot:s.slot})));
       // O catálogo isolado não permite atribuir por conta própria a ferramenta.
       if(!snapshot?.outfit||outfitted.length===0){
-        call("REVIEW","SEM_ASSOCIACAO_NO_OUTFIT",
+        call(drill?"BLOCK":"REVIEW","SEM_ASSOCIACAO_NO_OUTFIT",
           "Cadastro encontrado, mas vínculo de posição no Outfit não foi comprovado");
         continue;
       }
       const toolIds=unique(outfitted.map(t=>t.tool.id));
       if(toolIds.length>1){
-        call("REVIEW","FERRAMENTA_AMBIGUA",
+        call(drill?"BLOCK":"REVIEW","FERRAMENTA_AMBIGUA",
           "Múltiplas ferramentas de mesmo diâmetro; seleção CNC não explicitada");
         continue;
       }
@@ -233,7 +236,7 @@ export function auditFormat4Toolchain(programs:readonly Program[],
             "S do G81 está fora da faixa mínima/máxima do cadastro",t,posicoes);
         else if(t.workingRpm!==null&&Math.abs(rpm-t.workingRpm)>0.001)
           call("BLOCK","RPM_DIVERGE_DO_TOOLBOX",
-            "S do G81 difere de PworkingRPM do ToolBox; não ajustar automaticamente",t,posicoes);
+            "S do G81 diverge de PworkingRPM: rejeitar programa até regenerar com Toolbox e conferir na H100",t,posicoes);
         if(feed===null||!finite(feed)||feed<=0)
           call("BLOCK","AVANCO_NAO_DECLARADO",
             "G81 sem F válido não permite conferência de avanço",t,posicoes);
