@@ -85,7 +85,7 @@ describe("F4Integrate passantes Ø3: perfil configurado somente para simulação
   });
   it("nunca gera G81 passante para face B, centro fora ou profundidade diferente da espessura",()=>{
     for(const overrides of [
-      {face:"BOTTOM" as const},{x:0},{depth:15},{depth:17},
+      {face:"BOTTOM" as const},{x:0},{depth:15},{depth:17},{angle:90},
     ]){
       const test=piece("9598",[{...op(1),...overrides}]);
       const rows=buildFormat4ProfitH100Complete(defaultProject(),[test]).threeMmRows??[];
