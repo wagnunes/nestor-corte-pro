@@ -18,6 +18,7 @@ export interface Format4ThreeMmRow {
   x:number|null;
   y:number|null;
   depthMm:number|null;
+  drillAngle:number|null;
   thicknessMm:number|null;
   pieceLengthMm:number|null;
   pieceWidthMm:number|null;
@@ -64,7 +65,7 @@ export function reviewFormat4ThreeMm(
           ?"GERADO_F4G_PILOTO":"REVISAO_F4INTEGRATE";
       rows.push({
         sourceIndex,pieceId:p.id,pieceCode:p.code,operationId:op.id,type:op.type,
-        face:op.face,kind,x:op.x,y:op.y,depthMm:op.depth,thicknessMm:p.thickness,
+        face:op.face,kind,x:op.x,y:op.y,depthMm:op.depth,drillAngle:op.angle,thicknessMm:p.thickness,
         pieceLengthMm:p.width,pieceWidthMm:p.height,geometry,depthRelation,
         originalF4gG81:typeof op.metadata["format4RawG81"]==="string"
           ?op.metadata["format4RawG81"].slice(0,180):"",
