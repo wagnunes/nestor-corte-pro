@@ -11,6 +11,14 @@ export interface Format4BlockerAuditRow {
 }
 
 export function classifyFormat4Blocker(reason: string): Pick<Format4BlockerAuditRow,"category"|"nextAction"> {
+  if(reason.includes("F4G_TOOLBOX_SEM_CORRESPONDENCIA"))return {
+    category:"FERRAMENTA_TOOLBOX_OUTFIT_SEM_VINCULO",
+    nextAction:"Conferir diâmetro, tipo, posição Outfit, UL, RPM/avanço e identificação da broca no F4Toolbox; não gerar G81 sem vínculo",
+  };
+  if(reason.includes("F4G_FERRAMENTAL_NAO_VALIDADO"))return {
+    category:"PARAMETROS_TOOLBOX_DIVERGENTES",
+    nextAction:"Confrontar S/F e parâmetros gerados com o Toolbox atual; verificar Outfit e simulação antes de gerar novamente",
+  };
   if (reason.includes("[F4G_15MM_PARCIAL_NAO_HOMOLOGADO]")) return {
     category:"FURO_PARCIAL_15MM_NAO_HOMOLOGADO",
     nextAction:"Conferir posição XY e interseção Ø15; solicitar amostra F4G de furo parcial e validar BD_15/V105, Z0, fixação e simulação na H100 antes de liberar",
