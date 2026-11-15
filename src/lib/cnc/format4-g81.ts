@@ -25,15 +25,15 @@ const arithmeticRe = new RegExp(`^${numeric}(?:[+-]\\d+(?:\\.\\d+)?)*$`);
 
 export function parseF4gG81Line(line: string): F4gG81Fields | null {
   // Comentários inline não participam da avaliação nem reativam comandos.
-  const source = line.replace(/(\\d),(\\d)/g, "$1.$2").split(/\\/\\/|#/)[0]!.trim();
+  const source = line.replace(/(\d),(\d)/g, "$1.$2").split(/\/\/|#/)[0]!.trim();
   if (source.startsWith("//") || !/G81(?=[DXYZ])/i.test(source)) return null;
   const g81Index=source.search(/G81(?=[DXYZ])/i);
   if (g81Index<0) return null;
   const prefix=source.slice(0,g81Index);
   const core=source.slice(g81Index+3);
-  const relativeCoordinates=/G91(?!\\d)/i.test(prefix) && !/G90(?!\\d)/i.test(prefix.slice(prefix.lastIndexOf("G91")+3));
+  const relativeCoordinates=/G91(?!\d)/i.test(prefix) && !/G90(?!\d)/i.test(prefix.slice(prefix.lastIndexOf("G91")+3));
   const tokens=new Map<string,{value:string;modifier:string|undefined}>();
-  const token=/([DXYZ])(\\([^()]*\\)|[+-]?\\d+(?:\\.\\d+)?(?:[+-]\\d+(?:\\.\\d+)?)*)?(?:;(\\d+))?/gi;
+  const token=/([DXYZ])(\([^()]*\)|[+-]?\d+(?:\.\d+)?(?:[+-]\d+(?:\.\d+)?)*)?(?:;(\d+))?/gi;
   for(const match of core.matchAll(token)){
     const key=match[1]!.toUpperCase();
     if(tokens.has(key)||!match[2])return null; // Sem adivinhar tokens duplicados/incompletos.
@@ -41,7 +41,7 @@ export function parseF4gG81Line(line: string): F4gG81Fields | null {
   }
   if(["D","X","Y","Z"].some(k=>!tokens.has(k))) return null;
   const d=tokens.get("D")!,x=tokens.get("X")!,y=tokens.get("Y")!,z=tokens.get("Z")!;
-  if(!numberRe.test(d.value)||d.modifier===undefined||!/^\\d+$/.test(d.modifier))return null;
+  if(!numberRe.test(d.value)||d.modifier===undefined||!/^\d+$/.test(d.modifier))return null;
   const diameterMm=Number(d.value),modifier=Number(d.modifier);
   if(!Number.isFinite(diameterMm)||diameterMm<=0||!Number.isSafeInteger(modifier))return null;
   const xMm=numberRe.test(x.value)?Number(x.value):null;
@@ -49,7 +49,7 @@ export function parseF4gG81Line(line: string): F4gG81Fields | null {
   if((xMm!==null&&!Number.isFinite(xMm))||(yMm!==null&&!Number.isFinite(yMm)))return null;
   let algebraicZ:number|null=null;
   if(arithmeticRe.test(z.value)){
-    const terms=z.value.match(/[+-]?\\d+(?:\\.\\d+)?/g)?.map(Number)??[];
+    const terms=z.value.match(/[+-]?\d+(?:\.\d+)?/g)?.map(Number)??[];
     const sum=terms.reduce((a,b)=>a+b,0);
     if(terms.length&&Number.isFinite(sum))algebraicZ=sum;
   }
