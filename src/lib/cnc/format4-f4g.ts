@@ -365,8 +365,8 @@ export async function format4ProfitH100Zip(result: F4gExport): Promise<Blob> {
   // Confronto por programa entre dimensões físicas F4G e colunas G/H XLSX.
   // Não modifica a geometria das operações nem adapta contornos ao inteiro.
   const dimensionRows=result.programs.map(program=>{
-    const physicalLength=program.text.match(/^l=([-+]?\\d+(?:\\.\\d+)?)\\r?$/m);
-    const physicalWidth=program.text.match(/^h=([-+]?\\d+(?:\\.\\d+)?)\\r?$/m);
+    const physicalLength=program.text.match(/^l=([-+]?\d+(?:\.\d+)?)\r?$/m);
+    const physicalWidth=program.text.match(/^h=([-+]?\d+(?:\.\d+)?)\r?$/m);
     const length=physicalLength?Number(physicalLength[1]):NaN;
     const width=physicalWidth?Number(physicalWidth[1]):NaN;
     const listedLength=Number(program.sheetRow[6]);
