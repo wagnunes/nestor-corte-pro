@@ -54,10 +54,10 @@ describe("brocas F4Toolbox / F4Integrate: validação documental",()=>{
     expect(exported.programs).toHaveLength(1);
     expect(exported.programs[0]?.text).toContain("G90G81D3;0X50Y50Z-10");
     expect(exported.programs[0]?.text).not.toContain("G90G81D4;");
-    expect(exported.programs[0]?.warnings.some(w=>w.includes("BROCA Ø3 mm INFORMADA COMO DISPONÍVEL"))).toBe(true);
+    expect(exported.programs[0]?.warnings.some(w=>w.includes("parâmetros herdados AUTOMATICAMENTE"))).toBe(true);
     const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(exported)).arrayBuffer());
     expect(await zip.file("F4G_VERIFICACAO_FURACAO.csv")!.async("string")).toContain("OPERATOR_REPORTED_3MM_TOOL");
-    expect(await zip.file("F4G_MANIFESTO.csv")!.async("string")).toContain("BROCA Ø3 mm INFORMADA COMO DISPONÍVEL");
+    expect(await zip.file("F4G_MANIFESTO.csv")!.async("string")).toContain("parâmetros herdados AUTOMATICAMENTE");
     expect(JSON.stringify(original)).toBe(snapshot);
   });
   it("bloqueia furo cego Ø3 acima do UL de 25 mm herdado da V104",()=>{
