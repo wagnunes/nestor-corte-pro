@@ -11,6 +11,10 @@ export interface Format4BlockerAuditRow {
 }
 
 export function classifyFormat4Blocker(reason: string): Pick<Format4BlockerAuditRow,"category"|"nextAction"> {
+  if (reason.includes("[F4G_15MM_PARCIAL_NAO_HOMOLOGADO]")) return {
+    category:"FURO_PARCIAL_15MM_NAO_HOMOLOGADO",
+    nextAction:"Conferir posição XY e interseção Ø15; solicitar amostra F4G de furo parcial e validar BD_15/V105, Z0, fixação e simulação na H100 antes de liberar",
+  };
   if (reason.includes("THROUGH_HOLE Ø3") && reason.includes("não homologados")) return {
     category:"PASSANTE_3MM_COMANDO_NAO_HOMOLOGADO",
     nextAction:"Broca Ø3 informada como disponível: validar sintaxe G81 passante, Z0/LL, Outfit e simulação no F4Integrate",
