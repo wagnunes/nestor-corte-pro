@@ -70,7 +70,9 @@ describe("F4Integrate: todos os passantes editáveis sem homologação no ZIP Gi
     const p1=piece([pass("furo",3),{
       ...pass("canal",4),type:"CHANNEL",width:120,height:5,depth:3,
     }]);
-    const p2=piece([pass("outro",35,"BOTTOM")],{id:"p2",code:"SEGUNDA"});
+    const p2=piece([pass("outro",35,"BOTTOM"),{
+      ...pass("canal2",4),type:"CHANNEL",width:120,height:5,depth:3,
+    }],{id:"p2",code:"SEGUNDA"});
     const {result,zip}=await zipped([p1,p2]);
     expect(result.programs).toHaveLength(0);
     expect(result.blocked.length).toBeGreaterThan(0);
