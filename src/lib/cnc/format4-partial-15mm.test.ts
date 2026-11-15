@@ -118,6 +118,39 @@ describe("F4Integrate: pré-homologação de furação parcial Ø15",()=>{
     expect(manifest).toContain("FURO Ø15 PARCIAL GERADO EM PILOTO");
     expect(zip.file("F4G/9460.f4g")).not.toBeNull();
   });
+  it("bloqueia Ø15 com bordas opostas, centro fora ou profundidade passante",()=>{
+    const opposite=piece({width:12,height:300,operations:[hole("skinny",6,150)]});
+    const row=reviewFormat4Partial15mm([opposite])[0]!;
+    expect(row.geometry).toBe("PARAMETROS_INVALIDOS");
+    expect(row.status).toBe("BLOQUEADO_GEOMETRIA");
+    expect(explainF4gOperation(opposite.operations[0]!,12,300,18.5))
+      .toContain("[F4G_15MM_PARCIAL_NAO_HOMOLOGADO]");
+    const outside=piece({operations:[hole("outside",-2,150)]});
+    expect(reviewFormat4Partial15mm([outside])[0]?.status).toBe("BLOQUEADO_GEOMETRIA");
+    const through=piece({operations:[hole("through",3,150,15,18.5)]});
+    expect(buildFormat4ProfitH100(defaultProject(),[through]).programs).toHaveLength(0);
+    const otherDiameter=piece({operations:[hole("d8",3,150,8,5)]});
+    expect(buildFormat4ProfitH100(defaultProject(),[otherDiameter]).programs).toHaveLength(0);
+  });
+  it("distingue Ø15 elegível de F4G efetivamente gerado quando há outro bloqueio",async()=>{
+    const p=piece({operations:[
+      hole("edge",3,150),
+      {...hole("blocked",90,100,4,6),type:"CHANNEL" as const,
+        diameter:null,depth:6,width:20,height:5,angle:0,metadata:{}},
+    ]});
+    const result=buildFormat4ProfitH100(defaultProject(),[p]);
+    expect(result.partial15mmRows?.[0]?.status).toBe("ELEGIVEL_PILOTO_PARCIAL_15MM");
+    expect(result.programs).toHaveLength(0);
+    expect(result.blocked).toHaveLength(1);
+    const zip=await JSZip.loadAsync(await (await format4ProfitH100Zip(result)).arrayBuffer());
+    const csv=await zip.file("F4G_PARCIAIS_15MM_HOMOLOGACAO.csv")!.async("string");
+    const summary=await zip.file("F4G_PARCIAIS_15MM_RESUMO.csv")!.async("string");
+    expect(csv).toContain('"ELEGIVEL_PILOTO_PARCIAL_15MM"');
+    expect(csv).toContain('"NAO"');
+    expect(csv).not.toContain('"9460.f4g";"SIM_PILOTO"');
+    expect(summary).toContain('"elegiveis_bloqueados_por_outros_motivos";"1"');
+    expect(summary).toContain('"furos_parciais_gerados_piloto_no_lote";"0"');
+  });
   it("exporta quarenta furos cegos parciais em dez peças sintéticas no modo piloto",()=>{
     const batch=Array.from({length:10},(_,i)=>{
       const id="P"+i;
