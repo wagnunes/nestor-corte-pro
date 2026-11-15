@@ -121,7 +121,8 @@ export function buildFormat4ProfitH100(project: Project, pieces: Piece[]): F4gEx
     const pieceDrillFindings=reviewFormat4Drilling([p]);
     const unsupportedDrill=pieceDrillFindings.find(issue=>
       issue.severity==="BLOCK" && [
-        "DEPTH_EXCEEDS_REFERENCE_UL", "NO_LIBRARY_DRILL", "NO_OUTFIT_SLOT",
+        "DEPTH_EXCEEDS_REFERENCE_UL", "3MM_BLIND_EXCEDE_UL_HERDADO",
+        "NO_LIBRARY_DRILL", "NO_OUTFIT_SLOT",
       ].includes(issue.code) && toolSelections.get(issue.operationId)?.status!=="MATCH");
     if(unsupportedDrill){
       blocked.push({code:p.code,reason:`Operação ${unsupportedDrill.operationId} [${unsupportedDrill.code}]: ${unsupportedDrill.message}`});
