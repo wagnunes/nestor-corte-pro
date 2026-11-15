@@ -64,7 +64,7 @@ type Program={filename:string;text:string};
 const finite=(x:unknown):x is number=>typeof x==="number"&&Number.isFinite(x);
 const pos=(x:unknown):number|null=>finite(x)&&x>0?x:null;
 const obj=(x:unknown):x is Record<string,unknown>=>x!==null&&typeof x==="object"&&!Array.isArray(x);
-const same=(a:number|null,b:number)=>a!==null&&Math.abs(a-b)<=0.001;
+const same=(a:number|null,b:number|null)=>a!==null&&b!==null&&Math.abs(a-b)<=0.001;
 const text=(x:unknown)=>typeof x==="string"?x:"";
 
 export function parseFormat4OutfitAuditJson(raw:string):Format4OutfitSnapshot{
@@ -121,8 +121,10 @@ export function auditFormat4Toolchain(programs:readonly Program[],
   const findTool=(id:string)=>lib.find(t=>t.id===id);
   const v104=slots.find(s=>s.slot==="V104");
   const v105=slots.find(s=>s.slot==="V105");
-  const matchedSlots=slots.filter(s=>!!findTool(s.toolId)&&
-    same(findTool(s.toolId)!.diameterMm,s.diameterMm)).length;
+  const matchedSlots=slots.filter(s=>{
+    const tool=findTool(s.toolId);
+    return tool!==undefined&&same(tool.diameterMm,s.diameterMm);
+  }).length;
   const assigned=new Set(slots.map(s=>s.toolId));
   const base:Format4ToolchainPreflight={
     sourceToolbox:snapshot?.toolboxFilename??"",
