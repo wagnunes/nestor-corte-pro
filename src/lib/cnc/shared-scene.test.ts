@@ -32,6 +32,32 @@ describe("portas e frentes do ambiente compartilhado", () => {
     expect(doorAndFrontIndices(parts)).toEqual([0, 2, 3]);
     expect(JSON.stringify(parts)).toBe(original);
   });
+  it("reconhece o padrão real FRT dos arquivos Promob compartilhados", () => {
+    const parts = [
+      { kind: "painel", name: "lNT-frt_18mm_4l", description: "" },
+      { kind: "painel", name: "lNT-031_frt_18mm_4l", description: "#DESC_AMB#!#DESC_AGR#" },
+      { kind: "painel", name: "aca_ilu_15mm_frt_4la", description: "" },
+      { kind: "painel", name: "lNT-031_int_15mm_4l", description: "" },
+      { kind: "painel", name: "lNT-cai_15mm_4l", description: "" },
+      { kind: "painel", name: "lNT-pnl_18mm_4l", description: "" },
+      { kind: "painel", name: "lNT-fnd_06mm_sla", description: "" },
+      { kind: "painel", name: "frtacabamento", description: "" },
+      { kind: "painel", name: "INT_ftr_15mm", description: "" },
+      { kind: "parede", name: "lNT-031_frt_18mm_4l", description: "Parede" },
+    ] as const;
+    const original = JSON.stringify(parts);
+    expect(doorAndFrontIndices(parts)).toEqual([0, 1, 2, 8]);
+    expect(JSON.stringify(parts)).toBe(original);
+  });
+  it("reconhece frt ou ftr mesmo com variações de maiúsculas e separadores", () => {
+    expect(doorAndFrontIndices([
+      { kind: "painel", name: "INT-031_FRT-18mm", description: "" },
+      { kind: "painel", name: "int ftr", description: "" },
+      { kind: "painel", name: "lNT-031_FRt_15mm", description: "" },
+      { kind: "painel", name: "PAINEL-frt-L", description: "" },
+      { kind: "painel", name: "INTERIOR", description: "Frente de gaveta" },
+    ])).toEqual([0, 1, 2, 3, 4]);
+  });
   it("preserva paredes, outras peças e funções não informadas", () => {
     expect(doorAndFrontIndices([
       { kind: "parede", description: "Parede da frente", name: "PAREDE" },
