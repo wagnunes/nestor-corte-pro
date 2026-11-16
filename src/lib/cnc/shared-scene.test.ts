@@ -10,6 +10,28 @@ describe("portas e frentes do ambiente compartilhado", () => {
       { kind: "painel", description: "Frentes inferiores", name: "210347" },
     ])).toEqual([0, 1, 2, 3]);
   });
+  it("identifica INT_ftr em nomes e descrições sem depender de porta/frente literal", () => {
+    expect(doorAndFrontIndices([
+      { kind: "painel", name: "INT_ftr_18mm_001", description: "" },
+      { kind: "painel", name: "210455", description: "módulo 07 · INT_FTR" },
+      { kind: "painel", name: "Int_fTr", description: "#DESC_AMB#!#DESC_AGR#" },
+      { kind: "painel", name: "INT_prt_18mm", description: "Lateral" },
+      { kind: "painel", name: "FTR_18mm", description: "Tampo" },
+      { kind: "parede", name: "INT_ftr_parede", description: "Parede" },
+    ])).toEqual([0, 1, 2]);
+  });
+  it("mantém índices e reconhecimento anterior de portas e frentes no mesmo lote", () => {
+    const parts = Object.freeze([
+      Object.freeze({ kind: "painel", name: "INT_ftr_15mm", description: "" }),
+      Object.freeze({ kind: "painel", name: "Lateral", description: "Painel esquerdo" }),
+      Object.freeze({ kind: "painel", name: "Frente superior", description: "" }),
+      Object.freeze({ kind: "painel", name: "Porta direita", description: "" }),
+      Object.freeze({ kind: "parede", name: "Parede", description: "Frente do ambiente" }),
+    ]);
+    const original = JSON.stringify(parts);
+    expect(doorAndFrontIndices(parts)).toEqual([0, 2, 3]);
+    expect(JSON.stringify(parts)).toBe(original);
+  });
   it("preserva paredes, outras peças e funções não informadas", () => {
     expect(doorAndFrontIndices([
       { kind: "parede", description: "Parede da frente", name: "PAREDE" },
