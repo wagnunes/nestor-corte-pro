@@ -25,6 +25,7 @@
 - Company modules/limits: superadmin-managed `organizations.features/limits` override the plan; `org_limit` enforces limits in the database (including `max_machines`). Navigation always displays every module; `src/lib/modules.ts` maps routes for the authenticated layout to show an unavailable-module notice instead of restricted content. Missing definitions allow access.
 - Barra de etapas do lote (AppShell) deriva só de peças/nesting/stale do store — sem estado próprio.
 - Public assembly uses the shared scanner's compact mode and changes selection only on QR detection; keeping camera state and camera framing independent prevents scans from closing the feed or hiding other modules.
+- Shared assembly hides doors and fronts by explicit imported names through viewer indices only; scanning one restores their visibility so QR selection remains visible without changing stored scenes or production data.
 - Resolve 3D appearance through scene-appearance using original references or unambiguous catalog names; embed bounded raster copies in shared scenes, never private signed URLs, so public assembly remains independent of private catalog access.
 - Felder workbook metadata is resolved only by the F4G sheet adapter, with raw numeric cells and duplicate-program rejection; F4G remains authoritative for machining geometry, and undocumented placement codes never determine grain.
 - Felder per-piece label project metadata lives on Piece, not machining operations; label generation uses it only for F4G origins, preserving other importers and empty-operation pieces.

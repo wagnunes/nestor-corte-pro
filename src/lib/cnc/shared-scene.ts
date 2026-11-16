@@ -1,5 +1,15 @@
 import type { Promob3DPart } from "@/lib/cnc/promob-3d";
 
+/** Somente nomes explícitos: não deduz a função por posição ou dimensões. */
+export function doorAndFrontIndices(parts: readonly Pick<Promob3DPart, "kind" | "description" | "name">[]): number[] {
+  return parts.flatMap((part, index) => {
+    if (part.kind === "parede") return [];
+    const text = [part.description, part.name].join(" ").normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/_/g, " ");
+    return /\b(portas?|frentes?)\b/.test(text) ? [index] : [];
+  });
+}
+
 /** Endereço público (HTTPS) do ambiente compartilhado; na prévia do editor usa o site publicado. */
 export function sharedSceneUrl(token: string): string {
   const origin = typeof window === "undefined" ? "" : window.location.origin;

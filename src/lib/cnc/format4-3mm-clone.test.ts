@@ -52,10 +52,10 @@ describe("Cópia Ø4 -> Ø3 para revisão de furo cego/passante",()=>{
     const draft=JSON.parse(format4ThreeMmCloneJson()) as Record<string,unknown>;
     expect(draft).not.toHaveProperty("tools");
     expect(draft).toHaveProperty("draftTools");
-    expect(draft.releasedForProduction).toBe(0);
-    expect(draft.z0Validated).toBe(false);
-    expect(draft.physicalToolValidated).toBe(false);
-    expect(draft.alternativesNotSimultaneous).toBe(true);
+    expect(draft["releasedForProduction"]).toBe(0);
+    expect(draft["z0Validated"]).toBe(false);
+    expect(draft["physicalToolValidated"]).toBe(false);
+    expect(draft["alternativesNotSimultaneous"]).toBe(true);
     expect(format4ThreeMmCloneCsv()).toContain('"PASSANTE";"V104"');
     expect(format4ThreeMmCloneCsv()).toContain('"CEGO";"V104"');
     expect(format4ThreeMmCloneCsv()).toContain('"25";"5";"40";"10";"70"');

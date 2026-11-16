@@ -45,7 +45,7 @@ describe("F4Integrate: todos os passantes editáveis sem homologação no ZIP Gi
     expect(JSON.stringify(original)).toBe(before);
   });
   it("mantém a face LEFT declarada sem converter em TOP",()=>{
-    const lateral={...pass("lateral",5),face:"LEFT"} as CNCOperation;
+    const lateral={...pass("lateral",5),face:"LEFT"} as unknown as CNCOperation;
     const p=piece([lateral]);
     const f4g=buildFormat4ThroughEditorDrafts([p])[0]!.content;
     expect(f4g).toContain("FACE=LEFT");

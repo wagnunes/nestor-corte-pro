@@ -6,7 +6,7 @@ import { QrScanner } from "@/components/cnc/QrScanner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { wallIndices, type Promob3DScene } from "@/lib/cnc/promob-3d";
-import { findPartByCode } from "@/lib/cnc/shared-scene";
+import { doorAndFrontIndices, findPartByCode } from "@/lib/cnc/shared-scene";
 import { functionalPartName } from "@/lib/cnc/functional-part-name";
 import { sanitizeCalibrations } from "@/lib/cnc/scene-appearance";
 
@@ -38,6 +38,7 @@ function MontagemPage() {
   const [msg, setMsg] = useState("");
   const [xray, setXray] = useState(false);
   const [showWalls, setShowWalls] = useState(true);
+  const [showFronts, setShowFronts] = useState(true);
   const [scanFocus, setScanFocus] = useState(false);
   const [soloModule, setSoloModule] = useState(false);
 
@@ -53,12 +54,17 @@ function MontagemPage() {
   const parts = scene?.parts ?? [];
   const sel = selected >= 0 ? parts[selected] : null;
   const walls = useMemo(() => wallIndices(parts), [parts]);
-  const viewerHidden = useMemo(() => new Set(showWalls ? [] : walls), [walls, showWalls]);
+  const fronts = useMemo(() => doorAndFrontIndices(parts), [parts]);
+  const viewerHidden = useMemo(() => new Set([
+    ...(showWalls ? [] : walls),
+    ...(showFronts ? [] : fronts),
+  ]), [walls, showWalls, fronts, showFronts]);
   const pickPart = (i: number) => { if (i < 0 || parts[i]?.kind !== "parede") { setSelected(i); setScanFocus(false); setSoloModule(false); } };
 
   function locate(code: string) {
     const i = findPartByCode(parts, code);
     if (i < 0) { setMsg(`Peça "${code}" não pertence a este ambiente.`); return; }
+    if (fronts.includes(i)) setShowFronts(true);
     setSelected(i); setScanFocus(true); setSoloModule(false); setMsg("");
   }
 
@@ -67,12 +73,16 @@ function MontagemPage() {
 
   return (
     <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-background text-foreground">
-      <header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+      <header className="grid shrink-0 grid-cols-1 items-center gap-2 border-b border-border px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold">{name}</div>
           <div className="text-xs text-muted-foreground">{parts.length - walls.length} peças</div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" aria-pressed={!showFronts} disabled={!fronts.length} onClick={() => setShowFronts((v) => !v)}>
+            {showFronts ? <EyeOff className="mr-1 h-4 w-4" /> : <Eye className="mr-1 h-4 w-4" />}
+            {showFronts ? "Ocultar portas e frentes" : "Mostrar portas e frentes"}
+          </Button>
           {walls.length > 0 && <Button size="sm" variant="outline" aria-pressed={showWalls} onClick={() => setShowWalls((v) => !v)}>
             <BrickWall className="mr-1 h-4 w-4" />{showWalls ? "Ocultar paredes" : "Paredes"}
           </Button>}

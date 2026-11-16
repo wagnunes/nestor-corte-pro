@@ -183,7 +183,7 @@ export function auditFormat4F4NestResult(
   programs:readonly F4gProgram[],
 ):Format4F4NestReturnFinding[]{
   const byFilename=new Map(programs.map(p=>[p.filename.toLowerCase(),p]));
-  const findings=result.placements.map(p=>{
+  const findings=result.placements.map<Format4F4NestReturnFinding>(p=>{
     const f=byFilename.get(p.filename.toLowerCase());
     const l=f?f4gDimension(f.text,"l"):null;
     const h=f?f4gDimension(f.text,"h"):null;
