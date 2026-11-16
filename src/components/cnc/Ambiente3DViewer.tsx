@@ -421,8 +421,19 @@ export function Ambiente3DViewer(props: Props) {
       gl!.uniformMatrix4fv(uM, false, matrix());
       gl!.uniform1f(uF, pickMode ? 1 : 0);
       gl!.disable(gl!.BLEND);
+      // Leve deslocamento SOMENTE das faces opacas no depth buffer.
+      // Uma aresta de uma peça que encosta na face de outra pode ter a mesma
+      // profundidade e desaparecer com o teste LESS. Afastar apenas as faces
+      // conserva o teste de oclusão: linhas internas ficam visíveis nas
+      // junções em T/L sem atravessar peças posicionadas à frente.
+      // No picking não deslocar a geometria: mantém a seleção fiel.
+      if (!pickMode) {
+        gl!.enable(gl!.POLYGON_OFFSET_FILL);
+        gl!.polygonOffset(1, 2);
+      }
       for (const [key, data] of g.solid) draw(data, gl.TRIANGLES, key);
       if (!pickMode) {
+        gl!.disable(gl!.POLYGON_OFFSET_FILL);
         gl!.uniform1f(uF, 1);
         draw(g.lines, gl!.LINES);
         gl!.uniform1f(uF, 0);
