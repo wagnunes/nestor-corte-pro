@@ -1,16 +1,25 @@
 import type { Promob3DPart } from "@/lib/cnc/promob-3d";
 
-/** Identifica portas e frentes pela função explícita ou pela sigla técnica INT_ftr do Promob. */
+/**
+ * Identifica portas e frentes pelo código ORIGINAL da peça importada.
+ * Nas cenas reais do Nestor o marcador é "frt" (lNT-frt_18mm_4l,
+ * lNT-031_frt_18mm_4l, aca_ilu_15mm_frt_4la), não "ftr".
+ * Suporta "ftr"/"INT_ftr" como alias e mantém descrições explícitas.
+ *
+ * Os separadores exigidos evitam classificar "frt" dentro de outras palavras;
+ * não se deduz a função por dimensões, cor, orientação ou material.
+ */
 export function doorAndFrontIndices(parts: readonly Pick<Promob3DPart, "kind" | "description" | "name">[]): number[] {
   return parts.flatMap((part, index) => {
     if (part.kind === "parede") return [];
-    const original = [part.description, part.name].join(" ").normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    // Verificar a sigla ANTES de normalizar os separadores: INT_ftr
-    // identifica portas/frentes mesmo sem descrição funcional preenchida.
-    if (original.includes("int_ftr")) return [index];
-    const text = original.replace(/_/g, " ");
-    return /\b(portas?|frentes?)\b/.test(text) ? [index] : [];
+    const text = [part.name, part.description].filter(Boolean).join(" ")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    // "frt" é a sigla observada nos arquivos reais; "ftr" é um alias
+    // mantido para outros lotes/promobs. Detecta também "INT-031_frt".
+    const code = /(?:^|[^a-z0-9])(?:frt|ftr)(?=$|[^a-z0-9])/;
+    if (code.test(text)) return [index];
+    const words = text.replace(/[_-]/g, " ");
+    return /\b(portas?|frentes?)\b/.test(words) ? [index] : [];
   });
 }
 
