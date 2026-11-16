@@ -79,9 +79,17 @@ function MontagemPage() {
           <div className="text-xs text-muted-foreground">{parts.length - walls.length} peças</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" aria-pressed={!showFronts} disabled={!fronts.length} onClick={() => setShowFronts((v) => !v)}>
+          <Button size="sm" variant="outline" aria-pressed={!showFronts} disabled={!fronts.length}
+            title={fronts.length ? `${fronts.length} peça(s) identificada(s) por código frt/ftr ou nome funcional` : "Nenhuma porta ou frente identificada nesta cena"}
+            onClick={() => {
+              if (showFronts && fronts.includes(selected)) {
+                // Não manter uma frente oculta destacada ou um módulo isolado.
+                setSelected(-1); setScanFocus(false); setSoloModule(false);
+              }
+              setShowFronts((v) => !v);
+            }}>
             {showFronts ? <EyeOff className="mr-1 h-4 w-4" /> : <Eye className="mr-1 h-4 w-4" />}
-            {showFronts ? "Ocultar portas e frentes" : "Mostrar portas e frentes"}
+            {showFronts ? "Ocultar portas e frentes" : "Mostrar portas e frentes"} ({fronts.length})
           </Button>
           {walls.length > 0 && <Button size="sm" variant="outline" aria-pressed={showWalls} onClick={() => setShowWalls((v) => !v)}>
             <BrickWall className="mr-1 h-4 w-4" />{showWalls ? "Ocultar paredes" : "Paredes"}
