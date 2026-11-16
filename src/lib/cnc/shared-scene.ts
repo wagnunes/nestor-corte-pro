@@ -1,11 +1,15 @@
 import type { Promob3DPart } from "@/lib/cnc/promob-3d";
 
-/** Somente nomes explícitos: não deduz a função por posição ou dimensões. */
+/** Identifica portas e frentes pela função explícita ou pela sigla técnica INT_ftr do Promob. */
 export function doorAndFrontIndices(parts: readonly Pick<Promob3DPart, "kind" | "description" | "name">[]): number[] {
   return parts.flatMap((part, index) => {
     if (part.kind === "parede") return [];
-    const text = [part.description, part.name].join(" ").normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/_/g, " ");
+    const original = [part.description, part.name].join(" ").normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    // Verificar a sigla ANTES de normalizar os separadores: INT_ftr
+    // identifica portas/frentes mesmo sem descrição funcional preenchida.
+    if (original.includes("int_ftr")) return [index];
+    const text = original.replace(/_/g, " ");
     return /\b(portas?|frentes?)\b/.test(text) ? [index] : [];
   });
 }
