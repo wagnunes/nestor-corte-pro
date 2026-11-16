@@ -8,6 +8,15 @@ describe("nome funcional das peças no 3D compartilhado", () => {
     expect(functionalPartName("Lateral esquerda", "Peça")).toBe("Lateral");
     expect(functionalPartName("Fundo (Corpo de Gaveta)", "210911")).toBe("Fundo");
   });
+  it("classifica os códigos reais FRT e o alias FTR como Frente", () => {
+    expect(functionalPartName("", "lNT-frt_18mm_4l")).toBe("Frente");
+    expect(functionalPartName("#DESC_AMB#!#DESC_AGR#", "lNT-031_frt_18mm_4l")).toBe("Frente");
+    expect(functionalPartName("", "aca_ilu_15mm_frt_4la")).toBe("Frente");
+    expect(functionalPartName("", "INT_ftr_18mm")).toBe("Frente");
+    expect(functionalPartName("Frente de gaveta", "215")).toBe("Frente");
+    expect(functionalPartName("", "lNT-031_int_15mm_4l")).toBeNull();
+    expect(functionalPartName("", "lNT-pnl_18mm_4l")).toBeNull();
+  });
   it("não inventa função quando a descrição não informa", () => {
     expect(functionalPartName("Peça 210291", "Painel")).toBeNull();
   });
