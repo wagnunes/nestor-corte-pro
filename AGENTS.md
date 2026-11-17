@@ -13,7 +13,7 @@
 - Chapas: origem inferior-esquerda, X+ direita, Y+ cima, Z+ acima da mesa; inverter Y só na tela. Padrão X=1840, Y=2740; importações alinham lado menor a X, planos antigos recalculam.
 - Projetos, peças, nesting, sobras e tool_presets persistem no Supabase (jsonb) via server fns autenticadas; localStorage é rascunho.
 - Telas de produção ficam em src/routes/_authenticated/ (AppShell no layout); /auth e /reset-password são públicas.
-- Keep public access routes unsplit and recover missing lazy-route exports only when the stack identifies the lazy loader; bounded reloads prevent blank access screens without masking application TypeErrors.
+- Keep public access routes unsplit, never cancel Vite preload errors (cancellation resolves failed imports as undefined), and recover missing lazy-route exports only when the stack identifies the lazy loader; bounded reloads avoid blank screens without masking application TypeErrors.
 - /auth e AppShell usam os mesmos SVGs Nestor; tokens da marca ficam em .nestor-auth/.app-workbench e .cnc-page mantém console claro para contraste técnico.
 - Nesting: lote no visor à esquerda, peça selecionada/ajustes à direita, sem barra esquerda; coordenadas locais. Plano, DXF, CNC: três colunas; zoom não afeta exportações.
 - PWA: vite-plugin-pwa generateSW (NetworkFirst para páginas, sem navigateFallback) registrado só por src/lib/pwa.ts, recusado em dev/preview/iframe — evita cache obsoleto no editor.

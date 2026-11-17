@@ -134,8 +134,10 @@ function RootComponent() {
   const router = useRouter();
   useEffect(() => {
     void import("@/lib/pwa").then((m) => m.setupPwa());
-    const onPreloadError = (e: Event) => {
-      if (reloadOnceForStaleChunk()) e.preventDefault();
+    const onPreloadError = () => {
+      // Never preventDefault: Vite would resolve a failed import as undefined,
+      // causing the lazy route loader to throw while reading its component.
+      reloadOnceForStaleChunk();
     };
     window.addEventListener("vite:preloadError", onPreloadError);
     return () => window.removeEventListener("vite:preloadError", onPreloadError);
