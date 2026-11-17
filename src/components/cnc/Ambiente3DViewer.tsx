@@ -5,6 +5,7 @@ import { triangulateWithHoles } from "@/lib/cnc/panel-shape";
 import { triangulatePolygon } from "@/lib/cnc/promob-3d";
 import { safeSceneTexture, MAX_SCENE_TEXTURES, MAX_SCENE_TEXTURE_CHARS, NEUTRAL_CALIBRATION, hexRgb, type SceneMaterialCalibration } from "@/lib/cnc/scene-appearance";
 import { materialKey } from "@/lib/cnc/material-textures";
+import { panelContactLines } from "@/lib/cnc/panel-contact-lines";
 
 export type ColorMode = "material" | "piece";
 
@@ -112,6 +113,13 @@ export function Ambiente3DViewer(props: Props) {
     if (!Number.isFinite(lo[0])) return { center: [0, 0, 0], radius: 1000 };
     return { center: lo.map((l, k) => (l + hi[k]) / 2), radius: Math.max(200, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2) };
   }, [props.parts]);
+
+  // Camera/pulse frames reuse contacts. Only visibility or physical display positions rebuild them.
+  const contacts = useMemo(() => panelContactLines(props.parts, {
+    hidden: props.hidden, activeModule: props.activeModule, explode: props.explode, center: bounds.center,
+  }), [props.parts, props.hidden, props.activeModule, props.explode, bounds]);
+  const contactsRef = useRef(contacts);
+  contactsRef.current = contacts;
 
   useEffect(() => {
     cam.current = { yaw: -0.6, pitch: 0.45, dist: bounds.radius * 2.6, target: [...bounds.center], panX: 0, panY: 0 };
@@ -243,7 +251,7 @@ export function Ambiente3DViewer(props: Props) {
     function geometry(pickMode: boolean) {
       const P = propsRef.current;
       const center = P.parts.length ? bounds.center : [0, 0, 0];
-      const solid = new Map<string, number[]>(), trans = new Map<string, number[]>(), lines: number[] = [];
+      const solid = new Map<string, number[]>(), trans = new Map<string, number[]>(), lines: number[] = [], joints: number[] = [];
       P.parts.forEach((part, i) => {
         if (P.hidden.has(i)) return;
         if (P.activeModule && (part.moduleId || "Sem módulo") !== P.activeModule) return;
@@ -374,7 +382,15 @@ export function Ambiente3DViewer(props: Props) {
           for (const [a, b] of EDGES) lines.push(...vs[a], 0, 0, 1, ...ec, 1, 0, 0, ...vs[b], 0, 0, 1, ...ec, 1, 0, 0);
         }
       });
-      return { solid, trans, lines };
+      if (!pickMode) for (const contact of contactsRef.current) {
+        // Neutral black joints are independent of the blue selected-piece outline.
+        // In Xray/dim mode, attenuate rather than creating opaque phantom seams.
+        const faded = P.dimOtherModules && P.selected >= 0 && contact.panels.some((i) =>
+          (P.parts[i]?.moduleId || "Sem módulo") !== (P.parts[P.selected]?.moduleId || "Sem módulo"));
+        const alpha = faded ? 0.16 : P.xray ? 0.14 : 1;
+        for (const point of [contact.a, contact.b]) joints.push(...point, 0, 0, 1, 0, 0, 0, alpha, 0, 0);
+      }
+      return { solid, trans, lines, joints };
     }
 
     function draw(data: number[], mode: number, textureKey = "") {
@@ -410,6 +426,8 @@ export function Ambiente3DViewer(props: Props) {
       else { const m = bg.match(/\d+/g); gl!.clearColor(m ? +m[0] / 255 : 0.93, m ? +m[1] / 255 : 0.94, m ? +m[2] / 255 : 0.95, 1); }
       gl!.clear(gl!.COLOR_BUFFER_BIT | gl!.DEPTH_BUFFER_BIT);
       gl!.enable(gl!.DEPTH_TEST);
+      gl!.depthMask(true);
+      gl!.depthFunc(gl!.LESS);
       const g = geometry(pickMode);
       const useShadow = !pickMode && !!propsRef.current.shadows && shadowPass(g.solid);
       if (useShadow) {
@@ -439,8 +457,15 @@ export function Ambiente3DViewer(props: Props) {
         gl!.uniform1f(uF, 0);
         gl!.enable(gl!.BLEND); gl!.blendFunc(gl!.SRC_ALPHA, gl!.ONE_MINUS_SRC_ALPHA); gl!.depthMask(false);
         for (const [key, data] of g.trans) draw(data, gl.TRIANGLES, key);
+        // One thin batched draw, depth-tested against ALL opaque objects.
+        // No depth override, no camera-facing displacement; polygon offset is fill-only.
+        gl!.uniform1f(uF, 1);
+        gl!.lineWidth(1);
+        draw(g.joints, gl!.LINES);
+        gl!.uniform1f(uF, 0);
         gl!.depthMask(true);
       }
+      if (!pickMode) canvas.dataset.sceneReady = "true";
     }
     renderRef.current = () => frame(false);
     pickRef.current = (x, y) => {

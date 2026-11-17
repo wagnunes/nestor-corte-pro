@@ -36,3 +36,4 @@
 - Sheet clearance validation uses the project's configured margin, matching nesting geometry instead of imposing a separate fixed threshold.
 - F4Integrate through-hole Outfit reference auditing reuses face-A evidence and imported toolchain snapshots only; audit rows never enter machining or pilot generation, keeping documentary comparisons independent of production authorization.
 - Format4 all-through study auditing reads detached original Piece snapshots before face decisions, emits CSVs independently of operational gates, and never feeds machining or projects unconfirmed faces — this preserves documentary completeness without inventing CNC semantics.
+- Assembly contact lines use a pure visualization-only oriented-box face intersection module with AABB broad phase and cached display-state results; depth-tested batched lines skip walls/unsupported shapes, preserving imported contours and manufacturing exports.
