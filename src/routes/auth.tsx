@@ -9,6 +9,8 @@ import nestorLogo from "@/assets/nestor-logo-completo.svg.asset.json";
 import nestorLogoHorizontal from "@/assets/nestor-logo-horizontal.svg.asset.json";
 
 export const Route = createFileRoute("/auth")({
+  // Keep the access screen in the entry bundle; no split component lookup on login.
+  codeSplitGroupings: [],
   head: () => ({
     meta: [
       { title: "Entrar — Nestor Corte Pro" },
