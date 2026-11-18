@@ -19,6 +19,8 @@ interface Props {
   selected: number;
   hidden: Set<number>;
   activeModule: string;
+  /** Contornos mais nítidos somente na montagem por link compartilhado. */
+  sharedLinkContours?: boolean;
   /** Modo de destaque da etiqueta no link compartilhado. */
   dimOtherModules?: boolean;
   pulseSelected?: boolean;
@@ -337,7 +339,7 @@ export function Ambiente3DViewer(props: Props) {
             const nBot = nTop.map((x) => -x);
             for (const o of [order[0], order[2], order[1]]) faceT.push(...mv(B[o]), ...nBot, ...rgb, alpha, ...luv(tri[o]));
           }
-          const ec = sel ? [0.1, 0.3, 0.9] : [0.15, 0.17, 0.2];
+          const ec = sel ? [0.1, 0.3, 0.9] : P.sharedLinkContours ? [0.1, 0.11, 0.13] : [0.15, 0.17, 0.2];
           for (const ring of rings) ring.outline.forEach((_, k) => {
             const k1 = (k + 1) % ring.outline.length;
             const q = [mv(ring.bottom[k]), mv(ring.bottom[k1]), mv(ring.top[k1]), mv(ring.top[k])];
@@ -378,7 +380,7 @@ export function Ambiente3DViewer(props: Props) {
           }
         }
         if (!pickMode) {
-          const ec = sel ? [0.1, 0.3, 0.9] : part.kind === "parede" ? [0.08, 0.08, 0.1] : [0.15, 0.17, 0.2];
+          const ec = sel ? [0.1, 0.3, 0.9] : part.kind === "parede" ? [0.08, 0.08, 0.1] : P.sharedLinkContours ? [0.1, 0.11, 0.13] : [0.15, 0.17, 0.2];
           for (const [a, b] of EDGES) lines.push(...vs[a], 0, 0, 1, ...ec, 1, 0, 0, ...vs[b], 0, 0, 1, ...ec, 1, 0, 0);
         }
       });
@@ -417,6 +419,7 @@ export function Ambiente3DViewer(props: Props) {
 
     function frame(pickMode: boolean) {
       if (disposed) return;
+      const sharedLinkContours = !pickMode && !!propsRef.current.sharedLinkContours;
       const d = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.round(canvas.clientWidth * d), h = Math.round(canvas.clientHeight * d);
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -447,13 +450,17 @@ export function Ambiente3DViewer(props: Props) {
       // No picking não deslocar a geometria: mantém a seleção fiel.
       if (!pickMode) {
         gl!.enable(gl!.POLYGON_OFFSET_FILL);
-        gl!.polygonOffset(1, 2);
+        gl!.polygonOffset(sharedLinkContours ? 2 : 1, sharedLinkContours ? 3 : 2);
       }
       for (const [key, data] of g.solid) draw(data, gl.TRIANGLES, key);
       if (!pickMode) {
         gl!.disable(gl!.POLYGON_OFFSET_FILL);
         gl!.uniform1f(uF, 1);
+        // O link compartilhado aceita profundidades iguais nas junções coplanares;
+        // nunca desliga o depth-test (arestas atrás de peças seguem ocultas).
+        if (sharedLinkContours) { gl!.depthFunc(gl!.LEQUAL); gl!.depthMask(false); }
         draw(g.lines, gl!.LINES);
+        if (sharedLinkContours) { gl!.depthFunc(gl!.LESS); gl!.depthMask(true); }
         gl!.uniform1f(uF, 0);
         gl!.enable(gl!.BLEND); gl!.blendFunc(gl!.SRC_ALPHA, gl!.ONE_MINUS_SRC_ALPHA); gl!.depthMask(false);
         for (const [key, data] of g.trans) draw(data, gl.TRIANGLES, key);
@@ -461,7 +468,9 @@ export function Ambiente3DViewer(props: Props) {
         // No depth override, no camera-facing displacement; polygon offset is fill-only.
         gl!.uniform1f(uF, 1);
         gl!.lineWidth(1);
+        if (sharedLinkContours) gl!.depthFunc(gl!.LEQUAL);
         draw(g.joints, gl!.LINES);
+        if (sharedLinkContours) gl!.depthFunc(gl!.LESS);
         gl!.uniform1f(uF, 0);
         gl!.depthMask(true);
       }
