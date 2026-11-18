@@ -6,7 +6,7 @@ import { triangulatePolygon } from "@/lib/cnc/promob-3d";
 import { safeSceneTexture, MAX_SCENE_TEXTURES, MAX_SCENE_TEXTURE_CHARS, NEUTRAL_CALIBRATION, hexRgb, type SceneMaterialCalibration } from "@/lib/cnc/scene-appearance";
 import { materialKey } from "@/lib/cnc/material-textures";
 import { panelContactLines } from "@/lib/cnc/panel-contact-lines";
-import { sharedLinkVerticalUvAxis } from "./shared-link-grain";
+import { sharedLinkFaceGrainUvAxes, sharedLinkGrainUvSwap } from "./shared-link-grain";
 
 export type ColorMode = "material" | "piece";
 
@@ -22,7 +22,7 @@ interface Props {
   activeModule: string;
   /** Contornos mais nítidos somente na montagem por link compartilhado. */
   sharedLinkContours?: boolean;
-  /** Veio alinhado com o eixo vertical REAL apenas no link compartilhado. */
+  /** Usa os eixos locais de TODAS as peças com veio, somente no link. */
   sharedLinkGrainOrientation?: boolean;
   /** Modo de destaque da etiqueta no link compartilhado. */
   dimOtherModules?: boolean;
@@ -322,9 +322,9 @@ export function Ambiente3DViewer(props: Props) {
           const tileW = tile * (resource?.aspect ?? 1);
           const xs = outline.map((p) => p[0]), ys = outline.map((p) => p[1]);
           const mx = Math.min(...xs), my = Math.min(...ys);
-          const uprightShapeAxis = P.sharedLinkGrainOrientation && F
-            ? sharedLinkVerticalUvAxis(F.a, F.b, resource?.grainDirection) : null;
-          const swap = uprightShapeAxis !== null ? uprightShapeAxis === 0
+          const sharedShapeSwap = P.sharedLinkGrainOrientation && F
+            ? sharedLinkGrainUvSwap(resource?.grainDirection) : null;
+          const swap = sharedShapeSwap !== null ? sharedShapeSwap
             : resource?.grainDirection === "vertical" ? (Math.max(...xs) - mx) > (Math.max(...ys) - my)
             : resource?.grainDirection === "horizontal" ? (Math.max(...xs) - mx) < (Math.max(...ys) - my) : false;
           const nrm = (p0: number[], p1: number[], p2: number[]) => {
@@ -369,17 +369,16 @@ export function Ambiente3DViewer(props: Props) {
           const target = batches.get(batchKey) ?? []; batches.set(batchKey, target);
           const faceRgb = !pickMode && !sel && (P.colorMode === "material" || part.kind === "parede") && !broad ? part.edgeColor.map((x) => x / 255) : rgb;
           const axes = [0, 1, 2].filter((axis) => axis !== faceAxis);
-          // Somente no link: em frentes verticais, V da textura acompanha Z real,
-          // mesmo se a largura da porta for maior que a altura. Não modifica
-          // tampos/bases ou as regras atuais do ambiente 3D do proprietário.
-          const localEdge = (axis: number) => vs[[4, 2, 1][axis]].map((v, k) => v - vs[0][k]);
-          const uprightUvAxis = broad && P.sharedLinkGrainOrientation
-            ? sharedLinkVerticalUvAxis(localEdge(axes[0]), localEdge(axes[1]), resource?.grainDirection)
+          // Exclusivo no link: usa o eixo LONGITUDINAL local do painel Promob,
+          // independente da sua posição no móvel (porta, lateral, tampo ou base).
+          // A imagem do catálogo pode ter o desenho horizontal ou vertical.
+          const sharedAxes = P.sharedLinkGrainOrientation
+            ? sharedLinkFaceGrainUvAxes(faceAxis, thinAxis, resource?.grainDirection)
             : null;
-          if (uprightUvAxis !== null) {
-            if (uprightUvAxis === 0) axes.reverse();
+          if (sharedAxes) {
+            axes.splice(0, axes.length, ...sharedAxes);
           } else {
-            // Comportamento original integral para o visualizador principal.
+            // Mantém intacta a lógica anterior no 3D principal e em peças sem veio.
             if (resource?.grainDirection === "vertical" && part.size[axes[0]] > part.size[axes[1]]) axes.reverse();
             if (resource?.grainDirection === "horizontal" && part.size[axes[0]] < part.size[axes[1]]) axes.reverse();
           }
