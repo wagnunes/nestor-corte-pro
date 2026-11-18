@@ -6,6 +6,7 @@ import { triangulatePolygon } from "@/lib/cnc/promob-3d";
 import { safeSceneTexture, MAX_SCENE_TEXTURES, MAX_SCENE_TEXTURE_CHARS, NEUTRAL_CALIBRATION, hexRgb, type SceneMaterialCalibration } from "@/lib/cnc/scene-appearance";
 import { materialKey } from "@/lib/cnc/material-textures";
 import { panelContactLines } from "@/lib/cnc/panel-contact-lines";
+import { sharedLinkVerticalUvAxis } from "./shared-link-grain";
 
 export type ColorMode = "material" | "piece";
 
@@ -21,6 +22,8 @@ interface Props {
   activeModule: string;
   /** Contornos mais nítidos somente na montagem por link compartilhado. */
   sharedLinkContours?: boolean;
+  /** Veio alinhado com o eixo vertical REAL apenas no link compartilhado. */
+  sharedLinkGrainOrientation?: boolean;
   /** Modo de destaque da etiqueta no link compartilhado. */
   dimOtherModules?: boolean;
   pulseSelected?: boolean;
@@ -302,6 +305,7 @@ export function Ambiente3DViewer(props: Props) {
           const off = vs[0].map((x, k) => x - part.vertices[0][k]);
           const mv = (p: number[]) => p.map((x, k) => x + off[k]);
           const { outline, bottom, top } = part.shape;
+          const F = part.shape.frame;
           const texKey = !pickMode && !sel && P.colorMode === "material" ? part.textureKey ?? "" : "";
           const resource = P.textures?.[texKey];
           const activeKey = gpuTextures.has(texKey) ? texKey : "";
@@ -318,7 +322,10 @@ export function Ambiente3DViewer(props: Props) {
           const tileW = tile * (resource?.aspect ?? 1);
           const xs = outline.map((p) => p[0]), ys = outline.map((p) => p[1]);
           const mx = Math.min(...xs), my = Math.min(...ys);
-          const swap = resource?.grainDirection === "vertical" ? (Math.max(...xs) - mx) > (Math.max(...ys) - my)
+          const uprightShapeAxis = P.sharedLinkGrainOrientation && F
+            ? sharedLinkVerticalUvAxis(F.a, F.b, resource?.grainDirection) : null;
+          const swap = uprightShapeAxis !== null ? uprightShapeAxis === 0
+            : resource?.grainDirection === "vertical" ? (Math.max(...xs) - mx) > (Math.max(...ys) - my)
             : resource?.grainDirection === "horizontal" ? (Math.max(...xs) - mx) < (Math.max(...ys) - my) : false;
           const nrm = (p0: number[], p1: number[], p2: number[]) => {
             const e1 = p1.map((x, k) => x - p0[k]), e2 = p2.map((x, k) => x - p0[k]);
@@ -327,7 +334,6 @@ export function Ambiente3DViewer(props: Props) {
           };
           const up = top[0].map((x, k) => x - bottom[0][k]);
           const rings = [part.shape, ...(part.shape.holes ?? [])];
-          const F = part.shape.frame;
           const toW = (x: number, y: number, z: number) => F ? F.o.map((o, i) => o + F.a[i] * x + F.b[i] * y + F.n[i] * z) : [x, y, z];
           const luv = (p: number[]) => { const lx = p[0] - mx, ly = p[1] - my; return swap ? [ly / tileW, lx / tile] : [lx / tileW, ly / tile]; };
           if (F) for (const tri of triangulateWithHoles(outline, (part.shape.holes ?? []).map((h) => h.outline))) {
@@ -363,9 +369,20 @@ export function Ambiente3DViewer(props: Props) {
           const target = batches.get(batchKey) ?? []; batches.set(batchKey, target);
           const faceRgb = !pickMode && !sel && (P.colorMode === "material" || part.kind === "parede") && !broad ? part.edgeColor.map((x) => x / 255) : rgb;
           const axes = [0, 1, 2].filter((axis) => axis !== faceAxis);
-          // Local coordinates follow the panel rotation, not world axes.
-          if (resource?.grainDirection === "vertical" && part.size[axes[0]] > part.size[axes[1]]) axes.reverse();
-          if (resource?.grainDirection === "horizontal" && part.size[axes[0]] < part.size[axes[1]]) axes.reverse();
+          // Somente no link: em frentes verticais, V da textura acompanha Z real,
+          // mesmo se a largura da porta for maior que a altura. Não modifica
+          // tampos/bases ou as regras atuais do ambiente 3D do proprietário.
+          const localEdge = (axis: number) => vs[[4, 2, 1][axis]].map((v, k) => v - vs[0][k]);
+          const uprightUvAxis = broad && P.sharedLinkGrainOrientation
+            ? sharedLinkVerticalUvAxis(localEdge(axes[0]), localEdge(axes[1]), resource?.grainDirection)
+            : null;
+          if (uprightUvAxis !== null) {
+            if (uprightUvAxis === 0) axes.reverse();
+          } else {
+            // Comportamento original integral para o visualizador principal.
+            if (resource?.grainDirection === "vertical" && part.size[axes[0]] > part.size[axes[1]]) axes.reverse();
+            if (resource?.grainDirection === "horizontal" && part.size[axes[0]] < part.size[axes[1]]) axes.reverse();
+          }
           const aspect = resource?.aspect ?? 1;
           const tileHeight = Math.max(...part.size) / Math.max(1, aspect);
           const tileWidth = tileHeight * aspect;
