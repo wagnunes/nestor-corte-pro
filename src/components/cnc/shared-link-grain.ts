@@ -1,23 +1,36 @@
 /**
- * Resolução visual do veio APENAS para montagem 3D por link compartilhado.
- * O mundo Promob usa Z como altura. A orientação vertical de uma textura
- * deve acompanhar a altura do móvel, nunca o maior lado do painel.
- * Retorna o índice do vetor que deve alimentar V (0 ou 1), ou null se a
- * face não for vertical/confiável; nesse caso o viewer preserva o UV atual.
+ * Mapeamento VISUAL de veio restrito ao 3D de montagem por link compartilhado.
+ *
+ * O primeiro eixo de superfície local do painel Promob é a direção longitudinal
+ * da peça. A rotação espacial já está embutida nos 8 vértices / frame do painel.
+ * Por isso o veio deve seguir essa direção local, inclusive quando o painel é
+ * instalado na horizontal ou quando sua largura supera sua altura.
+ *
+ * "vertical"/"horizontal" indica a orientação DO DESENHO da textura no arquivo,
+ * não a orientação espacial do móvel.
  */
-export function sharedLinkVerticalUvAxis(
-  first: readonly number[],
-  second: readonly number[],
+export function sharedLinkGrainUvSwap(grainDirection: string | undefined): boolean | null {
+  if (grainDirection === "vertical") return true; // longitudinal no V da imagem
+  if (grainDirection === "horizontal") return false; // longitudinal no U da imagem
+  return null; // sem veio: não forçar orientação
+}
+
+/**
+ * Resolve os eixos locais que abastecem U e V nas faces amplas. Não altera a
+ * geometria, os pontos do painel nem o mapeamento de fitas/arestas estreitas.
+ * O eixo 0 é a dimensão longitudinal nas peças Promob convencionais; se for
+ * a espessura, o eixo 1 passa a ser a primeira direção da superfície.
+ */
+export function sharedLinkFaceGrainUvAxes(
+  faceAxis: number,
+  thinAxis: number,
   grainDirection: string | undefined,
-): 0 | 1 | null {
-  if (grainDirection !== "vertical") return null;
-  const verticalAlignment = (v: readonly number[]): number => {
-    if (v.length !== 3 || !v.every(Number.isFinite)) return 0;
-    const length = Math.hypot(v[0], v[1], v[2]);
-    return length > 1e-6 ? Math.abs(v[2]) / length : 0;
-  };
-  const a = verticalAlignment(first), b = verticalAlignment(second);
-  // Nunca inventar um eixo vertical em tampos, bases ou painéis inclinados.
-  if (Math.max(a, b) < 0.75 || Math.abs(a - b) < 0.2) return null;
-  return a > b ? 0 : 1;
+): [number, number] | null {
+  const swap = sharedLinkGrainUvSwap(grainDirection);
+  if (swap === null || faceAxis !== thinAxis || ![0, 1, 2].includes(faceAxis)) return null;
+  const faceAxes = [0, 1, 2].filter((axis) => axis !== faceAxis);
+  const lengthAxis = faceAxes.includes(0) ? 0 : faceAxes[0];
+  const acrossAxis = faceAxes.find((axis) => axis !== lengthAxis);
+  if (lengthAxis === undefined || acrossAxis === undefined) return null;
+  return swap ? [acrossAxis, lengthAxis] : [lengthAxis, acrossAxis];
 }
