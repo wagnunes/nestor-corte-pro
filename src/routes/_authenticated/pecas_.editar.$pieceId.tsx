@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useCnc } from "@/lib/cnc/store";
+import { duplicatePiece } from "@/lib/cnc/duplicate-piece";
 import { generatePieceDxf } from "@/lib/cnc/dxf";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { fmt } from "@/lib/cnc/geometry";
@@ -35,7 +37,8 @@ export const Route = createFileRoute("/_authenticated/pecas_/editar/$pieceId")({
 function PieceEditorPage() {
   const { pieceId } = Route.useParams();
   const {operationId:requestedOperationId}=Route.useSearch();
-  const { pieces, updatePiece, updateOperation, addOperationToMatchingPieces, addOperationsToMatchingPieces, removeOperation, removePiece, canUndo, undo } = useCnc();
+  const { pieces, addPiece, updatePiece, updateOperation, addOperationToMatchingPieces, addOperationsToMatchingPieces, removeOperation, removePiece, canUndo, undo } = useCnc();
+  const navigate = Route.useNavigate();
   const piece = pieces.find((p) => p.id === pieceId) ?? null;
 
   const [waiting, setWaiting] = useState(true);
@@ -43,6 +46,19 @@ function PieceEditorPage() {
   const [selectedOperationId, setSelectedOperationId] = useState<string | null>(null);
   const highlightedOperationId = piece?.operations.some((op) => op.id === selectedOperationId)
     ? selectedOperationId : null;
+
+  const duplicateCurrentPiece = () => {
+    if (!piece) return;
+    try {
+      const copied = duplicatePiece(piece, pieces);
+      addPiece(copied);
+      setSelectedOperationId(null);
+      toast.success(`Peça ${copied.code} duplicada com ${copied.operations.length} operação(ões). Reprocesse o nesting antes de fabricar.`);
+      void navigate({ to: "/pecas/editar/$pieceId", params: { pieceId: copied.id }, search: { operationId: undefined } });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível duplicar a peça.");
+    }
+  };
 
   useEffect(() => setSelectedOperationId(requestedOperationId??null),
     [pieceId,requestedOperationId]);
@@ -91,6 +107,14 @@ function PieceEditorPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={duplicateCurrentPiece}
+            title="Criar uma nova peça com as mesmas medidas, fitas, contorno, furações e usinagens"
+            className="inline-flex items-center gap-1.5 rounded border border-accent bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent/20"
+          >
+            <Copy className="h-3.5 w-3.5" />Duplicar peça
+          </button>
           <button type="button" disabled={!canUndo} onClick={undo}
             className="rounded border border-border bg-card px-3 py-1.5 text-xs hover:bg-secondary disabled:opacity-40">
             Desfazer última edição
