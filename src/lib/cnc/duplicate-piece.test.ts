@@ -62,13 +62,13 @@ describe("duplicar peça no editor", () => {
   it("duplica operações com ID e pieceId novos mantendo coordenadas e parâmetros CNC", () => {
     const copy = duplicatePiece(original, [original], idFactory());
     expect(copy.operations).toHaveLength(1);
-    expect(copy.operations[0].id).not.toBe(original.operations[0].id);
-    expect(copy.operations[0].pieceId).toBe(copy.id);
+    expect(copy.operations[0]!.id).not.toBe(original.operations[0]!.id);
+    expect(copy.operations[0]!.pieceId).toBe(copy.id);
     expect(copy.operations[0]).toMatchObject({
       x: 42, y: 18, diameter: 5, depth: 12, face: "TOP", type: "HOLE", tool: "T5",
       metadata: { reference: "G81", measured: 12 },
     });
-    expect(copy.f4gManualResolutionHistory?.[0]?.operationId).toBe(copy.operations[0].id);
+    expect(copy.f4gManualResolutionHistory?.[0]?.operationId).toBe(copy.operations[0]!.id);
   });
 
   it("edições na cópia não modificam a peça original, suas fitas ou usinagens", () => {
@@ -76,14 +76,14 @@ describe("duplicar peça no editor", () => {
     copy.edgeBanding.top = false;
     copy.edgeTapes!.left = "Nova fita";
     copy.module!.description = "Outro módulo";
-    copy.contour![0].x = 25;
-    copy.operations[0].metadata.reference = "alterado";
-    copy.f4gManualResolutionHistory![0].sourceLine = 50;
+    copy.contour![0]!.x = 25;
+    copy.operations[0]!.metadata["reference"] = "alterado";
+    copy.f4gManualResolutionHistory![0]!.sourceLine = 50;
     expect(original.edgeBanding.top).toBe(true);
     expect(original.edgeTapes?.left).toBe("Carvalho");
     expect(original.module?.description).toBe("Armário");
-    expect(original.contour?.[0].x).toBe(0);
-    expect(original.operations[0].metadata.reference).toBe("G81");
+    expect(original.contour?.[0]?.x).toBe(0);
+    expect(original.operations[0]!.metadata["reference"]).toBe("G81");
     expect(original.f4gManualResolutionHistory?.[0]?.sourceLine).toBe(10);
   });
 
@@ -94,6 +94,6 @@ describe("duplicar peça no editor", () => {
     expect(first.code).toBe("ARM-01-COPIA");
     expect(second.code).toBe("ARM-01-COPIA-2");
     expect(first.id).not.toBe(second.id);
-    expect(first.operations[0].id).not.toBe(second.operations[0].id);
+    expect(first.operations[0]!.id).not.toBe(second.operations[0]!.id);
   });
 });

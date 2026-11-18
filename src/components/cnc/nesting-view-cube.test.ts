@@ -52,10 +52,22 @@ describe("ViewCube 3D do nesting", () => {
     expect(orbitViewCubeOffset(offset, 0, 0)).toEqual(offset);
   });
 
+  it("inverte o arraste vertical: puxar para baixo mostra o topo, empurrar para cima mostra a base", () => {
+    const original = new THREE.Vector3(0, -1000, 1000);
+    // dy negativo = ponteiro para cima; dy positivo = ponteiro para baixo.
+    const bottom = orbitViewCubeOffset(original, 0, -50_000);
+    const top = orbitViewCubeOffset(original, 0, 50_000);
+    expect(top.z).toBeGreaterThan(0);
+    expect(bottom.z).toBeLessThan(0);
+    // Sentido invertido: o ângulo polar cresce com o arraste para cima.
+    expect(Math.acos(bottom.z / bottom.length())).toBeGreaterThan(Math.acos(original.z / original.length()));
+    expect(Math.acos(top.z / top.length())).toBeLessThan(Math.acos(original.z / original.length()));
+  });
+
   it("limita a inclinação vertical nos polos e preserva raio no arraste grande", () => {
     const original = new THREE.Vector3(0, -10, 1000);
-    const top = orbitViewCubeOffset(original, 0, -50_000);
-    const bottom = orbitViewCubeOffset(original, 0, 50_000);
+    const bottom = orbitViewCubeOffset(original, 0, -50_000);
+    const top = orbitViewCubeOffset(original, 0, 50_000);
     expect(top.length()).toBeCloseTo(original.length(), 8);
     expect(bottom.length()).toBeCloseTo(original.length(), 8);
     expect(top.z).toBeGreaterThan(0);

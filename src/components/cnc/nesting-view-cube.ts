@@ -119,8 +119,9 @@ export function orbitViewCubeOffset(offset: THREE.Vector3, deltaX: number, delta
   if (radius <= 1e-9 || (!deltaX && !deltaY)) return offset.clone();
   const sensitivity = 0.018;
   const azimuth = Math.atan2(offset.y, offset.x) - deltaX * sensitivity;
+  // Invertido a pedido do operador: arrastar para cima aproxima a vista superior.
   const polar = THREE.MathUtils.clamp(
-    Math.acos(THREE.MathUtils.clamp(offset.z / radius, -1, 1)) + deltaY * sensitivity,
+    Math.acos(THREE.MathUtils.clamp(offset.z / radius, -1, 1)) - deltaY * sensitivity,
     0.01, Math.PI - 0.01,
   );
   const horizontal = radius * Math.sin(polar);
