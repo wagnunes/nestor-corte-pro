@@ -10,7 +10,6 @@ import { useCnc } from "@/lib/cnc/store";
 import { planHtml, sheetPlanSvg } from "@/lib/cnc/plan-sheet";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { round } from "@/lib/cnc/geometry";
-import { pieceOriginCoordinate, SHEET_ORIGIN_LABELS } from "@/lib/cnc/coordinates";
 import { sheetFileBase, sheetName } from "@/lib/cnc/sheet-naming";
 
 export const Route = createFileRoute("/_authenticated/plano-corte")({
@@ -98,10 +97,6 @@ function PlanoCortePage() {
                   <span className="num mt-0.5 block text-xs text-primary">Aproveitamento {round(s.utilization, 2)}%</span></span>
               </Button>
             ))}</div>
-          </section>
-          <section className="border-b border-border pb-3"><h2 className="tech-label mb-2">Coordenadas · zero {SHEET_ORIGIN_LABELS[project.settings.cnc?.sheetOrigin ?? "bl"].toLowerCase()}</h2>
-            <ul className="num space-y-0.5 text-xs">{sheet.items.map((it) => { const c = pieceOriginCoordinate(it, sheet, project.settings.cnc?.sheetOrigin ?? "bl"); return (
-              <li key={it.instanceId} className="flex justify-between gap-2"><span className="truncate">{it.code}</span><span className="shrink-0 text-muted-foreground">X {round(c.x, 1)} · Y {round(c.y, 1)}</span></li>); })}</ul>
           </section>
           <section><h2 className="tech-label mb-2">Resumo do plano</h2><p className="num text-sm">{total} chapas · {nesting.totalPieces} peças posicionadas</p></section>
         </aside>

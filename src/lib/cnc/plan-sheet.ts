@@ -4,7 +4,7 @@
  * Saída em SVG (unidades em mm no viewBox) — usada no visualizador e no PDF.
  */
 import { decodePoints, round } from "./geometry";
-import { coordinateAxesSvg, pieceOriginCoordinate, SHEET_ORIGIN_LABELS, type SheetOrigin, sheetPointToSvg, sheetRectToSvg } from "./coordinates";
+import { coordinateAxesSvg, sheetPointToSvg, sheetRectToSvg } from "./coordinates";
 import { toSheet } from "./dxf";
 import { cutoutContours, outerContour } from "./nesting-shapes";
 import { buildTapeRegistry, pieceTapes, type TapeRegistry } from "./tapes";
@@ -277,9 +277,6 @@ export function sheetPlanSvg(
   const ox = PAD_X;
   const oy = HEADER_H;
 
-  const origin: SheetOrigin = project.settings.cnc?.sheetOrigin ?? "bl";
-  const originRight = origin === "br" || origin === "tr";
-  const originTop = origin === "tl" || origin === "tr";
   const tapeReg = buildTapeRegistry(pieces);
   // A sequência é definida pelo ID da peça, igual às etiquetas, para
   // não confundir peças diferentes que compartilham um código original.
@@ -334,12 +331,6 @@ export function sheetPlanSvg(
              1,
            )}</text>`;
 
-      const pc = pieceOriginCoordinate(it, sheet, origin);
-      const coordText = `X${round(pc.x, 1)} Y${round(pc.y, 1)}`.replace(/\./g, ",");
-      const cX = originRight ? x + it.width - 10 : x + 10;
-      const cY = originTop ? y + 64 : y + it.height - 12;
-      const coordLabel = `<text x="${cX}" y="${cY}" text-anchor="${originRight ? "end" : "start"}" font-size="22" font-weight="700" fill="${PALETTE.ink}" data-coord="origin">${esc(coordText)}</text>`;
-
       const ops =
         showOps && piece
           ? operationsSvg(piece, it, ox, oy, sheet.height, piece.thickness ?? project.settings.sheet.thickness)
@@ -352,8 +343,7 @@ export function sheetPlanSvg(
  <path d="${shape}" fill="${fill}" fill-rule="evenodd" stroke="${PALETTE.ink}" stroke-width="3.5"/>
 <g clip-path="url(#${clipId})">
  <text x="${x + 10}" y="${y + 34}" font-size="26" fill="${PALETTE.ink}">${esc(tag)}</text>
-${label}
- ${coordLabel}</g>
+${label}</g>
 ${ops}
 ${banding}</g>`;
 
@@ -392,9 +382,8 @@ ${banding}</g>`;
       : "";
 
   const axes = coordinateAxesSvg({
-    originX: originRight ? ox + sheet.width - 38 : ox + 38,
-    originY: originTop ? oy + 38 : oy + sheet.height - 38,
-    origin,
+    originX: ox + 38,
+    originY: oy + sheet.height - 38,
     size: 72,
     xColor: PALETTE.banding,
     yColor: PALETTE.slot,
@@ -413,8 +402,6 @@ ${tapeLegend}
   }" fill="none" stroke="${PALETTE.muted}" stroke-width="2" stroke-dasharray="16 10"/>
 ${body}
 ${axes}
-<circle cx="${originRight ? ox + sheet.width : ox}" cy="${originTop ? oy : oy + sheet.height}" r="16" fill="${PALETTE.ink}"/>
-<text x="${hRight}" y="${oy - 14}" text-anchor="end" font-size="30" font-weight="bold" fill="${PALETTE.ink}">Ponto zero: ${esc(SHEET_ORIGIN_LABELS[origin])}</text>
 <text x="${ox + sheet.width / 2}" y="${oy + sheet.height + 90}" text-anchor="middle" font-size="40" fill="${PALETTE.ink}">${
     sheet.width
   } (REFILO ESQUERDO: ${m} | REFILO DIREITO: ${m})</text>
