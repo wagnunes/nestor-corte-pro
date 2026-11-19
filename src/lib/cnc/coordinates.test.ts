@@ -51,3 +51,12 @@ describe("convenção cartesiana da chapa", () => {
     expect(tap.text).toContain(`X${expected.x.toFixed(3)}Y${expected.y.toFixed(3)}`);
   });
 });
+import { pieceOriginCoordinate as poc } from "./coordinates";
+describe("coordenada da peça pelo ponto zero", () => {
+  const sheet = { width: 2740, height: 1840 };
+  const it500 = { x: 100, y: 200, width: 500, height: 300 };
+  it("inferior esquerdo", () => expect(poc(it500, sheet, "bl")).toEqual({ x: 100, y: 200 }));
+  it("superior direito", () => expect(poc(it500, sheet, "tr")).toEqual({ x: 2140, y: 1340 }));
+  it("inferior direito", () => expect(poc(it500, sheet, "br")).toEqual({ x: 2140, y: 200 }));
+  it("superior esquerdo", () => expect(poc(it500, sheet, "tl")).toEqual({ x: 100, y: 1340 }));
+});

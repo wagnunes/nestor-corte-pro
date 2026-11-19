@@ -117,21 +117,40 @@ interface AxisSvgOptions {
 }
 
 /** Indicador vetorial X/Y/Z para documentos SVG exportados. */
-export function coordinateAxesSvg(options: AxisSvgOptions): string {
+export function coordinateAxesSvg(options: AxisSvgOptions & { origin?: SheetOrigin }): string {
   const { originX: x, originY: y, size: s, xColor, yColor, zColor, textColor } = options;
+  const origin = options.origin ?? "bl";
+  // dx: sentido de X+ na tela; dy: sentido de Y+ na tela (-1 = para cima no SVG).
+  const dx = origin === "br" || origin === "tr" ? -1 : 1;
+  const dy = origin === "tl" || origin === "tr" ? 1 : -1;
   const sw = Math.max(2, s * 0.045);
   const font = Math.max(12, s * 0.18);
-  return `<g aria-label="Origem X0 Y0; X positivo à direita; Y positivo para cima; Z positivo acima da mesa" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  const xe = x + dx * s;
+  const ye = y + dy * s;
+  const xAnchor = dx > 0 ? "start" : "end";
+  return `<g aria-label="Origem X0 Y0 no canto ${SHEET_ORIGIN_LABELS[origin].toLowerCase()}; setas X+ e Y+ apontam para dentro da chapa; Z positivo acima da mesa" fill="none" stroke-linecap="round" stroke-linejoin="round">
   <circle cx="${x}" cy="${y}" r="${sw * 1.2}" fill="${textColor}" stroke="none"/>
-  <path d="M ${x} ${y} H ${x + s}" stroke="${xColor}" stroke-width="${sw}"/>
-  <path d="M ${x + s} ${y} l ${-s * 0.13} ${-s * 0.08} m ${s * 0.13} ${s * 0.08} l ${-s * 0.13} ${s * 0.08}" stroke="${xColor}" stroke-width="${sw}"/>
-  <path d="M ${x} ${y} V ${y - s}" stroke="${yColor}" stroke-width="${sw}"/>
-  <path d="M ${x} ${y - s} l ${-s * 0.08} ${s * 0.13} m ${s * 0.08} ${-s * 0.13} l ${s * 0.08} ${s * 0.13}" stroke="${yColor}" stroke-width="${sw}"/>
-  <path d="M ${x - s * 0.42} ${y + s * 0.42} L ${x + s * 0.42} ${y - s * 0.42}" stroke="${zColor}" stroke-width="${sw}"/>
-  <text x="${x + s + font * 0.2}" y="${y + font * 0.35}" fill="${xColor}" stroke="none" font-size="${font}" font-weight="700">X+</text>
-  <text x="${x + font * 0.18}" y="${y - s + font * 0.35}" fill="${yColor}" stroke="none" font-size="${font}" font-weight="700">Y+</text>
-  <text x="${x - s * 0.7}" y="${y + s * 0.65}" fill="${zColor}" stroke="none" font-size="${font}" font-weight="700">Z+</text>
-  <text x="${x + s * 0.44}" y="${y - s * 0.48}" fill="${zColor}" stroke="none" font-size="${font}" font-weight="700">Z−</text>
-  <text x="${x + font * 0.18}" y="${y + font * 1.15}" fill="${textColor}" stroke="none" font-size="${font * 0.78}">0,0</text>
+  <path d="M ${x} ${y} H ${xe}" stroke="${xColor}" stroke-width="${sw}"/>
+  <path d="M ${xe} ${y} l ${-dx * s * 0.13} ${-s * 0.08} m ${dx * s * 0.13} ${s * 0.08} l ${-dx * s * 0.13} ${s * 0.08}" stroke="${xColor}" stroke-width="${sw}"/>
+  <path d="M ${x} ${y} V ${ye}" stroke="${yColor}" stroke-width="${sw}"/>
+  <path d="M ${x} ${ye} l ${-s * 0.08} ${-dy * s * 0.13} m ${s * 0.08} ${dy * s * 0.13} l ${s * 0.08} ${-dy * s * 0.13}" stroke="${yColor}" stroke-width="${sw}"/>
+  <text x="${xe + dx * font * 0.2}" y="${y + font * 0.35}" text-anchor="${xAnchor}" fill="${xColor}" stroke="none" font-size="${font}" font-weight="700">X+</text>
+  <text x="${x + dx * font * 0.18}" y="${ye + (dy < 0 ? font * 0.35 : font * 0.9)}" text-anchor="${xAnchor}" fill="${yColor}" stroke="none" font-size="${font}" font-weight="700">Y+</text>
+  <text x="${x + dx * s * 0.44}" y="${y + dy * s * 0.48}" text-anchor="${xAnchor}" fill="${zColor}" stroke="none" font-size="${font * 0.78}" font-weight="700">Z+ acima</text>
+  <text x="${x + dx * font * 0.18}" y="${y - dy * font * 0.9}" text-anchor="${xAnchor}" fill="${textColor}" stroke="none" font-size="${font * 0.78}">0,0</text>
  </g>`;
+}
+
+/**
+ * Coordenada exata (mm) de uma peça a partir do ponto zero escolhido: canto do
+ * retângulo da peça mais próximo do zero, medido a partir desse canto da chapa.
+ */
+export function pieceOriginCoordinate(
+  item: { x: number; y: number; width: number; height: number },
+  sheet: { width: number; height: number },
+  origin: SheetOrigin = "bl",
+): SheetPoint {
+  const right = origin === "br" || origin === "tr";
+  const top = origin === "tl" || origin === "tr";
+  return transformForOrigin(right ? item.x + item.width : item.x, top ? item.y + item.height : item.y, sheet.width, sheet.height, origin);
 }
