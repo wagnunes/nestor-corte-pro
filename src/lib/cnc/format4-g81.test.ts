@@ -18,18 +18,20 @@ describe("Gabster/F4Integrate: G81 preservado sem inferência não homologada",(
     ["G90G81D4;1X7.25Y25Z+5F2000U0S6000","+5",5],
     ["G90G81D4;1X7.25Y25Z5F2000U0S6000","5",5],
     ["G90G81D4;1X7,25Y25Z-3+5,5F2000U0S6000","-3+5.5",2.5],
-  ])("preserva %s sem atribuir profundidade física", (command,rawZ,zNumber)=>{
+  ])("preserva %s como evidência e aplica marcação autorizada de 2 mm", (command,rawZ,zNumber)=>{
     const g81=parseF4gG81Line(command);
     expect(g81).toMatchObject({modifier:1,zExpression:rawZ,algebraicZ:zNumber,simpleBlindZ:false});
     const {piece,warnings}=parseF4g(head+command,"gabster.f4g");
     expect(piece.operations).toHaveLength(1);
     expect(piece.operations[0]).toMatchObject({
-      type:"HOLE",depth:null,face:"unknown",
-      metadata:{format4G81Modifier:1,format4ZExpression:rawZ,format4ZAlgebraic:zNumber,format4G81Unverified:true},
+      type:"BLIND_HOLE",depth:2,face:"TOP",
+      metadata:{format4G81Modifier:1,format4ZExpression:rawZ,format4ZAlgebraic:zNumber,format4G81Unverified:false},
     });
     expect(piece.operations[0]!.metadata["format4RawG81"]).toBe(command);
-    expect(warnings.some(w=>w.includes("G81")&&w.includes("homologada"))).toBe(true);
-    expect(explainF4gOperation(piece.operations[0]!,416,425,15)).toContain("não");
+    expect(warnings).toHaveLength(1);
+    const operation = piece.operations[0];
+    if (!operation) throw new Error("Marcação não importada");
+    expect(explainF4gOperation(operation,416,425,15)).toBeNull();
   });
 
   it("reconhece a ordem original alternativa do subroutine_demo.f4g, sem modificar D5",()=>{
@@ -67,25 +69,25 @@ describe("Gabster/F4Integrate: G81 preservado sem inferência não homologada",(
     expect(imported.piece.operations[0]).toMatchObject({type:"HOLE",depth:null,
       face:"unknown",metadata:{format4G81Unverified:true}});
   });
-  it("mantém diâmetro Ø3 sem conversão e não homologa variantes passantes",()=>{
+  it("mantém diâmetro Ø3 sem conversão ao aplicar marcação",()=>{
     const alt="G90G81X100Y20Z-15+5D3;1U0";
     expect(parseF4gG81Line(alt)).toMatchObject({diameterMm:3,modifier:1,
       simpleBlindZ:false,zExpression:"-15+5"});
     const imported=parseF4g(head+alt,"exemplo.f4g");
     expect(imported.piece.operations[0]).toMatchObject({diameter:3,
-      type:"HOLE",depth:null,face:"unknown"});
+      type:"BLIND_HOLE",depth:2,face:"TOP"});
   });
   it("não trata Z composto em ;0 como profundidade de usinagem",()=>{
     const {piece}=parseF4g(head+"G90G81D4;0X15Y15Z-10+5F2000U0S6000","x.f4g");
-    expect(piece.operations[0]).toMatchObject({type:"HOLE",depth:null,metadata:{format4ZExpression:"-10+5"}});
+    expect(piece.operations[0]).toMatchObject({type:"BLIND_HOLE",depth:2,metadata:{format4ZExpression:"-10+5"}});
   });
 
   it("preserva G81 incompleto como CUSTOM bloqueável e não descarta operação ativa",()=>{
     const {piece,warnings}=parseF4g(head+"G90G81D4;1X15Y15Z(t-1)F2000U0S6000","x.f4g");
-    expect(piece.operations[0]).toMatchObject({type:"HOLE",depth:null,metadata:{format4ZExpression:"(t-1)"}});
+    expect(piece.operations[0]).toMatchObject({type:"BLIND_HOLE",depth:2,metadata:{format4ZExpression:"(t-1)"}});
     expect(warnings).toHaveLength(1);
     const broken=parseF4g(head+"G90G81D4;1X15Y15F2000U0S6000","x.f4g");
-    expect(broken.piece.operations[0]).toMatchObject({type:"CUSTOM",metadata:{format4UnsupportedCommand:"G81"}});
+    expect(broken.piece.operations[0]).toMatchObject({type:"BLIND_HOLE",depth:2,metadata:{format4ZExpression:null}});
     expect(broken.warnings).toHaveLength(1);
   });
 });

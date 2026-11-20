@@ -99,7 +99,10 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     if (g.every((c) => IGNORED_CODES.has(c))) return;
     if (g.includes("210") && paths.channels.size) return; // aplicada ao contorno nomeado
     if (g.includes("81")) {
-      const parsed = parseF4gG81Line(line);
+      // Missing Z may use the user-authorized marking default, but the
+      // documentary parser and every other importer keep their own rules.
+      const missingZ = !/Z/i.test(line);
+      const parsed = parseF4gG81Line(missingZ ? `${line}Z0` : line);
       if (!parsed) {
         // Nunca descartar silenciosamente um G81 ativo desconhecido.
         operations.push({
@@ -111,11 +114,17 @@ export function parseF4g(text: string, fileName: string): F4gResult {
         warnings.push(`${fileName} linha ${i+1}: G81 não interpretado; preservado para revisão, sem furação inventada.`);
         return;
       }
-      const depth = parsed.simpleBlindZ && parsed.algebraicZ!==null ? -parsed.algebraicZ : null;
+      const originalDepth = parsed.simpleBlindZ && parsed.algebraicZ!==null ? -parsed.algebraicZ : null;
       const knownThickness = thickness!==null && thickness>0;
-      const through = depth!==null && knownThickness && depth >= thickness;
-      const verifiedSyntax = depth!==null && knownThickness && !through;
-      if (!verifiedSyntax) {
+      const through = originalDepth!==null && knownThickness && originalDepth >= thickness;
+      const marking = originalDepth===null && !parsed.relativeCoordinates &&
+        parsed.xMm!==null && parsed.yMm!==null && thickness!==null && thickness>2;
+      const depth = marking ? 2 : originalDepth;
+      const verifiedSyntax = marking || (depth!==null && knownThickness && !through);
+      if (marking) {
+        warnings.push(`${fileName} linha ${i+1}: G81 Ø${parsed.diameterMm} convertido em marcação cega de 2 mm na face TOP, conforme regra autorizada pelo usuário; ` +
+          "profundidade original não definida. O comando original foi preservado apenas para auditoria.");
+      } else if (!verifiedSyntax) {
         warnings.push(`${fileName} linha ${i+1}: G81 ;${parsed.modifier} Z${parsed.zExpression} preservado; sem profundidade de furação homologada. ` +
           `Furo Ø${parsed.diameterMm} mm, X=${parsed.xMm ?? "NÃO INFORMADO"}, Y=${parsed.yMm ?? "NÃO INFORMADO"}. ` +
           "Confirme a profundidade física e a face no F4Integrate antes de gerar CNC: o modificador e a expressão Z não comprovam esses dados. " +
@@ -134,6 +143,8 @@ export function parseF4g(text: string, fileName: string): F4gResult {
           format4G81Modifier:parsed.modifier,format4ZExpression:parsed.zExpression,
           format4ZAlgebraic:parsed.algebraicZ,
           format4G81Unverified:!verifiedSyntax,
+          ...(marking ? { format4MarkingDepthDefault: 2, format4MarkingAuthorized: true } : {}),
+          ...(missingZ ? { format4ZExpression: null, format4ZAlgebraic: null } : {}),
         },
       });
       return;
