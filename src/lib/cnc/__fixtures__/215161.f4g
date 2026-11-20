@@ -1,0 +1,61 @@
+[version]
+versioninfo='1.7.5.185'
+[/version]
+[header]
+l=2557
+h=390
+t=15
+isinch=0
+area='AD1'
+offsetx=0
+offsety=0
+offsetz=0
+rawxm=0
+rawym=0
+rawzm=0
+rawxp=0
+rawyp=0
+rawzp=0
+outfit='Default'
+microlinearfilter=0
+comment=''
+sequenceorder='ProgramSequences'
+[/header]
+
+G107P"TemplateDivinize"X(2557/2)Y(390/2)V1W0S0Q0:
+{Material}=|' '|;
+{ProgramName}=|' '|;
+{Mirror}=|' '|;
+{Quantity}=|' '|;
+{OptQuantity}=|' '|;
+{Angle}=|' '|;
+{Length}=|' '|;
+{Width}=|' '|;
+{projeto}=|' '|;
+{cliente}=|' '|;
+{id}=|' '|;
+{peca}=|' '|;
+{dimensao}=|' '|;
+{chapa}=|' '|;
+{obs}=|' '|;
+{mod}=|' '|;
+{programaa}=|' '|;
+{programab}=|' '|
+
+M21G241T1004Z(-t-0,2);(-t-0,2)D0I10J0K1V1S0B1
+G90G231T1004X-3Y372Z-8U1K2563P7R3O0W1S0;20
+G90G81D4;1X309.39Y55.01Z+5F2000U0S6000
+G90G81D4;1X309.39Y316.01Z+5F2000U0S6000
+G90G81D4;1X628.9Y55.01Z+5F2000U0S6000
+G90G81D4;1X628.9Y316.01Z+5F2000U0S6000
+G90G81D4;1X948.33Y55.01Z+5F2000U0S6000
+G90G81D4;1X948.33Y316.01Z+5F2000U0S6000
+G90G81D4;1X1267.84Y55.01Z+5F2000U0S6000
+G90G81D4;1X1267.84Y316.01Z+5F2000U0S6000
+G90G81D4;1X1906.77Y55.01Z+5F2000U0S6000
+G90G81D4;1X1906.77Y316.01Z+5F2000U0S6000
+G90G81D4;1X2226.26Y55.01Z+5F2000U0S6000
+G90G81D4;1X2226.26Y316.01Z+5F2000U0S6000
+G90G81D4;1X1587.34Y55.01Z+5F2000U0S6000
+G90G81D4;1X1587.34Y316.01Z+5F2000U0S6000
+

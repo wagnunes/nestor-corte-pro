@@ -5,6 +5,22 @@ import { parseF4g } from "./f4g-import";
 const text = readFileSync(new URL("./__fixtures__/219567.f4g", import.meta.url), "utf8");
 
 describe("importação .f4g", () => {
+  it("preserva os 14 furos D4;1 Z+5 da peça 215161 sem inventar profundidade ou face", () => {
+    const original = readFileSync(new URL("./__fixtures__/215161.f4g", import.meta.url), "utf8");
+    const { piece } = parseF4g(original, "215161.f4g");
+    expect(piece).toMatchObject({ code: "215161", width: 2557, height: 390, thickness: 15 });
+    const holes = piece.operations.filter(op => op.diameter === 4);
+    expect(holes).toHaveLength(14);
+    for (const op of holes) {
+      expect(op).toMatchObject({ type: "HOLE", depth: null, face: "unknown",
+        metadata: { format4G81Modifier: 1, format4ZExpression: "+5", format4ZAlgebraic: 5,
+          format4G81Unverified: true } });
+    }
+    expect(holes[0]).toMatchObject({ x: 309.39, y: 55.01, metadata: { line: 47 } });
+    expect(holes[13]).toMatchObject({ x: 1587.34, y: 316.01, metadata: { line: 60 } });
+    expect(piece.operations.find(op => op.type === "CHANNEL")).toMatchObject({ depth: 8 });
+    expect(piece.operations.filter(op => op.type === "THROUGH_HOLE")).toHaveLength(0);
+  });
   it("lê medidas, furos e avisa comandos não interpretados", () => {
     const { piece, warnings } = parseF4g(text, "219567.f4g");
     expect(piece).toMatchObject({ code: "219567", width: 451, height: 314, thickness: 15, quantity: 1, material: "NÃO INFORMADO" });

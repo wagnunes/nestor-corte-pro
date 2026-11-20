@@ -116,7 +116,10 @@ export function parseF4g(text: string, fileName: string): F4gResult {
       const through = depth!==null && knownThickness && depth >= thickness;
       const verifiedSyntax = depth!==null && knownThickness && !through;
       if (!verifiedSyntax) {
-        warnings.push(`${fileName} linha ${i+1}: G81 ;${parsed.modifier} Z${parsed.zExpression} preservado; sem profundidade de furação homologada.`);
+        warnings.push(`${fileName} linha ${i+1}: G81 ;${parsed.modifier} Z${parsed.zExpression} preservado; sem profundidade de furação homologada. ` +
+          `Furo Ø${parsed.diameterMm} mm, X=${parsed.xMm ?? "NÃO INFORMADO"}, Y=${parsed.yMm ?? "NÃO INFORMADO"}. ` +
+          "Confirme a profundidade física e a face no F4Integrate antes de gerar CNC: o modificador e a expressão Z não comprovam esses dados. " +
+          "Z positivo não será convertido em profundidade; o Outfit −0,2 mm não comprova passagem.");
       }
       operations.push({
         id: `${id}_op${operations.length + 1}`,
