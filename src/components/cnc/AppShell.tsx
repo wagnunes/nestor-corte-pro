@@ -21,7 +21,6 @@ import {
   Sun,
   Tags,
   Home,
-  Wrench,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCnc } from "@/lib/cnc/store";
@@ -39,7 +38,6 @@ import nestorSymbol from "@/assets/nestor-simbolo.svg.asset.json";
 const NAV: { to: string; label: string; icon: typeof Gauge }[] = [
   { to: "/", label: "Dashboard", icon: Gauge },
   { to: "/pecas", label: "Peças", icon: Puzzle },
-  { to: "/operacoes", label: "Operações CNC", icon: Wrench },
   { to: "/nesting", label: "Nesting", icon: Grid3x3 },
   { to: "/plano-corte", label: "Plano de corte", icon: MapIcon },
   { to: "/estoque", label: "Estoque", icon: Package },
@@ -91,7 +89,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           ) : (
             <>
           <RibbonGroup label="Indício"><RibbonLink to="/" label="Indício" icon={Home} accent="green" /></RibbonGroup>
-          <RibbonGroup label="Preparação"><RibbonLink to="/pecas" label="Peças" icon={Puzzle} accent="cyan" /><RibbonLink to="/operacoes" label="Operações" icon={Wrench} accent="red" /><RibbonLink to="/ambiente-3d" label="Ambiente 3D" icon={Box} accent="cyan" /></RibbonGroup>
+          <RibbonGroup label="Preparação"><RibbonLink to="/pecas" label="Peças" icon={Puzzle} accent="cyan" /><RibbonLink to="/ambiente-3d" label="Ambiente 3D" icon={Box} accent="cyan" /></RibbonGroup>
           <RibbonGroup label="Produção"><RibbonLink to="/nesting" label="Gerar nesting" icon={Grid3x3} accent="green" emphasis /><RibbonLink to="/chapas" label="Chapas" icon={Boxes} accent="cyan" /><RibbonLink to="/estoque" label="Estoque" icon={Package} accent="cyan" /><RibbonLink to="/producao" label="Bipar sobra" icon={ScanBarcode} accent="green" /><RibbonLink to="/nestor-producao" label="Nestor Produção" icon={Factory} accent="cyan" /><RibbonLink to="/texturas" label="Texturas" icon={Palette} accent="cyan" /><RibbonLink to="/plano-corte" label="Plano" icon={MapIcon} accent="green" /></RibbonGroup>
           <RibbonGroup label="Saída"><RibbonLink to="/dxf" label="DXF" icon={FileCode2} accent="green" /><RibbonLink to="/cnc" label="CNC .TAP" icon={Cpu} accent="green" /><RibbonLink to="/etiquetas" label="Etiquetas" icon={Tags} accent="cyan" /><RibbonLink to="/relatorios" label="Relatórios" icon={BarChart3} accent="cyan" /><RibbonLink to="/orcamento" label="Orçamento" icon={Calculator} accent="green" /></RibbonGroup>
           <RibbonGroup label="Sistema"><RibbonLink to="/maquinas" label="Máquinas" icon={Gauge} accent="cyan" /><RibbonLink to="/configuracoes" label="Configurações" icon={Cog} accent="green" /></RibbonGroup>

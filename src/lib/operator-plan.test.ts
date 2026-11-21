@@ -30,10 +30,14 @@ describe("Plano Operador — funções básicas da plataforma",()=>{
     expect(moduleForPath("/producao")?.key).toBe("stock_scan");
     expect(moduleForPath("/estoque")?.key).toBe("stock");
     expect(moduleForPath("/pecas/editar/id")?.key).toBe("parts");
-    expect(moduleForPath("/operacoes")?.key).toBe("operations");
     expect(moduleForPath("/configuracoes")?.key).toBe("settings");
     expect(moduleForPath("/empresa")?.key).toBe("company");
     expect(moduleForPath("/nestor-producao")?.key).toBe("production");
+  });
+  it("não associa a página Operações excluída a nenhum módulo",()=>{
+    expect(moduleForPath("/operacoes")).toBeUndefined();
+    expect(moduleForPath("/operacoes/editar")).toBeUndefined();
+    expect(MODULES.find(m=>m.key==="operations")?.routes).toEqual([]);
   });
   it("falha fechado no plano Operador, inclusive diante de override 'on' da empresa",()=>{
     const override={nesting:true,cnc_export:true,operations:true,parts:true,cut_plan:false};

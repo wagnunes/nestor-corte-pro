@@ -1,7 +1,8 @@
 /** Módulos do sistema que o superadministrador pode ligar/desligar por empresa. */
 export const MODULES = [
   { key: "parts", label: "Cadastro e edição de peças", routes: ["/pecas"] },
-  { key: "operations", label: "Edição de usinagens", routes: ["/operacoes"] },
+  // Chave legada preservada para não alterar planos/empresas; a página foi removida.
+  { key: "operations", label: "Edição de usinagens", routes: [] },
   { key: "nesting", label: "Nesting e chapas", routes: ["/nesting", "/chapas"] },
   { key: "cut_plan", label: "Consulta do plano de corte", routes: ["/plano-corte"] },
   { key: "stock", label: "Gestão do estoque de sobras", routes: ["/estoque"] },
