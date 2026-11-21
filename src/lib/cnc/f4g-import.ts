@@ -116,12 +116,25 @@ export function parseF4g(text: string, fileName: string): F4gResult {
       }
       const originalDepth = parsed.simpleBlindZ && parsed.algebraicZ!==null ? -parsed.algebraicZ : null;
       const knownThickness = thickness!==null && thickness>0;
-      const through = originalDepth!==null && knownThickness && originalDepth >= thickness;
-      const marking = originalDepth===null && !parsed.relativeCoordinates &&
+      // Amostra 227438.f4g: o operador identifica estes Ø4 como passantes.
+      // Reconhecer apenas a variante observada, sem generalizar ;1 ou interpretar
+      // a soma algébrica de Z como profundidade física de máquina.
+      const sampleThrough = !missingZ && header["isinch"] === "0" &&
+        thickness === 15 && (header["offsetz"] === undefined || num(header["offsetz"]) === 0) &&
+        /^G90G81/i.test(line) && !parsed.relativeCoordinates &&
+        parsed.modifier === 1 && parsed.diameterMm === 4 &&
+        parsed.xMm !== null && parsed.yMm !== null &&
+        parsed.zExpression === "-15.5+5.5";
+      const through = sampleThrough || (originalDepth!==null && knownThickness && originalDepth >= thickness);
+      const marking = !sampleThrough && originalDepth===null && !parsed.relativeCoordinates &&
         parsed.xMm!==null && parsed.yMm!==null && thickness!==null && thickness>2;
-      const depth = marking ? 2 : originalDepth;
+      // Profundidade nominal da peça (não é Z de máquina nem sobrecurso).
+      const depth = sampleThrough ? thickness : marking ? 2 : originalDepth;
       const verifiedSyntax = marking || (depth!==null && knownThickness && !through);
-      if (marking) {
+      if (sampleThrough) {
+        warnings.push(`${fileName} linha ${i+1}: G81 Ø4 identificado como passante de 15 mm pela amostra 227438.f4g informada pelo operador. ` +
+          "Profundidade nominal igual à espessura; Z físico, ferramenta e comando de máquina continuam pendentes de homologação.");
+      } else if (marking) {
         warnings.push(`${fileName} linha ${i+1}: G81 Ø${parsed.diameterMm} convertido em marcação cega de 2 mm na face TOP, conforme regra autorizada pelo usuário; ` +
           "profundidade original não definida. O comando original foi preservado apenas para auditoria.");
       } else if (!verifiedSyntax) {
@@ -143,6 +156,7 @@ export function parseF4g(text: string, fileName: string): F4gResult {
           format4G81Modifier:parsed.modifier,format4ZExpression:parsed.zExpression,
           format4ZAlgebraic:parsed.algebraicZ,
           format4G81Unverified:!verifiedSyntax,
+          ...(sampleThrough ? { format4ThroughImportReference: "227438.f4g", format4ThroughNominalDepth: true } : {}),
           ...(marking ? { format4MarkingDepthDefault: 2, format4MarkingAuthorized: true } : {}),
           ...(missingZ ? { format4ZExpression: null, format4ZAlgebraic: null } : {}),
         },
