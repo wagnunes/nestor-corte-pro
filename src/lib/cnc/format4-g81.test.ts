@@ -14,7 +14,6 @@ describe("Gabster/F4Integrate: G81 preservado sem inferência não homologada",(
   });
 
   it.each([
-    ["G90G81D4;1X7.25Y25Z-15.5+5.5F2000U0S6000","-15.5+5.5",-10],
     ["G90G81D4;1X7.25Y25Z+5F2000U0S6000","+5",5],
     ["G90G81D4;1X7.25Y25Z5F2000U0S6000","5",5],
     ["G90G81D4;1X7,25Y25Z-3+5,5F2000U0S6000","-3+5.5",2.5],
@@ -32,6 +31,47 @@ describe("Gabster/F4Integrate: G81 preservado sem inferência não homologada",(
     const operation = piece.operations[0];
     if (!operation) throw new Error("Marcação não importada");
     expect(explainF4gOperation(operation,416,425,15)).toBeNull();
+  });
+
+  it("227438: classifica os quatro furos Ø4 como passantes nominais sem homologar comando de máquina",()=>{
+    const header = ["[header]", "l=1203", "h=600", "t=15", "isinch=0", "offsetz=0", "[/header]", ""].join("\n");
+    const commands = [
+      "G90G81D4;1X7.75Y50Z-15.5+5.5F2000U0S6000",
+      "G90G81D4;1X7.75Y550Z-15.5+5.5F2000U0S6000",
+      "G90G81D4;1X1195.25Y50Z-15.5+5.5F2000U0S6000",
+      "G90G81D4;1X1195.25Y550Z-15.5+5.5F2000U0S6000",
+    ];
+    const originalChannel = "G90G231T1004X-3Y582Z-8U1K1209P7R3O0W1S0;20";
+    const {piece,warnings}=parseF4g(header+[originalChannel,...commands].join("\n"),"227438.f4g");
+    expect(piece).toMatchObject({width:1203,height:600,thickness:15});
+    const holes=piece.operations.filter(op=>op.type==="THROUGH_HOLE");
+    expect(holes).toHaveLength(4);
+    expect(piece.operations.filter(op=>op.type==="BLIND_HOLE")).toHaveLength(0);
+    const xy=[[7.75,50],[7.75,550],[1195.25,50],[1195.25,550]];
+    holes.forEach((op,i)=>{
+      expect(op).toMatchObject({diameter:4,depth:15,x:xy[i]![0],y:xy[i]![1],face:"TOP",
+        metadata:{format4G81Modifier:1,format4ZExpression:"-15.5+5.5",format4ZAlgebraic:-10,
+          format4G81Unverified:true,format4ThroughImportReference:"227438.f4g",format4ThroughNominalDepth:true}});
+      expect(op.metadata["format4RawG81"]).toBe(commands[i]);
+      expect(op.metadata["format4MarkingDepthDefault"]).toBeUndefined();
+      expect(explainF4gOperation(op,1203,600,15)).not.toBeNull();
+    });
+    expect(piece.operations.find(op=>op.type==="CHANNEL")).toMatchObject({depth:8});
+    expect(warnings.filter(w=>w.includes("identificado como passante"))).toHaveLength(4);
+  });
+
+  it("limita a exceção à variante Ø4;1, métrica, 15 mm e Z correspondente",()=>{
+    const command="G90G81D4;1X25Y25Z-15.5+5.5F2000U0S6000";
+    expect(parseF4g(head+command,"outro.f4g").piece.operations[0]).toMatchObject({type:"THROUGH_HOLE",depth:15});
+    for(const [h,cmd] of [
+      [head.replace("t=15","t=18"),command],
+      [head,command.replace("D4;1","D3;1")],
+      [head,command.replace("Z-15.5+5.5","Z+5")],
+      [head.replace("isinch=0","isinch=0\noffsetz=1"),command],
+    ] as const){
+      expect(parseF4g(h+cmd,"outra-marcacao.f4g").piece.operations[0]).toMatchObject({type:"BLIND_HOLE",depth:2});
+    }
+    expect(parseF4g(head+command.replace("G90","G91"),"relativo.f4g").piece.operations[0]).toMatchObject({type:"HOLE",depth:null});
   });
 
   it("reconhece a ordem original alternativa do subroutine_demo.f4g, sem modificar D5",()=>{
