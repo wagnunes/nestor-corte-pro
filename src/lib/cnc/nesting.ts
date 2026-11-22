@@ -212,6 +212,25 @@ function prune(rects: Rect[]): Rect[] {
 
 /** Penaliza deslocamento relativo ao canto inferior esquerdo do espaço útil.
  * O peso tem escala de milímetros e desempata encaixes que antes subiam na chapa. */
+/** Superproteção de vácuo: peças pequenas (área < 0,1 m² ou lado < 120 mm)
+ * evitam encostar nas bordas úteis da chapa, onde a vedação é mais fraca.
+ * Retorna quantas bordas a posição toca (0 para peças grandes). */
+export const SMALL_PIECE_AREA_MM2 = 100_000;
+export const SMALL_PIECE_MIN_SIDE_MM = 120;
+export function isSmallPiece(w: number, h: number): boolean {
+  return w * h < SMALL_PIECE_AREA_MM2 || Math.min(w, h) < SMALL_PIECE_MIN_SIDE_MM;
+}
+export function smallEdgePenalty(x: number, y: number, w: number, h: number, usable: Rect, gap: number): number {
+  if (!isSmallPiece(w, h)) return 0;
+  const tol = Math.max(1, gap) + 1e-6;
+  let n = 0;
+  if (x - usable.x < tol) n++;
+  if (y - usable.y < tol) n++;
+  if (usable.x + usable.width - (x + w) < tol) n++;
+  if (usable.y + usable.height - (y + h) < tol) n++;
+  return n;
+}
+
 function originGravity(x: number, y: number, usable: Rect): number {
   const dx = Math.max(0, x - usable.x) / Math.max(1, usable.width);
   const dy = Math.max(0, y - usable.y) / Math.max(1, usable.height);
@@ -267,7 +286,7 @@ function packSheetOrdered(remaining: Instance[], usable: Rect, gap: number, h: O
         const fit = scoreFor(h === "CP" ? "BSSF" : h, f, w, hh);
         // Gravidade atua em todas as estratégias; contato/agrupamento
         // favorece faixas compactas, sem deslocar peças para o topo.
-        const key = [gravity - Math.min(0.22, align * 0.11),
+        const key = [smallEdgePenalty(f.x, f.y, pw, ph, usable, gap), gravity - Math.min(0.22, align * 0.11),
           h === "CP" ? -s.contact(f.x, f.y, pw, ph) : fit[0]!,
           ...fit, f.y, f.x];
         if (!best || lex(key, best.key) < 0) best = { x: f.x, y: f.y, rotated, key };
@@ -314,7 +333,7 @@ function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristi
         for (const f of s.free) {
           if (w > f.width + 1e-9 || hh > f.height + 1e-9) continue;
           const pw = w - gap, ph = hh - gap;
-          const key = [originGravity(f.x, f.y, usable) - Math.min(0.22, stripAlignment(s, f.x, f.y, pw, ph, gap) * 0.11),
+          const key = [smallEdgePenalty(f.x, f.y, pw, ph, usable, gap), originGravity(f.x, f.y, usable) - Math.min(0.22, stripAlignment(s, f.x, f.y, pw, ph, gap) * 0.11),
             ...scoreFor(h, f, w, hh), f.y, f.x];
           if (!best || lex(key, best.key) < 0) best = { idx: i, rotated, x: f.x, y: f.y, key };
         }
