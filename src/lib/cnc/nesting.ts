@@ -12,6 +12,7 @@ import type { SheetOrigin } from "./coordinates";
 import { specForThickness } from "./import-sheet";
 import { actualArea, outerContour, shapesClear, shapeWithinSheet } from "./nesting-shapes";
 import { permittedGrainRotations } from "./material-grain";
+import { grainGroupsOf, grainGroupErrors } from "./grain-groups";
 
 interface Instance {
   pieceId: string;
@@ -23,6 +24,8 @@ interface Instance {
   baseRotation: Rotation;
   /** Bloco de peças do mesmo tamanho, enfileiradas em X com GAP (agrupamento). */
   members?: Instance[];
+  /** Bloco de continuidade de veio; somente suas peças são posicionadas. */
+  grainGroupId?: string;
 }
 
 function allowedRotations(p: Piece, settings: ProjectSettings): Rotation[] {
@@ -438,9 +441,50 @@ function makeSizeBlocks(list: Instance[], usable: Rect, gap: number): Instance[]
   return out;
 }
 
+/** Junta os painéis de um mesmo veio num único retângulo de posicionamento.
+ * O vão entre peças permanece exatamente o GAP do material; é o lugar por
+ * onde a fresa separará as frentes. O bloco não gira 90° nem se fragmenta.
+ */
+function makeGrainBlocks(list: Instance[], pieces: Piece[], gap: number): Instance[] {
+  const groups = grainGroupsOf(pieces).filter((g) => g.pieces.length >= 2);
+  if (!groups.length) return list;
+  const used = new Set<string>();
+  const blocks: Instance[] = [];
+  let seq = 0;
+  for (const group of groups) {
+    const members = group.pieces.map((p) => list.find((i) => i.pieceId === p.id && i.copyIndex === 1));
+    if (members.some((m) => !m)) continue; // verificação defensiva; lista inválida já foi bloqueada
+    const present = members as Instance[];
+    for (const m of present) used.add(m.pieceId);
+    blocks.push({
+      ...present[0]!,
+      copyIndex: -(++seq),
+      width: present.reduce((sum, m) => sum + m.width, 0) + (present.length - 1) * gap,
+      height: Math.max(...present.map((m) => m.height)),
+      allowRotation: false,
+      grainGroupId: group.id,
+      members: present,
+    });
+  }
+  return [...blocks, ...list.filter((item) => !used.has(item.pieceId))];
+}
+
 /** Desfaz um bloco posicionado: membros lado a lado (ou empilhados se o bloco girou 90°). */
 function explodeBlock(p: PlacedPiece, block: Instance | undefined, gap: number): PlacedPiece[] {
   if (!block?.members) return [p];
+  if (block.grainGroupId) {
+    let offsetX = p.x;
+    return block.members.map((member): PlacedPiece => {
+      const item = {
+        instanceId: `${member.pieceId}#${member.copyIndex}`,
+        pieceId: member.pieceId, code: member.code, copyIndex: member.copyIndex,
+        rotation: member.baseRotation, x: offsetX, y: p.y,
+        width: member.width, height: member.height,
+      };
+      offsetX += member.width + gap;
+      return item;
+    });
+  }
   const rotated = p.rotation !== block.baseRotation;
   const mw = block.members[0]!.width, mh = block.members[0]!.height;
   return block.members.map((m, k) => ({
@@ -462,7 +506,7 @@ function orientSheetItems(items: PlacedPiece[], width: number, height: number, o
   const byId = new Map(pieces.map((piece) => [piece.id, piece]));
   return items.map((item) => {
     const piece = byId.get(item.pieceId);
-    const canRotate = piece && !piece.rotationLocked;
+    const canRotate = piece && !piece.rotationLocked && !piece.grainGroup;
     return {
       ...item,
       x: origin === "br" || origin === "tr" ? width - item.x - item.width : item.x,
@@ -470,6 +514,26 @@ function orientSheetItems(items: PlacedPiece[], width: number, height: number, o
       rotation: origin === "tr" && canRotate ? ((item.rotation + 180) % 360) as Rotation : item.rotation,
     };
   });
+}
+
+/** O espelhamento da origem não pode inverter a ordem registrada das frentes.
+ * Após orientar o plano, restaura a sequência da esquerda para a direita.
+ */
+function preserveGrainOrder(items: PlacedPiece[], pieces: Piece[], origin: SheetOrigin, gap: number): PlacedPiece[] {
+  if (origin !== "br" && origin !== "tr") return items;
+  const groups = grainGroupsOf(pieces);
+  if (!groups.length) return items;
+  const next = new Map(items.map((p) => [p.pieceId, p]));
+  for (const group of groups) {
+    const present = group.pieces.map((p) => next.get(p.id));
+    if (present.some((p) => !p)) continue;
+    let x = Math.min(...(present as PlacedPiece[]).map((p) => p.x));
+    for (const member of present as PlacedPiece[]) {
+      next.set(member.pieceId, { ...member, x });
+      x += member.width + gap;
+    }
+  }
+  return items.map((item) => next.get(item.pieceId) ?? item);
 }
 
 /** Candidate corners from real contour vertices (with GAP offsets so parts can
@@ -590,9 +654,13 @@ export function runNesting(
   offcuts: Offcut[] = [],
   options: NestingOptions = {},
 ): NestingResult {
+  // Grupos inválidos NUNCA são posicionados parcialmente. Mantêm os códigos
+  // originais no relatório de não posicionados e bloqueiam a fabricação.
+  const invalid = grainGroupErrors(pieces, settings);
+  const validPieces = pieces.filter((p) => !invalid.has(p.id));
   // Agrupa por espessura + material e roda o otimizador em cada grupo separadamente.
   const groups = new Map<string, Piece[]>();
-  for (const p of pieces) {
+  for (const p of validPieces) {
     const k = groupKey(p, settings);
     const arr = groups.get(k);
     if (arr) arr.push(p);
@@ -614,7 +682,12 @@ export function runNesting(
   onProgress?.(100);
   return {
     sheets: namedSheets,
-    unplaced: partials.flatMap((r) => r.unplaced),
+    unplaced: [
+      ...partials.flatMap((r) => r.unplaced),
+      ...pieces.filter((p) => invalid.has(p.id)).map((p) => ({
+        pieceId: p.id, code: p.code, reason: invalid.get(p.id)!,
+      })),
+    ],
     totalPieces: namedSheets.reduce((a, s) => a + s.items.length, 0),
     averageUtilization: namedSheets.length ? namedSheets.reduce((a, s) => a + s.utilization, 0) / namedSheets.length : 0,
     createdAt: new Date().toISOString(),
@@ -640,23 +713,30 @@ function runNestingGroup(
     height: sheet.height - 2 * sheet.margin,
   };
   const { list, skipped } = expandInstances(pieces, settings);
+  const grainBlocks = makeGrainBlocks(list, pieces, sheet.gap);
+  const hasGrainGroups = grainBlocks.some((p) => !!p.grainGroupId);
   const byId = new Map(pieces.map((p) => [p.id, p]));
-  const hasContours = pieces.some((p) => (p.contour?.length ?? 0) >= 3 || p.operations.some((op) => op.type === "INNER_CUT" || op.type === "RECESS"));
+  // Ao agrupar, usar envelope retangular conservador para OUTRAS peças
+  // de contorno irregular do material; preenchimento por contorno nunca pode
+  // separar os membros do bloco.
+  const hasContours = !hasGrainGroups && pieces.some((p) => (p.contour?.length ?? 0) >= 3 || p.operations.some((op) => op.type === "INNER_CUT" || op.type === "RECESS"));
   const origin = settings.cnc?.sheetOrigin ?? "bl";
 
   // Peças que não caberiam em nenhuma chapa (nem rotacionadas) → registradas antes.
   const impossible: NestingResult["unplaced"] = [];
   let feasible: Instance[] = [];
-  for (const inst of list) {
+  for (const inst of grainBlocks) {
     const fits =
       (inst.width <= usable.width + 1e-9 && inst.height <= usable.height + 1e-9) ||
       (inst.allowRotation && inst.height <= usable.width + 1e-9 && inst.width <= usable.height + 1e-9);
     if (fits) feasible.push(inst);
-    else
+    else for (const member of inst.members ?? [inst])
       impossible.push({
-        pieceId: inst.pieceId,
-        code: inst.code,
-        reason: `Não cabe na área útil ${usable.width} × ${usable.height} mm`,
+        pieceId: member.pieceId,
+        code: member.code,
+        reason: inst.grainGroupId
+          ? `Grupo de veio não cabe inteiro na área útil ${usable.width} × ${usable.height} mm`
+          : `Não cabe na área útil ${usable.width} × ${usable.height} mm`,
       });
   }
 
@@ -723,7 +803,7 @@ function runNestingGroup(
   let done = 0;
 
   const groupSet = new Set((settings.groupSameSizeMaterials ?? []).map((m) => m.trim().toUpperCase()));
-  const grouped = groupSet.has((groupMaterial ?? "").trim().toUpperCase());
+  const grouped = !hasGrainGroups && groupSet.has((groupMaterial ?? "").trim().toUpperCase());
   // Agrupamento por tamanho: busca local embaralharia os blocos; fica desligada.
   const advanced = !grouped && !!options.advanced && feasible.length > 2;
   if (grouped && !hasContours) feasible = makeSizeBlocks(feasible, usable, sheet.gap);
@@ -786,12 +866,21 @@ function runNestingGroup(
   }
 
   const sheetsOut = bestSheets ?? [];
+  if (hasGrainGroups) {
+    const blocks = new Map(grainBlocks.filter((f) => f.grainGroupId)
+      .map((f) => [`${f.pieceId}#${f.copyIndex}`, f]));
+    for (const s of sheetsOut)
+      s.placed = s.placed.flatMap((p) => explodeBlock(p, blocks.get(p.instanceId), sheet.gap));
+    for (const item of offcutSheets)
+      item.s.placed = item.s.placed.flatMap((p) => explodeBlock(p, blocks.get(p.instanceId), sheet.gap));
+    feasible = feasible.flatMap((f) => f.members ?? [f]);
+  }
   if (grouped && !hasContours) {
     const blocks = new Map(feasible.filter((f) => f.members).map((f) => [`${f.pieceId}#${f.copyIndex}`, f]));
     for (const s of sheetsOut) s.placed = s.placed.flatMap((p) => explodeBlock(p, blocks.get(p.instanceId), sheet.gap));
     feasible = feasible.flatMap((f) => f.members ?? [f]);
   }
-  if (!hasContours) consolidateLastSheets(sheetsOut, byId, settings);
+  if (!hasContours && !hasGrainGroups) consolidateLastSheets(sheetsOut, byId, settings);
   if (hasContours) {
     // The MaxRects result remains a safe baseline; contour candidates may add
     // pieces in free voids without ever removing a previously placed part.
@@ -893,7 +982,7 @@ function runNestingGroup(
       height,
       thickness: groupThickness,
       material: groupMaterial,
-      items: hasContours ? s.placed : orientSheetItems(s.placed, width, height, origin, pieces),
+      items: hasContours ? s.placed : preserveGrainOrder(orientSheetItems(s.placed, width, height, origin, pieces), pieces, origin, sheet.gap),
       usedArea,
       usableArea: s.usableArea,
       utilization: (usedArea / s.usableArea) * 100,
