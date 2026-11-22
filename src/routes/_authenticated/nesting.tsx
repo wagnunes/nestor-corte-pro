@@ -147,6 +147,12 @@ function NestingPage() {
       if (!k.selected || !k.nesting) return;
       const item = k.nesting.sheets.flatMap((q) => q.items).find((i) => i.instanceId === k.selected);
       if (!item) return;
+      const groupedPiece = pieces.find((piece) => piece.id === item.pieceId && piece.grainGroup);
+      if (groupedPiece && ["r", "R", " ", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Delete"].includes(e.key)) {
+        e.preventDefault();
+        toast.warning("Peça protegida por grupo de veio. Desagrupe na tela Peças antes de editar sua posição.");
+        return;
+      }
       const step = e.shiftKey ? 10 : 1;
       const d: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
       if (e.key === "r" || e.key === "R" || e.key === " ") {
@@ -201,10 +207,10 @@ function NestingPage() {
                 {collisionOn ? <Magnet className="size-4" /> : <Move className="size-4" />}
                 Colisão: {collisionOn ? "ativa" : "desligada"}
               </Button>
-              <Button variant="outline" size="sm" disabled={!selectedItem || !selectedPiece} onClick={() => { if (selectedItem) rotateSelected(selectedItem.instanceId); }} title="Atalho: R ou Espaço" className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/20">
+              <Button variant="outline" size="sm" disabled={!selectedItem || !selectedPiece || !!selectedPiece.grainGroup} onClick={() => { if (selectedItem) rotateSelected(selectedItem.instanceId); }} title="Atalho: R ou Espaço" className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/20">
                 <RotateCw className="size-4" /> Rotacionar {selectedPiece && effectiveGrainAxis(selectedPiece, project.settings) !== null ? "180°" : "90°"}
               </Button>
-              <Button variant="destructive" size="sm" disabled={!selectedItem} onClick={() => { if (selectedItem) { deletePlaced(selectedItem.instanceId); setSelected(null); } }}>
+              <Button variant="destructive" size="sm" disabled={!selectedItem || !!selectedPiece?.grainGroup} onClick={() => { if (selectedItem) { deletePlaced(selectedItem.instanceId); setSelected(null); } }}>
                 <Trash2 className="size-4" /> Remover da chapa
               </Button>
             </div>
@@ -238,6 +244,11 @@ function NestingPage() {
         </section>
 
         <aside className="nesting-side min-w-0 space-y-3 overflow-y-auto pl-1" aria-label="Configurações do nesting">
+          {selectedPiece?.grainGroup && <div className="mb-3 rounded border border-warning/50 bg-warning/5 p-2 text-xs text-warning" role="status">
+            A peça <strong>{selectedPiece.code}</strong> pertence a um grupo de veio.
+            Para manter o alinhamento, mover, girar e remover individualmente estão bloqueados.
+            Reordene ou desagrupe na tela Peças e reprocesse o nesting.
+          </div>}
           <section className="border-b border-border pb-3">
             <label className="mt-3 block text-xs text-muted-foreground">Ponto zero da chapa
               <select aria-label="Ponto zero da chapa" value={project.settings.cnc?.sheetOrigin ?? "bl"}
