@@ -9,6 +9,7 @@ import { DEFAULT_TOOLS, defaultProject } from "./demo";
 import type { Offcut } from "./offcuts";
 import { canPlaceAt, nextAllowedRotation, runNesting } from "./nesting";
 import { orientPieceToGrainY } from "./parser";
+import { withGrainGroup } from "./grain-groups";
 import { actualArea } from "./nesting-shapes";
 import { applyOperationToPieces, applyOperationsToPieces, type OperationApplyScope } from "./apply-operation-equal-pieces";
 import { specForThickness } from "./import-sheet";
@@ -96,6 +97,8 @@ interface Ctx extends State {
   setProject: (p: Project) => void;
   setPieces: (p: Piece[], source: "csv" | "json" | "merge") => void;
   updatePiece: (id: string, patch: Partial<Piece>) => void;
+  /** Cria/reordena/remove um grupo de continuidade de veio em um único passo do histórico. */
+  setGrainGroup: (orderedIds: string[], groupId: string | null) => string | null;
   updateOperation: (pieceId: string, opId: string, patch: Partial<CNCOperation>) => void;
   addOperation: (pieceId: string, op: CNCOperation) => void;
   addOperationToMatchingPieces: (pieceId: string, op: CNCOperation, scope: OperationApplyScope) => void;
@@ -530,6 +533,20 @@ export function CncProvider({ children }: { children: ReactNode }) {
           exportUnlockReason: "",
         };
       }),
+    setGrainGroup: (orderedIds, groupId) => {
+      const s = stateRef.current;
+      const next = withGrainGroup(s.pieces, orderedIds, groupId, s.project.settings);
+      if (next.error) return next.error;
+      if (JSON.stringify(next.pieces) === JSON.stringify(s.pieces)) return null;
+      pushUndo(s);
+      const updated: State = {
+        ...s, pieces: next.pieces, nestingStale: s.nesting !== null,
+        exportUnlocked: false, exportUnlockReason: "",
+      };
+      stateRef.current = updated;
+      setState(updated);
+      return null;
+    },
     updateOperation: (pieceId, opId, patch) =>
       setState((s) => {
         pushUndo(s);
@@ -647,6 +664,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
       const sh = s.nesting.sheets.find((q) => q.items.some((i) => i.instanceId === instanceId));
       if (!sh) return false;
       const target = sh.items.find((i) => i.instanceId === instanceId)!;
+      if (s.pieces.some((p) => p.id === target.pieceId && p.grainGroup)) return false;
       const spec = specForThickness({ ...s.project.settings.sheet, width: sh.width, height: sh.height }, sh.thickness);
       let nx = x;
       let ny = y;
@@ -680,6 +698,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
       if (source.index === target.index) return "A peça já está nesta chapa.";
       const item = source.items.find((i) => i.instanceId === instanceId)!;
       const piece = s.pieces.find((p) => p.id === item.pieceId);
+      if (piece?.grainGroup) return "A peça pertence a um grupo de veio. Desagrupe antes de mover.";
       const pieceThickness = piece?.thickness ?? source.thickness;
       const pieceMaterial = piece?.material ?? source.material;
       if (target.thickness != null && pieceThickness != null && Math.abs(target.thickness - pieceThickness) > 0.01)
@@ -717,6 +736,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
       const item = sh.items.find((i) => i.instanceId === instanceId)!;
       const piece = s.pieces.find((p) => p.id === item.pieceId);
       if (!piece) return "Peça não encontrada.";
+      if (piece.grainGroup) return "A peça pertence a um grupo de veio. Desagrupe antes de girar.";
       const rotation = nextAllowedRotation(item.rotation, piece, s.project.settings);
       if (rotation === item.rotation) return piece.rotationLocked ? "Rotação travada nesta peça." : "Rotação desativada nas configurações.";
       const quarterTurn = Math.abs(rotation - item.rotation) % 180 === 90;
@@ -746,6 +766,8 @@ export function CncProvider({ children }: { children: ReactNode }) {
     deletePlaced: (instanceId) =>
       setState((s) => {
         if (!s.nesting) return s;
+        const item = s.nesting.sheets.flatMap((sh) => sh.items).find((p) => p.instanceId === instanceId);
+        if (s.pieces.some((p) => p.id === item?.pieceId && p.grainGroup)) return s;
         pushUndo(s);
         const sheets = s.nesting.sheets.map((sh) => ({
           ...sh,
