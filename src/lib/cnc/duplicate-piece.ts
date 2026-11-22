@@ -29,6 +29,8 @@ export function duplicatePiece(
   const copy: Piece = structuredClone(source);
   copy.id = `manual_copy_${createId()}`;
   copy.code = nextDuplicatedPieceCode(source.code, pieces);
+  // Uma cópia não participa automaticamente do grupo de continuidade original.
+  delete copy.grainGroup;
 
   const operationIds = new Map<string, string>();
   const newOperationId = (oldId: string): string => {
