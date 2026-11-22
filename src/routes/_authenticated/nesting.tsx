@@ -125,7 +125,9 @@ function NestingPage() {
     await reprocess((stage, pct) => setProgress({ stage, pct }), useStock ? toNestingOffcuts(offcuts.data ?? []) : []);
     setProgress(null);
     setSheetIdx(0);
-    toast.message("Nesting processado. Confira as peças não posicionadas e os grupos de veio antes da fabricação.");
+    if (pieces.some((p) => p.grainGroup))
+      toast.message("Nesting processado. Confira as peças não posicionadas e os grupos de veio antes da fabricação.");
+    else toast.success("Nesting concluído e nova versão registrada.");
   };
 
   const rotateSelected = (id: string) => {
