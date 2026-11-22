@@ -37,9 +37,9 @@ export function grainGroupError(members: readonly Piece[], settings: ProjectSett
   for (const piece of members) {
     if (!Number.isInteger(piece.quantity) || piece.quantity !== 1)
       return `A peça ${piece.code} precisa ter quantidade igual a 1 para preservar a sequência.`;
-    if (!(piece.width && piece.width > 0 && piece.height && piece.height > 0))
+    if (!(piece.width && Number.isFinite(piece.width) && piece.width > 0 && piece.height && Number.isFinite(piece.height) && piece.height > 0))
       return `A peça ${piece.code} não possui dimensões válidas.`;
-    if (piece.thickness === null || !(piece.thickness > 0))
+    if (piece.thickness === null || !Number.isFinite(piece.thickness) || !(piece.thickness > 0))
       return `A peça ${piece.code} não possui espessura válida.`;
     if (first.thickness === null || Math.abs(piece.thickness - first.thickness) > 0.001)
       return "Todas as peças do grupo devem ter a mesma espessura.";
