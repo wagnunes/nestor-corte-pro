@@ -125,9 +125,12 @@ describe("nesting com grupo de veio: sequência atômica", () => {
 
   it("permite eixo original COMP quando todos os membros giram 90 graus para alinhar o veio na chapa", () => {
     const s = baseSettings();
-    const settings: ProjectSettings = { ...s, materialGrainRules: {
-      [grainMaterialKey("Carvalho", 18)]: { enabled: true, axis: "COMP" },
-    }};
+    const settings: ProjectSettings = { ...s,
+      sheet: { ...s.sheet, width: 2100 },
+      materialGrainRules: {
+        [grainMaterialKey("Carvalho", 18)]: { enabled: true, axis: "COMP" },
+      },
+    };
     const original = originals();
     const created = withGrainGroup(original, original.map((p) => p.id), "comp", settings);
     expect(created.error).toBeNull();
