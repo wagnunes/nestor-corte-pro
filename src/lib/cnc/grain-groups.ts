@@ -31,7 +31,10 @@ export function grainGroupError(members: readonly Piece[], settings: ProjectSett
   if (members.length > 32) return "O limite por grupo é de 32 peças.";
   if (new Set(members.map((p) => p.id)).size !== members.length) return "A seleção contém peças repetidas.";
   const first = members[0]!;
-  const name = first.material.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  // Igual à chave efetiva do motor de nesting: diferenças de acentos não podem
+  // separar um grupo em sublotes de materiais distintos.
+  const name = first.material.trim().toUpperCase();
+  if (!name || name === "NÃO INFORMADO") return "Informe um material válido para todas as peças do grupo.";
   const axis = effectiveGrainAxis(first, settings);
   if (!axis) return "Selecione somente peças de material com veio ativo.";
   for (const piece of members) {
@@ -43,7 +46,7 @@ export function grainGroupError(members: readonly Piece[], settings: ProjectSett
       return `A peça ${piece.code} não possui espessura válida.`;
     if (first.thickness === null || Math.abs(piece.thickness - first.thickness) > 0.001)
       return "Todas as peças do grupo devem ter a mesma espessura.";
-    const compare = piece.material.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const compare = piece.material.trim().toUpperCase();
     if (compare !== name) return "Todas as peças do grupo devem ter o mesmo material.";
     if (effectiveGrainAxis(piece, settings) !== axis)
       return "Todas as peças devem ter o mesmo eixo de veio.";
