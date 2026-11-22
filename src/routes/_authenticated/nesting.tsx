@@ -136,8 +136,8 @@ function NestingPage() {
     if (err) toast.error(err);
   };
   // Atalhos: R/Espaço gira, setas movem 1 mm (Shift = 10 mm), Delete remove.
-  const keysRef = useRef({ selected, nesting, collisionOn, rotateSelected, movePlaced, deletePlaced });
-  keysRef.current = { selected, nesting, collisionOn, rotateSelected, movePlaced, deletePlaced };
+  const keysRef = useRef({ selected, nesting, pieces, collisionOn, rotateSelected, movePlaced, deletePlaced });
+  keysRef.current = { selected, nesting, pieces, collisionOn, rotateSelected, movePlaced, deletePlaced };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -147,7 +147,7 @@ function NestingPage() {
       if (!k.selected || !k.nesting) return;
       const item = k.nesting.sheets.flatMap((q) => q.items).find((i) => i.instanceId === k.selected);
       if (!item) return;
-      const groupedPiece = pieces.find((piece) => piece.id === item.pieceId && piece.grainGroup);
+      const groupedPiece = k.pieces.find((piece) => piece.id === item.pieceId && piece.grainGroup);
       if (groupedPiece && ["r", "R", " ", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Delete"].includes(e.key)) {
         e.preventDefault();
         toast.warning("Peça protegida por grupo de veio. Desagrupe na tela Peças antes de editar sua posição.");
