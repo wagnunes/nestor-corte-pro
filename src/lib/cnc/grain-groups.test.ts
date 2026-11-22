@@ -35,8 +35,8 @@ const grouped = (settings = baseSettings()) => {
   return result.pieces;
 };
 
-const assertGroup = (pieces: Piece[], settings: ProjectSettings, offcuts: any[] = []) => {
-  const nesting = runNesting(pieces, settings, undefined, offcuts, { advanced: false });
+const assertGroup = (pieces: Piece[], settings: ProjectSettings) => {
+  const nesting = runNesting(pieces, settings, undefined, [], { advanced: false });
   expect(nesting.unplaced).toHaveLength(0);
   const group = grainGroupsOf(pieces)[0]!;
   const positions = group.pieces.map((piece) => {
