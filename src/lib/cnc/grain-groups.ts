@@ -44,7 +44,7 @@ export function grainGroupError(members: readonly Piece[], settings: ProjectSett
       return `A peça ${piece.code} não possui dimensões válidas.`;
     if (piece.thickness === null || !Number.isFinite(piece.thickness) || !(piece.thickness > 0))
       return `A peça ${piece.code} não possui espessura válida.`;
-    if (first.thickness === null || Math.abs(piece.thickness - first.thickness) > 0.001)
+    if (first.thickness === null || piece.thickness.toFixed(2) !== first.thickness.toFixed(2))
       return "Todas as peças do grupo devem ter a mesma espessura.";
     const compare = piece.material.trim().toUpperCase();
     if (compare !== name) return "Todas as peças do grupo devem ter o mesmo material.";
