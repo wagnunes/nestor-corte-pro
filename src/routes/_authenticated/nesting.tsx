@@ -14,6 +14,7 @@ import { cncSettingsOf } from "@/lib/cnc/cnc/cnc-exporter";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { sheetName } from "@/lib/cnc/sheet-naming";
 import { effectiveGrainAxis } from "@/lib/cnc/material-grain";
+import { grainGroupsOf, grainGroupErrors } from "@/lib/cnc/grain-groups";
 import { offcutSheetKey, allowsGeneratedOffcutsForSheet } from "@/lib/cnc/offcut-generation";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
 
@@ -124,7 +125,7 @@ function NestingPage() {
     await reprocess((stage, pct) => setProgress({ stage, pct }), useStock ? toNestingOffcuts(offcuts.data ?? []) : []);
     setProgress(null);
     setSheetIdx(0);
-    toast.success("Nesting concluído e nova versão registrada.");
+    toast.message("Nesting processado. Confira as peças não posicionadas e os grupos de veio antes da fabricação.");
   };
 
   const rotateSelected = (id: string) => {
@@ -176,6 +177,8 @@ function NestingPage() {
   const sheet = nesting?.sheets[activeSheetIdx];
   const selectedItem = sheet?.items.find((i) => i.instanceId === selected) ?? null;
   const selectedPiece = pieces.find((p) => p.id === selectedItem?.pieceId) ?? null;
+  const grainGroups = useMemo(() => grainGroupsOf(pieces), [pieces]);
+  const grainErrors = useMemo(() => grainGroupErrors(pieces, project.settings), [pieces, project.settings]);
   const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet, pieces, project.settings);
   return (
     <div className="nesting-page flex min-h-0 flex-col">
@@ -244,6 +247,29 @@ function NestingPage() {
         </section>
 
         <aside className="nesting-side min-w-0 space-y-3 overflow-y-auto pl-1" aria-label="Configurações do nesting">
+          {grainGroups.length > 0 && <section className="rounded border border-border p-2 text-xs" aria-label="Grupos de veio ativos">
+            <h2 className="font-semibold text-sm">Grupos de veio ({grainGroups.length})</h2>
+            <p className="mt-1 text-muted-foreground">
+              Cada grupo é encaixado inteiro na mesma chapa; seus membros não podem ser movidos ou girados isoladamente.
+            </p>
+            {grainGroups.map((group, i) => (
+              <p key={group.id} className={group.pieces.some((p) => grainErrors.has(p.id)) ? "mt-1 text-critical" : "mt-1"}>
+                Grupo {i + 1}: {group.pieces.map((p) => p.code).join(" → ")}
+                {grainErrors.has(group.pieces[0]!.id) ? " — configuração inválida" : ""}
+              </p>
+            ))}
+          </section>}
+          {!!nesting?.unplaced.length && !nestingStale && (
+            <section role="alert" className="rounded border border-critical/60 bg-critical/5 p-2 text-xs text-critical">
+              <h2 className="font-semibold">Atenção: {nesting.unplaced.length} peça(s) não posicionada(s)</h2>
+              <p className="my-1">Essas peças não entram no plano de corte. A fabricação permanece bloqueada até resolver.</p>
+              <ul className="mt-1 max-h-36 space-y-1 overflow-y-auto">
+                {nesting.unplaced.slice(0, 25).map((p, i) => <li key={p.pieceId + "-" + i}>
+                  <strong>{p.code}</strong>: {p.reason}
+                </li>)}
+              </ul>
+            </section>
+          )}
           {selectedPiece?.grainGroup && <div className="mb-3 rounded border border-warning/50 bg-warning/5 p-2 text-xs text-warning" role="status">
             A peça <strong>{selectedPiece.code}</strong> pertence a um grupo de veio.
             Para manter o alinhamento, mover, girar e remover individualmente estão bloqueados.
