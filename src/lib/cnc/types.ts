@@ -115,6 +115,11 @@ export interface Piece {
   height: number | null;
   quantity: number;
   grainDirection: GrainDirection;
+  /** Grupo de continuidade visual do veio; ordem transversal à direção do veio.
+   * Apenas peças retangulares, quantidade 1, mesmo material e espessura.
+   * Persistido com o projeto; não altera o arquivo CNC diretamente.
+   */
+  grainGroup?: { id: string; order: number };
   rotationLocked: boolean;
   edgeBanding: EdgeBanding;
   /**
