@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { fmt } from "@/lib/cnc/geometry";
 import { openPieceEditor, useCnc } from "@/lib/cnc/store";
+import { grainGroupError, grainGroupErrors, grainGroupsOf } from "@/lib/cnc/grain-groups";
 import type { GrainDirection, Piece } from "@/lib/cnc/types";
 import { Inp, Num, StatusTag, TapeCell } from "@/components/cnc/PieceEditor";
 
@@ -33,7 +34,37 @@ export const Route = createFileRoute("/_authenticated/pecas")({
 const openEditor = openPieceEditor;
 
 function PecasPage() {
-  const { pieces, addPiece, validation } = useCnc();
+  const { pieces, addPiece, setGrainGroup, project, validation } = useCnc();
+  const [selectedGrainIds, setSelectedGrainIds] = useState<string[]>([]);
+  const grainGroups = useMemo(() => grainGroupsOf(pieces), [pieces]);
+  const grainErrors = useMemo(() => grainGroupErrors(pieces, project.settings), [pieces, project.settings]);
+  const grainLabels = useMemo(() => new Map(grainGroups.flatMap((group, index) =>
+    group.pieces.map((piece, position) => [piece.id, `G${index + 1} · ${position + 1}/${group.pieces.length}`] as const))), [grainGroups]);
+  const grainSelectionPieces = selectedGrainIds.flatMap((id) => {
+    const piece = pieces.find((p) => p.id === id);
+    return piece ? [piece] : [];
+  });
+  const grainSelectionError = selectedGrainIds.length >= 2
+    ? grainGroupError(grainSelectionPieces, project.settings) : null;
+  const toggleGrainSelection = (id: string, checked: boolean) =>
+    setSelectedGrainIds((previous) => checked
+      ? previous.includes(id) ? previous : [...previous, id]
+      : previous.filter((candidate) => candidate !== id));
+  const applyGroup = (ids: string[], groupId: string | null) => {
+    const error = setGrainGroup(ids, groupId);
+    if (error) { toast.error(error); return false; }
+    toast.success(groupId ? "Grupo de veio salvo. Reprocesse o nesting." : "Grupo de veio removido. Reprocesse o nesting.");
+    return true;
+  };
+  const createGrainGroup = () => {
+    if (selectedGrainIds.length < 2) { toast.error("Selecione pelo menos duas peças."); return; }
+    if (applyGroup(selectedGrainIds, `grain_${crypto.randomUUID()}`)) setSelectedGrainIds([]);
+  };
+  const reorderGrainGroup = (id: string, orderedIds: string[]) => {
+    const error = setGrainGroup(orderedIds, id);
+    if (error) toast.error(error);
+    else toast.message("Ordem do grupo atualizada. Reprocesse o nesting.");
+  };
   const {pieceId:requestedPieceId,operationId:requestedOperationId}=Route.useSearch();
   const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState(false);
@@ -89,6 +120,81 @@ function PecasPage() {
         />
       )}
 
+      <section className="panel mb-3 space-y-3 p-3" aria-label="Grupos de peças para alinhamento dos veios">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold text-sm">Grupos de veio</h2>
+            <p className="text-xs text-muted-foreground">
+              Marque as peças na sequência desejada (1, 2, 3...). O nesting mantém o grupo unido,
+              alinhado e na mesma chapa, com o GAP original entre as peças.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted-foreground">{selectedGrainIds.length} selecionada(s)</span>
+            <button type="button" onClick={() => setSelectedGrainIds([])}
+              disabled={!selectedGrainIds.length}
+              className="rounded border border-border px-2 py-1 text-xs disabled:opacity-40">Limpar seleção</button>
+            <button type="button" onClick={createGrainGroup}
+              disabled={selectedGrainIds.length < 2 || !!grainSelectionError}
+              className="rounded border border-accent bg-accent/10 px-3 py-1 text-xs font-semibold text-accent disabled:opacity-40">
+              Criar grupo de veio
+            </button>
+          </div>
+        </div>
+        {selectedGrainIds.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 text-xs" aria-label="Ordem das peças selecionadas">
+            {selectedGrainIds.map((id, index) => {
+              const piece = pieces.find((p) => p.id === id);
+              return <span key={id} className="rounded border border-border bg-secondary px-2 py-1">
+                {index + 1}. {piece?.code ?? "Peça removida"}
+              </span>;
+            })}
+          </div>
+        )}
+        {grainSelectionError && <p role="alert" className="text-xs text-warning">{grainSelectionError}</p>}
+        {grainGroups.map((group, i) => (
+          <div key={group.id} className="space-y-1.5 rounded border border-border p-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold">Grupo {i + 1} · {group.pieces[0]?.material} · {group.pieces.length} peças</span>
+              <button type="button" className="rounded border border-border px-2 py-1 text-xs hover:bg-secondary"
+                onClick={() => applyGroup(group.pieces.map((p) => p.id), null)}>Desagrupar</button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {group.pieces.map((piece, index) => (
+                <div key={piece.id} className="flex items-center gap-1 rounded border border-border bg-secondary px-2 py-1 text-xs">
+                  <span>{index + 1}. {piece.code}</span>
+                  <button type="button" aria-label={`Subir ${piece.code} no grupo`}
+                    title="Mover peça para o início da sequência" disabled={index === 0}
+                    className="px-1 disabled:opacity-30"
+                    onClick={() => {
+                      const ids = group.pieces.map((p) => p.id);
+                      [ids[index - 1], ids[index]] = [ids[index]!, ids[index - 1]!];
+                      reorderGrainGroup(group.id, ids);
+                    }}>↑</button>
+                  <button type="button" aria-label={`Descer ${piece.code} no grupo`}
+                    title="Mover peça para o fim da sequência" disabled={index === group.pieces.length - 1}
+                    className="px-1 disabled:opacity-30"
+                    onClick={() => {
+                      const ids = group.pieces.map((p) => p.id);
+                      [ids[index], ids[index + 1]] = [ids[index + 1]!, ids[index]!];
+                      reorderGrainGroup(group.id, ids);
+                    }}>↓</button>
+                </div>
+              ))}
+            </div>
+            {group.pieces.some((piece) => grainErrors.has(piece.id)) && (
+              <p role="alert" className="text-xs text-critical">
+                {grainErrors.get(group.pieces[0]!.id)} O grupo não será posicionado até corrigir a configuração.
+              </p>
+            )}
+          </div>
+        ))}
+        <p className="text-xs text-muted-foreground">
+          Apenas peças retangulares com quantidade 1, mesmo material, espessura e eixo de veio.
+          Caso o grupo não caiba inteiro, o sistema informa as peças não posicionadas.
+        </p>
+      </section>
+
       {selectedPiece&&requestedOperationId&&(
         <div role="status" className="mx-3 mb-3 flex flex-wrap items-center justify-between gap-2 rounded border border-warning/50 bg-warning/5 p-3 text-xs">
           <span>
@@ -110,7 +216,7 @@ function PecasPage() {
           <table className="w-full border-collapse text-xs">
             <thead className="sticky top-0 z-10">
               <tr className="bg-secondary">
-                {["", "Código", "Nome", "Compr. X", "Larg. Y", "Qtd", "Material", "Esp.", "Veio", "Fita", "Ops", "Status"].map(
+                {["", "Ordem", "Código", "Nome", "Compr. X", "Larg. Y", "Qtd", "Material", "Esp.", "Veio", "Grupo", "Fita", "Ops", "Status"].map(
                   (h, i) => (
                     <th key={i} className="tech-label border-b border-border p-2 text-left">
                       {h}
@@ -142,6 +248,14 @@ function PecasPage() {
                         Editar ↗
                       </button>
                     </td>
+                    <td className="border-b border-border p-2">
+                      <input type="checkbox" aria-label={`Selecionar peça ${p.code} para grupo de veio`}
+                        checked={selectedGrainIds.includes(p.id)}
+                        disabled={!!p.grainGroup}
+                        title={p.grainGroup ? "Desagrupe primeiro para selecionar" : "Selecionar na ordem de continuidade do veio"}
+                        onChange={(e) => toggleGrainSelection(p.id, e.target.checked)}
+                      />
+                    </td>
                     <td className="border-b border-border p-2 font-medium">{p.code}</td>
                     <td className="border-b border-border p-2">{p.name}</td>
                     <td className="border-b border-border p-2">{fmt(p.width)}</td>
@@ -150,6 +264,9 @@ function PecasPage() {
                     <td className="border-b border-border p-2">{p.material}</td>
                     <td className="border-b border-border p-2">{fmt(p.thickness)}</td>
                     <td className="border-b border-border p-2">{p.grainDirection}</td>
+                    <td className="border-b border-border p-2 font-semibold">
+                      {grainLabels.get(p.id) ?? "—"}
+                    </td>
                     <td className="border-b border-border p-2">
                       <TapeCell piece={p} />
                     </td>
