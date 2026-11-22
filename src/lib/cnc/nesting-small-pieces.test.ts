@@ -39,3 +39,15 @@ describe("superproteção de peças pequenas", () => {
     expect(touching.length).toBeLessThan(small.length);
   });
 });
+
+describe("gradação menor → centro, maior → bordas", () => {
+  const u = { x: 0, y: 0, width: 2000, height: 1000 };
+  it("peça pequena prefere o centro ao canto", async () => {
+    const { sizeGradedGravity } = await import("./nesting");
+    expect(sizeGradedGravity(950, 450, 100, 100, u)).toBeLessThan(sizeGradedGravity(0, 0, 100, 100, u));
+  });
+  it("peça grande prefere o canto ao centro", async () => {
+    const { sizeGradedGravity } = await import("./nesting");
+    expect(sizeGradedGravity(0, 0, 800, 400, u)).toBeLessThan(sizeGradedGravity(600, 300, 800, 400, u));
+  });
+});

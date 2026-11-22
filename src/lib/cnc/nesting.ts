@@ -231,6 +231,16 @@ export function smallEdgePenalty(x: number, y: number, w: number, h: number, usa
   return n;
 }
 
+/** Atração ao centro proporcional ao tamanho: quanto menor a peça, mais ela
+ * troca a gravidade de canto pela distância ao centro da chapa; peças grandes
+ * (≥ 15% da área útil) mantêm a gravidade e se distribuem pelas bordas. */
+export function sizeGradedGravity(x: number, y: number, w: number, h: number, usable: Rect): number {
+  const frac = Math.min(1, (w * h) / Math.max(1, usable.width * usable.height * 0.15));
+  const cx = (x + w / 2 - (usable.x + usable.width / 2)) / Math.max(1, usable.width / 2);
+  const cy = (y + h / 2 - (usable.y + usable.height / 2)) / Math.max(1, usable.height / 2);
+  return frac * originGravity(x, y, usable) + (1 - frac) * Math.hypot(cx, cy);
+}
+
 function originGravity(x: number, y: number, usable: Rect): number {
   const dx = Math.max(0, x - usable.x) / Math.max(1, usable.width);
   const dy = Math.max(0, y - usable.y) / Math.max(1, usable.height);
@@ -281,7 +291,7 @@ function packSheetOrdered(remaining: Instance[], usable: Rect, gap: number, h: O
         const fitsW = w <= f.width + 1e-9 || (pw <= f.width + 1e-9 && Math.abs(f.x + f.width - (usable.x + usable.width)) < 1e-6);
         const fitsH = hh <= f.height + 1e-9 || (ph <= f.height + 1e-9 && Math.abs(f.y + f.height - (usable.y + usable.height)) < 1e-6);
         if (!fitsW || !fitsH) continue;
-        const gravity = originGravity(f.x, f.y, usable);
+        const gravity = sizeGradedGravity(f.x, f.y, pw, ph, usable);
         const align = stripAlignment(s, f.x, f.y, pw, ph, gap);
         const fit = scoreFor(h === "CP" ? "BSSF" : h, f, w, hh);
         // Gravidade atua em todas as estratégias; contato/agrupamento
@@ -333,7 +343,7 @@ function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristi
         for (const f of s.free) {
           if (w > f.width + 1e-9 || hh > f.height + 1e-9) continue;
           const pw = w - gap, ph = hh - gap;
-          const key = [smallEdgePenalty(f.x, f.y, pw, ph, usable, gap), originGravity(f.x, f.y, usable) - Math.min(0.22, stripAlignment(s, f.x, f.y, pw, ph, gap) * 0.11),
+          const key = [smallEdgePenalty(f.x, f.y, pw, ph, usable, gap), sizeGradedGravity(f.x, f.y, pw, ph, usable) - Math.min(0.22, stripAlignment(s, f.x, f.y, pw, ph, gap) * 0.11),
             ...scoreFor(h, f, w, hh), f.y, f.x];
           if (!best || lex(key, best.key) < 0) best = { idx: i, rotated, x: f.x, y: f.y, key };
         }
