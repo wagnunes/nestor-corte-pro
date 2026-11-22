@@ -31,6 +31,8 @@ export function commonLineToolDiameter(cnc: CncSettings | undefined, thickness: 
 
 export function isCommonLineEligible(item: PlacedPiece, piece: Piece | undefined, cnc: CncSettings | undefined): boolean {
   if (!cnc?.commonLineEnabled || !piece) return false;
+  // A compactação por linha comum não pode alterar a sequência de um grupo de veio.
+  if (piece.grainGroup) return false;
   if ((piece.contour?.length ?? 0) >= 3) return false;
   return item.width * item.height >= (cnc.commonLineMinArea ?? DEFAULT_COMMON_LINE_MIN_AREA) - 1e-6;
 }
