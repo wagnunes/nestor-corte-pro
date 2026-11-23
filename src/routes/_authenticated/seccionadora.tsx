@@ -1,13 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Download, Printer, Scissors, AlertTriangle } from "lucide-react";
+import { Download, Printer, Scissors, AlertTriangle, FileUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { optimizeSeccionadora, validateSawSettings, type SawPlan, type SawSettings } from "@/lib/cnc/seccionadora";
 import { sawPiecesCsv, sawCutsCsv, sawOffcutsCsv, sawPlanJson, sawPrintHtml } from "@/lib/cnc/seccionadora-export";
+import { buildScmIcutPilotXml, inspectScmIcutReference, type ScmIcutReference } from "@/lib/cnc/scm-icut";
 
 export const Route = createFileRoute("/_authenticated/seccionadora")({
   head: () => ({ meta: [
@@ -54,19 +55,25 @@ function SeccionadoraPage() {
     width: saved?.width ?? project.settings.sheet.width,
     height: saved?.height ?? project.settings.sheet.height,
     margin: saved?.margin ?? 0,
+    marginX: saved?.marginX,
+    marginY: saved?.marginY,
     kerf: saved?.kerf ?? DEFAULT_KERF,
     direction: saved?.direction ?? "AUTO",
     minOffcutSide: saved?.minOffcutSide ?? 300,
   };
   const [generated, setGenerated] = useState<{ signature: string; plan: SawPlan } | null>(null);
   const [active, setActive] = useState(0);
+  const [icutReference, setIcutReference] = useState<ScmIcutReference | null>(null);
+  const [icutReferenceName, setIcutReferenceName] = useState("");
+  const [icutProjectCode, setIcutProjectCode] = useState(project.projectRef || "");
+  const [icutAcknowledged, setIcutAcknowledged] = useState(false);
   const signature = useMemo(() => JSON.stringify({
     projectId: project.id, pieces,
     settings: config, allowRotation: project.settings.allowRotation,
     materialGrainRules: project.settings.materialGrainRules,
     cnc: { sheetOrigin: project.settings.cnc?.sheetOrigin },
   }), [project.id, pieces, config.width, config.height, config.margin, config.kerf,
-    config.direction, config.minOffcutSide, project.settings.allowRotation,
+    config.direction, config.minOffcutSide, config.marginX, config.marginY, project.settings.allowRotation,
     project.settings.materialGrainRules, project.settings.cnc?.sheetOrigin]);
   const stale = !!generated && generated.signature !== signature;
   const plan = generated?.plan ?? null;
@@ -111,6 +118,44 @@ function SeccionadoraPage() {
     windowPrint.focus();
     windowPrint.print();
   };
+  const readScmReference = async (file?: File) => {
+    if (!file) return;
+    setIcutReference(null);
+    setIcutAcknowledged(false);
+    try {
+      if (!/\\.(cutplanning|xml)$/i.test(file.name)) throw new Error("Selecione um arquivo .cutplanning exportado do SCM iCut.");
+      if (file.size > 3_000_000) throw new Error("O arquivo de referência excede 3 MB.");
+      const reference = inspectScmIcutReference(await file.text());
+      setIcutReference(reference);
+      setIcutReferenceName(file.name);
+      setIcutProjectCode(reference.projectCode);
+      toast.success(`Referência iCut lida: ${reference.programCount} programas e ${reference.cutCount} registros.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível ler a referência SCM.");
+    }
+  };
+  const applyScmReference = () => {
+    if (!icutReference) return;
+    update({
+      width: icutReference.width, height: icutReference.length, kerf: icutReference.kerf,
+      margin: 0, marginX: icutReference.trimX, marginY: icutReference.trimY, direction: "X",
+    });
+    setIcutAcknowledged(false);
+    toast.message("Parâmetros da referência SCM aplicados. Execute novamente a otimização.");
+  };
+  const exportScmPilot = () => {
+    if (!plan || !complete || !icutReference || !icutAcknowledged) {
+      toast.error("É necessário carregar a referência, reotimizar sem pendências e aceitar o uso exclusivamente em teste.");
+      return;
+    }
+    try {
+      const xml = buildScmIcutPilotXml(plan, icutReference, icutProjectCode.trim());
+      downloadBlob(xml, `PILOTO_NAO_HOMOLOGADO_${safeBase(icutProjectCode)}.cutplanning`, "application/xml;charset=utf-8");
+      toast.warning("Arquivo piloto gerado. NÃO executar cortes sem homologação no iCut/SCM.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Falha na validação do piloto SCM iCut.");
+    }
+  };
   const current = plan?.sheets[active] ?? plan?.sheets[0] ?? null;
 
   return <div className="space-y-4">
@@ -130,7 +175,7 @@ function SeccionadoraPage() {
           ["width","Chapa X (mm)",100,10000,1],
           ["height","Chapa Y (mm)",100,10000,1],
           ["kerf","Largura da serra (mm)",0.1,20,0.1],
-          ["margin","Pré-refilo por borda (mm)",0,100,0.5],
+          ["margin","Pré-refilo padrão (mm)",0,100,0.5],
           ["minOffcutSide","Sobra mínima, lado (mm)",0,2000,10],
         ] as const).map(([field,label,min,max,step]) =>
           <label key={field} className="text-xs text-muted-foreground">{label}
@@ -147,6 +192,18 @@ function SeccionadoraPage() {
           </select>
         </label>
       </div>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <label className="text-xs text-muted-foreground">Pré-refilo X (mm)
+          <input type="number" min="0" max="100" step="0.1" value={config.marginX ?? config.margin}
+            onChange={(e) => update({ marginX: Number(e.target.value) })}
+            className="mt-1 block w-full rounded border border-input bg-background px-2 py-2 text-sm text-foreground"/>
+        </label>
+        <label className="text-xs text-muted-foreground">Pré-refilo Y (mm)
+          <input type="number" min="0" max="100" step="0.1" value={config.marginY ?? config.margin}
+            onChange={(e) => update({ marginY: Number(e.target.value) })}
+            className="mt-1 block w-full rounded border border-input bg-background px-2 py-2 text-sm text-foreground"/>
+        </label>
+      </div>
       <p className="text-xs text-muted-foreground">
         Pré-refilo: reserva nas quatro bordas da chapa. Deve ser executado antes da sequência de cortes.
         Os grupos de veio são mantidos adjacentes em faixas X, quando possível.
@@ -155,6 +212,59 @@ function SeccionadoraPage() {
       <Button onClick={run} disabled={!pieces.length || !!invalid}><Scissors className="size-4"/> Otimizar para seccionadora</Button>
     </section>
 
+    <section className="panel space-y-3 p-4" aria-label="SCM iCut - integração piloto">
+      <div>
+        <h2 className="text-base font-semibold">SCM iCut — integração piloto .cutplanning</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Importe um exemplo real para conferir versão, material, largura de serra e refilos.
+          Depois aplique os parâmetros, reotimize e gere um arquivo XML de estudo para validação
+          no software iCut, SEM efetuar cortes. Compatibilidade operacional ainda não homologada.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex cursor-pointer items-center gap-2 rounded border border-border px-3 py-2 text-xs hover:bg-muted">
+          <FileUp className="size-4"/> Carregar referência .cutplanning
+          <input type="file" accept=".cutplanning,.xml" className="sr-only"
+            onChange={(e) => { void readScmReference(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }}/>
+        </label>
+        {icutReference && <Button size="sm" variant="outline" onClick={applyScmReference}>
+          Aplicar parâmetros da referência
+        </Button>}
+      </div>
+      {icutReference && <div className="rounded border border-border bg-secondary/30 p-3 text-xs">
+        <p className="font-semibold">{icutReferenceName} · Projeto {icutReference.projectCode}</p>
+        <p className="mt-1">Material: {icutReference.description} · código {icutReference.materialCode}</p>
+        <p>Chapa: {format(icutReference.width)} × {format(icutReference.length)} mm · espessura {format(icutReference.thickness)} mm</p>
+        <p>RY (refilo X): {format(icutReference.trimX)} mm · RX (refilo Y): {format(icutReference.trimY)} mm · RU/RV/RS: {format(icutReference.kerf)} mm</p>
+        <p>Versão do XML: {icutReference.version} · {icutReference.programCount} programas · {icutReference.cutCount} registros</p>
+        <p className="mt-1 text-muted-foreground">
+          A interpretação dos comandos foi inferida do exemplar. Programas complexos U/V/S não são gerados neste piloto.
+        </p>
+      </div>}
+      {icutReference && <>
+        <label className="block max-w-sm text-xs text-muted-foreground">
+          Código do novo projeto iCut (não reutilizar códigos já ativos na máquina)
+          <input value={icutProjectCode} onChange={(e) => { setIcutProjectCode(e.target.value); setIcutAcknowledged(false); }}
+            className="mt-1 block w-full rounded border border-input bg-background px-2 py-2 text-sm text-foreground"/>
+        </label>
+        <label className="flex items-start gap-2 text-xs">
+          <input type="checkbox" className="mt-0.5" checked={icutAcknowledged}
+            onChange={(e) => setIcutAcknowledged(e.target.checked)}/>
+          <span>Confirmo que o .cutplanning gerado é somente PILOTO NÃO HOMOLOGADO.
+            Será conferido no iCut/SCM em simulação por técnico responsável,
+            sem acionamento automático ou corte de material.</span>
+        </label>
+        <Button size="sm" variant="outline" disabled={!complete || !icutAcknowledged}
+          onClick={exportScmPilot}><Download className="size-4"/> Exportar .cutplanning de estudo (SCM iCut)</Button>
+      </>}
+      {!icutReference && <p className="text-xs text-muted-foreground">
+        Nenhum arquivo de referência foi carregado nesta sessão. Exportação SCM bloqueada.
+      </p>}
+      <p className="text-xs text-amber-700 dark:text-amber-300">
+        Não copie diretamente para a pasta Projects da máquina sem homologação.
+        A exportação do Nestor continua independente dos arquivos TAP, F4G e DXF CNC.
+      </p>
+    </section>
     {plan && <section className="panel space-y-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold">Resultado da seccionadora</h2>
