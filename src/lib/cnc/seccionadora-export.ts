@@ -84,9 +84,9 @@ const h = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "
 const n = (v: number) => Number(v.toFixed(2)).toLocaleString("pt-BR");
 function miniDiagram(sheet: SawSheet): string {
   const rects = sheet.items.map((item) =>
-    '<rect x="' + item.x + '" y="' + item.y + '" width="' + item.width +
+    '<rect x="' + item.x + '" y="' + (sheet.height - item.y - item.height) + '" width="' + item.width +
       '" height="' + item.height + '" fill="#d5e7de" stroke="#386b5e" stroke-width="2"/>' +
-    '<text x="' + (item.x + item.width / 2) + '" y="' + (item.y + item.height / 2) +
+    '<text x="' + (item.x + item.width / 2) + '" y="' + (sheet.height - item.y - item.height / 2) +
       '" fill="#183c32" font-size="35" text-anchor="middle">' + h(item.code) + '</text>').join("");
   return '<svg viewBox="0 0 ' + sheet.width + ' ' + sheet.height +
     '" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-height:230px;border:1px solid #777;background:#f8f6f2">' +
