@@ -324,6 +324,34 @@ function SeccionadoraPage() {
           Aplicar parâmetros da referência
         </Button>}
       </div>
+      {icutCatalog && icutCatalog.materialCount > 1 && <div className="rounded border border-border bg-secondary/20 p-3">
+        <label className="block max-w-xl text-sm font-semibold" htmlFor="icut-material-select">
+          Material da referência SCM iCut para esta exportação
+        </label>
+        <select id="icut-material-select" value={icutMaterialIndex ?? ""}
+          onChange={(event) => {
+            const index = event.target.value === "" ? null : Number(event.target.value);
+            if (index === null) {
+              setIcutMaterialIndex(null); setIcutReference(null);
+              setIcutPilotEligible(false); setIcutAcknowledged(false);
+              setIcutReadOnlyReason("Selecione o material desejado para estudar um plano de cada vez.");
+            } else {
+              chooseIcutMaterial(icutSource, icutCatalog, index);
+            }
+          }}
+          className="mt-2 w-full max-w-xl rounded border border-input bg-background px-3 py-2 text-sm">
+          <option value="">Selecione um material (sem misturar espessuras)</option>
+          {icutCatalog.materials.map((m, index) => <option key={index} value={index}>
+            {index + 1}. {m.description || m.type} · {format(m.thickness)} mm ·
+            {format(m.width)} × {format(m.length)} mm · {m.programCount} programa(s)
+          </option>)}
+        </select>
+        <p className="mt-2 text-xs text-muted-foreground">
+          A exportação de estudo inclui somente as chapas com material e espessura equivalentes
+          à seção selecionada. Se o plano usar 15,5 mm e a referência exigir 15 mm,
+          o Nestor bloqueará a geração e informará a divergência.
+        </p>
+      </div>}
       {icutCatalog && <div className="space-y-2 rounded border border-border bg-secondary/30 p-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-semibold">Relatório de auditoria (sem comando CNC)</span>
@@ -378,7 +406,15 @@ function SeccionadoraPage() {
           A interpretação dos comandos foi inferida do exemplar. Programas complexos U/V/S não são gerados neste piloto.
         </p>
       </div>}
-      {icutReference && <>
+      {icutCatalog && <>
+        {icutPlanCheck && (icutPlanCheck.error
+          ? <p role="alert" className="rounded border border-amber-500/40 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-300">
+              Plano incompatível com o material da referência: {icutPlanCheck.error}
+            </p>
+          : <p role="status" className="rounded border border-border p-3 text-xs">
+              Exportação parcial de estudo: {icutPlanCheck.pieces} peça(s) em {icutPlanCheck.sheets} chapa(s)
+              do material selecionado. As demais chapas do plano não entrarão neste arquivo.
+            </p>)}
         <label className="block max-w-sm text-xs text-muted-foreground">
           Código do novo projeto iCut (não reutilizar códigos já ativos na máquina)
           <input value={icutProjectCode} onChange={(e) => { setIcutProjectCode(e.target.value); setIcutAcknowledged(false); }}
@@ -403,9 +439,9 @@ function SeccionadoraPage() {
           Para concluir a exportação, gere um plano de seccionadora atualizado, com todas as peças posicionadas.
           O botão permite verificar a pendência ao clicar.
         </p>}
-        {!icutPilotEligible && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
-          A referência possui etapas adicionais. A exportação de estudo usa apenas o cabeçalho técnico
-          dessa referência; os comandos avançados não serão reproduzidos nem considerados homologados.
+        {icutReference && !icutPilotEligible && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
+          A referência selecionada possui etapas adicionais. O estudo usará somente seus parâmetros
+          técnicos; os comandos avançados não serão reproduzidos nem considerados homologados.
         </p>}
       </>}
       {!icutCatalog && <p className="text-xs text-muted-foreground">
