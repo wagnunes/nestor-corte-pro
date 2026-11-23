@@ -33,6 +33,6 @@ jobs:
       - name: Instalar dependências
         run: bun install --frozen-lockfile
       - name: Testar catálogo, exportação documental, seccionadora e veio
-        run: bunx vitest run src/lib/cnc/scm-icut-material.test.ts src/lib/cnc/scm-icut-catalog.test.ts src/lib/cnc/scm-icut-audit.test.ts src/lib/cnc/scm-icut.test.ts src/lib/cnc/seccionadora.test.ts src/lib/cnc/grain-groups.test.ts
+        run: bunx vitest run src/lib/cnc/scm-icut-piece-map.test.ts src/lib/cnc/scm-icut-material.test.ts src/lib/cnc/scm-icut-catalog.test.ts src/lib/cnc/scm-icut-audit.test.ts src/lib/cnc/scm-icut.test.ts src/lib/cnc/seccionadora.test.ts src/lib/cnc/grain-groups.test.ts
       - name: Checagem estática TypeScript
         run: bunx tsc --noEmit
