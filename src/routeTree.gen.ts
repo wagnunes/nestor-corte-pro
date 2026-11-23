@@ -33,6 +33,7 @@ import { Route as AuthenticatedPlanoCorteRouteImport } from './routes/_authentic
 import { Route as AuthenticatedPlataformaRouteImport } from './routes/_authenticated/plataforma'
 import { Route as AuthenticatedProducaoRouteImport } from './routes/_authenticated/producao'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
+import { Route as AuthenticatedSeccionadoraRouteImport } from './routes/_authenticated/seccionadora'
 import { Route as AuthenticatedTexturasRouteImport } from './routes/_authenticated/texturas'
 import { Route as MontagemTokenRouteImport } from './routes/montagem.$token'
 import { Route as AuthenticatedPecasEditarPieceIdRouteImport } from './routes/_authenticated/pecas_.editar.$pieceId'
@@ -160,6 +161,12 @@ const AuthenticatedRelatoriosRoute = AuthenticatedRelatoriosRouteImport.update({
   path: '/relatorios',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSeccionadoraRoute =
+  AuthenticatedSeccionadoraRouteImport.update({
+    id: '/seccionadora',
+    path: '/seccionadora',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedTexturasRoute = AuthenticatedTexturasRouteImport.update({
   id: '/texturas',
   path: '/texturas',
@@ -207,6 +214,7 @@ export interface FileRoutesByFullPath {
   '/plataforma': typeof AuthenticatedPlataformaRoute
   '/producao': typeof AuthenticatedProducaoRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/seccionadora': typeof AuthenticatedSeccionadoraRoute
   '/texturas': typeof AuthenticatedTexturasRoute
   '/montagem/$token': typeof MontagemTokenRoute
   '/pecas/editar/$pieceId': typeof AuthenticatedPecasEditarPieceIdRoute
@@ -235,6 +243,7 @@ export interface FileRoutesByTo {
   '/plataforma': typeof AuthenticatedPlataformaRoute
   '/producao': typeof AuthenticatedProducaoRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/seccionadora': typeof AuthenticatedSeccionadoraRoute
   '/texturas': typeof AuthenticatedTexturasRoute
   '/montagem/$token': typeof MontagemTokenRoute
   '/': typeof AuthenticatedIndexRoute
@@ -266,6 +275,7 @@ export interface FileRoutesById {
   '/_authenticated/plataforma': typeof AuthenticatedPlataformaRoute
   '/_authenticated/producao': typeof AuthenticatedProducaoRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
+  '/_authenticated/seccionadora': typeof AuthenticatedSeccionadoraRoute
   '/_authenticated/texturas': typeof AuthenticatedTexturasRoute
   '/montagem/$token': typeof MontagemTokenRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
@@ -298,6 +308,7 @@ export interface FileRouteTypes {
     | '/plataforma'
     | '/producao'
     | '/relatorios'
+    | '/seccionadora'
     | '/texturas'
     | '/montagem/$token'
     | '/pecas/editar/$pieceId'
@@ -326,6 +337,7 @@ export interface FileRouteTypes {
     | '/plataforma'
     | '/producao'
     | '/relatorios'
+    | '/seccionadora'
     | '/texturas'
     | '/montagem/$token'
     | '/'
@@ -356,6 +368,7 @@ export interface FileRouteTypes {
     | '/_authenticated/plataforma'
     | '/_authenticated/producao'
     | '/_authenticated/relatorios'
+    | '/_authenticated/seccionadora'
     | '/_authenticated/texturas'
     | '/montagem/$token'
     | '/_authenticated/'
@@ -541,6 +554,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRelatoriosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/seccionadora': {
+      id: '/_authenticated/seccionadora'
+      path: '/seccionadora'
+      fullPath: '/seccionadora'
+      preLoaderRoute: typeof AuthenticatedSeccionadoraRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/texturas': {
       id: '/_authenticated/texturas'
       path: '/texturas'
@@ -593,6 +613,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPlataformaRoute: typeof AuthenticatedPlataformaRoute
   AuthenticatedProducaoRoute: typeof AuthenticatedProducaoRoute
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
+  AuthenticatedSeccionadoraRoute: typeof AuthenticatedSeccionadoraRoute
   AuthenticatedTexturasRoute: typeof AuthenticatedTexturasRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedPecasEditarPieceIdRoute: typeof AuthenticatedPecasEditarPieceIdRoute
@@ -619,6 +640,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPlataformaRoute: AuthenticatedPlataformaRoute,
   AuthenticatedProducaoRoute: AuthenticatedProducaoRoute,
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
+  AuthenticatedSeccionadoraRoute: AuthenticatedSeccionadoraRoute,
   AuthenticatedTexturasRoute: AuthenticatedTexturasRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedPecasEditarPieceIdRoute: AuthenticatedPecasEditarPieceIdRoute,
