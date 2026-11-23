@@ -84,13 +84,13 @@ interface WorkingSheet {
 }
 const EPS = 1e-6;
 const finitePositive = (v: number) => Number.isFinite(v) && v > 0;
-const keyOf = (p: Piece) => \`\${p.material.trim().toUpperCase()}|\${p.thickness?.toFixed(2) ?? "?"}\`;
+const keyOf = (p: Piece) => `${p.material.trim().toUpperCase()}|${p.thickness?.toFixed(2) ?? "?"}`;
 const dims = (item: Item, direction: SawDirection) => item.opts.map((o) => ({
   ...o,
   breadth: direction === "X" ? o.width : o.height,
   length: direction === "X" ? o.height : o.width,
 }));
-const tag = (i: Item) => \`\${i.piece.id}#\${i.copyIndex}\`;
+const tag = (i: Item) => `${i.piece.id}#${i.copyIndex}`;
 
 export function validateSawSettings(s: SawSettings): string | null {
   if (!finitePositive(s.width) || !finitePositive(s.height) || s.width > 10000 || s.height > 10000)
@@ -323,9 +323,9 @@ function candidate(pieces: Piece[], settings: ProjectSettings, s: SawSettings,
     for (const w of sheets) if (w.strips.length) all.push(finish(w, s, all.length + 1));
   }
   const warnings: string[] = [];
-  if (s.margin > 0) warnings.push(\`Pré-refilo das quatro bordas: \${s.margin} mm por borda. Execute antes da sequência; não está incluído nos cortes listados.\`);
+  if (s.margin > 0) warnings.push(`Pré-refilo das quatro bordas: ${s.margin} mm por borda. Execute antes da sequência; não está incluído nos cortes listados.`);
   const machining = pieces.filter((p) => p.operations.length > 0).length;
-  if (machining) warnings.push(\`\${machining} peça(s) têm usinagens: a seccionadora produz SOMENTE cortes externos retos. Furos, canais e rebaixos devem seguir para uma operação CNC independente.\`);
+  if (machining) warnings.push(`${machining} peça(s) têm usinagens: a seccionadora produz SOMENTE cortes externos retos. Furos, canais e rebaixos devem seguir para uma operação CNC independente.`);
   if (groups.length && direction !== "X") warnings.push("Grupos de veio exigem faixas na direção X para preservar a ordem.");
   const totalPieces = all.reduce((n, sheet) => n + sheet.items.length, 0);
   const area = all.reduce((n, sheet) => n + sheet.items.reduce((z, p) => z + p.width * p.height, 0), 0);
