@@ -142,7 +142,9 @@ function SeccionadoraPage() {
       const catalog = inspectScmIcutCatalog(source);
       setIcutCatalog(catalog);
       setIcutReferenceName(file.name);
-      setIcutProjectCode(catalog.projectCode);
+      // Evita reutilizar automaticamente o código do trabalho original na SCM.
+      const studyCode = (catalog.projectCode.trim().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 41) || "ICUT") + "_ESTUDO";
+      setIcutProjectCode(studyCode);
       // Um catálogo válido não significa que sabemos fabricar: o exportador
       // piloto continua restrito a uma única seção de material e operações
       // completamente contadas pelo leitor original.
@@ -161,8 +163,8 @@ function SeccionadoraPage() {
             .filter(([type, count]) => count > 0 && !pilotAllowed.has(type))
             .map(([type]) => type);
           if (unsupported.length) {
-            setIcutReadOnlyReason("O XML possui etapas adicionais não homologadas: " +
-              unsupported.join(", ") + ". A auditoria é permitida, mas não a geração piloto.");
+            setIcutReadOnlyReason("A referência contém comandos avançados: " +
+              unsupported.join(", ") + ". O arquivo de estudo usará somente os dados de chapa/serra/refilo da referência e os cortes de duas etapas do plano atual; não reproduzirá essas operações.");
           } else {
             setIcutPilotEligible(true);
           }
@@ -185,12 +187,33 @@ function SeccionadoraPage() {
     toast.message("Parâmetros da referência SCM aplicados. Execute novamente a otimização.");
   };
   const exportScmPilot = () => {
-    if (!plan || !complete || !icutReference || !icutAcknowledged || !icutPilotEligible) {
-      toast.error("É necessário carregar a referência, reotimizar sem pendências e aceitar o uso exclusivamente em teste.");
+    // O botão permanece clicável após o aceite, inclusive quando a referência
+    // contém operações avançadas. Os erros aparecem claramente ao usuário.
+    if (!icutReference) {
+      toast.error("Carregue uma referência SCM iCut com material, serra e refilos identificados.");
+      return;
+    }
+    if (!icutAcknowledged) {
+      toast.error("Confirme que o arquivo será usado somente para estudo no iCut.");
+      return;
+    }
+    if (!plan) {
+      toast.error("Antes de exportar, execute 'Otimizar para seccionadora' para criar o plano de peças.");
+      return;
+    }
+    if (stale) {
+      toast.error("O plano está desatualizado. Clique novamente em 'Otimizar para seccionadora'.");
+      return;
+    }
+    if (!complete) {
+      toast.error("Há peças não posicionadas ou plano incompleto. Corrija o resultado e reotimize.");
       return;
     }
     try {
-      const xml = buildScmIcutPilotXml(plan, icutReference, icutProjectCode.trim());
+      // Comandos avançados da REFERÊNCIA servem para auditoria; nunca são
+      // copiados para o XML gerado. O plano novo continua em duas etapas.
+      const xml = buildScmIcutPilotXml(plan, icutReference, icutProjectCode.trim(),
+        { allowComplexReferenceForStudy: !icutPilotEligible });
       downloadBlob(xml, `PILOTO_NAO_HOMOLOGADO_${safeBase(icutProjectCode)}.cutplanning`, "application/xml;charset=utf-8");
       toast.warning("Arquivo piloto gerado. NÃO executar cortes sem homologação no iCut/SCM.");
     } catch (error) {
@@ -309,7 +332,7 @@ function SeccionadoraPage() {
             {warning}
           </p>)}
         {icutReadOnlyReason && <p role="status" className="rounded border border-amber-500/40 p-2 text-amber-700 dark:text-amber-300">
-          Leitura somente para auditoria — exportação piloto bloqueada: {icutReadOnlyReason}
+          Atenção na referência SCM iCut: {icutReadOnlyReason}
         </p>}
         <p className="text-muted-foreground">
           Os comandos avançados P/RP, U/V/S e variantes * são inventariados, mas sua
@@ -339,8 +362,16 @@ function SeccionadoraPage() {
             Será conferido no iCut/SCM em simulação por técnico responsável,
             sem acionamento automático ou corte de material.</span>
         </label>
-        <Button size="sm" variant="outline" disabled={!complete || !icutAcknowledged || !icutPilotEligible}
+        <Button size="sm" variant="outline" disabled={!icutAcknowledged}
           onClick={exportScmPilot}><Download className="size-4"/> Exportar .cutplanning de estudo (SCM iCut)</Button>
+        {!complete && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
+          Para concluir a exportação, gere um plano de seccionadora atualizado, com todas as peças posicionadas.
+          O botão permite verificar a pendência ao clicar.
+        </p>}
+        {!icutPilotEligible && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
+          A referência possui etapas adicionais. A exportação de estudo usa apenas o cabeçalho técnico
+          dessa referência; os comandos avançados não serão reproduzidos nem considerados homologados.
+        </p>
       </>}
       {!icutCatalog && <p className="text-xs text-muted-foreground">
         Nenhum arquivo de referência foi carregado nesta sessão. Exportação SCM bloqueada.
