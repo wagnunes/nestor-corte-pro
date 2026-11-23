@@ -127,8 +127,32 @@ export function inspectScmIcutReference(xml: string): ScmIcutReference {
  * Os comandos avançados da referência NÃO são copiados nem reproduzidos.
  * O parâmetro padrão continua conservador para consumidores existentes.
  */
+/** Confirmação local e exata, somente para XML de ESTUDO. Não altera as peças. */
+export interface ScmIcutStudyThicknessApproval {
+  actualThickness: number;
+  nominalThickness: number;
+}
+export const SCM_ICUT_STUDY_MAX_NOMINAL_DIFFERENCE_MM = 0.5;
+
+/** Não autoriza fabricação: mantém no XML a espessura nominal da referência.
+ * Exige que a divergência física seja declarada e conferida pelo operador.
+ */
+export function matchesApprovedIcutStudyThickness(
+  actual: number, nominal: number,
+  approval?: ScmIcutStudyThicknessApproval,
+): boolean {
+  return !!approval && Number.isFinite(actual) && Number.isFinite(nominal) &&
+    Number.isFinite(approval.actualThickness) && Number.isFinite(approval.nominalThickness) &&
+    Math.abs(actual - approval.actualThickness) <= 0.011 &&
+    Math.abs(nominal - approval.nominalThickness) <= 0.011 &&
+    actual > 0 && nominal > 0 &&
+    Math.abs(actual - nominal) > 0.011 &&
+    Math.abs(actual - nominal) <= SCM_ICUT_STUDY_MAX_NOMINAL_DIFFERENCE_MM + 0.000001;
+}
+
 export interface ScmIcutPilotOptions {
   allowComplexReferenceForStudy?: boolean;
+  studyThicknessApproval?: ScmIcutStudyThicknessApproval;
 }
 
 function validatePilot(
@@ -158,8 +182,11 @@ function validatePilot(
   for (const sh of plan.sheets) {
     if (sh.direction !== "X")
       throw new Error("Exportador piloto SCM aceita somente faixas físicas X. Reotimize com orientação X.");
-    if (!near(sh.width, ref.width) || !near(sh.height, ref.length) || !near(sh.thickness, ref.thickness))
-      throw new Error("A chapa difere das medidas/espessura da referência SCM.");
+    if (!near(sh.width, ref.width) || !near(sh.height, ref.length))
+      throw new Error("A chapa difere das dimensões da referência SCM.");
+    if (!near(sh.thickness, ref.thickness) &&
+        !matchesApprovedIcutStudyThickness(sh.thickness, ref.thickness, options.studyThicknessApproval))
+      throw new Error("Espessura física diferente da espessura nominal iCut. Confirme a divergência para estudo ou corrija as peças.");
     if (!matchesIcutMaterialName(sh.material, ref))
       throw new Error("Material " + sh.material + " não corresponde ao material da referência SCM.");
     for (const strip of sh.strips) {
@@ -207,8 +234,13 @@ export function buildScmIcutPilotXml(
     ].join(" ");
     return `<${PROGRAM} ${attributes}>${nodes.join("")}</${PROGRAM}>`;
   });
+  const declaredDifference = !!options.studyThicknessApproval &&
+    plan.sheets.some((sheet) => Math.abs(sheet.thickness - ref.thickness) > 0.011);
+  const description = declaredDifference
+    ? "ESTUDO_NAO_HOMOLOGADO_SEM_CORTE_ESPESSURA_NOMINAL_DIVERGENTE"
+    : "ESTUDO_NAO_HOMOLOGADO_SEM_CORTE";
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>` +
-    `<${ROOT} code="${attr(projectCode)}" description="ESTUDO_NAO_HOMOLOGADO_SEM_CORTE" id="1" version="${attr(ref.version)}">` +
+    `<${ROOT} code="${attr(projectCode)}" description="${description}" id="1" version="${attr(ref.version)}">` +
     `<${MATERIAL} code="${attr(ref.materialCode)}" color="${attr(ref.color)}" description="${attr(ref.description)}" id="1"` +
     ` lenght="${decimal(ref.length)}" stackmax="${decimal(ref.stackmax)}" thickness="${decimal(ref.thickness)}"` +
     ` type="${attr(ref.materialType)}" width="${decimal(ref.width)}">` +
