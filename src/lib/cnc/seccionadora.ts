@@ -306,6 +306,7 @@ function candidate(pieces: Piece[], settings: ProjectSettings, s: SawSettings,
       let created = false;
       for (const sheet of sheets) {
         for (const option of opts) {
+          if (option.length > maxLength + EPS) continue;
           const strip = addStrip(sheet, option.breadth, maxBreadth, s.kerf);
           if (!strip) continue;
           placeInStrip(sheet, strip, item, option, s);
@@ -326,7 +327,7 @@ function candidate(pieces: Piece[], settings: ProjectSettings, s: SawSettings,
   if (s.margin > 0) warnings.push(`Pré-refilo das quatro bordas: ${s.margin} mm por borda. Execute antes da sequência; não está incluído nos cortes listados.`);
   const machining = pieces.filter((p) => p.operations.length > 0).length;
   if (machining) warnings.push(`${machining} peça(s) têm usinagens: a seccionadora produz SOMENTE cortes externos retos. Furos, canais e rebaixos devem seguir para uma operação CNC independente.`);
-  if (groups.length && direction !== "X") warnings.push("Grupos de veio exigem faixas na direção X para preservar a ordem.");
+  if (groups.length && s.direction === "Y") warnings.push("A orientação das faixas foi ajustada de Y para X para preservar os grupos de veio.");
   const totalPieces = all.reduce((n, sheet) => n + sheet.items.length, 0);
   const area = all.reduce((n, sheet) => n + sheet.items.reduce((z, p) => z + p.width * p.height, 0), 0);
   const capacity = all.length * (s.width - 2 * s.margin) * (s.height - 2 * s.margin);
