@@ -112,22 +112,33 @@ export function inspectScmIcutReference(xml: string): ScmIcutReference {
   };
 }
 
-function validatePilot(plan: SawPlan, ref: ScmIcutReference, projectCode: string): void {
+/** Libera somente a comparação documental de um plano novo de duas etapas.
+ * Os comandos avançados da referência NÃO são copiados nem reproduzidos.
+ * O parâmetro padrão continua conservador para consumidores existentes.
+ */
+export interface ScmIcutPilotOptions {
+  allowComplexReferenceForStudy?: boolean;
+}
+
+function validatePilot(
+  plan: SawPlan, ref: ScmIcutReference, projectCode: string,
+  options: ScmIcutPilotOptions,
+): void {
   assertCompleteSawPlan(plan);
   if (!/^[A-Za-z0-9_-]{1,48}$/.test(projectCode))
     throw new Error("Código do projeto iCut deve conter apenas letras, números, _ ou -.");
   if (!ref.materialCode.trim() || !ref.materialType.trim() || !ref.version.trim())
     throw new Error("Identificação/material/versão ausentes na referência iCut.");
-  // Uma referência com operações de fases adicionais não comprova a sintaxe
-  // do exportador de duas etapas. Não permitir um XML sintético que descarte
-  // silenciosamente movimentos do programa original.
+  // A estrutura de um arquivo de referência não autoriza a reprodução de
+  // suas operações avançadas. Com opt-in explícito, usa-se SOMENTE cabeçalho
+  // (material, espessura, largura de serra e refilos), nunca seus movimentos.
   const supported = new Set(["RY", "RX", "RU", "RV", "RS", "X", "Y"]);
   const additional = Object.entries(ref.types)
     .filter(([type, count]) => count > 0 && !supported.has(type))
     .map(([type]) => type);
-  if (additional.length)
+  if (additional.length && !options.allowComplexReferenceForStudy)
     throw new Error("Referência possui operações não homologadas para o piloto de duas etapas: " +
-      additional.sort().join(", ") + ". Use somente o relatório de auditoria.");
+      additional.sort().join(", ") + ". Uso exclusivo para estudo requer confirmação explícita.");
   if (!near(plan.settings.width, ref.width) || !near(plan.settings.height, ref.length) ||
       !near(plan.settings.kerf, ref.kerf) ||
       !near(plan.settings.marginX ?? plan.settings.margin, ref.trimX) ||
@@ -166,8 +177,11 @@ function xmlCut(id: number, type: string, value: number) {
  * os estados da interface nem a compatibilidade do controlador da máquina.
  * Não sintetizar U/V/S, pois são cortes de terceira fase sem especificação.
  */
-export function buildScmIcutPilotXml(plan: SawPlan, ref: ScmIcutReference, projectCode: string): string {
-  validatePilot(plan, ref, projectCode);
+export function buildScmIcutPilotXml(
+  plan: SawPlan, ref: ScmIcutReference, projectCode: string,
+  options: ScmIcutPilotOptions = {},
+): string {
+  validatePilot(plan, ref, projectCode, options);
   const programs = plan.sheets.map((sheet, index) => {
     let id = 0;
     const nodes = [xmlCut(++id, "RY", ref.trimX)];
