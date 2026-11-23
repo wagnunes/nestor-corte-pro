@@ -108,7 +108,7 @@ export function inspectScmIcutReference(xml: string): ScmIcutReference {
   const length = numberAttr(material, "lenght");
   const thickness = numberAttr(material, "thickness");
   const stackmax = numberAttr(material, "stackmax");
-  if (![width,length,thickness,kerf].every((n) => n > 0) || trimX < kerf || trimY < kerf || stackmax <= 0)
+  if (![width,length,thickness,kerf].every((n) => n > 0) || trimX < kerf || trimY < kerf || !Number.isInteger(stackmax) || stackmax <= 0)
     throw new Error("Medidas de refilo/serra da referência são incompatíveis.");
   if (programs.some((m) => !near(numberAttr(attrs(m[0]), "width"), width) ||
       !near(numberAttr(attrs(m[0]), "lenght"), length) ||
@@ -229,7 +229,7 @@ export function buildScmIcutPilotXml(
     const attributes = [
       `cutted="0"`, `done="false"`, `id="${index + 1}"`, `iswaste="false"`,
       `lenght="${decimal(ref.length)}"`, `number="${index + 1}"`, `quantity="1"`,
-      `stacking="${decimal(ref.stackmax)}"`, `thickness="${decimal(ref.thickness)}"`,
+      `stacking="${ref.stackmax}"`, `thickness="${decimal(ref.thickness)}"`,
       `waste="0"`, `width="${decimal(ref.width)}"`,
     ].join(" ");
     return `<${PROGRAM} ${attributes}>${nodes.join("")}</${PROGRAM}>`;
@@ -242,7 +242,7 @@ export function buildScmIcutPilotXml(
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>` +
     `<${ROOT} code="${attr(projectCode)}" description="${description}" id="1" version="${attr(ref.version)}">` +
     `<${MATERIAL} code="${attr(ref.materialCode)}" color="${attr(ref.color)}" description="${attr(ref.description)}" id="1"` +
-    ` lenght="${decimal(ref.length)}" stackmax="${decimal(ref.stackmax)}" thickness="${decimal(ref.thickness)}"` +
+    ` lenght="${decimal(ref.length)}" stackmax="${ref.stackmax}" thickness="${decimal(ref.thickness)}"` +
     ` type="${attr(ref.materialType)}" width="${decimal(ref.width)}">` +
     programs.join("") + `</${MATERIAL}></${ROOT}>`;
 }
