@@ -369,7 +369,7 @@ function SeccionadoraPage() {
         {!icutAcknowledged && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
           Marque a confirmação acima para autorizar a geração do arquivo de estudo.
           O botão está disponível para indicar pendências, mas não exporta sem seu aceite.
-        </p>
+        </p>}
         {!complete && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
           Para concluir a exportação, gere um plano de seccionadora atualizado, com todas as peças posicionadas.
           O botão permite verificar a pendência ao clicar.
@@ -377,7 +377,7 @@ function SeccionadoraPage() {
         {!icutPilotEligible && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
           A referência possui etapas adicionais. A exportação de estudo usa apenas o cabeçalho técnico
           dessa referência; os comandos avançados não serão reproduzidos nem considerados homologados.
-        </p>
+        </p>}
       </>}
       {!icutCatalog && <p className="text-xs text-muted-foreground">
         Nenhum arquivo de referência foi carregado nesta sessão. Exportação SCM bloqueada.
