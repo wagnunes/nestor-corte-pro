@@ -88,12 +88,38 @@ describe("SCM iCut: leitura e piloto XML CutPlanning", () => {
     expect(plan.unplaced).toHaveLength(1);
     expect(() => buildScmIcutPilotXml(plan, simpleRef(), "TESTE_001")).toThrow(/incompleto/i);
   });
-  it("bloqueia a geração a partir de referência com U/U* e não descarta fases silenciosamente", () => {
+  it("exige aceite explícito para estudo baseado em referência com U/U*", () => {
     const plan = optimize([piece("A", 350, 600)]);
     expect(ref().types).toHaveProperty("U");
     expect(ref().types).toHaveProperty("U*");
     expect(() => buildScmIcutPilotXml(plan, ref(), "ESTUDO_COMPLEXO"))
       .toThrow(/não homologadas/i);
+    const study = buildScmIcutPilotXml(plan, ref(), "ESTUDO_COMPLEXO", {
+      allowComplexReferenceForStudy: true,
+    });
+    expect(study).toContain('code="ESTUDO_COMPLEXO"');
+    expect(study).toContain('type="RY" value="12.00"');
+    expect(study).toContain('type="RX" value="19.20"');
+    expect(study).toContain('type="Y" value="350.00"');
+    expect(study).toContain('type="X" value="600.00"');
+    expect(study).not.toMatch(/type="(?:U|V|S|P)(?:\\*|)"/);
+  });
+
+  it("mantém os bloqueios geométricos mesmo após aceite de referência complexa", () => {
+    const partial = optimize([piece("A", 350, 600), piece("GRANDE", 2000, 500)]);
+    expect(() => buildScmIcutPilotXml(partial, ref(), "ESTUDO", {
+      allowComplexReferenceForStudy: true,
+    })).toThrow(/incompleto/i);
+    const badMaterial = optimize([piece("AREIA", 350, 600).valueOf()]);
+    badMaterial.sheets[0]!.material = "AREIA";
+    expect(() => buildScmIcutPilotXml(badMaterial, ref(), "ESTUDO", {
+      allowComplexReferenceForStudy: true,
+    })).toThrow(/Material/i);
+    const valid = optimize([piece("A", 350, 600)]);
+    valid.sheets[0]!.direction = "Y";
+    expect(() => buildScmIcutPilotXml(valid, ref(), "ESTUDO", {
+      allowComplexReferenceForStudy: true,
+    })).toThrow(/faixas físicas X/i);
   });
 
   it("mantém o modo sem refilos X/Y explícitos compatível com o legado", () => {
@@ -151,7 +177,7 @@ describe("SCM iCut: leitura e piloto XML CutPlanning", () => {
 
   it("preserva plano e referência e emite apenas RY seguido de Y/RX/X", () => {
     const plan = optimize([piece("A", 400, 600, 2)]);
-    const reference = ref();
+    const reference = simpleRef();
     const before = structuredClone({ plan, reference });
     const xml = buildScmIcutPilotXml(plan, reference, "ESTUDO");
     const types = [...xml.matchAll(/type="([^"]*)" value=/g)].map((match) => match[1]);
