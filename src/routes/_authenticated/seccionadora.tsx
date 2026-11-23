@@ -75,6 +75,7 @@ function SeccionadoraPage() {
   const [icutReferenceName, setIcutReferenceName] = useState("");
   const [icutProjectCode, setIcutProjectCode] = useState(project.projectRef || "");
   const [icutAcknowledged, setIcutAcknowledged] = useState(false);
+  const [icutPilotEligible, setIcutPilotEligible] = useState(false);
   const signature = useMemo(() => JSON.stringify({
     projectId: project.id, pieces,
     settings: config, allowRotation: project.settings.allowRotation,
@@ -129,6 +130,7 @@ function SeccionadoraPage() {
   const readScmReference = async (file?: File) => {
     if (!file) return;
     setIcutReference(null);
+    setIcutPilotEligible(false);
     setIcutCatalog(null);
     setIcutReadOnlyReason("");
     setIcutAcknowledged(false);
@@ -154,6 +156,16 @@ function SeccionadoraPage() {
           if (reference.cutCount !== catalog.cutCount || catalog.cutDataCount > 0)
             throw new Error("Há registros de corte com metadados internos não interpretados pelo exportador piloto.");
           setIcutReference(reference);
+          const pilotAllowed = new Set(["RY", "RX", "RU", "RV", "RS", "X", "Y"]);
+          const unsupported = Object.entries(reference.types)
+            .filter(([type, count]) => count > 0 && !pilotAllowed.has(type))
+            .map(([type]) => type);
+          if (unsupported.length) {
+            setIcutReadOnlyReason("O XML possui etapas adicionais não homologadas: " +
+              unsupported.join(", ") + ". A auditoria é permitida, mas não a geração piloto.");
+          } else {
+            setIcutPilotEligible(true);
+          }
         } catch (error) {
           setIcutReadOnlyReason(error instanceof Error ? error.message : "O padrão deste arquivo ainda não é suportado pelo exportador.");
         }
@@ -173,7 +185,7 @@ function SeccionadoraPage() {
     toast.message("Parâmetros da referência SCM aplicados. Execute novamente a otimização.");
   };
   const exportScmPilot = () => {
-    if (!plan || !complete || !icutReference || !icutAcknowledged) {
+    if (!plan || !complete || !icutReference || !icutAcknowledged || !icutPilotEligible) {
       toast.error("É necessário carregar a referência, reotimizar sem pendências e aceitar o uso exclusivamente em teste.");
       return;
     }
@@ -327,7 +339,7 @@ function SeccionadoraPage() {
             Será conferido no iCut/SCM em simulação por técnico responsável,
             sem acionamento automático ou corte de material.</span>
         </label>
-        <Button size="sm" variant="outline" disabled={!complete || !icutAcknowledged}
+        <Button size="sm" variant="outline" disabled={!complete || !icutAcknowledged || !icutPilotEligible}
           onClick={exportScmPilot}><Download className="size-4"/> Exportar .cutplanning de estudo (SCM iCut)</Button>
       </>}
       {!icutCatalog && <p className="text-xs text-muted-foreground">
