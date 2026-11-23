@@ -91,7 +91,7 @@ describe("SCM iCut: referência e plano por material sem mistura", () => {
   });
   it("continua recusando qualquer plano global incompleto antes de separar materiais", () => {
     const plan=optimize([piece("OK","Branco TX 15mm",15),{
-      ...piece("GRANDE","Areia",15),width:2000,
+      ...piece("GRANDE","Areia",15),width:4000, height:3000,
     }]);
     expect(plan.unplaced).toHaveLength(1);
     expect(()=>selectSawPlanForIcutMaterial(plan,extractIcutMaterialReference(referenceXml,0)))
