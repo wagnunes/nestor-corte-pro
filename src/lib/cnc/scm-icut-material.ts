@@ -116,9 +116,9 @@ export function selectSawPlanForIcutMaterial(
       "Arquivo parcial de estudo: somente material " + ref.description +
       " · nominal " + ref.thickness + " mm. Outros materiais do plano foram excluídos.",
       ...(mismatch.length ? [
-        "ESPESSURA FÍSICA DIVERGENTE — estudo exclusivamente documental: " +
+        "ESPESSURA CADASTRADA DIVERGENTE — estudo exclusivamente documental: " +
         chosen[0]!.thickness + " mm no Nestor, " + ref.thickness + " mm nominal no iCut. " +
-        "Não utilizar para executar cortes sem conferência técnica da chapa."
+        "Não utilizar para executar cortes sem homologação e conferência da espessura física."
       ] : []),
     ],
   };
