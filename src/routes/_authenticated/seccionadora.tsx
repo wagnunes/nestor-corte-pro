@@ -9,6 +9,7 @@ import { downloadBlob } from "@/lib/cnc/exporters";
 import { optimizeSeccionadora, validateSawSettings, type SawPlan, type SawSettings } from "@/lib/cnc/seccionadora";
 import { sawPiecesCsv, sawCutsCsv, sawOffcutsCsv, sawPlanJson, sawPrintHtml } from "@/lib/cnc/seccionadora-export";
 import { buildScmIcutPilotXml, inspectScmIcutReference, isScmIcutReferenceFilename, type ScmIcutReference } from "@/lib/cnc/scm-icut";
+import { inspectScmIcutCatalog, type IcutCatalog } from "@/lib/cnc/scm-icut-catalog";
 
 export const Route = createFileRoute("/_authenticated/seccionadora")({
   head: () => ({ meta: [
@@ -68,6 +69,8 @@ function SeccionadoraPage() {
   const [generated, setGenerated] = useState<{ signature: string; plan: SawPlan } | null>(null);
   const [active, setActive] = useState(0);
   const [icutReference, setIcutReference] = useState<ScmIcutReference | null>(null);
+  const [icutCatalog, setIcutCatalog] = useState<IcutCatalog | null>(null);
+  const [icutReadOnlyReason, setIcutReadOnlyReason] = useState("");
   const [icutReferenceName, setIcutReferenceName] = useState("");
   const [icutProjectCode, setIcutProjectCode] = useState(project.projectRef || "");
   const [icutAcknowledged, setIcutAcknowledged] = useState(false);
@@ -125,17 +128,38 @@ function SeccionadoraPage() {
   const readScmReference = async (file?: File) => {
     if (!file) return;
     setIcutReference(null);
+    setIcutCatalog(null);
+    setIcutReadOnlyReason("");
     setIcutAcknowledged(false);
     try {
-      if (!isScmIcutReferenceFilename(file.name)) throw new Error("Selecione um arquivo .cutplanning exportado do SCM iCut.");
+      if (!isScmIcutReferenceFilename(file.name))
+        throw new Error("Selecione um arquivo .cutplanning exportado do iCut.");
       if (file.size > 3_000_000) throw new Error("O arquivo de referência excede 3 MB.");
-      const reference = inspectScmIcutReference(await file.text());
-      setIcutReference(reference);
+      const source = await file.text();
+      const catalog = inspectScmIcutCatalog(source);
+      setIcutCatalog(catalog);
       setIcutReferenceName(file.name);
-      setIcutProjectCode(reference.projectCode);
-      toast.success(`Referência iCut lida: ${reference.programCount} programas e ${reference.cutCount} registros.`);
+      setIcutProjectCode(catalog.projectCode);
+      // Um catálogo válido não significa que sabemos fabricar: o exportador
+      // piloto continua restrito a uma única seção de material e operações
+      // completamente contadas pelo leitor original.
+      if (catalog.materialCount !== 1) {
+        setIcutReadOnlyReason("O arquivo contém vários materiais. A leitura está disponível, mas o piloto não seleciona um material automaticamente.");
+      } else if (catalog.unknownCommands.length) {
+        setIcutReadOnlyReason("Foram encontrados comandos fora dos 18 tipos já catalogados. A exportação está bloqueada.");
+      } else {
+        try {
+          const reference = inspectScmIcutReference(source);
+          if (reference.cutCount !== catalog.cutCount || catalog.cutDataCount > 0)
+            throw new Error("Há registros de corte com metadados internos não interpretados pelo exportador piloto.");
+          setIcutReference(reference);
+        } catch (error) {
+          setIcutReadOnlyReason(error instanceof Error ? error.message : "O padrão deste arquivo ainda não é suportado pelo exportador.");
+        }
+      }
+      toast.success(`iCut analisado: ${catalog.materialCount} material(is), ${catalog.programCount} programas e ${catalog.cutCount} registros.`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível ler a referência SCM.");
+      toast.error(error instanceof Error ? error.message : "Não foi possível ler o arquivo iCut.");
     }
   };
   const applyScmReference = () => {
@@ -235,6 +259,38 @@ function SeccionadoraPage() {
           Aplicar parâmetros da referência
         </Button>}
       </div>
+      {icutCatalog && <div className="space-y-2 rounded border border-border bg-secondary/30 p-3 text-xs">
+        <p className="font-semibold">Análise de referência: {icutReferenceName}</p>
+        <p>Versão {icutCatalog.version} · {icutCatalog.materialCount} seção(ões) de material ·
+          {icutCatalog.programCount} programas · {icutCatalog.programCopies} cópias de programa ·
+          {icutCatalog.cutCount} registros de corte</p>
+        <p>Tipos encontrados: {Object.entries(icutCatalog.commands).sort((a,b) => a[0].localeCompare(b[0]))
+          .map(([type, count]) => `${type} (${count})`).join(" · ")}</p>
+        {!!icutCatalog.cutDataCount && <p>Metadados internos de etiqueta/corte: {icutCatalog.cutDataCount} registro(s). Não convertidos em geometria.</p>}
+        <div className="max-h-44 overflow-auto">
+          <table className="w-full text-left">
+            <thead><tr className="border-b border-border">
+              <th className="p-1">Material</th><th className="p-1">Chapa</th>
+              <th className="p-1">Esp.</th><th className="p-1">Programas</th><th className="p-1">Registros</th>
+              <th className="p-1">Marcadores RY / RX</th>
+            </tr></thead>
+            <tbody>{icutCatalog.materials.map((m, i) => <tr key={i} className="border-b border-border/50">
+              <td className="p-1">{m.description || m.type}</td>
+              <td className="p-1">{format(m.width)} × {format(m.length)}</td>
+              <td className="p-1">{format(m.thickness)}</td>
+              <td className="p-1">{m.programCount}</td><td className="p-1">{m.cutCount}</td>
+              <td className="p-1">{m.refilosX.join(", ") || "—"} / {m.refilosY.join(", ") || "—"}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        {icutReadOnlyReason && <p role="status" className="rounded border border-amber-500/40 p-2 text-amber-700 dark:text-amber-300">
+          Leitura somente para auditoria — exportação piloto bloqueada: {icutReadOnlyReason}
+        </p>}
+        <p className="text-muted-foreground">
+          Os comandos avançados P/RP, U/V/S e variantes * são inventariados, mas sua
+          semântica de máquina ainda não foi homologada.
+        </p>
+      </div>}
       {icutReference && <div className="rounded border border-border bg-secondary/30 p-3 text-xs">
         <p className="font-semibold">{icutReferenceName} · Projeto {icutReference.projectCode}</p>
         <p className="mt-1">Material: {icutReference.description} · código {icutReference.materialCode}</p>
@@ -261,7 +317,7 @@ function SeccionadoraPage() {
         <Button size="sm" variant="outline" disabled={!complete || !icutAcknowledged}
           onClick={exportScmPilot}><Download className="size-4"/> Exportar .cutplanning de estudo (SCM iCut)</Button>
       </>}
-      {!icutReference && <p className="text-xs text-muted-foreground">
+      {!icutCatalog && <p className="text-xs text-muted-foreground">
         Nenhum arquivo de referência foi carregado nesta sessão. Exportação SCM bloqueada.
       </p>}
       <p className="text-xs text-amber-700 dark:text-amber-300">
