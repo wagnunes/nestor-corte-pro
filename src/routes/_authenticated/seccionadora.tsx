@@ -10,6 +10,7 @@ import { optimizeSeccionadora, validateSawSettings, type SawPlan, type SawSettin
 import { sawPiecesCsv, sawCutsCsv, sawOffcutsCsv, sawPlanJson, sawPrintHtml } from "@/lib/cnc/seccionadora-export";
 import { buildScmIcutPilotXml, inspectScmIcutReference, isScmIcutReferenceFilename, type ScmIcutReference } from "@/lib/cnc/scm-icut";
 import { inspectScmIcutCatalog, type IcutCatalog } from "@/lib/cnc/scm-icut-catalog";
+import { scmIcutAuditCsv, scmIcutAuditWarnings } from "@/lib/cnc/scm-icut-audit";
 
 export const Route = createFileRoute("/_authenticated/seccionadora")({
   head: () => ({ meta: [
@@ -260,6 +261,14 @@ function SeccionadoraPage() {
         </Button>}
       </div>
       {icutCatalog && <div className="space-y-2 rounded border border-border bg-secondary/30 p-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold">Relatório de auditoria (sem comando CNC)</span>
+          <Button variant="outline" size="sm" onClick={() => downloadBlob(
+            scmIcutAuditCsv(icutCatalog),
+            safeBase(icutCatalog.projectCode) + "_SCM_ICUT_AUDITORIA.csv",
+            "text/csv;charset=utf-8",
+          )}><Download className="size-4"/> Baixar auditoria CSV</Button>
+        </div>
         <p className="font-semibold">Análise de referência: {icutReferenceName}</p>
         <p>Versão {icutCatalog.version} · {icutCatalog.materialCount} seção(ões) de material ·
           {icutCatalog.programCount} programas · {icutCatalog.programCopies} cópias de programa ·
@@ -283,6 +292,10 @@ function SeccionadoraPage() {
             </tr>)}</tbody>
           </table>
         </div>
+        {scmIcutAuditWarnings(icutCatalog).map((warning, i) =>
+          <p key={i} className="rounded border border-amber-500/30 p-2 text-amber-700 dark:text-amber-300">
+            {warning}
+          </p>)}
         {icutReadOnlyReason && <p role="status" className="rounded border border-amber-500/40 p-2 text-amber-700 dark:text-amber-300">
           Leitura somente para auditoria — exportação piloto bloqueada: {icutReadOnlyReason}
         </p>}
