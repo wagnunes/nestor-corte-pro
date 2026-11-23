@@ -84,7 +84,7 @@ export function inspectScmIcutReference(xml: string): ScmIcutReference {
   const cutTypes: Record<string, number> = {};
   for (const c of cuts) {
     const type = c["type"];
-    if (type === undefined || !/^(RY|RX|RU|RV|RS|X|Y|U|V|S|U\*|V\*|S\*)$/.test(type))
+    if (type === undefined || !/^(RY|RX|RP|RU|RV|RS|X|Y|P|U|V|S|X\*|Y\*|P\*|U\*|V\*|S\*)$/.test(type))
       throw new Error("Tipo de comando desconhecido na referência: " + (type ?? "?"));
     cutTypes[type] = (cutTypes[type] ?? 0) + 1;
     numberAttr(c, "value");
