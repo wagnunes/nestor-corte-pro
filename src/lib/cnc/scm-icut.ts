@@ -37,6 +37,17 @@ export interface ScmIcutReference {
   cutCount: number;
   types: Record<string, number>;
 }
+/** Equivalência APENAS de separadores/maiúsculas/acentos, sem aproximação.
+ * A espessura é sempre verificada separadamente.
+ */
+const normalizedMaterialName = (name: string) => name.normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+export function matchesIcutMaterialName(name: string, ref: ScmIcutReference): boolean {
+  const actual = normalizedMaterialName(name);
+  return actual.length > 0 &&
+    (actual === normalizedMaterialName(ref.materialType) ||
+     actual === normalizedMaterialName(ref.description));
+}
 const near = (a: number, b: number) => Number.isFinite(a) && Math.abs(a - b) <= 0.011;
 const decimal = (v: number) => v.toFixed(2);
 const attr = (v: string | number) => String(v).replace(/&/g, "&amp;")
@@ -149,9 +160,7 @@ function validatePilot(
       throw new Error("Exportador piloto SCM aceita somente faixas físicas X. Reotimize com orientação X.");
     if (!near(sh.width, ref.width) || !near(sh.height, ref.length) || !near(sh.thickness, ref.thickness))
       throw new Error("A chapa difere das medidas/espessura da referência SCM.");
-    const currentMaterial = sh.material.trim().toLocaleLowerCase("pt-BR");
-    if (currentMaterial !== ref.materialType.trim().toLocaleLowerCase("pt-BR") &&
-        currentMaterial !== ref.description.trim().toLocaleLowerCase("pt-BR"))
+    if (!matchesIcutMaterialName(sh.material, ref))
       throw new Error("Material " + sh.material + " não corresponde ao material da referência SCM.");
     for (const strip of sh.strips) {
       if (!near(strip.x, ref.trimX + sh.strips.slice(0, strip.index - 1)
