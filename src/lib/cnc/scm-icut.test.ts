@@ -14,6 +14,11 @@ const C = P + ".cut";
  */
 const fixture = `<?xml version="1.0" encoding="UTF-8" standalone="no"?><${R} code="1702" description="" id="2" version="2.1.3b82"><${M} code="7002" color="branco_tx_mdf" description="Branco TX 15mm" id="2" lenght="2740.00" stackmax="60" thickness="15.00" type="Branco TX" width="1840.00"><${P} cutted="0" done="false" id="5" iswaste="false" lenght="2740.00" number="1" quantity="1" stacking="60" thickness="15.00" waste="0" width="1840.00"><${C} id="1" iswaste="false" quantity="1" type="RY" value="12.00" /><${C} id="2" iswaste="false" quantity="1" type="Y" value="549.00" /><${C} id="3" iswaste="false" quantity="1" type="RX" value="19.20" /><${C} id="4" iswaste="false" quantity="1" type="X" value="2149.00" /><${C} id="5" iswaste="false" quantity="0" type="U*" value="0.00" /><${C} id="6" iswaste="false" quantity="1" type="RU" value="4.20" /><${C} id="7" iswaste="false" quantity="1" type="U" value="71.50" /></${P}></${M}></${R}>`;
 const ref = () => inspectScmIcutReference(fixture);
+const simpleFixture = fixture
+  .replace(`<${C} id="5" iswaste="false" quantity="0" type="U*" value="0.00" />`, "")
+  .replace(`<${C} id="7" iswaste="false" quantity="1" type="U" value="71.50" />`, "");
+/** Referência sintética restrita a marcadores reconhecidos pelo piloto. */
+const simpleRef = () => inspectScmIcutReference(simpleFixture);
 const sawConfig = (): SawSettings => ({
   width: 1840, height: 2740, margin: 0, marginX: 12, marginY: 19.2,
   kerf: 4.2, direction: "X", minOffcutSide: 100,
@@ -51,7 +56,7 @@ describe("SCM iCut: leitura e piloto XML CutPlanning", () => {
   it("gera somente hierarquia simples Y/RX/X em chapas compatíveis e sem CNC", () => {
     const plan = optimize([piece("P01", 400, 600, 2), piece("P02", 350, 750)]);
     expect(plan.unplaced).toHaveLength(0);
-    const xml = buildScmIcutPilotXml(plan, ref(), "TESTE_001");
+    const xml = buildScmIcutPilotXml(plan, simpleRef(), "TESTE_001");
     expect(xml).toContain("<" + R + ' code="TESTE_001"');
     expect(xml).toContain("<" + M + ' code="7002"');
     expect(xml).toContain('type="RY" value="12.00"');
@@ -66,23 +71,31 @@ describe("SCM iCut: leitura e piloto XML CutPlanning", () => {
   it("bloqueia exportação com refilos, kerf, dimensões ou material incompatíveis", () => {
     const good = [piece("A", 350, 600)];
     const standard = optimize(good);
-    expect(() => buildScmIcutPilotXml(standard, ref(), "001")).not.toThrow();
+    expect(() => buildScmIcutPilotXml(standard, simpleRef(), "001")).not.toThrow();
     for (const changed of [
       { kerf: 3.2 }, { marginX: 0 }, { marginY: 0 }, { width: 1200 }, { height: 2500 },
     ]) {
       const bad = optimize(good, { ...sawConfig(), ...changed });
-      expect(() => buildScmIcutPilotXml(bad, ref(), "001")).toThrow();
+      expect(() => buildScmIcutPilotXml(bad, simpleRef(), "001")).toThrow();
     }
-    expect(() => buildScmIcutPilotXml(optimize([{ ...good[0]!, material: "Areia" }]), ref(), "001"))
+    expect(() => buildScmIcutPilotXml(optimize([{ ...good[0]!, material: "Areia" }]), simpleRef(), "001"))
       .toThrow(/material/i);
-    expect(() => buildScmIcutPilotXml(standard, ref(), "código com espaço"))
+    expect(() => buildScmIcutPilotXml(standard, simpleRef(), "código com espaço"))
       .toThrow(/Código/i);
   });
   it("não gera arquivo parcial se uma peça não couber", () => {
     const plan = optimize([piece("OK", 350, 600), piece("GIGANTE", 2000, 500)]);
     expect(plan.unplaced).toHaveLength(1);
-    expect(() => buildScmIcutPilotXml(plan, ref(), "TESTE_001")).toThrow(/incompleto/i);
+    expect(() => buildScmIcutPilotXml(plan, simpleRef(), "TESTE_001")).toThrow(/incompleto/i);
   });
+  it("bloqueia a geração a partir de referência com U/U* e não descarta fases silenciosamente", () => {
+    const plan = optimize([piece("A", 350, 600)]);
+    expect(ref().types).toHaveProperty("U");
+    expect(ref().types).toHaveProperty("U*");
+    expect(() => buildScmIcutPilotXml(plan, ref(), "ESTUDO_COMPLEXO"))
+      .toThrow(/não homologadas/i);
+  });
+
   it("mantém o modo sem refilos X/Y explícitos compatível com o legado", () => {
     const x: SawSettings = {
       width: 1840, height: 2740, margin: 10, kerf: 4.2, direction: "X", minOffcutSide: 100,
@@ -152,9 +165,9 @@ describe("SCM iCut: leitura e piloto XML CutPlanning", () => {
     const item = sheet?.strips[0]?.items[0];
     if (!sheet || !item) throw new Error("Fixture sem faixa/peça");
     sheet.direction = "Y";
-    expect(() => buildScmIcutPilotXml(plan, ref(), "ESTUDO")).toThrow(/somente faixas físicas X/i);
+    expect(() => buildScmIcutPilotXml(plan, simpleRef(), "ESTUDO")).toThrow(/somente faixas físicas X/i);
     sheet.direction = "X";
     item.y += 1;
-    expect(() => buildScmIcutPilotXml(plan, ref(), "ESTUDO")).toThrow(/cortes simples/i);
+    expect(() => buildScmIcutPilotXml(plan, simpleRef(), "ESTUDO")).toThrow(/cortes simples/i);
   });
 });
