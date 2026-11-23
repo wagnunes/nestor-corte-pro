@@ -74,7 +74,7 @@ export function sawPlanJson(plan: SawPlan): string {
     units: "mm",
     coordinateSystem: "chapa_origem_inferior_esquerda_X_direita_Y_cima",
     kerfConvention: "corte começa na borda superior/direita da medida nominal, avança para X/Y positivo",
-    requiresPretrimIfMargin: plan.settings.margin > 0,
+    requiresPretrimIfMargin: (plan.settings.marginX ?? plan.settings.margin) > 0 || (plan.settings.marginY ?? plan.settings.margin) > 0,
     disclaimer: "Plano documental, NÃO é programa executável de seccionadora. Homologue layout, ferramenta e referencial com fabricante.",
     ...plan,
   }, null, 2);
@@ -124,7 +124,8 @@ export function sawPrintHtml(plan: SawPlan, title: string): string {
     '@media print{@page{size:A4 landscape;margin:10mm}body{margin:0}}</style></head><body>' +
     '<h1>' + h(title) + ' — Plano de seccionadora (2 etapas)</h1>' +
     '<p><strong>DOCUMENTO OPERACIONAL. NÃO É ARQUIVO DE COMANDO DA MÁQUINA.</strong></p>' +
-    '<p>Serra: ' + n(plan.settings.kerf) + " mm | Pré-refilo: " + n(plan.settings.margin) +
+    '<p>Serra: ' + n(plan.settings.kerf) + " mm | Pré-refilo X: " + n(plan.settings.marginX ?? plan.settings.margin) +
+    " mm/lado | Pré-refilo Y: " + n(plan.settings.marginY ?? plan.settings.margin) +
     " mm/lado | " + plan.totalPieces + " peças | " + plan.sheets.length + " chapas</p>" +
     plan.warnings.map((w) => '<p class="warning">' + h(w) + "</p>").join("") +
     sections + "</body></html>";
