@@ -110,7 +110,7 @@ describe("SCM iCut: leitura e piloto XML CutPlanning", () => {
     expect(() => buildScmIcutPilotXml(partial, ref(), "ESTUDO", {
       allowComplexReferenceForStudy: true,
     })).toThrow(/incompleto/i);
-    const badMaterial = optimize([piece("AREIA", 350, 600).valueOf()]);
+    const badMaterial = optimize([piece("AREIA", 350, 600)]);
     badMaterial.sheets[0]!.material = "AREIA";
     expect(() => buildScmIcutPilotXml(badMaterial, ref(), "ESTUDO", {
       allowComplexReferenceForStudy: true,
