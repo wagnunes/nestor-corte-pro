@@ -11,6 +11,7 @@ import { sawPiecesCsv, sawCutsCsv, sawOffcutsCsv, sawPlanJson, sawPrintHtml } fr
 import { buildScmIcutPilotXml, inspectScmIcutReference, isScmIcutReferenceFilename, type ScmIcutReference } from "@/lib/cnc/scm-icut";
 import { inspectScmIcutCatalog, type IcutCatalog } from "@/lib/cnc/scm-icut-catalog";
 import { scmIcutAuditCsv, scmIcutAuditWarnings } from "@/lib/cnc/scm-icut-audit";
+import { scmIcutPilotPieceMapCsv } from "@/lib/cnc/scm-icut-piece-map";
 import { extractIcutMaterialReference, selectSawPlanForIcutMaterial,
   proposeIcutStudyNominalThickness } from "@/lib/cnc/scm-icut-material";
 
@@ -258,6 +259,29 @@ function SeccionadoraPage() {
       toast.error(error instanceof Error ? error.message : "Falha na validação do piloto SCM iCut.");
     }
   };
+  const exportScmPilotPieceMap = () => {
+    if (!icutReference || !plan || !complete || stale) {
+      toast.error("Carregue o material SCM iCut e gere um plano completo e atualizado.");
+      return;
+    }
+    if (!icutAcknowledged) {
+      toast.error("Confirme o uso exclusivo para estudo antes de gerar a rastreabilidade.");
+      return;
+    }
+    try {
+      const scopedPlan = selectSawPlanForIcutMaterial(plan, icutReference, icutStudyApproval);
+      const code = icutProjectCode.trim();
+      const csv = scmIcutPilotPieceMapCsv(scopedPlan, icutReference, code, {
+        allowComplexReferenceForStudy: !icutPilotEligible,
+        studyThicknessApproval: icutStudyApproval,
+      });
+      downloadBlob(csv, `PILOTO_NAO_HOMOLOGADO_${safeBase(code)}_${safeBase(icutReference.materialCode)}_MAPA_PECAS.csv`,
+        "text/csv;charset=utf-8");
+      toast.message("Mapa CSV do arquivo de estudo emitido. Confira os códigos e a ordem com o plano original.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Falha ao gerar mapa de peças SCM.");
+    }
+  };
   const icutPlanCheck = (() => {
     if (!plan || !icutReference || !complete) return null;
     if (stale) return { error: "O plano está desatualizado. Reotimize.", sheets: 0, pieces: 0 };
@@ -471,6 +495,15 @@ function SeccionadoraPage() {
           title="Clique para gerar o arquivo de estudo ou consultar o que ainda precisa ser corrigido">
           <Download className="size-4"/> Exportar .cutplanning de estudo (SCM iCut)
         </Button>
+        <Button size="sm" variant="outline" onClick={exportScmPilotPieceMap}
+          title="Mapa documental das peças em cada comando X do XML piloto, sem comandos de máquina">
+          <Download className="size-4"/> Baixar mapa de peças do estudo (CSV)
+        </Button>
+        <p className="text-xs text-muted-foreground">
+          O .cutplanning experimental não contém códigos individuais das peças.
+          Baixe também o mapa CSV: ele relaciona os IDs do Nestor aos comandos X
+          emitidos neste estudo. A sequência não está homologada no iCut.
+        </p>
         {!icutAcknowledged && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
           Marque a confirmação acima para autorizar a geração do arquivo de estudo.
           O botão está disponível para indicar pendências, mas não exporta sem seu aceite.
