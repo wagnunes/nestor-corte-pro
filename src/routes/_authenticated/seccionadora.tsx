@@ -11,7 +11,8 @@ import { sawPiecesCsv, sawCutsCsv, sawOffcutsCsv, sawPlanJson, sawPrintHtml } fr
 import { buildScmIcutPilotXml, inspectScmIcutReference, isScmIcutReferenceFilename, type ScmIcutReference } from "@/lib/cnc/scm-icut";
 import { inspectScmIcutCatalog, type IcutCatalog } from "@/lib/cnc/scm-icut-catalog";
 import { scmIcutAuditCsv, scmIcutAuditWarnings } from "@/lib/cnc/scm-icut-audit";
-import { extractIcutMaterialReference, selectSawPlanForIcutMaterial } from "@/lib/cnc/scm-icut-material";
+import { extractIcutMaterialReference, selectSawPlanForIcutMaterial,
+  proposeIcutStudyNominalThickness } from "@/lib/cnc/scm-icut-material";
 
 export const Route = createFileRoute("/_authenticated/seccionadora")({
   head: () => ({ meta: [
@@ -79,6 +80,9 @@ function SeccionadoraPage() {
   const [icutProjectCode, setIcutProjectCode] = useState(project.projectRef || "");
   const [icutAcknowledged, setIcutAcknowledged] = useState(false);
   const [icutPilotEligible, setIcutPilotEligible] = useState(false);
+  const [icutThicknessConsent, setIcutThicknessConsent] = useState<{
+    signature: string; materialCode: string; actual: number; nominal: number;
+  } | null>(null);
   const signature = useMemo(() => JSON.stringify({
     projectId: project.id, pieces,
     settings: config, allowRotation: project.settings.allowRotation,
@@ -91,12 +95,23 @@ function SeccionadoraPage() {
   const plan = generated?.plan ?? null;
   const complete = !!plan && !stale && plan.unplaced.length === 0 &&
     plan.sheets.length > 0 && plan.totalRequested === plan.totalPieces;
+  const icutThicknessProposal = plan && icutReference && complete
+    ? proposeIcutStudyNominalThickness(plan, icutReference) : null;
+  const icutThicknessConfirmed = !!(icutThicknessProposal && icutReference &&
+    icutThicknessConsent?.signature === signature &&
+    icutThicknessConsent.materialCode === icutReference.materialCode &&
+    Math.abs(icutThicknessConsent.actual - icutThicknessProposal.actualThickness) <= 0.011 &&
+    Math.abs(icutThicknessConsent.nominal - icutThicknessProposal.nominalThickness) <= 0.011);
+  const icutStudyApproval = icutThicknessConfirmed ? icutThicknessProposal! : undefined;
   const invalid = validateSawSettings(config);
-  const update = (patch: Partial<SawSettings>) =>
+  const update = (patch: Partial<SawSettings>) => {
+    setIcutThicknessConsent(null);
     setProject({ ...project, settings: {
       ...project.settings, seccionadora: { ...config, ...patch },
     } });
+  };
   const run = () => {
+    setIcutThicknessConsent(null);
     try {
       if (invalid) throw new Error(invalid);
       const result = optimizeSeccionadora(pieces, project.settings, config);
@@ -138,6 +153,7 @@ function SeccionadoraPage() {
     setIcutPilotEligible(false);
     setIcutReadOnlyReason("");
     setIcutAcknowledged(false);
+    setIcutThicknessConsent(null);
     const base = (catalog.projectCode.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 34) || "ICUT");
     setIcutProjectCode(base + "_M" + (index + 1) + "_ESTUDO");
     try {
@@ -172,6 +188,7 @@ function SeccionadoraPage() {
     setIcutCatalog(null);
     setIcutSource("");
     setIcutMaterialIndex(null);
+    setIcutThicknessConsent(null);
     setIcutReadOnlyReason("");
     setIcutAcknowledged(false);
     try {
@@ -227,9 +244,12 @@ function SeccionadoraPage() {
     try {
       // Comandos avançados da REFERÊNCIA servem para auditoria; nunca são
       // copiados para o XML gerado. O plano novo continua em duas etapas.
-      const scopedPlan = selectSawPlanForIcutMaterial(plan, icutReference);
+      const scopedPlan = selectSawPlanForIcutMaterial(plan, icutReference, icutStudyApproval);
       const xml = buildScmIcutPilotXml(scopedPlan, icutReference, icutProjectCode.trim(),
-        { allowComplexReferenceForStudy: !icutPilotEligible });
+        {
+          allowComplexReferenceForStudy: !icutPilotEligible,
+          studyThicknessApproval: icutStudyApproval,
+        });
       downloadBlob(xml,
         `PILOTO_NAO_HOMOLOGADO_${safeBase(icutProjectCode)}_${safeBase(icutReference.materialCode)}.cutplanning`,
         "application/xml;charset=utf-8");
@@ -242,7 +262,7 @@ function SeccionadoraPage() {
     if (!plan || !icutReference || !complete) return null;
     if (stale) return { error: "O plano está desatualizado. Reotimize.", sheets: 0, pieces: 0 };
     try {
-      const selected = selectSawPlanForIcutMaterial(plan, icutReference);
+      const selected = selectSawPlanForIcutMaterial(plan, icutReference, icutStudyApproval);
       return { error: "", sheets: selected.sheets.length, pieces: selected.totalPieces };
     } catch (error) {
       return { error: error instanceof Error ? error.message : "Material incompatível com o plano.",
@@ -415,6 +435,25 @@ function SeccionadoraPage() {
               Exportação parcial de estudo: {icutPlanCheck.pieces} peça(s) em {icutPlanCheck.sheets} chapa(s)
               do material selecionado. As demais chapas do plano não entrarão neste arquivo.
             </p>)}
+        {icutThicknessProposal && <label className="block rounded border border-amber-500/50 bg-amber-500/5 p-3 text-xs">
+          <span className="flex items-start gap-2">
+            <input type="checkbox" className="mt-0.5" checked={icutThicknessConfirmed}
+              onChange={(event) => setIcutThicknessConsent(event.target.checked && icutReference ? {
+                signature, materialCode: icutReference.materialCode,
+                actual: icutThicknessProposal.actualThickness,
+                nominal: icutThicknessProposal.nominalThickness,
+              } : null)}/>
+            <span>
+              <strong>Somente estudo — confirmar diferença entre espessura física e nominal.</strong>
+              O plano contém {format(icutThicknessProposal.actualThickness)} mm,
+              enquanto o arquivo iCut declara {format(icutThicknessProposal.nominalThickness)} mm.
+              Confirme apenas após conferir que se trata do mesmo material e que o
+              cadastro nominal de {format(icutThicknessProposal.nominalThickness)} mm
+              é intencional. O XML de estudo indicará a espessura nominal, mas
+              as peças originais permanecerão inalteradas. Não use esse arquivo para fabricar.
+            </span>
+          </span>
+        </label>}
         <label className="block max-w-sm text-xs text-muted-foreground">
           Código do novo projeto iCut (não reutilizar códigos já ativos na máquina)
           <input value={icutProjectCode} onChange={(e) => { setIcutProjectCode(e.target.value); setIcutAcknowledged(false); }}
