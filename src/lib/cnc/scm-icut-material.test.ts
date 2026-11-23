@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { defaultProject } from "./demo";
 import { optimizeSeccionadora, type SawSettings } from "./seccionadora";
 import { buildScmIcutPilotXml } from "./scm-icut";
-import { extractIcutMaterialReference, selectSawPlanForIcutMaterial } from "./scm-icut-material";
+import { extractIcutMaterialReference, selectSawPlanForIcutMaterial, proposeIcutStudyNominalThickness } from "./scm-icut-material";
 import type { Piece } from "./types";
 
 const R = "com.geeksystem.cutplanning.cutplan";
@@ -84,6 +84,60 @@ describe("SCM iCut: referência e plano por material sem mistura", () => {
       .toThrow(/Espessura divergente:.*15.*15,5/);
     expect(plan.sheets[0]?.thickness).toBe(15.5);
   });
+  it("permite só estudo com confirmação nominal 15,5 → 15 mm, sem alterar peças ou dimensões", () => {
+    const pieces=[piece("BR15_5","BRANCO_TX_15MM",15.5)];
+    const plan=optimize(pieces);
+    const ref=extractIcutMaterialReference(referenceXml,0);
+    const original=JSON.stringify({pieces, plan});
+    const proposed=proposeIcutStudyNominalThickness(plan,ref);
+    expect(proposed).toEqual({actualThickness:15.5,nominalThickness:15});
+    expect(()=>selectSawPlanForIcutMaterial(plan,ref)).toThrow(/Espessura divergente/);
+    const selected=selectSawPlanForIcutMaterial(plan,ref,proposed!);
+    expect(selected.sheets).toHaveLength(1);
+    expect(selected.sheets[0]!.thickness).toBe(15.5);
+    expect(selected.warnings.join(" ")).toMatch(/ESPESSURA FÍSICA DIVERGENTE/);
+    const xml=buildScmIcutPilotXml(selected,ref,"ESTUDO_15MM",{
+      allowComplexReferenceForStudy:true,studyThicknessApproval:proposed!,
+    });
+    expect(xml).toContain('thickness="15.00"');
+    expect(xml).toContain('ESPESSURA_NOMINAL_DIVERGENTE');
+    expect(xml).not.toContain('thickness="15.50"');
+    expect(JSON.stringify({pieces,plan})).toBe(original);
+    // O aceite não pode ser omitido na serialização.
+    expect(()=>buildScmIcutPilotXml(selected,ref,"ESTUDO_15MM",{
+      allowComplexReferenceForStudy:true,
+    })).toThrow(/Espessura física diferente/);
+  });
+  it("não aceita divergência não confirmada, fraude no valor ou mais de 0,5 mm", () => {
+    const ref=extractIcutMaterialReference(referenceXml,0);
+    const plan=optimize([piece("P","Branco TX 15mm",15.5)]);
+    expect(()=>selectSawPlanForIcutMaterial(plan,ref,{
+      actualThickness:15.4,nominalThickness:15,
+    })).toThrow(/Espessura divergente/);
+    expect(()=>selectSawPlanForIcutMaterial(plan,ref,{
+      actualThickness:15.5,nominalThickness:18,
+    })).toThrow(/Espessura divergente/);
+    const beyond=optimize([piece("P","Branco TX 15mm",15.6)]);
+    expect(proposeIcutStudyNominalThickness(beyond,ref)).toBeNull();
+    expect(()=>selectSawPlanForIcutMaterial(beyond,ref,{
+      actualThickness:15.6,nominalThickness:15,
+    })).toThrow(/Espessura divergente/);
+  });
+  it("não exclui silenciosamente chapas de 15,5 quando há também 15 mm do mesmo material", () => {
+    const ref=extractIcutMaterialReference(referenceXml,0);
+    const plan=optimize([
+      piece("A","BRANCO_TX_15MM",15),
+      piece("B","BRANCO_TX_15MM",15.5),
+      piece("C","Branco TX 6mm",6),
+    ]);
+    expect(plan.sheets).toHaveLength(3);
+    expect(proposeIcutStudyNominalThickness(plan,ref)).toBeNull();
+    expect(()=>selectSawPlanForIcutMaterial(plan,ref)).toThrow(/Espessura divergente/);
+    expect(()=>selectSawPlanForIcutMaterial(plan,ref,{
+      actualThickness:15.5,nominalThickness:15,
+    })).toThrow(/Espessura divergente/);
+  });
+
   it("impede usar referência do material errado, mesmo com dimensões iguais", () => {
     const plan=optimize([piece("BR15","Branco TX 15mm",15)]);
     expect(()=>selectSawPlanForIcutMaterial(plan,extractIcutMaterialReference(referenceXml,1)))
