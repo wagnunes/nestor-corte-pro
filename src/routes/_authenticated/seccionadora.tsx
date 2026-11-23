@@ -97,8 +97,8 @@ function SeccionadoraPage() {
     plan.sheets.length > 0 && plan.totalRequested === plan.totalPieces;
   const icutThicknessProposal = plan && icutReference && complete
     ? proposeIcutStudyNominalThickness(plan, icutReference) : null;
-  const icutThicknessConfirmed = !!(icutThicknessProposal && icutReference &&
-    icutThicknessConsent?.signature === signature &&
+  const icutThicknessConfirmed = !!(icutThicknessProposal && icutReference && icutThicknessConsent &&
+    icutThicknessConsent.signature === signature &&
     icutThicknessConsent.materialCode === icutReference.materialCode &&
     Math.abs(icutThicknessConsent.actual - icutThicknessProposal.actualThickness) <= 0.011 &&
     Math.abs(icutThicknessConsent.nominal - icutThicknessProposal.nominalThickness) <= 0.011);
@@ -369,7 +369,8 @@ function SeccionadoraPage() {
         <p className="mt-2 text-xs text-muted-foreground">
           A exportação de estudo inclui somente as chapas com material e espessura equivalentes
           à seção selecionada. Se o plano usar 15,5 mm e a referência exigir 15 mm,
-          o Nestor bloqueará a geração e informará a divergência.
+          o Nestor exigirá uma conferência explícita somente para estudo;
+          a espessura das peças não será alterada.
         </p>
       </div>}
       {icutCatalog && <div className="space-y-2 rounded border border-border bg-secondary/30 p-3 text-xs">
@@ -444,11 +445,11 @@ function SeccionadoraPage() {
                 nominal: icutThicknessProposal.nominalThickness,
               } : null)}/>
             <span>
-              <strong>Somente estudo — confirmar diferença entre espessura física e nominal.</strong>
+              <strong>Somente estudo — confirmar diferença entre espessura cadastrada e nominal.</strong>
               O plano contém {format(icutThicknessProposal.actualThickness)} mm,
               enquanto o arquivo iCut declara {format(icutThicknessProposal.nominalThickness)} mm.
-              Confirme apenas após conferir que se trata do mesmo material e que o
-              cadastro nominal de {format(icutThicknessProposal.nominalThickness)} mm
+              Confirme apenas após verificar a espessura física da chapa e garantir que
+              o cadastro nominal de {format(icutThicknessProposal.nominalThickness)} mm
               é intencional. O XML de estudo indicará a espessura nominal, mas
               as peças originais permanecerão inalteradas. Não use esse arquivo para fabricar.
             </span>
