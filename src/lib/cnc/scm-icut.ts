@@ -199,7 +199,7 @@ export function buildScmIcutPilotXml(
     return `<${PROGRAM} ${attributes}>${nodes.join("")}</${PROGRAM}>`;
   });
   return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>` +
-    `<${ROOT} code="${attr(projectCode)}" description="" id="1" version="${attr(ref.version)}">` +
+    `<${ROOT} code="${attr(projectCode)}" description="ESTUDO_NAO_HOMOLOGADO_SEM_CORTE" id="1" version="${attr(ref.version)}">` +
     `<${MATERIAL} code="${attr(ref.materialCode)}" color="${attr(ref.color)}" description="${attr(ref.description)}" id="1"` +
     ` lenght="${decimal(ref.length)}" stackmax="${decimal(ref.stackmax)}" thickness="${decimal(ref.thickness)}"` +
     ` type="${attr(ref.materialType)}" width="${decimal(ref.width)}">` +
