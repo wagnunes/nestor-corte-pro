@@ -8,15 +8,12 @@
 import type { SawPlan, SawSheet } from "./seccionadora";
 import type { ScmIcutReference } from "./scm-icut";
 import { inspectScmIcutCatalog } from "./scm-icut-catalog";
-import { inspectScmIcutReference } from "./scm-icut";
+import { inspectScmIcutReference, matchesIcutMaterialName } from "./scm-icut";
 import { assertCompleteSawPlan } from "./seccionadora-export";
 
 const ROOT = "com.geeksystem.cutplanning.cutplan";
 const MATERIAL = ROOT + ".material";
 const escapeRegex = (x: string) => x.replace(/[^A-Za-z0-9_]/g, "\\$&");
-const normalized = (x: string) => x.normalize("NFD")
-  .replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-
 export function extractIcutMaterialReference(xml: string, materialIndex: number): ScmIcutReference {
   const catalog = inspectScmIcutCatalog(xml);
   if (!Number.isInteger(materialIndex) || materialIndex < 0 || materialIndex >= catalog.materials.length)
@@ -40,11 +37,8 @@ export function extractIcutMaterialReference(xml: string, materialIndex: number)
   return reference;
 }
 
-const matchesMaterial = (sheet: SawSheet, ref: ScmIcutReference): boolean => {
-  const actual = normalized(sheet.material);
-  return actual.length > 0 &&
-    (actual === normalized(ref.materialType) || actual === normalized(ref.description));
-};
+const matchesMaterial = (sheet: SawSheet, ref: ScmIcutReference): boolean =>
+  matchesIcutMaterialName(sheet.material, ref);
 
 /**
  * Recorta um plano global JÁ COMPLETO para um único material selecionado.
