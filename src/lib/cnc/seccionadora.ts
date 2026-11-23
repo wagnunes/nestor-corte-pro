@@ -14,6 +14,9 @@ export interface SawSettings {
   width: number;
   height: number;
   margin: number;
+  /** Refilos independentes por eixo; ausentes preservam o modo legado simétrico. */
+  marginX?: number;
+  marginY?: number;
   kerf: number;
   direction: SawPreference;
   minOffcutSide: number;
@@ -95,8 +98,9 @@ const tag = (i: Item) => `${i.piece.id}#${i.copyIndex}`;
 export function validateSawSettings(s: SawSettings): string | null {
   if (!finitePositive(s.width) || !finitePositive(s.height) || s.width > 10000 || s.height > 10000)
     return "Informe dimensões de chapa positivas e de até 10.000 mm.";
-  if (!Number.isFinite(s.margin) || s.margin < 0 || s.margin > 100 ||
-      s.width - 2 * s.margin <= 0 || s.height - 2 * s.margin <= 0)
+  const mx = s.marginX ?? s.margin, my = s.marginY ?? s.margin;
+  if (![s.margin, mx, my].every((v) => Number.isFinite(v) && v >= 0 && v <= 100) ||
+      s.width - 2 * mx <= 0 || s.height - 2 * my <= 0)
     return "Margem de pré-refilo inválida para esta chapa.";
   if (!finitePositive(s.kerf) || s.kerf > 20)
     return "Informe a largura real da serra (maior que zero, até 20 mm).";
@@ -134,8 +138,8 @@ function placeInStrip(w: WorkingSheet, strip: WorkingStrip, item: Item,
   option: ReturnType<typeof dims>[number], s: SawSettings): void {
   const pos = strip.used + (strip.items.length ? s.kerf : 0);
   const start = strip.start;
-  const x = w.direction === "X" ? s.margin + start : s.margin + pos;
-  const y = w.direction === "X" ? s.margin + pos : s.margin + start;
+  const x = (s.marginX ?? s.margin) + (w.direction === "X" ? start : pos);
+  const y = (s.marginY ?? s.margin) + (w.direction === "X" ? pos : start);
   strip.items.push({
     instanceId: tag(item), pieceId: item.piece.id, code: item.piece.code, copyIndex: item.copyIndex,
     x, y, width: option.width, height: option.height, rotation: option.rotation,
@@ -154,12 +158,13 @@ function addStrip(w: WorkingSheet, breadth: number, maxBreadth: number, kerf: nu
 }
 
 function finish(w: WorkingSheet, s: SawSettings, index: number): SawSheet {
-  const len = (w.direction === "X" ? s.height : s.width) - 2 * s.margin;
-  const maxBreadth = (w.direction === "X" ? s.width : s.height) - 2 * s.margin;
+  const mx = s.marginX ?? s.margin, my = s.marginY ?? s.margin;
+  const len = w.direction === "X" ? s.height - 2 * my : s.width - 2 * mx;
+  const maxBreadth = w.direction === "X" ? s.width - 2 * mx : s.height - 2 * my;
   const strips: SawStrip[] = w.strips.map((strip, i) => ({
     index: i + 1,
-    x: w.direction === "X" ? s.margin + strip.start : s.margin,
-    y: w.direction === "X" ? s.margin : s.margin + strip.start,
+    x: mx + (w.direction === "X" ? strip.start : 0),
+    y: my + (w.direction === "X" ? 0 : strip.start),
     width: w.direction === "X" ? strip.breadth : len,
     height: w.direction === "X" ? len : strip.breadth,
     items: strip.items,
@@ -173,10 +178,10 @@ function finish(w: WorkingSheet, s: SawSettings, index: number): SawSheet {
   // Stage 1: rip full strips, stage 2: cross-cut only the isolated strip.
   for (const strip of strips) {
     const edge = w.direction === "X" ? strip.x + strip.width : strip.y + strip.height;
-    const limit = w.direction === "X" ? s.width - s.margin : s.height - s.margin;
+    const limit = w.direction === "X" ? s.width - mx : s.height - my;
     if (limit - edge >= s.kerf - EPS) {
-      pushCut(1, w.direction, edge, s.margin,
-        (w.direction === "X" ? s.height : s.width) - s.margin, null);
+      pushCut(1, w.direction, edge, w.direction === "X" ? my : mx,
+        w.direction === "X" ? s.height - my : s.width - mx, null);
     }
   }
   for (const strip of strips) {
@@ -199,15 +204,15 @@ function finish(w: WorkingSheet, s: SawSettings, index: number): SawSheet {
     const start = strip.used + (strip.items.length ? s.kerf : 0);
     const remaining = len - start;
     if (w.direction === "X")
-      addOffcut(s.margin + strip.start, s.margin + start, strip.breadth, remaining);
-    else addOffcut(s.margin + start, s.margin + strip.start, remaining, strip.breadth);
+      addOffcut(mx + strip.start, my + start, strip.breadth, remaining);
+    else addOffcut(mx + start, my + strip.start, remaining, strip.breadth);
   }
   const restStart = w.used + (w.strips.length ? s.kerf : 0);
   if (w.direction === "X")
-    addOffcut(s.margin + restStart, s.margin, maxBreadth - restStart, len);
-  else addOffcut(s.margin, s.margin + restStart, len, maxBreadth - restStart);
+    addOffcut(mx + restStart, my, maxBreadth - restStart, len);
+  else addOffcut(mx, my + restStart, len, maxBreadth - restStart);
   const area = items.reduce((sum, item) => sum + item.width * item.height, 0);
-  const usableArea = (s.width - 2 * s.margin) * (s.height - 2 * s.margin);
+  const usableArea = (s.width - 2 * mx) * (s.height - 2 * my);
   return {
     index, material: w.material, thickness: w.thickness, width: s.width, height: s.height,
     direction: w.direction, strips, items, cuts, offcuts,
@@ -255,8 +260,9 @@ function candidate(pieces: Piece[], settings: ProjectSettings, s: SawSettings,
       sheets.push(result);
       return result;
     };
-    const maxBreadth = (direction === "X" ? s.width : s.height) - 2 * s.margin;
-    const maxLength = (direction === "X" ? s.height : s.width) - 2 * s.margin;
+    const mx = s.marginX ?? s.margin, my = s.marginY ?? s.margin;
+    const maxBreadth = direction === "X" ? s.width - 2 * mx : s.height - 2 * my;
+    const maxLength = direction === "X" ? s.height - 2 * my : s.width - 2 * mx;
     const groupsHere = groups.filter((g) =>
       g.pieces.length >= 2 && g.pieces.every((p) => batch.includes(p)));
     for (const group of groupsHere) {
@@ -324,13 +330,15 @@ function candidate(pieces: Piece[], settings: ProjectSettings, s: SawSettings,
     for (const w of sheets) if (w.strips.length) all.push(finish(w, s, all.length + 1));
   }
   const warnings: string[] = [];
-  if (s.margin > 0) warnings.push(`Pré-refilo das quatro bordas: ${s.margin} mm por borda. Execute antes da sequência; não está incluído nos cortes listados.`);
+  if ((s.marginX ?? s.margin) > 0 || (s.marginY ?? s.margin) > 0)
+    warnings.push(`Pré-refilo X: ${s.marginX ?? s.margin} mm/lado; Y: ${s.marginY ?? s.margin} mm/lado. Execute antes da sequência; não está incluído nos cortes listados.`);
   const machining = pieces.filter((p) => p.operations.length > 0).length;
   if (machining) warnings.push(`${machining} peça(s) têm usinagens: a seccionadora produz SOMENTE cortes externos retos. Furos, canais e rebaixos devem seguir para uma operação CNC independente.`);
   if (groups.length && s.direction === "Y") warnings.push("A orientação das faixas foi ajustada de Y para X para preservar os grupos de veio.");
   const totalPieces = all.reduce((n, sheet) => n + sheet.items.length, 0);
   const area = all.reduce((n, sheet) => n + sheet.items.reduce((z, p) => z + p.width * p.height, 0), 0);
-  const capacity = all.length * (s.width - 2 * s.margin) * (s.height - 2 * s.margin);
+  const capacity = all.length * (s.width - 2 * (s.marginX ?? s.margin)) *
+    (s.height - 2 * (s.marginY ?? s.margin));
   return {
     kind: "NESTOR_SECCIONADORA_2_ETAPAS", settings: { ...s },
     sheets: all, unplaced: errors, totalPieces,
