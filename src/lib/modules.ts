@@ -3,7 +3,7 @@ export const MODULES = [
   { key: "parts", label: "Cadastro e edição de peças", routes: ["/pecas"] },
   // Chave legada preservada para não alterar planos/empresas; a página foi removida.
   { key: "operations", label: "Edição de usinagens", routes: [] },
-  { key: "nesting", label: "Nesting e chapas", routes: ["/nesting", "/chapas"] },
+  { key: "nesting", label: "Nesting e chapas", routes: ["/nesting", "/chapas", "/seccionadora"] },
   { key: "cut_plan", label: "Consulta do plano de corte", routes: ["/plano-corte"] },
   { key: "stock", label: "Gestão do estoque de sobras", routes: ["/estoque"] },
   { key: "stock_scan", label: "Bipagem de sobras", routes: ["/producao"] },
