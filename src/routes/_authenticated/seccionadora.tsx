@@ -362,8 +362,14 @@ function SeccionadoraPage() {
             Será conferido no iCut/SCM em simulação por técnico responsável,
             sem acionamento automático ou corte de material.</span>
         </label>
-        <Button size="sm" variant="outline" disabled={!icutAcknowledged}
-          onClick={exportScmPilot}><Download className="size-4"/> Exportar .cutplanning de estudo (SCM iCut)</Button>
+        <Button size="sm" variant="outline" onClick={exportScmPilot}
+          title="Clique para gerar o arquivo de estudo ou consultar o que ainda precisa ser corrigido">
+          <Download className="size-4"/> Exportar .cutplanning de estudo (SCM iCut)
+        </Button>
+        {!icutAcknowledged && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
+          Marque a confirmação acima para autorizar a geração do arquivo de estudo.
+          O botão está disponível para indicar pendências, mas não exporta sem seu aceite.
+        </p>
         {!complete && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
           Para concluir a exportação, gere um plano de seccionadora atualizado, com todas as peças posicionadas.
           O botão permite verificar a pendência ao clicar.
