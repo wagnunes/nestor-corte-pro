@@ -35,6 +35,25 @@ O campo `lenght` aparece intencionalmente com essa grafia na estrutura original;
 - `src/routes/_authenticated/seccionadora.tsx`: seleção de referência, parâmetros X/Y, visualização dos dados, aceite explícito do caráter experimental e bloqueio de saída incompleta.
 - `.github/workflows/scm-icut-validation.yml`: testes automatizados no repositório; a existência do workflow não substitui validação no controlador.
 
+## Projetos multimatéria — seleção de uma seção por vez
+
+O Nestor agora oferece seleção explícita de material para um `.cutplanning` que contém
+mais de uma seção (por exemplo, Branco TX 15 mm, Branco TX 6 mm e material decorativo).
+O arquivo experimental emitido **não contém todos os materiais do projeto de referência**:
+ele é um estudo parcial com somente as chapas e peças que coincidirem com o material e
+a espessura selecionados. Cada seção deve ser tratada separadamente, com seus próprios
+parâmetros de chapa, refilo e serra.
+
+O filtro aceita diferenças inofensivas de escrita, como `BRANCO_TX_15MM` e
+`Branco TX 15mm`, mas **não** aproxima dimensões ou espessuras.
+Se o plano contiver material de **15,5 mm** e a referência exigir **15 mm**,
+a exportação é bloqueada. O operador precisa conferir/corrigir a espessura na
+origem das peças e reotimizar, nunca alterar automaticamente para coincidir.
+
+O plano global precisa estar completo antes de separar uma seção; os demais materiais
+do plano não são descartados nem modificados. A compatibilidade de comandos avançados
+continua não homologada e seu conteúdo não é reproduzido no arquivo de estudo.
+
 ## O que ainda NÃO está comprovado
 
 1. Significado físico e a hierarquia de `P/RP`, `U/V/S` e das variantes `*`.
