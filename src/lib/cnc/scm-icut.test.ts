@@ -98,6 +98,7 @@ describe("SCM iCut: leitura e piloto XML CutPlanning", () => {
       allowComplexReferenceForStudy: true,
     });
     expect(study).toContain('code="ESTUDO_COMPLEXO"');
+    expect(study).toContain('description="ESTUDO_NAO_HOMOLOGADO_SEM_CORTE"');
     expect(study).toContain('type="RY" value="12.00"');
     expect(study).toContain('type="RX" value="19.20"');
     expect(study).toContain('type="Y" value="350.00"');
