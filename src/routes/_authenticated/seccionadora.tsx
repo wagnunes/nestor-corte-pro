@@ -8,12 +8,16 @@ import { useCnc } from "@/lib/cnc/store";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { optimizeSeccionadora, validateSawSettings, type SawPlan, type SawSettings } from "@/lib/cnc/seccionadora";
 import { sawPiecesCsv, sawCutsCsv, sawOffcutsCsv, sawPlanJson, sawPrintHtml } from "@/lib/cnc/seccionadora-export";
-import { buildScmIcutPilotXml, inspectScmIcutReference, type ScmIcutReference } from "@/lib/cnc/scm-icut";
+import { buildScmIcutPilotXml, inspectScmIcutReference, isScmIcutReferenceFilename, type ScmIcutReference } from "@/lib/cnc/scm-icut";
 
 export const Route = createFileRoute("/_authenticated/seccionadora")({
   head: () => ({ meta: [
     { title: "Seccionadora — Nestor Corte Pro" },
     { name: "description", content: "Otimização guilhotinada em duas etapas, sequência de cortes e exportação documental exclusiva para seccionadoras." },
+    { property: "og:title", content: "Seccionadora — Nestor Corte Pro" },
+    { property: "og:description", content: "Planos guilhotinados documentais e SCM iCut piloto não homologado, sem execução de máquina." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
   ] }),
   component: SeccionadoraPage,
 });
@@ -55,8 +59,8 @@ function SeccionadoraPage() {
     width: saved?.width ?? project.settings.sheet.width,
     height: saved?.height ?? project.settings.sheet.height,
     margin: saved?.margin ?? 0,
-    marginX: saved?.marginX,
-    marginY: saved?.marginY,
+    ...(saved?.marginX !== undefined ? { marginX: saved.marginX } : {}),
+    ...(saved?.marginY !== undefined ? { marginY: saved.marginY } : {}),
     kerf: saved?.kerf ?? DEFAULT_KERF,
     direction: saved?.direction ?? "AUTO",
     minOffcutSide: saved?.minOffcutSide ?? 300,
@@ -123,7 +127,7 @@ function SeccionadoraPage() {
     setIcutReference(null);
     setIcutAcknowledged(false);
     try {
-      if (!/\\.(cutplanning|xml)$/i.test(file.name)) throw new Error("Selecione um arquivo .cutplanning exportado do SCM iCut.");
+      if (!isScmIcutReferenceFilename(file.name)) throw new Error("Selecione um arquivo .cutplanning exportado do SCM iCut.");
       if (file.size > 3_000_000) throw new Error("O arquivo de referência excede 3 MB.");
       const reference = inspectScmIcutReference(await file.text());
       setIcutReference(reference);

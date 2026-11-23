@@ -43,7 +43,10 @@ const attr = (v: string | number) => String(v).replace(/&/g, "&amp;")
   .replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/'/g, "&apos;");
 const attrs = (tag: string): Record<string, string> => {
   const values: Record<string, string> = {};
-  for (const m of tag.matchAll(/([A-Za-z][\w-]*)="([^"]*)"/g)) values[m[1]!] = m[2]!;
+  for (const m of tag.matchAll(/([A-Za-z][\w-]*)="([^"]*)"/g)) {
+    const key = m[1], value = m[2];
+    if (key !== undefined && value !== undefined) values[key] = value;
+  }
   return values;
 };
 const numberAttr = (a: Record<string, string>, k: string) => {
@@ -52,10 +55,16 @@ const numberAttr = (a: Record<string, string>, k: string) => {
   return n;
 };
 const single = (nums: number[], label: string): number => {
-  if (!nums.length || !nums.every((n) => near(n, nums[0]!)))
+  const first = nums[0];
+  if (first === undefined || !nums.every((n) => near(n, first)))
     throw new Error("Referência SCM com parâmetro ausente ou divergente: " + label);
-  return nums[0]!;
+  return first;
 };
+
+/** Validação do nome somente; conteúdo ainda exige inspeção estática. */
+export function isScmIcutReferenceFilename(filename: string): boolean {
+  return /\.(cutplanning|xml)$/i.test(filename);
+}
 
 /** Inspeção estática de uma referência real. Não faz upload nem executa o XML. */
 export function inspectScmIcutReference(xml: string): ScmIcutReference {
@@ -74,12 +83,13 @@ export function inspectScmIcutReference(xml: string): ScmIcutReference {
   const cuts = cutNodes.map((m) => attrs(m[0]));
   const cutTypes: Record<string, number> = {};
   for (const c of cuts) {
-    if (!/^(RY|RX|RU|RV|RS|X|Y|U|V|S|U\*|V\*|S\*)$/.test(c.type ?? ""))
-      throw new Error("Tipo de comando desconhecido na referência: " + (c.type ?? "?"));
-    cutTypes[c.type!] = (cutTypes[c.type!] ?? 0) + 1;
+    const type = c["type"];
+    if (type === undefined || !/^(RY|RX|RU|RV|RS|X|Y|U|V|S|U\*|V\*|S\*)$/.test(type))
+      throw new Error("Tipo de comando desconhecido na referência: " + (type ?? "?"));
+    cutTypes[type] = (cutTypes[type] ?? 0) + 1;
     numberAttr(c, "value");
   }
-  const values = (types: string[]) => cuts.filter((c) => types.includes(c.type!)).map((c) => numberAttr(c, "value"));
+  const values = (types: string[]) => cuts.filter((c) => types.includes(c["type"] ?? "")).map((c) => numberAttr(c, "value"));
   const trimX = single(values(["RY"]), "RY / refilo transversal");
   const trimY = single(values(["RX"]), "RX / refilo longitudinal");
   const kerf = single(values(["RU", "RV", "RS"]), "RU/RV/RS / espessura de serra");
@@ -94,9 +104,9 @@ export function inspectScmIcutReference(xml: string): ScmIcutReference {
       !near(numberAttr(attrs(m[0]), "thickness"), thickness)))
     throw new Error("Referência contém programas com dimensões diferentes.");
   return {
-    projectCode: root.code ?? "", version: root.version ?? "",
-    materialCode: material.code ?? "", color: material.color ?? "",
-    description: material.description ?? "", materialType: material.type ?? "",
+    projectCode: root["code"] ?? "", version: root["version"] ?? "",
+    materialCode: material["code"] ?? "", color: material["color"] ?? "",
+    description: material["description"] ?? "", materialType: material["type"] ?? "",
     width, length, thickness, stackmax, trimX, trimY, kerf,
     programCount: programs.length, cutCount: cuts.length, types: cutTypes,
   };

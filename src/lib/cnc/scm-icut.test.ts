@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultProject } from "./demo";
 import { optimizeSeccionadora, type SawSettings } from "./seccionadora";
-import { buildScmIcutPilotXml, inspectScmIcutReference } from "./scm-icut";
+import { buildScmIcutPilotXml, inspectScmIcutReference, isScmIcutReferenceFilename } from "./scm-icut";
 import type { Piece } from "./types";
 
 const R = "com.geeksystem.cutplanning.cutplan";
@@ -84,7 +84,9 @@ describe("SCM iCut: leitura e piloto XML CutPlanning", () => {
     expect(() => buildScmIcutPilotXml(plan, ref(), "TESTE_001")).toThrow(/incompleto/i);
   });
   it("mantém o modo sem refilos X/Y explícitos compatível com o legado", () => {
-    const x = { ...sawConfig(), margin: 10, marginX: undefined, marginY: undefined };
+    const x: SawSettings = {
+      width: 1840, height: 2740, margin: 10, kerf: 4.2, direction: "X", minOffcutSide: 100,
+    };
     const y = { ...sawConfig(), margin: 10, marginX: 10, marginY: 10 };
     const l = optimize([piece("a", 300, 350), piece("b", 310, 370)], x);
     const r = optimize([piece("a", 300, 350), piece("b", 310, 370)], y);
@@ -93,6 +95,66 @@ describe("SCM iCut: leitura e piloto XML CutPlanning", () => {
   });
   it("com refilos assimétricos, reserva exatamente 12 mm na borda X e 19.2 mm na Y", () => {
     const plan = optimize([piece("A", 200, 600)]);
-    expect(plan.sheets[0]!.items[0]).toMatchObject({ x: 12, y: 19.2 });
+    expect(plan.sheets[0]?.items[0]).toMatchObject({ x: 12, y: 19.2 });
+  });
+
+  it("aceita extensões reais .cutplanning e .xml sem exigir uma barra invertida", () => {
+    expect(isScmIcutReferenceFilename("1702.cutplanning")).toBe(true);
+    expect(isScmIcutReferenceFilename("referencia.XML")).toBe(true);
+    expect(isScmIcutReferenceFilename("1702xcutplanning")).toBe(false);
+    expect(isScmIcutReferenceFilename("1702.cutplanning.exe")).toBe(false);
+  });
+
+  it("conta 11 programas e 558 cortes em referência SINTÉTICA com as medidas informadas", () => {
+    // Reproduz contagens fornecidas, não substitui a auditoria do XML original.
+    const programs = Array.from({ length: 11 }, (_, index) => {
+      const count = index < 8 ? 51 : 50;
+      const types = ["RY", "RX", "RU", "RV", "RS", "Y", "X", "U", "V", "S", "U*", "V*", "S*"];
+      const cuts = Array.from({ length: count }, (_, i) => {
+        const type = types[i % types.length];
+        const value = type === "RY" ? 12 : type === "RX" ? 19.2 :
+          type === "RU" || type === "RV" || type === "RS" ? 4.2 : 100;
+        return `<${C} id="${i + 1}" type="${type}" value="${value}" />`;
+      }).join("");
+      return `<${P} id="${index + 1}" width="1840" lenght="2740" thickness="15">${cuts}</${P}>`;
+    }).join("");
+    const xml = fixture.replace(new RegExp(`<${P.replaceAll(".", "\\.")}\\s[^>]*>[\\s\\S]*?</${P.replaceAll(".", "\\.")}>`), programs);
+    const reference = inspectScmIcutReference(xml);
+    expect(reference).toMatchObject({ width: 1840, length: 2740, programCount: 11,
+      cutCount: 558, trimX: 12, trimY: 19.2, kerf: 4.2 });
+    expect(reference.types["RU"]).toBeGreaterThan(0);
+    expect(reference.types["RV"]).toBeGreaterThan(0);
+    expect(reference.types["RS"]).toBeGreaterThan(0);
+    expect(() => inspectScmIcutReference(xml.replace('type="RV" value="4.2"', 'type="RV" value="4.3"')))
+      .toThrow(/divergente/i);
+  });
+
+  it("exige os pontos literais do root e rejeita estrutura incompleta", () => {
+    expect(() => inspectScmIcutReference(fixture.replaceAll(R, R.replaceAll(".", "x"))))
+      .toThrow(/Estrutura/i);
+    expect(() => inspectScmIcutReference(fixture.replace(`</${P}>`, "")))
+      .toThrow(/incompleta/i);
+  });
+
+  it("preserva plano e referência e emite apenas RY seguido de Y/RX/X", () => {
+    const plan = optimize([piece("A", 400, 600, 2)]);
+    const reference = ref();
+    const before = structuredClone({ plan, reference });
+    const xml = buildScmIcutPilotXml(plan, reference, "ESTUDO");
+    const types = [...xml.matchAll(/type="([^"]*)" value=/g)].map((match) => match[1]);
+    expect(types).toEqual(["RY", "Y", "RX", "X", "X"]);
+    expect({ plan, reference }).toEqual(before);
+  });
+
+  it("bloqueia faixas Y e sequência interna não simples", () => {
+    const plan = optimize([piece("A", 400, 600)]);
+    const sheet = plan.sheets[0];
+    const item = sheet?.strips[0]?.items[0];
+    if (!sheet || !item) throw new Error("Fixture sem faixa/peça");
+    sheet.direction = "Y";
+    expect(() => buildScmIcutPilotXml(plan, ref(), "ESTUDO")).toThrow(/somente faixas físicas X/i);
+    sheet.direction = "X";
+    item.y += 1;
+    expect(() => buildScmIcutPilotXml(plan, ref(), "ESTUDO")).toThrow(/cortes simples/i);
   });
 });
