@@ -11,6 +11,7 @@ import { sawPiecesCsv, sawCutsCsv, sawOffcutsCsv, sawPlanJson, sawPrintHtml } fr
 import { buildScmIcutPilotXml, inspectScmIcutReference, isScmIcutReferenceFilename, type ScmIcutReference } from "@/lib/cnc/scm-icut";
 import { inspectScmIcutCatalog, type IcutCatalog } from "@/lib/cnc/scm-icut-catalog";
 import { scmIcutAuditCsv, scmIcutAuditWarnings } from "@/lib/cnc/scm-icut-audit";
+import { extractIcutMaterialReference, selectSawPlanForIcutMaterial } from "@/lib/cnc/scm-icut-material";
 
 export const Route = createFileRoute("/_authenticated/seccionadora")({
   head: () => ({ meta: [
@@ -71,6 +72,8 @@ function SeccionadoraPage() {
   const [active, setActive] = useState(0);
   const [icutReference, setIcutReference] = useState<ScmIcutReference | null>(null);
   const [icutCatalog, setIcutCatalog] = useState<IcutCatalog | null>(null);
+  const [icutSource, setIcutSource] = useState("");
+  const [icutMaterialIndex, setIcutMaterialIndex] = useState<number | null>(null);
   const [icutReadOnlyReason, setIcutReadOnlyReason] = useState("");
   const [icutReferenceName, setIcutReferenceName] = useState("");
   const [icutProjectCode, setIcutProjectCode] = useState(project.projectRef || "");
@@ -127,11 +130,48 @@ function SeccionadoraPage() {
     windowPrint.focus();
     windowPrint.print();
   };
+  // A seleção é EXPLÍCITA: projetos iCut podem conter chapa, espessura e
+  // refilos distintos por material. Nunca combinar seções automaticamente.
+  const chooseIcutMaterial = (source: string, catalog: IcutCatalog, index: number) => {
+    setIcutMaterialIndex(index);
+    setIcutReference(null);
+    setIcutPilotEligible(false);
+    setIcutReadOnlyReason("");
+    setIcutAcknowledged(false);
+    const base = (catalog.projectCode.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 34) || "ICUT");
+    setIcutProjectCode(base + "_M" + (index + 1) + "_ESTUDO");
+    try {
+      const selected = catalog.materials[index];
+      if (!selected) throw new Error("Material selecionado não encontrado na referência.");
+      const unexpected = catalog.unknownCommands
+        .filter((code) => (selected.commands[code] ?? 0) > 0);
+      if (unexpected.length) throw new Error(
+        "Material contém tipos de comando ainda não catalogados: " + unexpected.join(", ") + ".");
+      const reference = extractIcutMaterialReference(source, index);
+      setIcutReference(reference);
+      const safePhases = new Set(["RY", "RX", "RU", "RV", "RS", "X", "Y"]);
+      const additional = Object.entries(reference.types)
+        .filter(([type, count]) => count > 0 && !safePhases.has(type))
+        .map(([type]) => type);
+      if (additional.length) {
+        setIcutReadOnlyReason("Operações não homologadas neste material: " +
+          additional.join(", ") +
+          ". O arquivo experimental usa exclusivamente os cortes do novo plano de duas etapas.");
+      } else {
+        setIcutPilotEligible(true);
+      }
+    } catch (error) {
+      setIcutReadOnlyReason(error instanceof Error ? error.message :
+        "Não foi possível extrair a seção selecionada do iCut.");
+    }
+  };
   const readScmReference = async (file?: File) => {
     if (!file) return;
     setIcutReference(null);
     setIcutPilotEligible(false);
     setIcutCatalog(null);
+    setIcutSource("");
+    setIcutMaterialIndex(null);
     setIcutReadOnlyReason("");
     setIcutAcknowledged(false);
     try {
@@ -141,37 +181,12 @@ function SeccionadoraPage() {
       const source = await file.text();
       const catalog = inspectScmIcutCatalog(source);
       setIcutCatalog(catalog);
+      setIcutSource(source); // somente em memória; não persiste nem envia ao servidor
       setIcutReferenceName(file.name);
-      // Evita reutilizar automaticamente o código do trabalho original na SCM.
-      const studyCode = (catalog.projectCode.trim().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 41) || "ICUT") + "_ESTUDO";
-      setIcutProjectCode(studyCode);
-      // Um catálogo válido não significa que sabemos fabricar: o exportador
-      // piloto continua restrito a uma única seção de material e operações
-      // completamente contadas pelo leitor original.
-      if (catalog.materialCount !== 1) {
-        setIcutReadOnlyReason("O arquivo contém vários materiais. A leitura está disponível, mas o piloto não seleciona um material automaticamente.");
-      } else if (catalog.unknownCommands.length) {
-        setIcutReadOnlyReason("Foram encontrados comandos fora dos 18 tipos já catalogados. A exportação está bloqueada.");
-      } else {
-        try {
-          const reference = inspectScmIcutReference(source);
-          if (reference.cutCount !== catalog.cutCount || catalog.cutDataCount > 0)
-            throw new Error("Há registros de corte com metadados internos não interpretados pelo exportador piloto.");
-          setIcutReference(reference);
-          const pilotAllowed = new Set(["RY", "RX", "RU", "RV", "RS", "X", "Y"]);
-          const unsupported = Object.entries(reference.types)
-            .filter(([type, count]) => count > 0 && !pilotAllowed.has(type))
-            .map(([type]) => type);
-          if (unsupported.length) {
-            setIcutReadOnlyReason("A referência contém comandos avançados: " +
-              unsupported.join(", ") + ". O arquivo de estudo usará somente os dados de chapa/serra/refilo da referência e os cortes de duas etapas do plano atual; não reproduzirá essas operações.");
-          } else {
-            setIcutPilotEligible(true);
-          }
-        } catch (error) {
-          setIcutReadOnlyReason(error instanceof Error ? error.message : "O padrão deste arquivo ainda não é suportado pelo exportador.");
-        }
-      }
+      const base = (catalog.projectCode.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 39) || "ICUT");
+      setIcutProjectCode(base + "_ESTUDO");
+      if (catalog.materialCount === 1) chooseIcutMaterial(source, catalog, 0);
+      else setIcutReadOnlyReason("Selecione abaixo o material que deseja estudar. Cada seção tem parâmetros próprios.");
       toast.success(`iCut analisado: ${catalog.materialCount} material(is), ${catalog.programCount} programas e ${catalog.cutCount} registros.`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível ler o arquivo iCut.");
@@ -190,7 +205,7 @@ function SeccionadoraPage() {
     // O botão permanece clicável após o aceite, inclusive quando a referência
     // contém operações avançadas. Os erros aparecem claramente ao usuário.
     if (!icutReference) {
-      toast.error("Carregue uma referência SCM iCut com material, serra e refilos identificados.");
+      toast.error(icutReadOnlyReason || "Selecione um material na referência SCM iCut antes de exportar.");
       return;
     }
     if (!icutAcknowledged) {
@@ -212,14 +227,28 @@ function SeccionadoraPage() {
     try {
       // Comandos avançados da REFERÊNCIA servem para auditoria; nunca são
       // copiados para o XML gerado. O plano novo continua em duas etapas.
-      const xml = buildScmIcutPilotXml(plan, icutReference, icutProjectCode.trim(),
+      const scopedPlan = selectSawPlanForIcutMaterial(plan, icutReference);
+      const xml = buildScmIcutPilotXml(scopedPlan, icutReference, icutProjectCode.trim(),
         { allowComplexReferenceForStudy: !icutPilotEligible });
-      downloadBlob(xml, `PILOTO_NAO_HOMOLOGADO_${safeBase(icutProjectCode)}.cutplanning`, "application/xml;charset=utf-8");
+      downloadBlob(xml,
+        `PILOTO_NAO_HOMOLOGADO_${safeBase(icutProjectCode)}_${safeBase(icutReference.materialCode)}.cutplanning`,
+        "application/xml;charset=utf-8");
       toast.warning("Arquivo piloto gerado. NÃO executar cortes sem homologação no iCut/SCM.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Falha na validação do piloto SCM iCut.");
     }
   };
+  const icutPlanCheck = (() => {
+    if (!plan || !icutReference || !complete) return null;
+    if (stale) return { error: "O plano está desatualizado. Reotimize.", sheets: 0, pieces: 0 };
+    try {
+      const selected = selectSawPlanForIcutMaterial(plan, icutReference);
+      return { error: "", sheets: selected.sheets.length, pieces: selected.totalPieces };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : "Material incompatível com o plano.",
+        sheets: 0, pieces: 0 };
+    }
+  })();
   const current = plan?.sheets[active] ?? plan?.sheets[0] ?? null;
 
   return <div className="space-y-4">
