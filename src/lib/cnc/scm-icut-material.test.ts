@@ -95,7 +95,7 @@ describe("SCM iCut: referência e plano por material sem mistura", () => {
     const selected=selectSawPlanForIcutMaterial(plan,ref,proposed!);
     expect(selected.sheets).toHaveLength(1);
     expect(selected.sheets[0]!.thickness).toBe(15.5);
-    expect(selected.warnings.join(" ")).toMatch(/ESPESSURA FÍSICA DIVERGENTE/);
+    expect(selected.warnings.join(" ")).toMatch(/ESPESSURA CADASTRADA DIVERGENTE/);
     const xml=buildScmIcutPilotXml(selected,ref,"ESTUDO_15MM",{
       allowComplexReferenceForStudy:true,studyThicknessApproval:proposed!,
     });
