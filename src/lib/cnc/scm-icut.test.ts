@@ -102,7 +102,7 @@ describe("SCM iCut: leitura e piloto XML CutPlanning", () => {
     expect(study).toContain('type="RX" value="19.20"');
     expect(study).toContain('type="Y" value="350.00"');
     expect(study).toContain('type="X" value="600.00"');
-    expect(study).not.toMatch(/type="(?:U|V|S|P)(?:\\*|)"/);
+    expect(study).not.toMatch(/type="(?:U|V|S|P)\*?"/);
   });
 
   it("mantém os bloqueios geométricos mesmo após aceite de referência complexa", () => {
