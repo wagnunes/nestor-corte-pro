@@ -54,6 +54,26 @@ O plano global precisa estar completo antes de separar uma seção; os demais ma
 do plano não são descartados nem modificados. A compatibilidade de comandos avançados
 continua não homologada e seu conteúdo não é reproduzido no arquivo de estudo.
 
+### Estudo nominal supervisionado — exemplo 15,5 mm no plano / 15 mm no iCut
+
+A comparação de espessura continua **exata por padrão**. Quando **todas** as chapas
+do material selecionado têm uma única espessura registrada no Nestor e a diferença
+para o material nominal do iCut é de até **0,5 mm**, a interface oferece uma
+confirmação **somente para estudo**. O operador deve verificar a espessura física
+e confirmar conscientemente o cadastro nominal. O limite de 0,5 mm é somente um
+limite de disponibilidade do recurso documental, **não** uma tolerância de máquina.
+
+Com aceite explícito, o XML experimental mantém a espessura **nominal da
+referência iCut**, e sua descrição fica marcada
+`ESTUDO_NAO_HOMOLOGADO_SEM_CORTE_ESPESSURA_NOMINAL_DIVERGENTE`.
+Peças, plano original, operações CNC, etiquetas, DXF, TAP e F4G não são alterados.
+
+O aceite é invalidado ao carregar outra referência, mudar o material, editar
+configurações ou executar nova otimização. Os testes de regressão recusam
+tanto diferenças superiores a 0,5 mm quanto materiais que misturam chapas de
+15 mm e 15,5 mm no mesmo grupo. Não utilizar o XML experimental para
+fabricação ou operação da máquina.
+
 ## O que ainda NÃO está comprovado
 
 1. Significado físico e a hierarquia de `P/RP`, `U/V/S` e das variantes `*`.
