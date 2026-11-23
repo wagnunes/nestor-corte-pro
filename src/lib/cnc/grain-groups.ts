@@ -95,7 +95,9 @@ export function withGrainGroup(
   const order = new Map(orderedIds.map((id, i) => [id, i]));
   return {
     pieces: pieces.map((p) => ids.has(p.id)
-      ? { ...p, grainGroup: groupId ? { id: groupId, order: order.get(p.id)! } : undefined }
+      ? groupId
+        ? { ...p, grainGroup: { id: groupId, order: order.get(p.id)! } }
+        : (({ grainGroup: _removed, ...rest }) => rest)(p)
       : p),
     error: null,
   };

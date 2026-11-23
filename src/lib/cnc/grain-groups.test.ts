@@ -102,7 +102,7 @@ describe("nesting com grupo de veio: sequência atômica", () => {
     expect(positions.map(({ pos }) => pos.rotation)).toEqual([0, 0, 0]);
     expect(nesting.totalPieces).toBe(4);
     expect(new Set(nesting.sheets.flatMap((s) => s.items.map((p) => p.instanceId))).size).toBe(4);
-    expect(pieces.every((p) => p.operations[0]?.metadata.source === "test")).toBe(true);
+    expect(pieces.every((p) => p.operations[0]?.metadata["source"] === "test")).toBe(true);
   });
 
   it("não separa grupo cuja largura total excede a chapa, mesmo se as peças cabem isoladas", () => {
