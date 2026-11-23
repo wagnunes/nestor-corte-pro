@@ -1,0 +1,38 @@
+name: SCM iCut — validação estática
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/lib/cnc/scm-icut*.ts'
+      - 'src/lib/cnc/seccionadora*.ts'
+      - 'src/routes/_authenticated/seccionadora.tsx'
+      - '.github/workflows/scm-icut-validation.yml'
+  pull_request:
+    paths:
+      - 'src/lib/cnc/scm-icut*.ts'
+      - 'src/lib/cnc/seccionadora*.ts'
+      - 'src/routes/_authenticated/seccionadora.tsx'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scm-icut-tests:
+    name: Leitor iCut e seccionadora (sem conexão com máquina)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Instalar dependências
+        run: bun install --frozen-lockfile
+      - name: Testar catálogo, exportação documental, seccionadora e veio
+        run: bunx vitest run src/lib/cnc/scm-icut-catalog.test.ts src/lib/cnc/scm-icut-audit.test.ts src/lib/cnc/scm-icut.test.ts src/lib/cnc/seccionadora.test.ts src/lib/cnc/grain-groups.test.ts
+      - name: Checagem estática TypeScript
+        run: bunx tsc --noEmit
