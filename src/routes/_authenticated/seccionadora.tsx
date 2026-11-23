@@ -1,0 +1,244 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Download, Printer, Scissors, AlertTriangle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/cnc/AppShell";
+import { useCnc } from "@/lib/cnc/store";
+import { downloadBlob } from "@/lib/cnc/exporters";
+import { optimizeSeccionadora, validateSawSettings, type SawPlan, type SawSettings } from "@/lib/cnc/seccionadora";
+import { sawPiecesCsv, sawCutsCsv, sawOffcutsCsv, sawPlanJson, sawPrintHtml } from "@/lib/cnc/seccionadora-export";
+
+export const Route = createFileRoute("/_authenticated/seccionadora")({
+  head: () => ({ meta: [
+    { title: "Seccionadora — Nestor Corte Pro" },
+    { name: "description", content: "Otimização guilhotinada em duas etapas, sequência de cortes e exportação documental exclusiva para seccionadoras." },
+  ] }),
+  component: SeccionadoraPage,
+});
+
+const DEFAULT_KERF = 3.2;
+const format = (v: number) => Number(v.toFixed(2)).toLocaleString("pt-BR");
+const nice = (v: number) => Number(v.toFixed(1)).toLocaleString("pt-BR");
+const safeBase = (v: string) => v.trim().replace(/[<>:"/\\|?*\u0000-\u001F]/g, "-").replace(/\.+$/g, "").slice(0, 60) || "PROJETO";
+
+function SheetPreview({ sheet }: { sheet: SawPlan["sheets"][number] }) {
+  return <svg viewBox={`0 0 ${sheet.width} ${sheet.height}`}
+    className="max-h-[600px] w-full rounded border border-border bg-muted/20" role="img"
+    aria-label={`Plano da chapa ${sheet.index}, ${sheet.items.length} peças e ${sheet.cuts.length} cortes guilhotinados`}>
+    <rect x="0" y="0" width={sheet.width} height={sheet.height} fill="#e5d8c2" stroke="#80694b" strokeWidth="4"/>
+    {sheet.items.map((p) => {
+      const fontSize = Math.max(14, Math.min(p.width, p.height, 50) * 0.35);
+      const top = sheet.height - p.y - p.height;
+      return <g key={p.instanceId}>
+        <rect x={p.x} y={top} width={p.width} height={p.height}
+          fill={p.strip % 2 ? "#c3ddcf" : "#b9d6e4"} stroke="#31665e" strokeWidth="2"/>
+        {p.width >= 100 && p.height >= 90 && <text x={p.x + p.width / 2} y={top + p.height / 2}
+          fontSize={fontSize} textAnchor="middle" fill="#254c45" fontWeight="bold">{p.code}</text>}
+      </g>;
+    })}
+    {sheet.cuts.map((c) => c.axis === "X"
+      ? <line key={c.order} x1={c.position} x2={c.position}
+          y1={sheet.height - c.to} y2={sheet.height - c.from}
+          stroke={c.stage === 1 ? "#a44c25" : "#476c9c"} strokeWidth="2" strokeDasharray="12 7"/>
+      : <line key={c.order} y1={sheet.height - c.position} y2={sheet.height - c.position}
+          x1={c.from} x2={c.to}
+          stroke={c.stage === 1 ? "#a44c25" : "#476c9c"} strokeWidth="2" strokeDasharray="12 7"/>)}
+  </svg>;
+}
+
+function SeccionadoraPage() {
+  const { pieces, project, setProject } = useCnc();
+  const saved = project.settings.seccionadora;
+  const config: SawSettings = {
+    width: saved?.width ?? project.settings.sheet.width,
+    height: saved?.height ?? project.settings.sheet.height,
+    margin: saved?.margin ?? 0,
+    kerf: saved?.kerf ?? DEFAULT_KERF,
+    direction: saved?.direction ?? "AUTO",
+    minOffcutSide: saved?.minOffcutSide ?? 300,
+  };
+  const [generated, setGenerated] = useState<{ signature: string; plan: SawPlan } | null>(null);
+  const [active, setActive] = useState(0);
+  const signature = useMemo(() => JSON.stringify({
+    projectId: project.id, pieces,
+    settings: config, allowRotation: project.settings.allowRotation,
+    materialGrainRules: project.settings.materialGrainRules,
+    cnc: { sheetOrigin: project.settings.cnc?.sheetOrigin },
+  }), [project.id, pieces, config.width, config.height, config.margin, config.kerf,
+    config.direction, config.minOffcutSide, project.settings.allowRotation,
+    project.settings.materialGrainRules, project.settings.cnc?.sheetOrigin]);
+  const stale = !!generated && generated.signature !== signature;
+  const plan = generated?.plan ?? null;
+  const complete = !!plan && !stale && plan.unplaced.length === 0 &&
+    plan.sheets.length > 0 && plan.totalRequested === plan.totalPieces;
+  const invalid = validateSawSettings(config);
+  const update = (patch: Partial<SawSettings>) =>
+    setProject({ ...project, settings: {
+      ...project.settings, seccionadora: { ...config, ...patch },
+    } });
+  const run = () => {
+    try {
+      if (invalid) throw new Error(invalid);
+      const result = optimizeSeccionadora(pieces, project.settings, config);
+      setGenerated({ signature, plan: result });
+      setActive(0);
+      if (result.unplaced.length)
+        toast.warning("Otimização parcial. Resolva as peças não posicionadas antes de exportar.");
+      else toast.success(`Seccionadora: ${result.totalPieces} peças em ${result.sheets.length} chapas.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Falha na otimização para seccionadora.");
+    }
+  };
+  const download = (kind: "pieces" | "cuts" | "offcuts" | "json") => {
+    if (!complete || !plan) { toast.error("Reprocesse e corrija as peças não posicionadas."); return; }
+    try {
+      const name = safeBase(project.name) + "_SECCIONADORA";
+      const output = kind === "pieces" ? sawPiecesCsv(plan) :
+        kind === "cuts" ? sawCutsCsv(plan) :
+        kind === "offcuts" ? sawOffcutsCsv(plan) : sawPlanJson(plan);
+      downloadBlob(output, `${name}_${kind.toUpperCase()}.${kind === "json" ? "json" : "csv"}`,
+        kind === "json" ? "application/json;charset=utf-8" : "text/csv;charset=utf-8");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Falha na exportação."); }
+  };
+  const print = () => {
+    if (!complete || !plan) { toast.error("Finalize e confira o plano antes de imprimir."); return; }
+    const windowPrint = window.open("", "_blank");
+    if (!windowPrint) { toast.error("Autorize a abertura de pop-ups para gerar o plano imprimível."); return; }
+    windowPrint.document.open();
+    windowPrint.document.write(sawPrintHtml(plan, project.name));
+    windowPrint.document.close();
+    windowPrint.focus();
+    windowPrint.print();
+  };
+  const current = plan?.sheets[active] ?? plan?.sheets[0] ?? null;
+
+  return <div className="space-y-4">
+    <PageHeader title="Seccionadora" description="Otimização independente: faixas longitudinais e cortes transversais em duas etapas, respeitando a largura da serra e o veio."/>
+    <section className="rounded border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+      <p className="font-semibold"><AlertTriangle className="mr-1 inline-block size-4"/> Saída documental, não programa de máquina</p>
+      <p className="mt-1 text-muted-foreground">
+        Este módulo não usa o nesting CNC nem altera TAP, F4G ou DXF. As exportações CSV/JSON
+        são universais e exigem mapeamento e homologação antes de enviar a uma seccionadora automática.
+        Furos, canais e rebaixos não são usinados na seccionadora.
+      </p>
+    </section>
+    <section className="panel space-y-3 p-4" aria-label="Configurações exclusivas da seccionadora">
+      <h2 className="text-sm font-semibold">Configurações de corte</h2>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {([
+          ["width","Chapa X (mm)",100,10000,1],
+          ["height","Chapa Y (mm)",100,10000,1],
+          ["kerf","Largura da serra (mm)",0.1,20,0.1],
+          ["margin","Pré-refilo por borda (mm)",0,100,0.5],
+          ["minOffcutSide","Sobra mínima, lado (mm)",0,2000,10],
+        ] as const).map(([field,label,min,max,step]) =>
+          <label key={field} className="text-xs text-muted-foreground">{label}
+            <input type="number" min={min} max={max} step={step} value={config[field]}
+              onChange={(e) => update({ [field]: Number(e.target.value) })}
+              className="mt-1 block w-full rounded border border-input bg-background px-2 py-2 text-sm text-foreground"/>
+          </label>)}
+        <label className="text-xs text-muted-foreground">Orientação das faixas
+          <select value={config.direction} onChange={(e) => update({ direction: e.target.value as SawSettings["direction"] })}
+            className="mt-1 block w-full rounded border border-input bg-background px-2 py-2 text-sm text-foreground">
+            <option value="AUTO">Automático (melhor resultado)</option>
+            <option value="X">Faixas no eixo X</option>
+            <option value="Y">Faixas no eixo Y</option>
+          </select>
+        </label>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Pré-refilo: reserva nas quatro bordas da chapa. Deve ser executado antes da sequência de cortes.
+        Os grupos de veio são mantidos adjacentes em faixas X, quando possível.
+      </p>
+      {invalid && <p role="alert" className="text-xs text-destructive">{invalid}</p>}
+      <Button onClick={run} disabled={!pieces.length || !!invalid}><Scissors className="size-4"/> Otimizar para seccionadora</Button>
+    </section>
+
+    {plan && <section className="panel space-y-4 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">Resultado da seccionadora</h2>
+        {stale && <span role="alert" className="rounded bg-amber-500/10 px-2 py-1 text-xs text-amber-600">
+          Configurações ou peças alteradas — reprocesse antes de exportar.
+        </span>}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-4">
+        {[
+          ["Peças", `${plan.totalPieces} / ${plan.totalRequested}`],
+          ["Chapas", String(plan.sheets.length)],
+          ["Aproveitamento", nice(plan.utilization) + "%"],
+          ["Não posicionadas", String(plan.unplaced.reduce((n, p) => n + p.quantity, 0))],
+        ].map(([label,value]) => <div key={label} className="rounded border border-border bg-secondary/50 p-3">
+          <p className="text-xs text-muted-foreground">{label}</p><strong className="text-xl">{value}</strong>
+        </div>)}
+      </div>
+      {plan.warnings.map((warning, i) =>
+        <p key={i} className="rounded border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-700 dark:text-amber-300">{warning}</p>)}
+      {!!plan.unplaced.length && <div role="alert" className="rounded border border-destructive/50 p-3">
+        <h3 className="text-sm font-semibold text-destructive">Peças não posicionadas — exportação bloqueada</h3>
+        <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-xs">
+          {plan.unplaced.slice(0, 80).map((u, i) =>
+            <li key={i}><strong>{u.code}</strong> ({u.quantity} un.): {u.reason}</li>)}
+        </ul>
+      </div>}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" disabled={!complete} onClick={() => download("pieces")}><Download className="size-4"/> Peças CSV</Button>
+        <Button size="sm" variant="outline" disabled={!complete} onClick={() => download("cuts")}><Download className="size-4"/> Sequência CSV</Button>
+        <Button size="sm" variant="outline" disabled={!complete} onClick={() => download("offcuts")}><Download className="size-4"/> Sobras CSV</Button>
+        <Button size="sm" variant="outline" disabled={!complete} onClick={() => download("json")}><Download className="size-4"/> Plano JSON</Button>
+        <Button size="sm" disabled={!complete} onClick={print}><Printer className="size-4"/> Imprimir / salvar PDF</Button>
+      </div>
+      {current && <>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-xs font-semibold" htmlFor="saw-sheet">Chapa:</label>
+          <select id="saw-sheet" value={current.index}
+            onChange={(e) => setActive(plan.sheets.findIndex((s) => s.index === Number(e.target.value)))}
+            className="rounded border border-input bg-background px-2 py-1 text-xs">
+            {plan.sheets.map((s) => <option value={s.index} key={s.index}>
+              {s.index}. {s.material} · {s.thickness} mm · {s.items.length} peças
+            </option>)}
+          </select>
+          <span className="text-xs text-muted-foreground">
+            {current.strips.length} faixas · {current.cuts.length} cortes · {nice(current.utilization)}% de aproveitamento
+          </span>
+        </div>
+        <SheetPreview sheet={current}/>
+        <p className="text-xs text-muted-foreground">
+          Linhas tracejadas laranjas: separação das faixas (etapa 1).
+          Linhas azuis: cortes transversais dentro das faixas (etapa 2).
+          Coordenadas absolutas em mm, origem inferior esquerda.
+        </p>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <div className="max-h-80 overflow-auto">
+            <h3 className="mb-2 text-sm font-semibold">Peças da chapa</h3>
+            <table className="w-full text-left text-xs"><thead><tr className="border-b border-border">
+              {["Faixa","Código","Dimensões (mm)","Rotação"].map((h) => <th key={h} className="p-2">{h}</th>)}
+            </tr></thead><tbody>{current.strips.flatMap((strip) =>
+              strip.items.map((p) => <tr key={p.instanceId} className="border-b border-border/60">
+                <td className="p-2">{strip.index}</td><td className="p-2">{p.code}</td>
+                <td className="p-2">{format(p.width)} × {format(p.height)}</td><td className="p-2">{p.rotation}°</td>
+              </tr>))}</tbody></table>
+          </div>
+          <div className="max-h-80 overflow-auto">
+            <h3 className="mb-2 text-sm font-semibold">Sequência física de cortes</h3>
+            <table className="w-full text-left text-xs"><thead><tr className="border-b border-border">
+              {["Ordem","Etapa","Eixo","Coordenada","Faixa"].map((h) => <th key={h} className="p-2">{h}</th>)}
+            </tr></thead><tbody>{current.cuts.map((cut) => <tr key={cut.order} className="border-b border-border/60">
+              <td className="p-2">{cut.order}</td><td className="p-2">{cut.stage}</td>
+              <td className="p-2">{cut.axis}</td><td className="p-2">{format(cut.position)} mm</td>
+              <td className="p-2">{cut.strip ?? "Geral"}</td>
+            </tr>)}</tbody></table>
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Sobras retangulares aproveitáveis nesta chapa: {current.offcuts.length ?
+          current.offcuts.map((o) => `${format(o.width)} × ${format(o.height)} mm`).join(" · ") : "nenhuma acima do limite configurado"}.
+        </p>
+      </>}
+    </section>}
+    {!pieces.length && <p className="rounded border border-border p-4 text-sm text-muted-foreground">
+      Importe primeiro as peças em <strong>Peças</strong>. Este módulo utiliza os mesmos códigos, materiais e quantidades,
+      mas mantém o plano da seccionadora separado dos arquivos CNC.
+    </p>}
+  </div>;
+}
