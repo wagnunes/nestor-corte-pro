@@ -198,6 +198,8 @@ export interface ProjectSettings {
   grainMaterials?: string[];
   /** Controle de veio salvo por material e espessura no projeto. */
   materialGrainRules?: Record<string, { enabled: boolean; axis: "COMP" | "PROF" }>;
+  /** Preferências independentes do otimizador guilhotinado de seccionadoras. */
+  seccionadora?: Partial<import("./seccionadora").SawSettings>;
   /** Calibração visual 3D das texturas por material (chave normalizada). Só aparência. */
   textureCalibrations?: Record<string, import("./scene-appearance").SceneMaterialCalibration>;
 }
