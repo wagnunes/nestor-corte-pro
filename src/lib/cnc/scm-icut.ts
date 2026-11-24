@@ -152,7 +152,7 @@ export function matchesApprovedIcutStudyThickness(
 
 export interface ScmIcutPilotOptions {
   allowComplexReferenceForStudy?: boolean;
-  studyThicknessApproval?: ScmIcutStudyThicknessApproval;
+  studyThicknessApproval?: ScmIcutStudyThicknessApproval | undefined;
 }
 
 function validatePilot(
