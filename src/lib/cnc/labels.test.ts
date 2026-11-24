@@ -51,7 +51,7 @@ describe("configuração e prévia de etiquetas", () => {
 
   it('mostra "Chapa" e o número sequencial da chapa em negrito no cabeçalho', () => {
     const svg = labelSvg(label);
-    expect(svg).toContain('Chapa <tspan font-weight="700">01</tspan>');
+    expect(svg).toContain('<tspan font-weight="700">Chapa</tspan> <tspan font-weight="900" font-size="1.3em">01</tspan>');
     expect(svg).not.toContain('MDF <tspan');
     const fallback = labelSvg({ ...label, sheetLabel: "Chapa —" });
     expect(fallback).toContain(">Chapa —</text>");

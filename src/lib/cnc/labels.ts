@@ -115,7 +115,7 @@ function esc(s: string): string {
 function sheetLabelParts(sheetLabel: string): string {
   const match = /(\d{1,2})\s*$/.exec(sheetLabel);
   if (!match || !match[1]) return esc(sheetLabel);
-  return `Chapa <tspan font-weight="700">${esc(match[1])}</tspan>`;
+  return `<tspan font-weight="700">Chapa</tspan> <tspan font-weight="900" font-size="1.3em">${esc(match[1])}</tspan>`;
 }
 
 function letterFor(index: number): string {
@@ -714,16 +714,16 @@ export function labelSvg(d: LabelData, options: LabelOptions = {}): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" font-family="Helvetica, Arial, sans-serif">
  <svg x="${margin.toFixed(2)}" y="${margin.toFixed(2)}" width="${(W - 2 * margin).toFixed(2)}" height="${innerH.toFixed(2)}" viewBox="0 0 ${W} ${innerH.toFixed(2)}" preserveAspectRatio="none">
  <rect x="1" y="1" width="${W - 2}" height="${innerH - 2}" fill="${PALETTE.surface}" stroke="${PALETTE.ink}" stroke-width="2" />
-  ${visible("client") ? positioned("client", `<text x="24" y="${headerY.toFixed(1)}" font-size="${(34 * compact).toFixed(1)}" fill="${PALETTE.ink}">Cliente: ${esc(d.client)}</text>`) : ""}
+  ${visible("client") ? positioned("client", `<text x="24" y="${headerY.toFixed(1)}" font-size="${(39 * compact).toFixed(1)}" font-weight="700" fill="${PALETTE.ink}">Cliente: ${esc(d.client)}</text>`) : ""}
   ${visible("sheet") ? positioned("sheet", `<text x="${W - 250}" y="${headerY.toFixed(1)}" text-anchor="end" font-size="${(34 * compact).toFixed(1)}" fill="${PALETTE.ink}">${sheetLabelParts(d.sheetLabel)}</text>`) + positioned("instance", `<text x="${W - 64}" y="${headerY.toFixed(1)}" text-anchor="end" font-size="${(52 * compact).toFixed(1)}" font-weight="800" fill="${PALETTE.ink}">${esc(d.instanceLabel)}</text>`) : ""}
  <line x1="24" y1="${(headerY + 12 * compact).toFixed(1)}" x2="${W - 24}" y2="${(headerY + 12 * compact).toFixed(1)}" stroke="${PALETTE.ink}" stroke-width="2" />
  ${rows.join("\n")}
   ${showSketch && visible("sketch") ? positioned("sketch", sketchSvg(d, sketchBox)) : ""}
   ${safeLogo && visible("logo") ? positioned("logo", `<image href="${safeLogo}" x="${logoX.toFixed(1)}" y="${sketchTop.toFixed(1)}" width="${logoW.toFixed(1)}" height="${logoH.toFixed(1)}" preserveAspectRatio="xMidYMid meet" />`) : ""}
-  ${visible("material") ? positioned("material", `<text transform="translate(${W - 26} ${innerH - 30}) rotate(-90)" font-size="26" fill="${PALETTE.ink}">${esc(d.material)}${
+  ${visible("material") ? positioned("material", `<text transform="translate(${W - 26} ${innerH - 30}) rotate(-90)" font-size="30" font-weight="700" fill="${PALETTE.ink}">${esc(d.material)}${
     d.thickness ? ` ${d.thickness}mm` : ""
   }</text>`) : ""}
-  ${legend && visible("tapes") ? positioned("tapes", `<text x="24" y="${innerH - 18}" font-size="22" fill="${PALETTE.muted}">${esc(legend)}</text>`) : ""}
+  ${legend && visible("tapes") ? positioned("tapes", `<text x="24" y="${innerH - 18}" font-size="28" font-weight="700" fill="${PALETTE.ink}">${esc(legend)}</text>`) : ""}
   ${visible("barcode") ? positioned("barcode", barcodeSvg(barcodeValue, bcX, bcY, bcW, bcH)) : ""}
   ${visible("qrcode") ? positioned("qrcode", qrSvg(d.code, qrX, qrY, qrU)) : ""}
   ${company && visible("company") ? positioned("company", `<text x="${W - 90}" y="${innerH - 18}" text-anchor="end" font-size="28" font-weight="700" fill="${PALETTE.ink}">${esc(company)}</text>`) : ""}
