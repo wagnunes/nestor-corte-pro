@@ -47,7 +47,7 @@ function ConfiguracoesPage() {
             />
             <NumField
               label={`GAP chapas ≥ ${s.sheet.thickGapMinThickness ?? 25} mm (mm)`}
-              value={s.sheet.thickGap ?? 8}
+              value={s.sheet.thickGap ?? 9}
               onChange={(v) => patch({ sheet: { ...s.sheet, thickGap: v } })}
             />
             <NumField

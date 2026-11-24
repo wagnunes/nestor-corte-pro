@@ -25,7 +25,7 @@ export function gapForThickness(_thickness: number | null): number {
   return 7;
 }
 
-export const DEFAULT_THICK_GAP = 8;
+export const DEFAULT_THICK_GAP = 9;
 export const DEFAULT_THICK_GAP_MIN = 25;
 
 /** GAP efetivo de uma chapa: chapas com espessura ≥ limite usam o GAP de chapa grossa. */

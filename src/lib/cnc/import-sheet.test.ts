@@ -21,11 +21,11 @@ describe("orientação da chapa importada", () => {
 });
 
 describe("GAP automático por espessura", () => {
-  it("chapa ≥ 25 mm usa o GAP de chapa grossa (padrão 8 mm), configurável", () => {
+  it("chapa ≥ 25 mm usa o GAP de chapa grossa (padrão 9 mm), configurável", () => {
     const sheet = defaultProject().settings.sheet;
-    expect(gapForSheet(sheet, 25)).toBe(8);
-    expect(gapForSheet(sheet, 24.98)).toBe(8);
-    expect(gapForSheet(sheet, 30)).toBe(8);
+    expect(gapForSheet(sheet, 25)).toBe(9);
+    expect(gapForSheet(sheet, 24.98)).toBe(9);
+    expect(gapForSheet(sheet, 30)).toBe(9);
     expect(gapForSheet(sheet, 18)).toBe(sheet.gap);
     expect(gapForSheet({ ...sheet, thickGap: 10, thickGapMinThickness: 20 }, 22)).toBe(10);
   });
