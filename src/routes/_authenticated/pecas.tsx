@@ -238,7 +238,7 @@ function PecasPage() {
                 return (
                   <tr key={p.id} className={p.id===requestedPieceId
                     ?"bg-warning/10 outline outline-1 outline-warning/50"
-                    :"odd:bg-card transition-colors duration-100 hover:bg-accent/25 hover:outline hover:outline-2 hover:outline-accent/80 hover:[&>td]:text-accent-foreground"}>
+                    :"odd:bg-card row-hl"}>
                     <td className="border-b border-border p-2">
                       <button
                         onClick={() => openEditor(p.id,p.id===requestedPieceId?requestedOperationId:undefined)}
