@@ -14,7 +14,7 @@ describe("associação de textura por material importado", () => {
     expect(resolveMaterialTexture("NUVEM_15MM", [texture("a","Guararapes Nuvem")]).status).toBe("missing");
   });
   it("não associa automaticamente catálogo ambíguo", () => {
-    const match = resolveMaterialTexture("BRANCO TX 15mm", [texture("a","BRANCO_TX"), texture("b","Branco TX")]);
+    const match = resolveMaterialTexture("BRANCO_TX_15MM", [texture("a","BRANCO_TX_"), texture("b","branco_tx_")]);
     expect(match.texture).toBeNull();
     expect(match.status).toBe("ambiguous");
   });
