@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Box, Copy, Eye, EyeOff, Link2, Maximize2, Send, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
@@ -17,6 +17,7 @@ import type { Json } from "@/integrations/supabase/types";
 import { fetchNestingTextures } from "@/lib/cnc/material-textures";
 import { resolveSceneAppearance, sanitizeCalibration, sanitizeCalibrations, NEUTRAL_CALIBRATION, type SceneMaterialCalibration } from "@/lib/cnc/scene-appearance";
 import { materialKey, uploadMaterialTexture, imageAverageColor } from "@/lib/cnc/material-textures";
+import { resolveMaterialTexture } from "@/lib/cnc/material-texture-matcher";
 import { CalibrationSwatch } from "@/components/cnc/CalibrationSwatch";
 
 export const Route = createFileRoute("/_authenticated/ambiente-3d")({
@@ -47,6 +48,17 @@ function Ambiente3DPage() {
   const [texBusy, setTexBusy] = useState(false);
   const texInputRef = useRef<HTMLInputElement>(null);
   const [scene, setScene] = useState<Promob3DScene | null>(null);
+  const originalScene = useRef<Promob3DScene | null>(null);
+  const { data: liveCatalog } = useQuery({ queryKey: ["nesting-textures"], queryFn: fetchNestingTextures, staleTime: 45 * 60 * 1000, refetchInterval: 45 * 60 * 1000 });
+  useEffect(() => {
+    const source = originalScene.current;
+    if (!source || !liveCatalog) return;
+    let alive = true;
+    void resolveSceneAppearance(source, liveCatalog).then((updated) => {
+      if (alive && originalScene.current === source) setScene(updated);
+    }).catch(() => { /* preserve current scene if a texture fails to refresh */ });
+    return () => { alive = false; };
+  }, [liveCatalog]);
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState(-1);
@@ -110,16 +122,17 @@ function Ambiente3DPage() {
     setTexBusy(true);
     try {
       let catalog = await fetchNestingTextures();
-      const existing = catalog.filter((t) => materialKey(t.name) === activeCalKey);
-      if (existing.length > 1) throw new Error("Há mais de uma textura com esse nome no catálogo. Ajuste na tela Texturas.");
-      const ex = existing[0];
+      const matched = resolveMaterialTexture(activeMaterialName, catalog);
+      if (matched.status === "ambiguous") throw new Error("Há mais de uma textura possível. Associe o material na tela Texturas.");
+      const ex = matched.texture ?? undefined;
       if (ex && !window.confirm(`"${ex.name}" já tem textura no catálogo. Substituir?`)) return;
-      const id = await uploadMaterialTexture({ name: activeMaterialName, file: texFile, colorHex: texColor, grain: texGrain, existingId: ex?.id, existingPath: ex?.texture_path });
+      await uploadMaterialTexture({ name: ex?.name ?? activeMaterialName, file: texFile, colorHex: texColor, grain: texGrain, existingId: ex?.id, existingPath: ex?.texture_path });
       catalog = await fetchNestingTextures();
-      void queryClient.invalidateQueries({ queryKey: ["nesting-textures"] });
-      const textures = { ...(scene.textures ?? {}) }; delete textures[`catalog:${id}`];
-      const prepared: Promob3DScene = { ...scene, textures, parts: scene.parts.map((p) => materialKey(p.materialName || "") === activeCalKey ? { ...p, appearanceSource: "catalog" as const } : p) };
+      const source = originalScene.current ?? scene;
+      const prepared: Promob3DScene = { ...source, parts: source.parts.map((p) => materialKey(p.materialName || "") === activeCalKey ? { ...p, appearanceSource: "catalog" as const } : p) };
+      originalScene.current = prepared;
       setScene(await resolveSceneAppearance(prepared, catalog));
+      void queryClient.invalidateQueries({ queryKey: ["nesting-textures"] });
       setTexFile(null); setShareUrl("");
       toast.success(`Textura de ${activeMaterialName} importada`);
     } catch (e) {
@@ -142,6 +155,7 @@ function Ambiente3DPage() {
       try { catalog = await fetchNestingTextures(); }
       catch { toast.warning("Não foi possível consultar as texturas. Materiais sem referência serão exibidos em tom neutro."); }
       const s = await resolveSceneAppearance(imported, catalog);
+      originalScene.current = imported;
       setScene(s); setFileName(f.name); setSelected(-1); setHidden(new Set()); setActiveModule(""); setExplode(0); setShareUrl("");
       toast.success(`${s.parts.filter((x) => x.kind !== "parede").length} peça(s) lidas de ${f.name}`);
     } catch (e) {

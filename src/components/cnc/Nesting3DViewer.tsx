@@ -5,12 +5,13 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { NestedSheet, Piece, ProjectSettings } from "@/lib/cnc/types";
 import { buildNestingPieceGeometry } from "@/lib/cnc/nesting-3d-geometry";
 import { buildNestingVisualOutlines } from "@/lib/cnc/nesting-3d-outlines";
-import { fetchNestingTextures, materialKey, type MaterialTexture } from "@/lib/cnc/material-textures";
+import { fetchNestingTextures, materialKey } from "@/lib/cnc/material-textures";
 import { applyCalibration, hexRgb, sanitizeCalibrations, NEUTRAL_CALIBRATION } from "@/lib/cnc/scene-appearance";
 import { sheetName } from "@/lib/cnc/sheet-naming";
 import mdfCoreAsset from "@/assets/cru_mdf.jpg.asset.json";
 import { MDF_CORE_COLOR } from "@/lib/cnc/visual-palette";
 import { nestingTextureRotation } from "@/lib/cnc/nesting-texture";
+import { resolveMaterialTexture } from "@/lib/cnc/material-texture-matcher";
 import { NestingViewCube } from "./NestingViewCube";
 import { orbitViewCubeOffset, safeViewCubeDirection, type CubeDirection } from "./nesting-view-cube";
 
@@ -144,26 +145,28 @@ export function Nesting3DViewer(p: Props) {
 
   const [texVersion, setTexVersion] = useState(0);
   // Mesmo catálogo/cache do 2D e da tela Texturas: atualiza ao cadastrar ou importar.
-  const { data: catalog = [] } = useQuery({ queryKey: ["nesting-textures"], queryFn: fetchNestingTextures, staleTime: 45 * 60 * 1000 });
-  const catalogByKey = useMemo(() => {
-    const m = new Map<string, MaterialTexture | null>();
-    for (const r of catalog) { const k = materialKey(r.name); m.set(k, m.has(k) ? null : r); } // ambíguo = null
-    return m;
+  const { data: catalog = [] } = useQuery({ queryKey: ["nesting-textures"], queryFn: fetchNestingTextures, staleTime: 45 * 60 * 1000, refetchInterval: 45 * 60 * 1000 });
+  const catalogForMaterial = useMemo(() => {
+    const cache = new Map<string, (typeof catalog)[number] | null>();
+    return (material: string) => {
+      if (!cache.has(material)) cache.set(material, resolveMaterialTexture(material, catalog).texture);
+      return cache.get(material) ?? null;
+    };
   }, [catalog]);
   useEffect(() => {
     const map = new Map<string, THREE.Texture>();
     const loader = new THREE.TextureLoader();
     loader.setCrossOrigin("anonymous");
-    for (const [k, r] of catalogByKey) {
-      if (!r?.url) continue;
+    for (const r of catalog) {
+      if (!r.url) continue;
       const t = loader.load(r.url, () => setTexVersion((v) => v + 1));
       t.colorSpace = THREE.SRGBColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      map.set(k, t);
+      map.set(r.id, t);
     }
     setTextures(map);
     return () => { map.forEach((t) => t.dispose()); };
-  }, [catalogByKey]);
+  }, [catalog]);
   const calibrations = useMemo(() => sanitizeCalibrations(p.settings.textureCalibrations), [p.settings.textureCalibrations]);
 
   // cena base
@@ -261,8 +264,8 @@ export function Nesting3DViewer(p: Props) {
       const lbl = new THREE.Mesh(new THREE.PlaneGeometry(1600, 200), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true }));
       lbl.position.set(800, sheet.height + 160, 0); sg.add(lbl);
       const key = materialKey(sheet.material ?? "");
-      const tex = textures.get(key);
-      const row = catalogByKey.get(key) ?? null;
+      const row = catalogForMaterial(sheet.material ?? "");
+      const tex = row ? textures.get(row.id) : undefined;
       const cal = calibrations[key] ?? NEUTRAL_CALIBRATION;
       // Mesma calibração do Ambiente 3D: cor do catálogo calibrada; textura multiplicada pelo tom calibrado.
       const baseRgb = (row && hexRgb(row.color_hex)) ?? [216, 199, 168] as [number, number, number];
@@ -296,7 +299,7 @@ export function Nesting3DViewer(p: Props) {
     });
     c.box.setFromObject(c.group);
     c.render();
-  }, [p.sheets, p.activeIndex, p.showAll, p.pieces, p.settings, p.selected, p.style, textures, coreTexture, catalogByKey, calibrations, texVersion]);
+  }, [p.sheets, p.activeIndex, p.showAll, p.pieces, p.settings, p.selected, p.style, textures, coreTexture, catalogForMaterial, calibrations, texVersion]);
 
   // câmera: projeção e vistas
   const fitKey = `${p.showAll}|${p.activeIndex}|${p.sheets.length}`;
