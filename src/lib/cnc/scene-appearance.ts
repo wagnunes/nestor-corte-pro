@@ -1,5 +1,5 @@
 import type { MaterialTexture } from "./material-textures";
-import { materialKey } from "./material-textures";
+import { resolveMaterialTexture } from "./material-texture-matcher";
 import type { Promob3DScene, SceneTexture } from "./promob-3d";
 
 /** Display fallback, never a claimed material color. */
@@ -56,11 +56,7 @@ export async function resolveSceneAppearance(
   catalog: MaterialTexture[],
   load: TextureLoader = loadSceneTexture,
 ): Promise<Promob3DScene> {
-  const byName = new Map<string, MaterialTexture[]>();
-  for (const row of catalog) {
-    const key = materialKey(row.name);
-    byName.set(key, [...(byName.get(key) ?? []), row]);
-  }
+  // Catalog is already restricted to the current organization by fetchNestingTextures.
   const textures: Record<string, SceneTexture> = {};
   let total = 0;
   for (const [key, value] of Object.entries(scene.textures ?? {})) {
@@ -77,9 +73,9 @@ export async function resolveSceneAppearance(
       appearances.set(id, { color: original.color, textureKey: original.textureKey && textures[original.textureKey] ? original.textureKey : undefined, source: "original" });
       continue;
     }
-    const keys = [...new Set([materialKey(scene.materialNames[id] ?? id), materialKey(id.replaceAll("_", " "))])];
-    const matches = [...new Map(keys.flatMap((k) => byName.get(k) ?? []).map((row) => [row.id, row])).values()];
-    const match = matches.length === 1 ? matches[0] : undefined;
+    const primary = resolveMaterialTexture(scene.materialNames[id] ?? id, catalog);
+    const secondary = primary.status === "missing" ? resolveMaterialTexture(id.replaceAll("_", " "), catalog) : primary;
+    const match = primary.texture ?? secondary.texture ?? undefined;
     const rgb = match ? hexRgb(match.color_hex) : null;
     if (!match || !rgb) { appearances.set(id, { color: UNREFERENCED_COLOR, source: "missing" }); continue; }
     let textureKey: string | undefined;

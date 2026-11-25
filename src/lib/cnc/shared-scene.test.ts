@@ -18,7 +18,7 @@ describe("portas e frentes do ambiente compartilhado", () => {
       { kind: "painel", name: "INT_prt_18mm", description: "Lateral" },
       { kind: "painel", name: "FTR_18mm", description: "Tampo" },
       { kind: "parede", name: "INT_ftr_parede", description: "Parede" },
-    ])).toEqual([0, 1, 2]);
+    ])).toEqual([0, 1, 2, 4]);
   });
   it("mantém índices e reconhecimento anterior de portas e frentes no mesmo lote", () => {
     const parts = Object.freeze([

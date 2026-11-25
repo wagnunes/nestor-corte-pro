@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { useCnc } from "@/lib/cnc/store";
-import { importerFolderForFile, materialBaseName, materialKey, TEXTURE_FOLDERS, type TextureFolderId } from "@/lib/cnc/material-textures";
+import { currentTextureOrganizationId, fetchNestingTextures, saveMaterialTexture, materialKey, TEXTURE_FOLDERS, type TextureFolderId } from "@/lib/cnc/material-textures";
+import { assertAliasAvailable, materialAliasKey, resolveMaterialTexture } from "@/lib/cnc/material-texture-matcher";
 
 export const Route = createFileRoute("/_authenticated/texturas")({
   head: () => ({
@@ -56,21 +57,12 @@ interface TextureRow {
   texture_path: string | null;
   grain_direction: string;
   url: string | null;
+  aliases?: string[];
 }
 
 async function fetchTextures(): Promise<TextureRow[]> {
-  const { data, error } = await supabase
-    .from("material_textures")
-    .select("id,name,brand,category,color_hex,texture_path,grain_direction")
-    .order("name");
-  if (error) throw error;
-  const paths = data.map((r) => r.texture_path).filter((p): p is string => !!p);
-  const urls = new Map<string, string>();
-  if (paths.length) {
-    const { data: signed } = await supabase.storage.from("textures").createSignedUrls(paths, 3600);
-    signed?.forEach((s) => s.path && s.signedUrl && urls.set(s.path, s.signedUrl));
-  }
-  return data.map((r) => ({ ...r, url: r.texture_path ? urls.get(r.texture_path) ?? null : null }));
+  const rows = await fetchNestingTextures();
+  return rows.map((r) => ({ ...r, brand: r.brand ?? null, category: r.category ?? "unicolor" }));
 }
 
 const EMPTY = { name: "", brand: "", category: "unicolor", color_hex: "#d9d9d9", grain_direction: "vertical" };
@@ -84,22 +76,48 @@ function TexturasPage() {
   const [editing, setEditing] = useState<TextureRow | null>(null);
   const [search, setSearch] = useState("");
   const [cat, setCat] = useState("todas");
+  const [linkImported, setLinkImported] = useState("");
+  const [linkTextureId, setLinkTextureId] = useState("");
 
   const projectMaterials = useMemo(() => {
     const names = new Map<string, { name: string; folder: TextureFolderId }>();
-    for (const p of pieces) {
-      const base = materialBaseName(p.material ?? "");
-      if (!base || /^n[aã]o informado$/i.test(base)) continue;
-      const key = materialKey(base);
-      const folder = importerFolderForFile(p.origin?.file);
-      const prev = names.get(key);
-      if (!prev || (prev.folder === "outras" && folder !== "outras")) names.set(key, { name: base, folder });
+    for (const piece of pieces) {
+      const name = (piece.material ?? "").trim();
+      if (!name || /^n[aã]o informado$/i.test(name)) continue;
+      const key = materialAliasKey(name);
+      const folder = importerFolderForFile(piece.origin?.file);
+      const previous = names.get(key);
+      if (!previous || (previous.folder === "outras" && folder !== "outras")) names.set(key, { name, folder });
     }
-    const textureKeys = new Set(data.map((t) => materialKey(t.name)));
-    return [...names.values()]
-      .map((m) => ({ ...m, has: textureKeys.has(materialKey(m.name)) }))
-      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    return [...names.values()].map((m) => {
+      const match = resolveMaterialTexture(m.name, data);
+      return { ...m, has: !!match.texture?.url, match };
+    }).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   }, [pieces, data]);
+  const unmatchedMaterials = projectMaterials.filter((m) => !m.has);
+
+  const link = useMutation({
+    mutationFn: async () => {
+      const imported = unmatchedMaterials.find((m) => m.name === linkImported);
+      const texture = data.find((t) => t.id === linkTextureId);
+      if (!imported || !texture?.texture_path) throw new Error("Selecione um material sem textura e uma imagem existente.");
+      assertAliasAvailable(imported.name, texture.id, data);
+      const key = materialAliasKey(imported.name);
+      const aliases = (texture.aliases ?? []).some((name) => materialAliasKey(name) === key)
+        ? texture.aliases ?? [] : [...(texture.aliases ?? []), imported.name];
+      const orgId = await currentTextureOrganizationId();
+      const { data: updated, error } = await supabase.from("material_textures")
+        .update({ aliases }).eq("id", texture.id).eq("organization_id", orgId).select("id").single();
+      if (error || !updated) throw error ?? new Error("Não foi possível salvar a associação.");
+    },
+    onSuccess: () => {
+      toast.success("Associação de material salva para futuras importações.");
+      setLinkImported(""); setLinkTextureId("");
+      void qc.invalidateQueries({ queryKey: ["textures"] });
+      void qc.invalidateQueries({ queryKey: ["nesting-textures"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   const resetForm = () => { setForm(EMPTY); setFile(null); setEditing(null); };
 
@@ -107,36 +125,14 @@ function TexturasPage() {
     mutationFn: async () => {
       const parsed = formSchema.safeParse(form);
       if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Dados inválidos");
-      if (file && !file.type.startsWith("image/")) throw new Error("Envie um arquivo de imagem");
-      if (file && file.size > 5 * 1024 * 1024) throw new Error("Imagem acima de 5 MB");
       const key = materialKey(parsed.data.name);
-      if (data.some((t) => t.id !== editing?.id && materialKey(t.name) === key)) throw new Error("Já existe uma textura com esse nome");
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) throw new Error("Sessão expirada");
-      let texture_path: string | null = editing?.texture_path ?? null;
-      if (file) {
-        const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-        texture_path = `${u.user.id}/${crypto.randomUUID()}.${ext}`;
-        const up = await supabase.storage.from("textures").upload(texture_path, file, { contentType: file.type });
-        if (up.error) throw up.error;
-      }
-      const v = parsed.data;
-      const row = {
-        name: v.name,
-        brand: v.brand || null,
-        category: v.category,
-        color_hex: v.color_hex,
-        grain_direction: v.grain_direction,
-        texture_path,
-      };
-      if (editing) {
-        const { error } = await supabase.from("material_textures").update(row).eq("id", editing.id);
-        if (error) throw error;
-        if (file && editing.texture_path) await supabase.storage.from("textures").remove([editing.texture_path]);
-      } else {
-        const { error } = await supabase.from("material_textures").insert({ ...row, user_id: u.user.id });
-        if (error) throw error;
-      }
+      if (data.some((t) => t.id !== editing?.id && materialKey(t.name) === key))
+        throw new Error("Já existe uma textura com esse nome");
+      await saveMaterialTexture({
+        name: parsed.data.name, file, colorHex: parsed.data.color_hex,
+        grain: parsed.data.grain_direction, brand: parsed.data.brand, category: parsed.data.category,
+        existingId: editing?.id, existingPath: editing?.texture_path,
+      });
     },
     onSuccess: () => {
       toast.success(editing ? "Textura atualizada" : "Textura cadastrada");
@@ -149,9 +145,11 @@ function TexturasPage() {
 
   const remove = useMutation({
     mutationFn: async (row: TextureRow) => {
+      const orgId = await currentTextureOrganizationId();
+      const { data: deleted, error } = await supabase.from("material_textures")
+        .delete().eq("id", row.id).eq("organization_id", orgId).select("id").single();
+      if (error || !deleted) throw error ?? new Error("Não foi possível excluir a textura.");
       if (row.texture_path) await supabase.storage.from("textures").remove([row.texture_path]);
-      const { error } = await supabase.from("material_textures").delete().eq("id", row.id);
-      if (error) throw error;
     },
     onSuccess: () => {
       toast.success("Textura excluída");
@@ -173,10 +171,10 @@ function TexturasPage() {
   /** Texturas agrupadas na pasta do importador que trouxe o material do projeto aberto. */
   const grouped = useMemo(() => {
     const folderOf = new Map<string, TextureFolderId>();
-    for (const m of projectMaterials) folderOf.set(materialKey(m.name), m.folder);
+    for (const m of projectMaterials) if (m.match.texture) folderOf.set(m.match.texture.id, m.folder);
     const groups = new Map<TextureFolderId, TextureRow[]>();
     for (const t of filtered) {
-      const folder = folderOf.get(materialKey(t.name)) ?? "outras";
+      const folder = folderOf.get(t.id) ?? "outras";
       const list = groups.get(folder);
       if (list) list.push(t);
       else groups.set(folder, [t]);
@@ -253,12 +251,12 @@ function TexturasPage() {
           <div className="space-y-1"><Label>Cor base</Label>
             <div className="flex gap-2"><input type="color" value={form.color_hex} onChange={set("color_hex")} className="h-9 w-12 rounded border border-input bg-background" /><Input value={form.color_hex} onChange={set("color_hex")} className="num" /></div></div>
           <div className="space-y-1"><Label>Imagem da textura (até 5 MB)</Label>
-            <Input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
+            <Input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
           <Button className="w-full" onClick={() => save.mutate()} disabled={save.isPending}><Upload className="size-4" /> {save.isPending ? "Salvando…" : editing ? "Salvar alterações" : "Cadastrar textura"}</Button>
           {editing && <Button variant="outline" className="w-full" onClick={resetForm}>Cancelar edição</Button>}
           <div className="space-y-2 border-t border-border pt-3">
             <h3 className="text-sm font-semibold">Materiais do projeto aberto</h3>
-            <p className="text-xs text-muted-foreground">O nome da textura deve ser igual ao do material (a espessura é ignorada). Clique para usar o nome.</p>
+            <p className="text-xs text-muted-foreground">Materiais importados são associados automaticamente quando a correspondência é única. Clique para cadastrar uma nova textura.</p>
             {!projectMaterials.length && <p className="text-xs text-muted-foreground">Nenhuma peça carregada.</p>}
             <ul className="space-y-1">{projectMaterials.map((m) => (
               <li key={m.name}><button type="button" onClick={() => setForm((f) => ({ ...f, name: m.name }))}
@@ -267,8 +265,24 @@ function TexturasPage() {
                 <span className="flex shrink-0 items-center gap-1 text-muted-foreground">
                   <FolderOpen className="size-3" /> {TEXTURE_FOLDERS.find((f) => f.id === m.folder)?.label}
                 </span>
-                {m.has ? <span className="flex shrink-0 items-center gap-1 text-nestor-green"><Check className="size-3" /> com textura</span> : <span className="shrink-0 text-muted-foreground">sem textura</span>}
+                {m.has ? <span className="flex shrink-0 items-center gap-1 text-nestor-green"><Check className="size-3" /> com textura</span> : <span className="shrink-0 text-muted-foreground">{m.match.status === "ambiguous" ? "associação ambígua" : m.match.texture ? "sem imagem" : "sem textura"}</span>}
               </button></li>))}</ul>
+            {unmatchedMaterials.length > 0 && data.some((texture) => texture.texture_path) && (
+              <div className="space-y-2 border-t border-border pt-3">
+                <p className="text-xs font-semibold">Associar a uma textura existente</p>
+                <select className={selectCls} aria-label="Material importado sem textura" value={linkImported} onChange={(e) => setLinkImported(e.target.value)}>
+                  <option value="">Material importado</option>
+                  {unmatchedMaterials.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
+                </select>
+                <select className={selectCls} aria-label="Textura cadastrada para associação" value={linkTextureId} onChange={(e) => setLinkTextureId(e.target.value)}>
+                  <option value="">Textura existente</option>
+                  {data.filter((texture) => texture.texture_path).map((texture) => <option key={texture.id} value={texture.id}>{texture.name}</option>)}
+                </select>
+                <Button size="sm" className="w-full" disabled={!linkImported || !linkTextureId || link.isPending} onClick={() => link.mutate()}>
+                  {link.isPending ? "Associando…" : "Associar material à textura"}
+                </Button>
+              </div>
+            )}
           </div>
         </aside>
       </div>

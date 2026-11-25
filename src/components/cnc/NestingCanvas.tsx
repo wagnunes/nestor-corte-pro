@@ -8,7 +8,8 @@ import type { OperationColors } from "@/lib/cnc/store";
 import { layerForOperation } from "@/lib/cnc/dxf";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { sheetName } from "@/lib/cnc/sheet-naming";
-import { fetchNestingTextures, materialKey } from "@/lib/cnc/material-textures";
+import { fetchNestingTextures } from "@/lib/cnc/material-textures";
+import { resolveMaterialTexture } from "@/lib/cnc/material-texture-matcher";
 import { Button } from "@/components/ui/button";
 import { Images, Maximize2, Minus, Plus } from "lucide-react";
 import { cutoutContours, outerContour, shapesClear } from "@/lib/cnc/nesting-shapes";
@@ -154,16 +155,12 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
     staleTime: 45 * 60 * 1000,
     refetchInterval: 45 * 60 * 1000,
   });
-  const texturesByName = useMemo(() => {
-    const matches = new Map<string, (typeof textures)[number] | null>();
-    const ambiguous = new Set<string>();
-    for (const texture of textures) {
-      const key = materialKey(texture.name);
-      // Never guess between catalog entries with the same material name.
-      if (matches.has(key)) ambiguous.add(key);
-      matches.set(key, ambiguous.has(key) ? null : texture);
-    }
-    return matches;
+  const textureForMaterial = useMemo(() => {
+    const cache = new Map<string, (typeof textures)[number] | null>();
+    return (material: string) => {
+      if (!cache.has(material)) cache.set(material, resolveMaterialTexture(material, textures).texture);
+      return cache.get(material) ?? null;
+    };
   }, [textures]);
   const [viewport, setViewport] = useState({ width: 800, height: 560 });
   const layout = useMemo(() => showAll ? layoutSheetsByMaterial(sheets, viewport.width, viewport.height) : { ...layoutSheets(sheets, viewport.width, viewport.height), headers: [] as GroupHeader[] }, [sheets, viewport.width, viewport.height, showAll]);
@@ -370,7 +367,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
             const sheetTextures = new Map<string, (typeof textures)[number]>();
             if (showTextures) {
               for (const item of sheet.items) {
-                const texture = texturesByName.get(materialKey(byId.get(item.pieceId)?.material ?? sheet.material ?? ""));
+                const texture = textureForMaterial(byId.get(item.pieceId)?.material ?? sheet.material ?? "");
                 if (texture?.url) sheetTextures.set(texture.id, texture);
               }
             }
@@ -406,7 +403,7 @@ export function NestingCanvas({ sheets, activeIndex, focusRequest, onActiveIndex
                     const h = item.height;
                     const rotated = item.rotation === 90 || item.rotation === 270;
                     const over = overlaps.has(item.instanceId) || conflicts.has(item.instanceId);
-                    const texture = showTextures ? texturesByName.get(materialKey(piece?.material ?? sheet.material ?? "")) : null;
+                    const texture = showTextures ? textureForMaterial(piece?.material ?? sheet.material ?? "") : null;
                     const textureColor = texture && /^#[0-9a-fA-F]{6}$/.test(texture.color_hex) ? texture.color_hex : null;
                     const inscriptionRotation = sheetOrigin === "tr" && piece && !piece.rotationLocked ? `rotate(180 ${x + w / 2} ${y + h / 2})` : undefined;
                     const outline = piece ? outerContour(piece, item).map((p) => `${p.x},${flipY(p.y, 0)}`).join(" ") : undefined;

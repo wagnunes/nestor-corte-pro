@@ -7,6 +7,11 @@ export interface MaterialTexture {
   texture_path: string | null;
   grain_direction: string;
   url: string | null;
+  brand?: string | null;
+  category?: string;
+  organization_id?: string;
+  /** Aliases explicitly confirmed by the user for imported material names. */
+  aliases?: string[];
 }
 
 /** Material name without a trailing thickness such as "15mm", "18 mm" or "15,4mm". */
@@ -43,12 +48,20 @@ export function importerFolderForFile(file: string | null | undefined): TextureF
   return "outras";
 }
 
+export async function currentTextureOrganizationId(): Promise<string> {
+  const { data, error } = await supabase.rpc("user_org_id");
+  if (error || !data) throw new Error("Não foi possível identificar a empresa atual para consultar as texturas.");
+  return data;
+}
+
 export async function fetchNestingTextures(): Promise<MaterialTexture[]> {
-  const data: { id: string; name: string; color_hex: string; texture_path: string | null; grain_direction: string }[] = [];
+  const orgId = await currentTextureOrganizationId();
+  const data: MaterialTexture[] = [];
   for (let offset = 0; ; offset += 500) {
     const { data: page, error } = await supabase
       .from("material_textures")
-      .select("id,name,color_hex,texture_path,grain_direction")
+      .select("id,name,brand,category,color_hex,texture_path,grain_direction,organization_id,aliases")
+      .eq("organization_id", orgId)
       .order("name")
       .order("id")
       .range(offset, offset + 499);
@@ -90,26 +103,68 @@ export async function imageAverageColor(file: File): Promise<string> {
   } finally { bmp.close(); }
 }
 
-/** Cria ou substitui a textura do catálogo pelo nome exato do material. */
-export async function uploadMaterialTexture(input: { name: string; file: File; colorHex: string; grain: "vertical" | "horizontal" | "none"; existingId?: string | undefined; existingPath?: string | null | undefined }): Promise<string> {
-  const { file } = input;
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Use JPG, PNG ou WEBP");
-  if (file.size > 8 * 1024 * 1024) throw new Error("Imagem acima de 8 MB");
-  const { data: u } = await supabase.auth.getUser();
-  if (!u.user) throw new Error("Sessão expirada");
-  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-  const texture_path = `${u.user.id}/${crypto.randomUUID()}.${ext}`;
-  const up = await supabase.storage.from("textures").upload(texture_path, file, { contentType: file.type });
-  if (up.error) throw up.error;
-  const row = { name: input.name, color_hex: input.colorHex, grain_direction: input.grain, texture_path };
-  if (input.existingId) {
-    const { error } = await supabase.from("material_textures").update(row).eq("id", input.existingId);
-    if (error) throw error;
-    if (input.existingPath) await supabase.storage.from("textures").remove([input.existingPath]);
-    return input.existingId;
+/** Validates and persists a catalog image. A failed database write rolls back the new storage file. */
+export async function saveMaterialTexture(input: {
+  name: string;
+  file?: File | null;
+  colorHex: string;
+  grain: "vertical" | "horizontal" | "none";
+  brand?: string | null;
+  category?: "madeirado" | "unicolor" | "pedra" | "tecido" | "outros";
+  existingId?: string;
+  existingPath?: string | null;
+  aliases?: string[];
+}): Promise<string> {
+  const orgId = await currentTextureOrganizationId();
+  const { data: user, error: authError } = await supabase.auth.getUser();
+  if (authError || !user.user) throw new Error("Sessão expirada");
+  let texture_path = input.existingPath ?? null;
+  let uploadedPath: string | null = null;
+  if (input.file) {
+    const file = input.file;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Use JPG, PNG ou WEBP");
+    if (file.size > 8 * 1024 * 1024) throw new Error("Imagem acima de 8 MB");
+    let bitmap: ImageBitmap;
+    try { bitmap = await createImageBitmap(file); }
+    catch { throw new Error("A imagem selecionada não pôde ser lida."); }
+    try {
+      if (bitmap.width < 1 || bitmap.height < 1 || bitmap.width * bitmap.height > 40_000_000)
+        throw new Error("Dimensões da imagem inválidas ou excessivas.");
+    } finally { bitmap.close(); }
+    const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    uploadedPath = `${user.user.id}/${crypto.randomUUID()}.${ext}`;
+    const up = await supabase.storage.from("textures").upload(uploadedPath, file, { contentType: file.type });
+    if (up.error) throw up.error;
+    texture_path = uploadedPath;
   }
-  const { data, error } = await supabase.from("material_textures")
-    .insert({ ...row, category: input.grain === "none" ? "unicolor" : "madeirado", user_id: u.user.id }).select("id").single();
-  if (error) throw error;
-  return data.id;
+  try {
+    const row = {
+      name: input.name.trim(), color_hex: input.colorHex, grain_direction: input.grain,
+      brand: input.brand?.trim() || null,
+      category: input.category ?? (input.grain === "none" ? "unicolor" : "madeirado"),
+      texture_path,
+      ...(input.aliases ? { aliases: input.aliases } : {}),
+    };
+    if (input.existingId) {
+      const { data, error } = await supabase.from("material_textures").update(row)
+        .eq("id", input.existingId).eq("organization_id", orgId).select("id").single();
+      if (error || !data) throw error ?? new Error("Textura não encontrada nesta empresa.");
+      if (uploadedPath && input.existingPath && input.existingPath !== uploadedPath)
+        void supabase.storage.from("textures").remove([input.existingPath]);
+      return data.id;
+    }
+    const { data, error } = await supabase.from("material_textures")
+      .insert({ ...row, organization_id: orgId, user_id: user.user.id })
+      .select("id").single();
+    if (error || !data) throw error ?? new Error("Não foi possível cadastrar a textura.");
+    return data.id;
+  } catch (error) {
+    if (uploadedPath) await supabase.storage.from("textures").remove([uploadedPath]);
+    throw error;
+  }
+}
+
+/** Backwards-compatible import API used by the Ambiente 3D form. */
+export async function uploadMaterialTexture(input: { name: string; file: File; colorHex: string; grain: "vertical" | "horizontal" | "none"; existingId?: string | undefined; existingPath?: string | null | undefined }): Promise<string> {
+  return saveMaterialTexture(input);
 }
