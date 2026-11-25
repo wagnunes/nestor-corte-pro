@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { useCnc } from "@/lib/cnc/store";
-import { currentTextureOrganizationId, fetchNestingTextures, saveMaterialTexture, materialKey, TEXTURE_FOLDERS, type TextureFolderId } from "@/lib/cnc/material-textures";
+import { currentTextureOrganizationId, fetchNestingTextures, saveMaterialTexture, materialKey, importerFolderForFile, TEXTURE_FOLDERS, type TextureFolderId } from "@/lib/cnc/material-textures";
 import { assertAliasAvailable, materialAliasKey, resolveMaterialTexture } from "@/lib/cnc/material-texture-matcher";
 
 export const Route = createFileRoute("/_authenticated/texturas")({

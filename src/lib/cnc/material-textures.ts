@@ -56,7 +56,7 @@ export async function currentTextureOrganizationId(): Promise<string> {
 
 export async function fetchNestingTextures(): Promise<MaterialTexture[]> {
   const orgId = await currentTextureOrganizationId();
-  const data: MaterialTexture[] = [];
+  const data: Omit<MaterialTexture, "url">[] = [];
   for (let offset = 0; ; offset += 500) {
     const { data: page, error } = await supabase
       .from("material_textures")
@@ -111,8 +111,8 @@ export async function saveMaterialTexture(input: {
   grain: "vertical" | "horizontal" | "none";
   brand?: string | null;
   category?: "madeirado" | "unicolor" | "pedra" | "tecido" | "outros";
-  existingId?: string;
-  existingPath?: string | null;
+  existingId?: string | undefined;
+  existingPath?: string | null | undefined;
   aliases?: string[];
 }): Promise<string> {
   const orgId = await currentTextureOrganizationId();
