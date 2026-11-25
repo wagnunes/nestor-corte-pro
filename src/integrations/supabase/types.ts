@@ -163,6 +163,7 @@ export type Database = {
       }
       material_textures: {
         Row: {
+          aliases: string[]
           brand: string | null
           category: string
           color_hex: string
@@ -176,6 +177,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          aliases?: string[]
           brand?: string | null
           category?: string
           color_hex?: string
@@ -189,6 +191,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          aliases?: string[]
           brand?: string | null
           category?: string
           color_hex?: string
