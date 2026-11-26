@@ -36,8 +36,21 @@ describe("cantos livres e proteção geométrica das peças pequenas", () => {
     const options = placementCandidates({ ...usable }, usable, 90, 70, 7);
     expect(isSmallPiece(90, 70)).toBe(true);
     expect(options.some((p) => smallEdgePenalty(p.x, p.y, 90, 70, usable, 7) === 0)).toBe(true);
-    expect(placementCandidates({ x: 0, y: 0, width: 90, height: 70 }, usable, 90, 70, 7))
-      .toEqual([{ x: 0, y: 0 }]);
+    // Vazio interno exatamente do tamanho da peça não reserva GAP e deve ser recusado.
+    expect(placementCandidates({ x: 0, y: 0, width: 90, height: 70 }, usable, 90, 70, 7)).toEqual([]);
+    // Na própria borda útil não é preciso reservar GAP do lado externo.
+    expect(placementCandidates({ x: 210, y: 190, width: 90, height: 70 }, usable, 90, 70, 7))
+      .toEqual([{ x: 210, y: 190 }]);
+  });
+
+  it("considera peças pequenas dentro de um bloco grande agrupado", () => {
+    const usable = { x: 0, y: 0, width: 1000, height: 600 };
+    const f = { ...usable };
+    expect(isSmallPiece(700, 200)).toBe(false);
+    expect(placementCandidates(f, usable, 700, 200, 7, true)
+      .some((p) => smallEdgePenalty(p.x, p.y, 700, 200, usable, 7, true) === 0)).toBe(true);
+    expect(placementCandidates(f, usable, 700, 200, 7, true).length)
+      .toBeGreaterThan(placementCandidates(f, usable, 700, 200, 7).length);
   });
 
   it("não invade o GAP quando o espaço livre não alcança a borda da chapa", () => {
