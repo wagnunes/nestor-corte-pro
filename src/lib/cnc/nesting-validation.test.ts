@@ -62,4 +62,14 @@ describe("validateNestingClearances", () => {
   it.each([-1, NaN, Infinity])("rejeita margem inválida %s", (margin) => {
     expect(validateNestingClearances(null, { ...spec, margin }).issues.map(i => i.code)).toContain("MARGIN_CONFIG");
   });
+  it("usa 9 mm de GAP em chapa de 25 mm mesmo quando o GAP base é 7 mm", () => {
+    const r = result(123);
+    r.sheets[0]!.thickness = 25;
+    const thick = { ...spec, thickness: 25, thickGap: 9, thickGapMinThickness: 25 };
+    expect(validateNestingClearances(r, thick).issues.map((issue) => issue.code))
+      .toContain("PIECE_GAP_CONFLICT"); // Apenas 8 mm de distância.
+    r.sheets[0]!.items[1]!.x = 124; // 9 mm exatos.
+    expect(validateNestingClearances(r, thick).issues).toHaveLength(0);
+  });
+
 });
