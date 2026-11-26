@@ -12,6 +12,8 @@ import { OffcutsPanel, toNestingOffcuts, useOffcuts } from "@/components/cnc/Off
 import { openPieceEditor, useCnc } from "@/lib/cnc/store";
 import { cncSettingsOf } from "@/lib/cnc/cnc/cnc-exporter";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
+import { isSmallPiece, smallEdgePenalty } from "@/lib/cnc/nesting";
+import { gapForSheet } from "@/lib/cnc/import-sheet";
 import { sheetName } from "@/lib/cnc/sheet-naming";
 import { effectiveGrainAxis } from "@/lib/cnc/material-grain";
 import { grainGroupsOf, grainGroupErrors } from "@/lib/cnc/grain-groups";
@@ -182,6 +184,14 @@ function NestingPage() {
   const grainGroups = useMemo(() => grainGroupsOf(pieces), [pieces]);
   const grainErrors = useMemo(() => grainGroupErrors(pieces, project.settings), [pieces, project.settings]);
   const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet, pieces, project.settings);
+  const smallEdgeRiskCount = (nesting?.sheets ?? []).reduce((total, sh) => {
+    const margin = project.settings.sheet.margin;
+    const usable = { x: margin, y: margin, width: sh.width - 2 * margin, height: sh.height - 2 * margin };
+    const gap = gapForSheet(project.settings.sheet, sh.thickness);
+    return total + sh.items.filter((item) =>
+      isSmallPiece(item.width, item.height) &&
+      smallEdgePenalty(item.x, item.y, item.width, item.height, usable, gap) > 0).length;
+  }, 0);
   return (
     <div className="nesting-page flex min-h-0 flex-col">
       <PageHeader title="Nesting" />
@@ -420,6 +430,10 @@ function NestingPage() {
           )}
           {nestingStale && nesting && <p className="border-l-2 border-warning bg-warning/10 p-2 text-xs text-warning">NESTING DESATUALIZADO — houve alteração em peças, operações ou parâmetros. Reprocesse antes de exportar.</p>}
           {!collisionOn && <p className="border-l-2 border-warning bg-warning/10 p-2 text-xs text-warning">COLISÃO DESLIGADA — sobreposições aparecem em vermelho.</p>}
+          {smallEdgeRiskCount > 0 && <p className="border-l-2 border-warning bg-warning/10 p-2 text-xs text-warning" role="status">
+            PEÇAS PEQUENAS — {smallEdgeRiskCount} perto das bordas úteis. Confira vácuo, fixação e passadas antes da CNC.
+            O posicionamento otimizado não garante retenção física.
+          </p>}
           {validation.counts.CRITICAL > 0 && <p className="border-l-2 border-critical bg-critical/10 p-2 text-xs text-critical">{validation.counts.CRITICAL} erro(s) crítico(s). A exportação final está bloqueada até a resolução.</p>}
           {clearanceValidation.issues.length > 0 && (
             <section className="border-l-2 border-critical bg-critical/5 p-2 text-xs text-critical">

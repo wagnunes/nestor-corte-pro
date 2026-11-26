@@ -4,6 +4,7 @@ import type { Issue, NestingResult, PlacedPiece, Severity, SheetSpec, Validation
 import type { Piece, ProjectSettings } from "./types";
 import { sheetCommonLines } from "./common-line";
 import { shapesClear, shapeWithinSheet } from "./nesting-shapes";
+import { gapForSheet } from "./import-sheet";
 
 export const REQUIRED_GAP_MM = 7;
 
@@ -51,6 +52,10 @@ export function validateNestingClearances(
 
   if (nesting) {
     for (const sheet of nesting.sheets) {
+      // Verificação usa o GAP efetivo da mesma espessura aplicada ao otimizador.
+      const effectiveGap = gapForSheet(sheetSpec, sheet.thickness);
+      if (effectiveGap < REQUIRED_GAP_MM - EPS)
+        add("GAP_CONFIG", `${sheetName(sheet)}: GAP efetivo ${effectiveGap} mm abaixo do mínimo de ${REQUIRED_GAP_MM} mm.`);
       for (const item of sheet.items) {
         const left = item.x;
         const bottom = item.y;
@@ -81,14 +86,14 @@ export function validateNestingClearances(
           if (common.has(`${a.instanceId}|${b.instanceId}`) || common.has(`${b.instanceId}|${a.instanceId}`)) continue;
           const pa = byId.get(a.pieceId), pb = byId.get(b.pieceId);
           if (pa && pb && settings
-            ? shapesClear(a, pa, b, pb, settings, REQUIRED_GAP_MM - EPS)
-            : !piecesViolateGap(a, b, REQUIRED_GAP_MM)) continue;
+            ? shapesClear(a, pa, b, pb, settings, effectiveGap - EPS)
+            : !piecesViolateGap(a, b, effectiveGap)) continue;
           const gapX = axisGap(a.x, a.width, b.x, b.width);
           const gapY = axisGap(a.y, a.height, b.y, b.height);
           const measured = Math.max(gapX, gapY);
           add(
             "PIECE_GAP_CONFLICT",
-            `${sheetName(sheet)}: GAP entre ${a.code} (${a.copyIndex}) e ${b.code} (${b.copyIndex}) é ${measured.toFixed(2)} mm; mínimo ${REQUIRED_GAP_MM} mm.`,
+            `${sheetName(sheet)}: GAP entre ${a.code} (${a.copyIndex}) e ${b.code} (${b.copyIndex}) é ${measured.toFixed(2)} mm; mínimo ${effectiveGap} mm.`,
             [a.instanceId, b.instanceId],
           );
         }
