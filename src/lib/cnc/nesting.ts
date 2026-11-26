@@ -240,8 +240,8 @@ export const SMALL_PIECE_MIN_SIDE_MM = 120;
 export function isSmallPiece(w: number, h: number): boolean {
   return w * h < SMALL_PIECE_AREA_MM2 || Math.min(w, h) < SMALL_PIECE_MIN_SIDE_MM;
 }
-export function smallEdgePenalty(x: number, y: number, w: number, h: number, usable: Rect, gap: number): number {
-  if (!isSmallPiece(w, h)) return 0;
+export function smallEdgePenalty(x: number, y: number, w: number, h: number, usable: Rect, gap: number, groupedSmall = false): number {
+  if (!groupedSmall && !isSmallPiece(w, h)) return 0;
   const tol = Math.max(1, gap) + 1e-6;
   let n = 0;
   if (x - usable.x < tol) n++;
@@ -253,13 +253,13 @@ export function smallEdgePenalty(x: number, y: number, w: number, h: number, usa
 
 /** Locais admissíveis nos quatro cantos do retângulo livre. Um pequeno
  * recuo das bordas é avaliado para peças pequenas, sem relaxar o GAP. */
-export function placementCandidates(f: Rect, usable: Rect, w: number, h: number, gap: number): { x: number; y: number }[] {
+export function placementCandidates(f: Rect, usable: Rect, w: number, h: number, gap: number, groupedSmall = false): { x: number; y: number }[] {
   const right = f.x + f.width, top = f.y + f.height;
   const maxX = right - w - (Math.abs(right - usable.x - usable.width) < 1e-6 ? 0 : gap);
   const maxY = top - h - (Math.abs(top - usable.y - usable.height) < 1e-6 ? 0 : gap);
   if (maxX < f.x - 1e-6 || maxY < f.y - 1e-6) return [];
   const xs = [f.x, Math.max(f.x, maxX)], ys = [f.y, Math.max(f.y, maxY)];
-  if (isSmallPiece(w, h)) {
+  if (groupedSmall || isSmallPiece(w, h)) {
     const protection = Math.max(20, gap * 2);
     if (Math.abs(f.x - usable.x) < 1e-6 && f.x + protection <= maxX + 1e-6) xs.push(f.x + protection);
     if (Math.abs(right - usable.x - usable.width) < 1e-6 && maxX - protection >= f.x - 1e-6) xs.push(maxX - protection);
@@ -350,12 +350,13 @@ function packSheetOrdered(remaining: Instance[], usable: Rect, gap: number, h: O
         const fitsW = w <= f.width + 1e-9 || (pw <= f.width + 1e-9 && Math.abs(f.x + f.width - (usable.x + usable.width)) < 1e-6);
         const fitsH = hh <= f.height + 1e-9 || (ph <= f.height + 1e-9 && Math.abs(f.y + f.height - (usable.y + usable.height)) < 1e-6);
         if (!enhanced && (!fitsW || !fitsH)) continue;
-        const coords = enhanced ? placementCandidates(f, usable, pw, ph, gap) : [{ x: f.x, y: f.y }];
+        const groupedSmall = !!inst.members?.some((m) => isSmallPiece(m.width, m.height));
+        const coords = enhanced ? placementCandidates(f, usable, pw, ph, gap, groupedSmall) : [{ x: f.x, y: f.y }];
         const fit = scoreFor(h === "CP" ? "BSSF" : h, f, w, hh);
         for (const { x, y } of coords) {
           const gravity = sizeGradedGravity(x, y, pw, ph, usable);
           const align = stripAlignment(s, x, y, pw, ph, gap);
-          const risk = smallEdgePenalty(x, y, pw, ph, usable, gap);
+          const risk = smallEdgePenalty(x, y, pw, ph, usable, gap, enhanced && groupedSmall);
           const key = enhanced
             ? [risk, smallClusterPenalty(x, y, pw, ph, s.placed, gap),
               h === "CP" ? -s.contact(x, y, pw, ph) : fit[0]!, ...fit,
@@ -407,9 +408,10 @@ function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristi
         for (const f of s.free) {
           if (!enhanced && (w > f.width + 1e-9 || hh > f.height + 1e-9)) continue;
           const pw = w - gap, ph = hh - gap;
-          const coords = enhanced ? placementCandidates(f, usable, pw, ph, gap) : [{ x: f.x, y: f.y }];
+          const groupedSmall = !!inst.members?.some((m) => isSmallPiece(m.width, m.height));
+        const coords = enhanced ? placementCandidates(f, usable, pw, ph, gap, groupedSmall) : [{ x: f.x, y: f.y }];
           for (const { x, y } of coords) {
-            const risk = smallEdgePenalty(x, y, pw, ph, usable, gap);
+            const risk = smallEdgePenalty(x, y, pw, ph, usable, gap, enhanced && groupedSmall);
             const gravity = sizeGradedGravity(x, y, pw, ph, usable) - Math.min(0.22, stripAlignment(s, x, y, pw, ph, gap) * 0.11);
             const key = enhanced
               ? [risk, smallClusterPenalty(x, y, pw, ph, s.placed, gap), ...scoreFor(h, f, w, hh), gravity, y, x]
@@ -844,6 +846,7 @@ function runNestingGroup(
   let bestOrdered = true;
   let bestEnhanced = false;
   const ORDERED_H: OrderedHeuristic[] = ["CP", ...HEURISTICS];
+  let protectedBlocks = new Set<string>();
   const packAll = (order: Instance[], h: OrderedHeuristic, ordered = true, enhanced = false) => {
     const remaining = [...order];
     const sheets: MaxRectsSheet[] = [];
@@ -866,7 +869,8 @@ function runNestingGroup(
     const distance = sheets.reduce((sum, sh) => sum + sh.placed.reduce((n, p) =>
       n + originGravity(p.x, p.y, usable), 0), 0);
     const edgeRisks = sheets.reduce((n, sh) => n + sh.placed.reduce((sum, item) =>
-      sum + smallEdgePenalty(item.x, item.y, item.width, item.height, usable, sheet.gap), 0), 0);
+      sum + smallEdgePenalty(item.x, item.y, item.width, item.height, usable, sheet.gap,
+        protectedBlocks.has(item.instanceId)), 0), 0);
     return { sheets, key: [feasible.length - placedCount, sheets.length,
       ...(options.advanced ? [edgeRisks] : []),
       -usefulResidual, last ? area(last) : 0, distance, -totalUsed] };
@@ -881,6 +885,8 @@ function runNestingGroup(
   // Agrupamento por tamanho: busca local embaralharia os blocos; fica desligada.
   const advanced = !grouped && !!options.advanced && feasible.length > 2;
   if (grouped && !hasContours) feasible = makeSizeBlocks(feasible, usable, sheet.gap);
+  protectedBlocks = new Set(feasible.filter((inst) => inst.members?.some((m) => isSmallPiece(m.width, m.height)))
+    .map((inst) => `${inst.pieceId}#${inst.copyIndex}`));
   for (const sorter of SORTERS) {
     const order = [...feasible].sort(sorter);
     const trials: [OrderedHeuristic, boolean][] = [
