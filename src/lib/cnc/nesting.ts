@@ -88,7 +88,23 @@ class MaxRectsSheet {
     return { short: Math.min(leftoverH, leftoverV), long: Math.max(leftoverH, leftoverV) };
   }
 
-  tryPlace(inst: Instance): PlacedPiece | null {
+  tryPlace(inst: Instance, enhanced = false, maxEdgePenalty = Infinity): PlacedPiece | null {
+    if (enhanced) {
+      let best: { x: number; y: number; rotated: boolean; key: number[] } | null = null;
+      for (const f of this.free) for (const rotated of inst.allowRotation ? [false, true] : [false]) {
+        const w = rotated ? inst.height : inst.width, h = rotated ? inst.width : inst.height;
+        for (const p of placementCandidates(f, this.usable, w, h, this.gap)) {
+          const risk = smallEdgePenalty(p.x, p.y, w, h, this.usable, this.gap);
+          if (risk > maxEdgePenalty) continue;
+          const fit = [Math.min(Math.abs(f.width - w - this.gap), Math.abs(f.height - h - this.gap)),
+            Math.max(Math.abs(f.width - w - this.gap), Math.abs(f.height - h - this.gap))];
+          const key = [risk, smallClusterPenalty(p.x, p.y, w, h, this.placed, this.gap),
+            ...fit, sizeGradedGravity(p.x, p.y, w, h, this.usable), p.y, p.x];
+          if (!best || lex(key, best.key) < 0) best = { ...p, rotated, key };
+        }
+      }
+      return best ? this.placeAt(inst, best.x, best.y, best.rotated) : null;
+    }
     let best: { f: Rect; rotated: boolean; short: number; long: number } | null = null;
     for (const f of this.free) {
       for (const rotated of inst.allowRotation ? [false, true] : [false]) {
@@ -170,7 +186,8 @@ class MaxRectsSheet {
     const w = rotated ? inst.height : inst.width;
     const h = rotated ? inst.width : inst.height;
     const rect: Rect = { x, y, width: w, height: h };
-    if (x + w > this.usable.x + this.usable.width + 1e-6 || y + h > this.usable.y + this.usable.height + 1e-6) return null;
+    if (x < this.usable.x - 1e-6 || y < this.usable.y - 1e-6 ||
+        x + w > this.usable.x + this.usable.width + 1e-6 || y + h > this.usable.y + this.usable.height + 1e-6) return null;
     for (const p of this.placed) {
       if (checkCollision(rect, { x: p.x, y: p.y, width: p.width, height: p.height }, this.gap * 0.999)) return null;
     }
@@ -234,6 +251,45 @@ export function smallEdgePenalty(x: number, y: number, w: number, h: number, usa
   return n;
 }
 
+/** Locais admissíveis nos quatro cantos do retângulo livre. Um pequeno
+ * recuo das bordas é avaliado para peças pequenas, sem relaxar o GAP. */
+export function placementCandidates(f: Rect, usable: Rect, w: number, h: number, gap: number): { x: number; y: number }[] {
+  const right = f.x + f.width, top = f.y + f.height;
+  const maxX = right - w - (Math.abs(right - usable.x - usable.width) < 1e-6 ? 0 : gap);
+  const maxY = top - h - (Math.abs(top - usable.y - usable.height) < 1e-6 ? 0 : gap);
+  if (maxX < f.x - 1e-6 || maxY < f.y - 1e-6) return [];
+  const xs = [f.x, Math.max(f.x, maxX)], ys = [f.y, Math.max(f.y, maxY)];
+  if (isSmallPiece(w, h)) {
+    const protection = Math.max(20, gap * 2);
+    if (Math.abs(f.x - usable.x) < 1e-6 && f.x + protection <= maxX + 1e-6) xs.push(f.x + protection);
+    if (Math.abs(right - usable.x - usable.width) < 1e-6 && maxX - protection >= f.x - 1e-6) xs.push(maxX - protection);
+    if (Math.abs(f.y - usable.y) < 1e-6 && f.y + protection <= maxY + 1e-6) ys.push(f.y + protection);
+    if (Math.abs(top - usable.y - usable.height) < 1e-6 && maxY - protection >= f.y - 1e-6) ys.push(maxY - protection);
+  }
+  const seen = new Set<string>(), result: { x: number; y: number }[] = [];
+  for (const y of ys) for (const x of xs) {
+    const key = `${Math.round(x * 1000)}:${Math.round(y * 1000)}`;
+    if (!seen.has(key)) { result.push({ x, y }); seen.add(key); }
+  }
+  return result;
+}
+
+/** Critério de compactação, não certificação da fixação CNC. */
+function smallClusterPenalty(x: number, y: number, w: number, h: number, placed: PlacedPiece[], gap: number): number {
+  if (!isSmallPiece(w, h)) return 0;
+  const small = placed.filter((p) => isSmallPiece(p.width, p.height));
+  if (!small.length) return 0;
+  for (const p of small) {
+    const ox = Math.max(0, Math.min(x + w, p.x + p.width) - Math.max(x, p.x));
+    const oy = Math.max(0, Math.min(y + h, p.y + p.height) - Math.max(y, p.y));
+    const dx = Math.min(Math.abs(x + w - p.x), Math.abs(p.x + p.width - x));
+    const dy = Math.min(Math.abs(y + h - p.y), Math.abs(p.y + p.height - y));
+    if ((dx <= gap + 1 && oy >= Math.min(h, p.height) * 0.25) ||
+        (dy <= gap + 1 && ox >= Math.min(w, p.width) * 0.25)) return 0;
+  }
+  return 1;
+}
+
 /** Atração ao centro proporcional ao tamanho: quanto menor a peça, mais ela
  * troca a gravidade de canto pela distância ao centro da chapa; peças grandes
  * (≥ 15% da área útil) mantêm a gravidade e se distribuem pelas bordas. */
@@ -280,7 +336,7 @@ type OrderedHeuristic = Heuristic | "CP";
  * aresta de contato com bordas/peças vizinhas (blocos contínuos, sem ilhas).
  * Peças que não cabem ficam em `remaining` para a próxima chapa.
  */
-function packSheetOrdered(remaining: Instance[], usable: Rect, gap: number, h: OrderedHeuristic): MaxRectsSheet {
+function packSheetOrdered(remaining: Instance[], usable: Rect, gap: number, h: OrderedHeuristic, enhanced = false): MaxRectsSheet {
   const s = new MaxRectsSheet(usable, gap);
   const rest: Instance[] = [];
   for (const inst of remaining) {
@@ -293,16 +349,21 @@ function packSheetOrdered(remaining: Instance[], usable: Rect, gap: number, h: O
       for (const f of s.free) {
         const fitsW = w <= f.width + 1e-9 || (pw <= f.width + 1e-9 && Math.abs(f.x + f.width - (usable.x + usable.width)) < 1e-6);
         const fitsH = hh <= f.height + 1e-9 || (ph <= f.height + 1e-9 && Math.abs(f.y + f.height - (usable.y + usable.height)) < 1e-6);
-        if (!fitsW || !fitsH) continue;
-        const gravity = sizeGradedGravity(f.x, f.y, pw, ph, usable);
-        const align = stripAlignment(s, f.x, f.y, pw, ph, gap);
+        if (!enhanced && (!fitsW || !fitsH)) continue;
+        const coords = enhanced ? placementCandidates(f, usable, pw, ph, gap) : [{ x: f.x, y: f.y }];
         const fit = scoreFor(h === "CP" ? "BSSF" : h, f, w, hh);
-        // Gravidade atua em todas as estratégias; contato/agrupamento
-        // favorece faixas compactas, sem deslocar peças para o topo.
-        const key = [smallEdgePenalty(f.x, f.y, pw, ph, usable, gap), gravity - Math.min(0.22, align * 0.11),
-          h === "CP" ? -s.contact(f.x, f.y, pw, ph) : fit[0]!,
-          ...fit, f.y, f.x];
-        if (!best || lex(key, best.key) < 0) best = { x: f.x, y: f.y, rotated, key };
+        for (const { x, y } of coords) {
+          const gravity = sizeGradedGravity(x, y, pw, ph, usable);
+          const align = stripAlignment(s, x, y, pw, ph, gap);
+          const risk = smallEdgePenalty(x, y, pw, ph, usable, gap);
+          const key = enhanced
+            ? [risk, smallClusterPenalty(x, y, pw, ph, s.placed, gap),
+              h === "CP" ? -s.contact(x, y, pw, ph) : fit[0]!, ...fit,
+              gravity - Math.min(0.22, align * 0.11), y, x]
+            : [risk, gravity - Math.min(0.22, align * 0.11),
+              h === "CP" ? -s.contact(x, y, pw, ph) : fit[0]!, ...fit, y, x];
+          if (!best || lex(key, best.key) < 0) best = { x, y, rotated, key };
+        }
       }
     }
     if (!best || !s.placeAt(inst, best.x, best.y, best.rotated)) rest.push(inst);
@@ -334,7 +395,7 @@ function scoreFor(h: Heuristic, f: Rect, w: number, h2: number) {
  * combinações (peça restante × retângulo livre × rotação) e escolhe a melhor,
  * o que aproveita muito mais a chapa do que o First-Fit-Decreasing simples.
  */
-function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristic): MaxRectsSheet {
+function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristic, enhanced = false): MaxRectsSheet {
   const s = new MaxRectsSheet(usable, gap);
   for (;;) {
     let best: { idx: number; rotated: boolean; x: number; y: number; key: number[] } | null = null;
@@ -344,11 +405,17 @@ function packSheet(remaining: Instance[], usable: Rect, gap: number, h: Heuristi
         const w = (rotated ? inst.height : inst.width) + gap;
         const hh = (rotated ? inst.width : inst.height) + gap;
         for (const f of s.free) {
-          if (w > f.width + 1e-9 || hh > f.height + 1e-9) continue;
+          if (!enhanced && (w > f.width + 1e-9 || hh > f.height + 1e-9)) continue;
           const pw = w - gap, ph = hh - gap;
-          const key = [smallEdgePenalty(f.x, f.y, pw, ph, usable, gap), sizeGradedGravity(f.x, f.y, pw, ph, usable) - Math.min(0.22, stripAlignment(s, f.x, f.y, pw, ph, gap) * 0.11),
-            ...scoreFor(h, f, w, hh), f.y, f.x];
-          if (!best || lex(key, best.key) < 0) best = { idx: i, rotated, x: f.x, y: f.y, key };
+          const coords = enhanced ? placementCandidates(f, usable, pw, ph, gap) : [{ x: f.x, y: f.y }];
+          for (const { x, y } of coords) {
+            const risk = smallEdgePenalty(x, y, pw, ph, usable, gap);
+            const gravity = sizeGradedGravity(x, y, pw, ph, usable) - Math.min(0.22, stripAlignment(s, x, y, pw, ph, gap) * 0.11);
+            const key = enhanced
+              ? [risk, smallClusterPenalty(x, y, pw, ph, s.placed, gap), ...scoreFor(h, f, w, hh), gravity, y, x]
+              : [risk, gravity, ...scoreFor(h, f, w, hh), y, x];
+            if (!best || lex(key, best.key) < 0) best = { idx: i, rotated, x, y, key };
+          }
         }
       }
     }
@@ -774,15 +841,17 @@ function runNestingGroup(
   let bestKey: number[] = [];
   let bestOrder: Instance[] = [];
   let bestH: OrderedHeuristic = "CP";
+  let bestOrdered = true;
+  let bestEnhanced = false;
   const ORDERED_H: OrderedHeuristic[] = ["CP", ...HEURISTICS];
-  const packAll = (order: Instance[], h: OrderedHeuristic, ordered = true) => {
+  const packAll = (order: Instance[], h: OrderedHeuristic, ordered = true, enhanced = false) => {
     const remaining = [...order];
     const sheets: MaxRectsSheet[] = [];
     let guard = 0;
     while (remaining.length && guard++ < 5000) {
       const s = ordered || h === "CP"
-        ? packSheetOrdered(remaining, usable, sheet.gap, h)
-        : packSheet(remaining, usable, sheet.gap, h);
+        ? packSheetOrdered(remaining, usable, sheet.gap, h, enhanced)
+        : packSheet(remaining, usable, sheet.gap, h, enhanced);
       if (!s.placed.length) break;
       sheets.push(s);
     }
@@ -796,10 +865,15 @@ function runNestingGroup(
     const usefulResidual = last ? maxResidual / Math.max(1, last.usableArea) : 0;
     const distance = sheets.reduce((sum, sh) => sum + sh.placed.reduce((n, p) =>
       n + originGravity(p.x, p.y, usable), 0), 0);
+    const edgeRisks = sheets.reduce((n, sh) => n + sh.placed.reduce((sum, item) =>
+      sum + smallEdgePenalty(item.x, item.y, item.width, item.height, usable, sheet.gap), 0), 0);
     return { sheets, key: [feasible.length - placedCount, sheets.length,
+      ...(options.advanced ? [edgeRisks] : []),
       -usefulResidual, last ? area(last) : 0, distance, -totalUsed] };
   };
-  const combos = SORTERS.length * (HEURISTICS.length + ORDERED_H.length);
+  const extraSorters = options.advanced ? (feasible.length <= 180 ? SORTERS : [SORTERS[0]!, SORTERS[5]!]) : [];
+  const extraTrials: [OrderedHeuristic, boolean][] = [["CP", true], ["BSSF", true], ["BSSF", false], ["BAF", false]];
+  const combos = SORTERS.length * (HEURISTICS.length + ORDERED_H.length) + extraSorters.length * extraTrials.length;
   let done = 0;
 
   const groupSet = new Set((settings.groupSameSizeMaterials ?? []).map((m) => m.trim().toUpperCase()));
@@ -819,7 +893,28 @@ function runNestingGroup(
         bestSheets = sheets;
         bestKey = key;
         bestOrder = order;
-        bestH = ordered ? h : "CP";
+        bestH = h;
+        bestOrdered = ordered;
+        bestEnhanced = false;
+      }
+      done++;
+      onProgress?.(Math.round((done / combos) * (advanced ? 40 : 100)));
+    }
+  }
+
+  // Busca adicional preserva a estratégia anterior como fallback. Os quatro
+  // cantos e os recuos permitem preencher vazios ignorados pelo primeiro encaixe.
+  for (const sorter of extraSorters) {
+    const order = [...feasible].sort(sorter);
+    for (const [h, ordered] of extraTrials) {
+      const result = packAll(order, h, ordered, true);
+      if (!bestSheets || lex(result.key, bestKey) < 0) {
+        bestSheets = result.sheets;
+        bestKey = result.key;
+        bestOrder = order;
+        bestH = h;
+        bestOrdered = ordered;
+        bestEnhanced = true;
       }
       done++;
       onProgress?.(Math.round((done / combos) * (advanced ? 40 : 100)));
@@ -856,9 +951,10 @@ function runNestingGroup(
       else if (move < 0.88) { const [it] = cand.splice(i, 1); cand.splice(j, 0, it!); }
       else { const a = Math.min(i, j), b = Math.max(i, j); cand.splice(a, b - a + 1, ...cand.slice(a, b + 1).reverse()); }
       const h = rand() < 0.15 ? ORDERED_H[Math.floor(rand() * ORDERED_H.length)]! : bestH;
-      const r = packAll(cand, h);
+      const ordered = h === "CP" || bestOrdered;
+      const r = packAll(cand, h, ordered, bestEnhanced);
       if (lex(r.key, bestKey) <= 0) {
-        if (lex(r.key, bestKey) < 0) { bestSheets = r.sheets; bestKey = r.key; bestH = h; }
+        if (lex(r.key, bestKey) < 0) { bestSheets = r.sheets; bestKey = r.key; bestH = h; bestOrdered = ordered; }
         order = cand;
       }
       if (iter % 10 === 0) onProgress?.(40 + Math.round(Math.min(1, (Date.now() - t0) / limit) * 60));
@@ -880,7 +976,8 @@ function runNestingGroup(
     for (const s of sheetsOut) s.placed = s.placed.flatMap((p) => explodeBlock(p, blocks.get(p.instanceId), sheet.gap));
     feasible = feasible.flatMap((f) => f.members ?? [f]);
   }
-  if (!hasContours && !hasGrainGroups) consolidateLastSheets(sheetsOut, byId, settings);
+  // Agrupamentos de peças iguais e grupos de veio são indivisíveis.
+  if (!hasContours && !hasGrainGroups && !grouped) consolidateLastSheets(sheetsOut, byId, settings);
   if (hasContours) {
     // The MaxRects result remains a safe baseline; contour candidates may add
     // pieces in free voids without ever removing a previously placed part.
@@ -1030,7 +1127,11 @@ function consolidateLastSheets(sheets: MaxRectsSheet[], byId: Map<string, Piece>
         baseRotation,
       };
       for (let k = 0; k < sheets.length - 1; k++) {
-        if (sheets[k]!.tryPlace(base)) {
+        const u = { x: settings.sheet.margin, y: settings.sheet.margin,
+          width: settings.sheet.width - 2 * settings.sheet.margin,
+          height: settings.sheet.height - 2 * settings.sheet.margin };
+        const originalRisk = smallEdgePenalty(item.x, item.y, item.width, item.height, u, settings.sheet.gap);
+        if (sheets[k]!.tryPlace(base, true, originalRisk)) {
           last.placed = last.placed.filter((p) => p.instanceId !== item.instanceId);
           moved = true;
           break;
