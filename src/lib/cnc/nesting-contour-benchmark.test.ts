@@ -96,6 +96,26 @@ describe("benchmark de contornos com lote real anonimizado", () => {
     expect(gain).toBeGreaterThan(0);
   }, 45000);
 
+  it("avalia busca combinatória de 3 chapas com comparação ao layout validado", () => {
+    const batch = pieces();
+    const settings = defaultProject().settings;
+    settings.sheet = { ...settings.sheet, width: 1840, height: 2740, gap: 7, margin: 15,
+      material: "GRUPO_0", thickness: 25 };
+    const baseline = runNesting(batch, settings, undefined, [], { contourBeamSearch: false });
+    const optimized = runNesting(batch, settings, undefined, [], { contourBeamSearch: true });
+    const all = optimized.sheets.flatMap((sh) => sh.items);
+    console.info("three-sheet combinatorial experiment", {
+      before: baseline.sheets.length, after: optimized.sheets.length,
+      placed: all.length, unplaced: optimized.unplaced.length,
+      violations: validateNestingClearances(optimized, settings.sheet, batch, settings).issues.length,
+    });
+    expect(optimized.sheets.length).toBeLessThanOrEqual(baseline.sheets.length);
+    expect(all).toHaveLength(15);
+    expect(new Set(all.map((p) => p.instanceId)).size).toBe(15);
+    expect(optimized.unplaced).toHaveLength(0);
+    expect(validateNestingClearances(optimized, settings.sheet, batch, settings).issues).toHaveLength(0);
+  }, 45000);
+
   it("não piora as quatro chapas e mantém todas as 15 instâncias com GAP", () => {
     const batch = pieces();
     const settings = defaultProject().settings;

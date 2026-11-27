@@ -608,7 +608,7 @@ function preserveGrainOrder(items: PlacedPiece[], pieces: Piece[], origin: Sheet
 /** Candidate corners from real contour vertices (with GAP offsets so parts can
  *  nest into concave L/U notches and along curves), complemented by a bounded
  *  grid for openings whose walls do not align with bounding rectangles. */
-function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usable: Rect, inst: Instance, origin: SheetOrigin, gap: number) {
+function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usable: Rect, inst: Instance, origin: SheetOrigin, gap: number, candidatePiece?: Piece, rotation?: Rotation) {
   const right = origin === "br" || origin === "tr";
   const top = origin === "tl" || origin === "tr";
   const baseX = right ? usable.x + usable.width - inst.width : usable.x;
@@ -628,6 +628,30 @@ function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usabl
       for (const y of [p.y, p.y + gap, p.y - inst.height, p.y - inst.height - gap]) ys.add(r(y));
     }
   }
+  if (candidatePiece && rotation !== undefined && items.length) {
+    // Alinhamento vértice-a-vértice: o ponto inicial do contorno da peça
+    // candidata pode ser interno à sua bounding box (caso dos perfis L/U).
+    // Apenas cria posições: a validação Clipper continua obrigatória.
+    const virtual: PlacedPiece = {
+      pieceId: candidatePiece.id, instanceId: "candidate", code: candidatePiece.code,
+      copyIndex: 1, x: 0, y: 0, width: inst.width, height: inst.height, rotation,
+    };
+    const own = outerContour(candidatePiece, virtual);
+    const sample = (points: typeof own) => points.filter((_, i) =>
+      i % Math.max(1, Math.ceil(points.length / 12)) === 0);
+    for (const item of items) {
+      const existing = byId.get(item.pieceId);
+      if (!existing) continue;
+      for (const a of sample(outerContour(existing, item))) {
+        for (const b of sample(own)) {
+          for (const offset of [-gap, 0, gap]) {
+            xs.add(r(a.x - b.x + offset));
+            ys.add(r(a.y - b.y + offset));
+          }
+        }
+      }
+    }
+  }
   const inX = (x: number) => x >= usable.x - 1e-6 && x + inst.width <= usable.x + usable.width + 1e-6;
   const inY = (y: number) => y >= usable.y - 1e-6 && y + inst.height <= usable.y + usable.height + 1e-6;
   const cx = [...xs].filter(inX), cy = [...ys].filter(inY);
@@ -641,10 +665,22 @@ function contourCandidates(items: PlacedPiece[], byId: Map<string, Piece>, usabl
     const keep = exact.length >= cap ? exact : [...exact, ...g.filter((_, i) => i % Math.max(1, Math.ceil(g.length / (cap - exact.length))) === 0)];
     return [...new Set(keep)].sort((a, b) => desc ? b - a : a - b).slice(0, Math.max(cap, exact.length));
   };
-  return { orderedX: merge(cx, gx, right, 40).slice(0, 80), orderedY: merge(cy, gy, top, 40).slice(0, 80) };
+  const balanced = (values: number[], desc: boolean) => {
+    const ordered = [...new Set(values)].sort((a, b) => desc ? b - a : a - b);
+    if (ordered.length <= 80) return ordered;
+    // Preserve a dense region near the origin and sample the far end;
+    // taking the first 80 only could discard every interlocking position.
+    const first = ordered.slice(0, 48);
+    const later = ordered.slice(48);
+    for (let i = 0; i < 32; i++) first.push(later[Math.floor(i * (later.length - 1) / 31)]!);
+    return [...new Set(first)].sort((a, b) => desc ? b - a : a - b);
+  };
+  return candidatePiece
+    ? { orderedX: balanced([...cx, ...gx], right), orderedY: balanced([...cy, ...gy], top) }
+    : { orderedX: merge(cx, gx, right, 40).slice(0, 80), orderedY: merge(cy, gy, top, 40).slice(0, 80) };
 }
 
-function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin, deadline = Date.now() + 4000): PlacedPiece[] {
+function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin, deadline = Date.now() + 4000, vertexAligned = false): PlacedPiece[] {
   const out = [...placed];
   const gap = settings.sheet.gap;
   for (let i = 0; i < remaining.length && out.length <= 120;) {
@@ -662,7 +698,8 @@ function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rec
       const turn = rotation === 90 || rotation === 270;
       const w = turn ? inst.height : inst.width, h = turn ? inst.width : inst.height;
       const candidateInst = { ...inst, width: w, height: h };
-      const { orderedX, orderedY } = contourCandidates(out, byId, usable, candidateInst, origin, gap);
+      const { orderedX, orderedY } = contourCandidates(out, byId, usable, candidateInst, origin, gap,
+        vertexAligned ? piece : undefined, vertexAligned ? rotation : undefined);
       let hit: PlacedPiece | null = null;
       for (const y of orderedY) {
         if (Date.now() > deadline) break;
@@ -702,6 +739,8 @@ export interface NestingOptions {
   timeLimitMs?: number;
   /** Permite comparação de regressão com a busca por contorno anterior. */
   contourMultiStart?: boolean;
+  /** Experimento controlado de busca combinatória limitada para 3 chapas. */
+  contourBeamSearch?: boolean;
 }
 
 /** PRNG determinístico: o mesmo lote gera sempre o mesmo resultado. */
@@ -714,6 +753,163 @@ function mulberry32(seed: number) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/**
+ * Tentativa experimental de encaixe em um número FIXO de chapas por busca
+ * limitada em largura (beam). Cada estado contém posicionamentos válidos;
+ * estados parciais NUNCA são utilizados como resultado de fabricação.
+ *
+ * Só atende grupos pequenos com contornos reais. O prazo é absoluto e todas
+ * as rotações, margens e pares de peças são novamente verificados antes da
+ * substituição do plano anterior.
+ */
+function searchContourTargetSheets(
+  instances: Instance[], byId: Map<string, Piece>, settings: ProjectSettings,
+  usable: Rect, target: number, deadline: number,
+): PlacedPiece[][] | null {
+  type State = { layouts: PlacedPiece[][]; areas: number[]; rank: number; serial: number };
+  const sheetArea = usable.width * usable.height;
+  const gap = settings.sheet.gap;
+  const areaCache = new Map<string, number>();
+  const physicalArea = (inst: Instance) => {
+    let value = areaCache.get(inst.pieceId);
+    if (value === undefined) {
+      value = actualArea(byId.get(inst.pieceId)!);
+      areaCache.set(inst.pieceId, value);
+    }
+    return value;
+  };
+  const orders: Sorter[] = [
+    (a, b) => physicalArea(b) - physicalArea(a),
+    (a, b) => Math.max(b.width, b.height) - Math.max(a.width, a.height),
+    (a, b) => b.width * b.height - a.width * a.height,
+    (a, b) => (b.width * b.height - physicalArea(b)) - (a.width * a.height - physicalArea(a)),
+  ];
+  const sample = (values: number[]) => {
+    const sorted = values.length <= 24 ? values : [
+      ...values.slice(0, 15),
+      ...Array.from({ length: 9 }, (_, i) =>
+        values[Math.floor(15 + i * (values.length - 16) / 8)]!),
+    ];
+    // Test corners and distant positions before nearby variants. Otherwise
+    // the first-fit choice prunes paths whose initial placement is not compact.
+    const result: number[] = [];
+    for (let left = 0, right = sorted.length - 1; left <= right; left++, right--) {
+      result.push(sorted[left]!);
+      if (right !== left) result.push(sorted[right]!);
+    }
+    return result;
+  };
+  const isValid = (item: PlacedPiece, piece: Piece, placed: PlacedPiece[]) =>
+    shapeWithinSheet(item, piece, usable.width + usable.x * 2, usable.height + usable.y * 2, usable.x)
+    && placed.every((other) => {
+      if (!checkCollision(item, other, gap)) return true;
+      const op = byId.get(other.pieceId);
+      return op ? shapesClear(item, piece, other, op, settings, gap) : false;
+    });
+  const itemArea = new Map(instances.map((i) => [`${i.pieceId}#${i.copyIndex}`, physicalArea(i)]));
+  let serial = 0;
+  for (const sorter of orders) {
+    if (Date.now() >= deadline) break;
+    const order = [...instances].sort(sorter);
+    let beam: State[] = [{
+      layouts: Array.from({ length: target }, (): PlacedPiece[] => []),
+      areas: Array(target).fill(0), rank: 0, serial: serial++,
+    }];
+    for (const inst of order) {
+      if (Date.now() >= deadline || !beam.length) { beam = []; break; }
+      const piece = byId.get(inst.pieceId)!;
+      const expanded: State[] = [];
+      for (const state of beam) {
+        if (Date.now() >= deadline) break;
+        const firstEmpty = state.layouts.findIndex((layout) => layout.length === 0);
+        const allowed = allowedRotations(piece, settings);
+        for (let sheetIndex = 0; sheetIndex < target; sheetIndex++) {
+          if (Date.now() >= deadline) break;
+          if (firstEmpty >= 0 && sheetIndex > firstEmpty) break;
+          if (state.areas[sheetIndex]! + physicalArea(inst) > sheetArea + 1e-6) continue;
+          const prior = state.layouts[sheetIndex]!;
+          for (const rotation of allowed) {
+            if (Date.now() >= deadline) break;
+            const turned = rotation === 90 || rotation === 270;
+            const width = turned ? piece.height! : piece.width!;
+            const height = turned ? piece.width! : piece.height!;
+            if (width > usable.width + 1e-6 || height > usable.height + 1e-6) continue;
+            const candidateInst = { ...inst, width, height };
+            const axes = contourCandidates(prior, byId, usable, candidateInst, "bl", gap,
+              piece, rotation);
+            const xs = sample(axes.orderedX), ys = sample(axes.orderedY);
+            let found = 0;
+            const foundPositions: { x: number; y: number }[] = [];
+            for (const y of ys) {
+              if (Date.now() >= deadline || found >= 4) break;
+              for (const x of xs) {
+                if (Date.now() >= deadline || found >= 4) break;
+                const candidate: PlacedPiece = {
+                  instanceId: `${inst.pieceId}#${inst.copyIndex}`, pieceId: inst.pieceId,
+                  code: inst.code, x, y, rotation, width, height, copyIndex: inst.copyIndex,
+                };
+                if (foundPositions.some((p) =>
+                  Math.abs(p.x - x) < 120 && Math.abs(p.y - y) < 120)) continue;
+                if (!isValid(candidate, piece, prior)) continue;
+                foundPositions.push({ x, y });
+                const layouts = [...state.layouts];
+                layouts[sheetIndex] = [...prior, candidate];
+                const areas = [...state.areas];
+                areas[sheetIndex] += physicalArea(inst);
+                const opened = layouts.filter((arr) => arr.length).length;
+                const spread = layouts.reduce((sum, sh) => {
+                  if (!sh.length) return sum;
+                  const right = Math.max(...sh.map((p) => p.x + p.width)) - usable.x;
+                  const top = Math.max(...sh.map((p) => p.y + p.height)) - usable.y;
+                  return sum + right * top / sheetArea;
+                }, 0);
+                expanded.push({ layouts, areas, rank: opened * 4 + spread, serial: serial++ });
+                found++;
+              }
+            }
+          }
+        }
+      }
+      // Keep multiple packing configurations instead of committing to the
+      // first fit, but bound memory/time independently of lot size.
+      expanded.sort((a, b) => a.rank - b.rank || a.serial - b.serial);
+      const seen = new Set<string>();
+      const byOpened = new Map<number, State[]>();
+      for (const candidate of expanded) {
+        const signature = candidate.layouts.map((layout) =>
+          layout.map((p) => `${p.instanceId}@${Math.round(p.x)}:${Math.round(p.y)}:${p.rotation}`).join(",")
+        ).join("|");
+        if (seen.has(signature)) continue;
+        seen.add(signature);
+        const opened = candidate.layouts.filter((layout) => layout.length).length;
+        const bucket = byOpened.get(opened) ?? [];
+        bucket.push(candidate);
+        byOpened.set(opened, bucket);
+      }
+      // Keep both compact and noncompact partial packings; otherwise beams
+      // collapse into almost identical placements near the origin.
+      beam = [...byOpened.values()].flatMap((bucket) => {
+        const n = bucket.length;
+        return [...new Set([0, Math.floor(n / 3), Math.floor(2 * n / 3), n - 1])]
+          .map((i) => bucket[i]!);
+      }).slice(0, 12);
+    }
+    for (const state of beam) {
+      const placed = state.layouts.flat();
+      if (placed.length !== instances.length || placed.length !== itemArea.size ||
+          new Set(placed.map((p) => p.instanceId)).size !== placed.length ||
+          placed.some((p) => !itemArea.has(p.instanceId))) continue;
+      const valid = state.layouts.every((layout) => layout.every((item, index) => {
+        const piece = byId.get(item.pieceId);
+        return piece && allowedRotations(piece, settings).includes(item.rotation)
+          && isValid(item, piece, layout.slice(0, index));
+      }));
+      if (valid) return state.layouts.filter((layout) => layout.length);
+    }
+  }
+  return null;
 }
 
 export function runNesting(
@@ -1036,7 +1232,7 @@ function runNestingGroup(
       const candidate: MaxRectsSheet[] = [];
       while (trial.length && candidate.length <= sheetsOut.length && Date.now() < deadline) {
         const alternative = new MaxRectsSheet(usable, sheet.gap);
-        alternative.placed = fillByContour(trial, [], usable, settings, byId, origin, deadline);
+        alternative.placed = fillByContour(trial, [], usable, settings, byId, origin, deadline, true);
         if (!alternative.placed.length) break;
         candidate.push(alternative);
       }
@@ -1060,6 +1256,29 @@ function runNestingGroup(
         || (candidate.length === sheetsOut.length
           && recoveredArea(candidate) > recoveredArea(sheetsOut) + 50_000);
       if (better) sheetsOut.splice(0, sheetsOut.length, ...candidate);
+    }
+  }
+
+  if (hasIrregularContour && options.contourBeamSearch === true &&
+      !offcutSheets.length && origin === "bl" &&
+      sheetsOut.length === 4 && feasible.length >= 4 && feasible.length <= 18) {
+    const candidate = searchContourTargetSheets(
+      feasible, byId, settings, usable, 3, Date.now() + 8500,
+    );
+    if (candidate && candidate.length === 3) {
+      const repacked = candidate.map((items) => {
+        const sh = new MaxRectsSheet(usable, sheet.gap);
+        sh.placed = items;
+        return sh;
+      });
+      // Never replace the old solution with a partial layout.
+      const originalIds = new Set(feasible.map((it) => `${it.pieceId}#${it.copyIndex}`));
+      const resultIds = repacked.flatMap((sh) => sh.placed.map((it) => it.instanceId));
+      if (resultIds.length === originalIds.size &&
+          resultIds.every((id) => originalIds.has(id)) &&
+          new Set(resultIds).size === originalIds.size) {
+        sheetsOut.splice(0, sheetsOut.length, ...repacked);
+      }
     }
   }
 
