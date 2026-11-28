@@ -290,3 +290,64 @@ export function repeatGraphicOperation(
   }
   return {operations:[...piece.operations,...added],error:null};
 }
+
+
+/** Espelha apenas operações geométricas simples nos eixos locais da peça.
+ * A origem continua no canto inferior esquerdo. Espelhamento NÃO altera a face,
+ * o veio, as fitas ou o contorno físico. Perfis importados especiais são vetados.
+ * Uma única transação para todas as operações selecionadas. */
+export function mirrorGraphicOperations(
+  piece: Piece, ids: readonly string[], axis: "x" | "y", copy = false,
+  newId: () => string = () => crypto.randomUUID(),
+): GraphicResult {
+  if ((axis !== "x" && axis !== "y") || !valid(piece.width) ||
+      !valid(piece.height) || piece.width <= 0 || piece.height <= 0)
+    return { operations:piece.operations, error:"Eixo ou dimensões da peça inválidos." };
+  if (!ids.length || new Set(ids).size !== ids.length)
+    return { operations:piece.operations, error:"Selecione operações válidas e sem repetições." };
+  const chosen = new Set(ids);
+  const source = piece.operations.filter(op => chosen.has(op.id));
+  if (source.length !== ids.length)
+    return { operations:piece.operations, error:"A seleção contém operação inexistente." };
+  if (source.some(op => !graphicEditable(op) ||
+      !["HOLE","BLIND_HOLE","THROUGH_HOLE","DRILLING","HINGE","MINIFIX","DOWEL",
+        "SLOT","CHANNEL","POCKET"].includes(op.type) ||
+      (op.face !== "TOP" && op.face !== "BOTTOM")))
+    return { operations:piece.operations, error:"Espelhamento indisponível para perfis importados, contornos, faces indefinidas ou usinagens especiais." };
+  const reflected:CNCOperation[] = [];
+  for (const op of source) {
+    const isRectangle = RECTANGLES.has(op.type);
+    const coordinate = axis === "x" ? op.x! : op.y!;
+    const span = isRectangle ? (axis === "x" ? op.width! : op.height!) : 0;
+    const side = axis === "x" ? piece.width : piece.height;
+    const mirrorValue = roundMm(side - coordinate - span);
+    const next:CNCOperation = {
+      ...op,
+      id:copy?newId():op.id,
+      ...(axis==="x"?{x:mirrorValue}:{y:mirrorValue}),
+      metadata:copy ? {...op.metadata,mirroredFrom:op.id,mirrorAxis:axis} : {...op.metadata},
+    };
+    const issue=validateGraphicPlacement(piece,next);
+    if (issue) return { operations:piece.operations,error:"Operação "+op.id+": "+issue };
+    reflected.push(next);
+  }
+  if (copy) {
+    const combined=[...piece.operations,...reflected];
+    for (const op of reflected) {
+      if (duplicateMachinePosition(op,combined))
+        return { operations:piece.operations,error:"O espelhamento geraria duas usinagens idênticas no mesmo ponto." };
+    }
+    return {operations:combined,error:null};
+  }
+  const byId=new Map(reflected.map(op=>[op.id,op]));
+  const changed=piece.operations.map(op=>{
+    const next=byId.get(op.id);
+    return next && (next.x!==op.x || next.y!==op.y)? next:op;
+  });
+  for (let i=0;i<changed.length;i++) {
+    const op=changed[i]!;
+    if (op!==piece.operations[i] && duplicateMachinePosition(op,changed))
+      return { operations:piece.operations,error:"O espelhamento geraria duas usinagens idênticas no mesmo ponto." };
+  }
+  return {operations:changed.every((op,i)=>op===piece.operations[i])?piece.operations:changed,error:null};
+}
