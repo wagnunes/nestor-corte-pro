@@ -10,6 +10,9 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Piece } from "@/lib/cnc/types";
 import { hasParametricAnchors, resizePieceWithParametricAnchors,
   setParametricAnchors, type AnchorX, type AnchorY } from "@/lib/cnc/piece-parametric-anchors";
+import { assemblyAxis, countAssemblyDependents,
+  moveAssemblyReference as previewAssemblyMove, readAssemblyLink,
+  type AssemblyKind } from "@/lib/cnc/piece-assembly-links";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useCnc } from "@/lib/cnc/store";
@@ -47,7 +50,9 @@ export const Route = createFileRoute("/_authenticated/pecas_/editar/$pieceId")({
 function PieceEditorPage() {
   const { pieceId } = Route.useParams();
   const {operationId:requestedOperationId}=Route.useSearch();
-  const { pieces, addPiece, updatePiece, updateOperation, addOperationToMatchingPieces, addOperationsToMatchingPieces, removeOperation, removePiece, canUndo, undo } = useCnc();
+  const { pieces, addPiece, updatePiece, updateOperation, addOperationToMatchingPieces,
+    addOperationsToMatchingPieces, removeOperation, removePiece, canUndo, undo,
+    associateAssemblyOperations, moveAssemblyReference, unlinkAssemblyOperations } = useCnc();
   const navigate = Route.useNavigate();
   const piece = pieces.find((p) => p.id === pieceId) ?? null;
 
@@ -81,6 +86,30 @@ function PieceEditorPage() {
   const [anchorY, setAnchorY] = useState<AnchorY>("bottom");
   const [newWidth, setNewWidth] = useState<number>(0);
   const [newHeight, setNewHeight] = useState<number>(0);
+  const [assemblySourceId,setAssemblySourceId]=useState("");
+  const [assemblyKind,setAssemblyKind]=useState<AssemblyKind>("shelf");
+  const [assemblyPosition,setAssemblyPosition]=useState(200);
+  const sameModulePieces=useMemo(()=>pieces.filter(other=>{
+    if(!piece||other.quantity!==1)return false;
+    if(other.id===piece.id)return !!piece.assemblyReference;
+    return (other.module?.number??"").trim()===(piece.module?.number??"").trim();
+  }),[pieces,piece]);
+  const assemblySource=pieces.find(p=>p.id===assemblySourceId)??null;
+  const assemblyDependents=assemblySource?countAssemblyDependents(pieces,assemblySource.id):0;
+  const assemblyPreview=useMemo(()=>assemblySource?.assemblyReference
+    ? previewAssemblyMove(pieces,assemblySource.id,assemblyPosition)
+    : null,[pieces,assemblySourceId,assemblyPosition]);
+  const assemblyLinksHere=piece?.operations.filter(op=>readAssemblyLink(op)!==null)??[];
+  useEffect(()=>{
+    setAssemblySourceId(piece?.assemblyReference?piece.id:"");
+  },[pieceId]);
+  useEffect(()=>{
+    const ref=pieces.find(p=>p.id===assemblySourceId)?.assemblyReference;
+    setAssemblyKind(ref?.kind??"shelf");
+    setAssemblyPosition(ref?.positionMm??200);
+  // A cota é editável; não restaurar a referência enquanto o operador digita.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[assemblySourceId]);
   useEffect(()=>{
     setNewWidth(piece?.width??0);
     setNewHeight(piece?.height??0);
@@ -126,6 +155,38 @@ function PieceEditorPage() {
       return;
     }
     updatePiece(piece.id,patch);
+  };
+  const linkSelectedAssembly = () => {
+    if(!piece||!assemblySource)return;
+    if(!piece.module?.number && !assemblySource.module?.number &&
+       !window.confirm("Os arquivos não informam módulo. Confirma que as peças pertencem ao mesmo móvel, usam os mesmos eixos locais e que a cota digitada foi medida na lateral?"))return;
+    const result=associateAssemblyOperations(assemblySource.id,piece.id,selectedIds,assemblyKind,assemblyPosition);
+    if(result.error){toast.error(result.error);return;}
+    toast.success(result.changedOperations
+      ? result.changedOperations+" furo(s) vinculado(s). Nenhuma posição foi alterada."
+      : "Estes furos já estão vinculados à referência.");
+  };
+  const unlinkSelectedAssembly = () => {
+    if(!piece)return;
+    const result=unlinkAssemblyOperations(piece.id,selectedIds);
+    if(result.error){toast.error(result.error);return;}
+    toast.success(result.changedOperations
+      ? result.changedOperations+" vínculo(s) removido(s) sem mover os furos."
+      : "Não havia vínculos na seleção.");
+  };
+  const synchronizeAssembly = () => {
+    if(!assemblySource||!assemblySource.assemblyReference)return;
+    const preview=previewAssemblyMove(pieces,assemblySource.id,assemblyPosition);
+    if(preview.error){toast.error(preview.error);return;}
+    if(!preview.changedOperations){toast.info("A referência já está nesta posição.");return;}
+    if(!window.confirm(
+      "Mover a referência "+assemblySource.code+" para "+assemblyPosition+" mm e atualizar "+
+      preview.changedOperations+" furo(s) em "+preview.affectedPieces+
+      " peça(s)? Confirme as origens X/Y e a fixação antes de fabricar."
+    ))return;
+    const result=moveAssemblyReference(assemblySource.id,assemblyPosition);
+    if(result.error){toast.error(result.error);return;}
+    toast.success("Cota atualizada em "+result.affectedPieces+" peça(s). Reprocesse o nesting e revise os programas CNC.");
   };
   const moveSelected = (ids:string[], dx:number, dy:number) => {
     if (!piece) return;
@@ -649,6 +710,86 @@ function PieceEditorPage() {
           Modifica apenas posições X/Y dos elementos vinculados, sem alterar diâmetros,
           profundidades, faces ou ferramentas. Contornos especiais e comandos importados
           exigem revisão técnica. Após redimensionar, confira o nesting e os programas CNC.
+        </p>
+      </details>
+      <details className="panel mb-3 shrink-0 p-2" aria-label="Vínculos de montagem entre peças">
+        <summary className="cursor-pointer text-xs font-semibold">
+          Associação entre peças — prateleiras e divisórias
+          {assemblyLinksHere.length>0 ? " · "+assemblyLinksHere.length+" furo(s) vinculado(s)" : ""}
+        </summary>
+        <p className="mt-2 text-xs text-muted-foreground">
+          O arquivo de peças informa módulos, mas não uma posição 3D confiável.
+          Informe a cota de montagem na lateral em milímetros: prateleira usa Y,
+          divisória usa X. Confirme a orientação dos eixos antes de vincular.
+        </p>
+        <div className="mt-2 flex flex-wrap items-end gap-2 border-t border-border pt-2">
+          <label className="text-xs">Peça de referência
+            <select aria-label="Prateleira ou divisória de referência" value={assemblySourceId}
+              onChange={e=>setAssemblySourceId(e.target.value)}
+              className="ml-1 max-w-56 rounded border border-input bg-background p-1">
+              <option value="">Selecione a peça</option>
+              {sameModulePieces.map(p=><option key={p.id} value={p.id}>
+                {p.code} · {p.name}{p.id===piece.id?" (referência desta peça)":""}
+              </option>)}
+            </select>
+          </label>
+          <label className="text-xs">Tipo
+            <select aria-label="Tipo de associação entre peças" value={assemblyKind}
+              disabled={!!assemblySource?.assemblyReference}
+              onChange={e=>setAssemblyKind(e.target.value as AssemblyKind)}
+              className="ml-1 rounded border border-input bg-background p-1">
+              <option value="shelf">Prateleira (Y)</option>
+              <option value="divider">Divisória (X)</option>
+            </select>
+          </label>
+          <label className="text-xs">Cota {assemblyAxis(assemblyKind).toUpperCase()} (mm)
+            <input type="number" min="0" step="0.01" aria-label="Cota de montagem em milímetros"
+              value={assemblyPosition} onChange={e=>setAssemblyPosition(Number(e.target.value))}
+              className="ml-1 w-24 rounded border border-input bg-background p-1"/>
+          </label>
+          <button type="button"
+            disabled={!assemblySource||assemblySource.id===piece.id||!selectedIds.length}
+            onClick={linkSelectedAssembly}
+            className="rounded border border-info bg-info/10 px-2 py-1 text-xs font-semibold text-info disabled:opacity-40">
+            Vincular furos selecionados
+          </button>
+          <button type="button" disabled={!selectedIds.length}
+            onClick={unlinkSelectedAssembly}
+            className="rounded border border-border px-2 py-1 text-xs disabled:opacity-40">
+            Desvincular furos
+          </button>
+          <span className="text-xs text-muted-foreground">
+            {assemblyDependents} furo(s) associado(s) à referência escolhida
+          </span>
+        </div>
+        {assemblySource?.assemblyReference && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
+            <button type="button" onClick={synchronizeAssembly}
+              disabled={!!assemblyPreview?.error || !assemblyPreview?.changedOperations}
+              className="rounded border border-info bg-info/10 px-2 py-1 text-xs font-semibold text-info disabled:opacity-40">
+              Atualizar cota e sincronizar todas as laterais
+            </button>
+            {assemblyPreview?.error
+              ? <span role="alert" className="text-xs text-destructive">{assemblyPreview.error}</span>
+              : <span className="text-xs text-muted-foreground">
+                  {assemblyPreview?.changedOperations??0} furo(s) em {assemblyPreview?.affectedPieces??0} peça(s);
+                  alterações apenas após confirmação
+                </span>}
+          </div>
+        )}
+        {assemblyLinksHere.length>0 &&
+          <p className="mt-2 text-xs text-muted-foreground">
+            Vínculos desta peça: {assemblyLinksHere.map(op=>{
+              const link=readAssemblyLink(op)!;
+              const source=pieces.find(p=>p.id===link.sourceId);
+              return op.id+" → "+(source?.code??"origem ausente")+" ("+link.axis.toUpperCase()+", offset "+
+                link.offsetMm+" mm)";
+            }).join("; ")}
+          </p>}
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Não gera ferragens ou furos automaticamente: vincula somente os furos já selecionados.
+          Para duas laterais, vincule os furos de cada uma à mesma referência.
+          Não altera face, Ø3 mm, profundidade nem exportadores. Revise o sentido dos eixos e a usinagem na CNC.
         </p>
       </details>
       <div className="piece-editor-workspace grid min-w-0 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] xl:grid-cols-[minmax(0,1fr)_420px]">
