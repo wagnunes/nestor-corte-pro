@@ -5,6 +5,7 @@
  * com aviso — nunca inventados.
  */
 import { NOT_INFORMED, type CNCOperation, type Piece } from "./types";
+import { hasSelfIntersection } from "./geometry";
 import { f4gOperationSignature } from "./format4-operation-proof";
 import { parseF4gG81Line } from "./format4-g81";
 
@@ -231,20 +232,32 @@ export function parseF4g(text: string, fileName: string): F4gResult {
     const xs = p.points.map((q) => q.x), ys = p.points.map((q) => q.y);
     // Contornos externos curvos podem não alcançar a borda superior do
     // retângulo l/h (ex.: 210665.f4g, arco até Y=1350,818 de H=1360).
-    // Permite uma folga relativa pequena, mas exige percurso FECHADO,
-    // presença nas quatro extremidades e área significativa para não
-    // confundir recortes internos com o perfil externo.
+    // Quando as extremidades são aproximadas, a área ajuda a distinguir
+    // o perfil externo de um recorte interno.
     const tolX = Math.max(TOLC, width * 0.01);
     const tolY = Math.max(TOLC, height * 0.01);
-    const closed = p.closed;
-    const reachesBounds = Math.min(...xs) <= tolX && Math.min(...ys) <= tolY &&
-      Math.max(...xs) >= width - tolX && Math.max(...ys) >= height - tolY;
+    const left = Math.min(...xs), right = Math.max(...xs);
+    const bottom = Math.min(...ys), top = Math.max(...ys);
+    if (!p.closed || left > tolX || right < width - tolX || bottom > tolY || top < height - tolY) return true;
     const signedArea = p.points.reduce((area, q, k) => {
       const next = p.points[(k + 1) % p.points.length]!;
       return area + q.x * next.y - next.x * q.y;
     }, 0) / 2;
     const coversSheet = Math.abs(signedArea) >= width * height * 0.75;
-    if (!closed || !reachesBounds || !coversSheet) return true;
+    if (!coversSheet) {
+      // Recortes profundos reduzem a área sem alterar as dimensões nominais.
+      // Nesse caso, só aceite percursos com um segmento em cada borda real.
+      const tolerance = 0.05;
+      const followsEdge = (axis: "x" | "y", value: number) => p.points.some((point, index) => {
+        const next = p.points[(index + 1) % p.points.length]!;
+        return Math.abs(point[axis] - value) < tolerance && Math.abs(next[axis] - value) < tolerance &&
+          Math.hypot(point.x - next.x, point.y - next.y) > tolerance;
+      });
+      if (Math.abs(signedArea) < 1 || left < -tolerance || right > width + tolerance ||
+          bottom < -tolerance || top > height + tolerance ||
+          !followsEdge("x", 0) || !followsEdge("x", width) || !followsEdge("y", 0) || !followsEdge("y", height) ||
+          hasSelfIntersection({ kind: "polyline", closed: true, points: p.points })) return true;
+    }
     const pts = p.points.map((q) => ({ x: Math.min(width, Math.max(0, q.x)), y: Math.min(height, Math.max(0, q.y)) }));
     const area = pts.reduce((a, q, k) => { const n = pts[(k + 1) % pts.length]!; return a + q.x * n.y - n.x * q.y; }, 0);
     contour = area < 0 ? pts.reverse() : pts;

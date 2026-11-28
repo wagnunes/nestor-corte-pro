@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { defaultProject } from "./demo";
 import { parseF4g } from "./f4g-import";
+import { runNesting } from "./nesting";
+import { validateNestingClearances } from "./nesting-validation";
 
 const text = readFileSync(new URL("./__fixtures__/219567.f4g", import.meta.url), "utf8");
 
@@ -94,6 +97,44 @@ describe("contorno curvo externo 210665", () => {
     expect(piece.contour).not.toBeNull();
     expect(piece.contour!.length).toBeGreaterThan(20);
     expect(piece.operations.some((op) => op.type === "INNER_CUT")).toBe(false);
+  });
+});
+
+describe("perímetro F4G com recorte profundo", () => {
+  const program = (width: number, height: number, points: [number, number][]) => [
+    "[header]", `l=${width}`, `h=${height}`, "t=18", "[/header]",
+    ...[...points, points[0]!].map(([x, y], i) =>
+      i === 0 ? `G90G41G100X${x}Y${y}Z(-t-0.2)` : `G1X${x}Y${y}`,
+    ),
+  ].join("\n");
+
+  it("importa o contorno passante abaixo de 75% da caixa e o usa para encaixar a haste", () => {
+    const u = parseF4g(program(220, 300, [
+      [0, 0], [220, 0], [220, 300], [151, 300], [151, 50], [67, 50], [67, 300], [0, 300],
+    ]), "perfil-U.f4g").piece;
+    const t = parseF4g(program(180, 190, [
+      [43, 0], [103, 0], [103, 150], [180, 150], [180, 190], [0, 190], [0, 150], [43, 150],
+    ]), "perfil-T.f4g").piece;
+    expect(u.contour).toHaveLength(8);
+    expect(t.contour).toHaveLength(8);
+    expect([...u.operations, ...t.operations]).toHaveLength(0);
+
+    const settings = defaultProject().settings;
+    settings.sheet = { ...settings.sheet, width: 250, height: 382, margin: 15, gap: 12 };
+    const pieces = [u, t].map((piece) => ({ ...piece, rotationLocked: true }));
+    const result = runNesting(pieces, settings);
+    expect(result.sheets).toHaveLength(1);
+    expect(result.totalPieces).toBe(2);
+    expect(validateNestingClearances(result, settings.sheet, pieces, settings).issues).toHaveLength(0);
+  });
+
+  it("preserva como recorte interno um percurso pequeno que só se aproxima dos limites", () => {
+    const { piece } = parseF4g(program(220, 300, [
+      [1, 140], [110, 1], [219, 140], [110, 299],
+    ]), "recorte.f4g");
+    expect(piece.contour).toBeNull();
+    expect(piece.operations).toHaveLength(1);
+    expect(piece.operations[0]?.type).toBe("INNER_CUT");
   });
 });
 
