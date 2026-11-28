@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultProject } from "./demo";
+import { grainMaterialKey } from "./material-grain";
 import { runNesting } from "./nesting";
 import { outerContour, shapesClear, throughCutouts } from "./nesting-shapes";
 import { validateNestingClearances } from "./nesting-validation";
@@ -22,6 +23,47 @@ const settings = () => {
 };
 
 describe("encaixe pela forma real", () => {
+  it.each([0, 90] as const)("encaixa a haste do T na abertura do U com rotação de %i°", (rotation) => {
+    const s = settings();
+    s.sheet = { ...s.sheet, width: 250, height: 382 };
+    const u = {
+      ...piece("U", [
+        { x: 0, y: 0 }, { x: 220, y: 0 }, { x: 220, y: 300 }, { x: 151, y: 300 },
+        { x: 151, y: 50 }, { x: 67, y: 50 }, { x: 67, y: 300 }, { x: 0, y: 300 },
+      ]),
+      width: 220, height: 300, grainDirection: "vertical", rotationLocked: true,
+    } satisfies Piece;
+    const t = {
+      ...piece("T", [
+        { x: 43, y: 0 }, { x: 103, y: 0 }, { x: 103, y: 150 }, { x: 180, y: 150 },
+        { x: 180, y: 190 }, { x: 0, y: 190 }, { x: 0, y: 150 }, { x: 43, y: 150 },
+      ]),
+      width: 180, height: 190, grainDirection: "vertical", rotationLocked: true,
+    } satisfies Piece;
+
+    let batch: Piece[] = [u, t];
+    if (rotation === 90) {
+      s.materialGrainRules = { [grainMaterialKey("MDF", 15)]: { enabled: true, axis: "COMP" } };
+      // Geometria de origem no eixo COMP. Ao girar 90° volta ao contorno acima.
+      batch = [u, t].map((p) => ({
+        ...p,
+        width: p.height,
+        height: p.width,
+        contour: p.contour!.map(({ x, y }) => ({ x: y, y: p.width - x })),
+        rotationLocked: false,
+      }));
+    }
+
+    const result = runNesting(batch, s);
+    expect(result.unplaced).toHaveLength(0);
+    expect(result.sheets).toHaveLength(1);
+    expect(result.sheets[0]?.items).toEqual([
+      expect.objectContaining({ pieceId: "U", x: 15, y: 15, width: 220, height: 300, rotation }),
+      expect.objectContaining({ pieceId: "T", x: 51, y: 177, width: 180, height: 190, rotation }),
+    ]);
+    expect(validateNestingClearances(result, s.sheet, batch, s).issues).toHaveLength(0);
+  });
+
   it("admite bounding boxes sobrepostas quando os contornos mantêm o GAP", () => {
     const a = piece("L", [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 40 }, { x: 40, y: 40 }, { x: 40, y: 200 }, { x: 0, y: 200 }]);
     const b = piece("B"); b.width = 100; b.height = 100;
