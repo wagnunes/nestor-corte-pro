@@ -8,8 +8,6 @@ import type { Issue, NestingResult, Piece, ProjectSettings, Severity, Tool, Vali
 import { uid } from "./parser";
 import { validateNestingClearances } from "./nesting-validation";
 import {formatF4gCustomPendingMessage,isUnresolvedF4gCustom} from "./format4-custom-resolution";
-import { graphicEditable } from "./piece-graphic-editor";
-import { readAssemblyLink } from "./piece-assembly-links";
 
 export interface ValidationResult {
   issues: Issue[];
@@ -52,7 +50,6 @@ export function validateProject(
   const minToolDiameter = tools.length ? Math.min(...tools.map((t) => t.diameter)) : settings.defaultToolDiameter;
 
   const seen = new Set<string>();
-  const byPieceId = new Map(pieces.map(piece=>[piece.id,piece]));
   for (const p of pieces) {
     if (seen.has(p.code)) add("WARNING", "DUP_CODE", `Código duplicado: ${p.code}.`, p);
     seen.add(p.code);
@@ -85,24 +82,6 @@ export function validateProject(
 
     const outer = { x: 0, y: 0, width: p.width, height: p.height };
     for (const op of p.operations) {
-      // Referências de montagem não podem permanecer ocultamente defasadas.
-      // Só metadados introduzidos pelo editor associativo ativam esta validação.
-      if(op.metadata["assemblySourcePieceId"]!=null ||
-         op.metadata["assemblyAxis"]!=null ||
-         op.metadata["assemblyOffsetMm"]!=null){
-        const link=readAssemblyLink(op);
-        const source=link?byPieceId.get(link.sourceId):null;
-        const sourceRef=source?.assemblyReference;
-        const sameModule=source&&(source.module?.number??"").trim()===(p.module?.number??"").trim();
-        if(!link||!source||!sourceRef||sourceRef.axis!==link.axis||!sameModule){
-          add("ERROR","ASSEMBLY_LINK_INVALID",
-            "Furação com referência de montagem ausente ou incompatível; revise a associação antes da CNC.",p,op.id);
-        }else if(!graphicEditable(op)||op[link.axis]===null||
-          Math.abs(op[link.axis]!-Math.round((sourceRef.positionMm+link.offsetMm)*1000)/1000)>0.01){
-          add("ERROR","ASSEMBLY_LINK_STALE",
-            "Furação associativa fora da posição esperada. Revise ou desvincule antes da CNC.",p,op.id);
-        }
-      }
       // CUSTOM importada de F4G nunca fica fabricável por mero preenchimento
       // de X/Y: somente decisão explícita de descartar ou CONVERTER para
       // HOLE/CHANNEL retira a pendência.
