@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Copy } from "lucide-react";
+import type { GraphicTool } from "@/lib/cnc/piece-graphic-editor";
+import { makeGraphicOperation, transformGraphicOperations } from "@/lib/cnc/piece-graphic-editor";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useCnc } from "@/lib/cnc/store";
@@ -44,8 +46,51 @@ function PieceEditorPage() {
   const [waiting, setWaiting] = useState(true);
   // Seleção apenas visual; não altera a operação nem seus dados de fabricação.
   const [selectedOperationId, setSelectedOperationId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [graphicMode, setGraphicMode] = useState<GraphicTool>("pan");
+  const [graphicSnap, setGraphicSnap] = useState(true);
+  const [graphicGrid32, setGraphicGrid32] = useState(false);
+  const [graphicDiameter, setGraphicDiameter] = useState(5);
+  const [graphicLength, setGraphicLength] = useState(100);
+  const [graphicWidth, setGraphicWidth] = useState(6);
+  const [graphicDepth, setGraphicDepth] = useState(5);
+  const [graphicFace, setGraphicFace] = useState<"TOP"|"BOTTOM">("TOP");
+  const [duplicateDx, setDuplicateDx] = useState(32);
+  const [duplicateDy, setDuplicateDy] = useState(0);
+  const selectGraphic = (ids:string[]) => {
+    setSelectedIds(ids);
+    setSelectedOperationId(ids.length ? ids[ids.length - 1]! : null);
+  };
   const highlightedOperationId = piece?.operations.some((op) => op.id === selectedOperationId)
     ? selectedOperationId : null;
+
+  const moveSelected = (ids:string[], dx:number, dy:number) => {
+    if (!piece) return;
+    const result=transformGraphicOperations(piece,ids,dx,dy);
+    if (result.error) { toast.error(result.error); return; }
+    if (result.operations===piece.operations) return;
+    updatePiece(piece.id,{operations:result.operations});
+    toast.success(ids.length+" operação(ões) movida(s). Reprocesse o nesting.");
+  };
+  const duplicateSelected = () => {
+    if (!piece) return;
+    const result=transformGraphicOperations(piece,selectedIds,duplicateDx,duplicateDy,true);
+    if (result.error) { toast.error(result.error); return; }
+    const created=result.operations.slice(piece.operations.length);
+    updatePiece(piece.id,{operations:result.operations});
+    selectGraphic(created.map(op=>op.id));
+    toast.success(created.length+" operação(ões) duplicada(s). Reprocesse o nesting.");
+  };
+  const insertGraphically = (kind:"hole"|"slot", at:{x:number;y:number}) => {
+    if (!piece) return;
+    const result=makeGraphicOperation(piece,kind,at,{
+      diameter:graphicDiameter,length:graphicLength,slotWidth:graphicWidth,
+      depth:graphicDepth,face:graphicFace,
+    });
+    if (result.error || !result.operation) {toast.error(result.error??"Usinagem inválida");return;}
+    addOperationToMatchingPieces(piece.id,result.operation,"selected");
+    toast.success("Usinagem inserida na peça. Reprocesse o nesting.");
+  };
 
   const duplicateCurrentPiece = () => {
     if (!piece) return;
@@ -60,8 +105,12 @@ function PieceEditorPage() {
     }
   };
 
-  useEffect(() => setSelectedOperationId(requestedOperationId??null),
-    [pieceId,requestedOperationId]);
+  useEffect(() => {
+    selectGraphic(requestedOperationId?[requestedOperationId]:[]);
+    setGraphicMode("pan");
+  // A troca de peça redefine a seleção sem herdar operações de outro projeto.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[pieceId,requestedOperationId]);
   useEffect(()=>{
     if(!highlightedOperationId)return;
     // Lista lateral tem rolagem própria; destacar também centraliza o cartão.
@@ -127,10 +176,101 @@ function PieceEditorPage() {
           </button>
         </div>
       </header>
+      <div className="panel mb-3 shrink-0 space-y-2 p-2" aria-label="Ferramentas de edição gráfica">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="tech-label">Editor gráfico</span>
+          {([
+            ["pan","Navegar"],
+            ["select","Selecionar / mover"],
+            ["hole","+ Furo no desenho"],
+            ["slot","+ Rasgo no desenho"],
+          ] as const).map(([mode,label])=>(
+            <button type="button" key={mode} aria-pressed={graphicMode===mode}
+              onClick={()=>setGraphicMode(mode)}
+              className={graphicMode===mode
+                ? "rounded border border-info bg-info/15 px-2 py-1 text-xs font-semibold text-info"
+                : "rounded border border-border bg-card px-2 py-1 text-xs hover:bg-secondary"}>
+              {label}
+            </button>
+          ))}
+          <label className="flex items-center gap-1 text-xs">
+            <input type="checkbox" checked={graphicSnap} onChange={e=>setGraphicSnap(e.target.checked)} />
+            Snap
+          </label>
+          <label className="flex items-center gap-1 text-xs">
+            <input type="checkbox" checked={graphicGrid32} onChange={e=>setGraphicGrid32(e.target.checked)} />
+            Malha 32 mm
+          </label>
+          <span className="text-[11px] text-muted-foreground">Shift seleciona vários · Alt permite mover a vista</span>
+        </div>
+        {(graphicMode==="hole" || graphicMode==="slot") && (
+          <div className="flex flex-wrap items-center gap-2">
+            {graphicMode==="hole" ? (
+              <label className="text-xs">Diâmetro (mm)
+                <input aria-label="Diâmetro gráfico em milímetros" type="number" min="0.1" step="0.1"
+                  value={graphicDiameter} onChange={e=>setGraphicDiameter(Number(e.target.value))}
+                  className="ml-1 w-20 rounded border border-input bg-background p-1" />
+              </label>
+            ) : <>
+              <label className="text-xs">Comprimento (mm)
+                <input aria-label="Comprimento gráfico em milímetros" type="number" min="0.1" step="0.1"
+                  value={graphicLength} onChange={e=>setGraphicLength(Number(e.target.value))}
+                  className="ml-1 w-20 rounded border border-input bg-background p-1" />
+              </label>
+              <label className="text-xs">Largura (mm)
+                <input aria-label="Largura gráfica em milímetros" type="number" min="0.1" step="0.1"
+                  value={graphicWidth} onChange={e=>setGraphicWidth(Number(e.target.value))}
+                  className="ml-1 w-20 rounded border border-input bg-background p-1" />
+              </label>
+            </>}
+            <label className="text-xs">Profundidade (mm)
+              <input aria-label="Profundidade gráfica em milímetros" type="number" min="0.1" step="0.1"
+                value={graphicDepth} onChange={e=>setGraphicDepth(Number(e.target.value))}
+                className="ml-1 w-20 rounded border border-input bg-background p-1" />
+            </label>
+            <label className="text-xs">Face
+              <select aria-label="Face da operação gráfica" value={graphicFace}
+                onChange={e=>setGraphicFace(e.target.value as "TOP"|"BOTTOM")}
+                className="ml-1 rounded border border-input bg-background p-1">
+                <option value="TOP">Superior</option><option value="BOTTOM">Inferior</option>
+              </select>
+            </label>
+            {graphicFace==="BOTTOM" && <span className="text-xs text-warning">Face B: revisar o programa CNC antes da fabricação.</span>}
+            <span className="text-xs text-muted-foreground">Clique no desenho para inserir; profundidade menor que a espessura.</span>
+          </div>
+        )}
+        {selectedIds.length>0 && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+            <span className="text-xs font-semibold">{selectedIds.length} operação(ões) selecionada(s)</span>
+            <label className="text-xs">Deslocamento X (mm)
+              <input aria-label="Duplicar deslocamento X" type="number" step="0.01"
+                value={duplicateDx} onChange={e=>setDuplicateDx(Number(e.target.value))}
+                className="ml-1 w-20 rounded border border-input bg-background p-1" />
+            </label>
+            <label className="text-xs">Deslocamento Y (mm)
+              <input aria-label="Duplicar deslocamento Y" type="number" step="0.01"
+                value={duplicateDy} onChange={e=>setDuplicateDy(Number(e.target.value))}
+                className="ml-1 w-20 rounded border border-input bg-background p-1" />
+            </label>
+            <button type="button" onClick={duplicateSelected}
+              className="rounded border border-info bg-info/10 px-2 py-1 text-xs font-semibold text-info">
+              Duplicar seleção
+            </button>
+            <button type="button" onClick={()=>selectGraphic([])}
+              className="rounded border border-border px-2 py-1 text-xs">Limpar seleção</button>
+          </div>
+        )}
+      </div>
       <div className="piece-editor-workspace grid min-w-0 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] xl:grid-cols-[minmax(0,1fr)_420px]">
         {/* À esquerda, a visualização ocupa toda a altura útil da janela. */}
         <main className="piece-editor-drawing h-[65dvh] min-w-0 lg:h-full lg:min-h-0">
-          <PieceViewer piece={piece} highlightId={highlightedOperationId} emphasis fillHeight />
+          <PieceViewer piece={piece} highlightId={highlightedOperationId} emphasis fillHeight
+            graphic={{
+              mode:graphicMode,selectedIds,snap:graphicSnap,grid32:graphicGrid32,
+              diameter:graphicDiameter,length:graphicLength,slotWidth:graphicWidth,
+              depth:graphicDepth,face:graphicFace,
+              onSelect:selectGraphic,onCreate:insertGraphically,onMove:moveSelected,
+            }} />
         </main>
 
         {/* À direita, os ajustes têm rolagem própria, sem reduzir o desenho. */}
@@ -140,7 +280,7 @@ function PieceEditorPage() {
             piece={piece}
             pieces={pieces}
             selectedOperationId={highlightedOperationId}
-            onSelectOperation={(opId) => setSelectedOperationId((current) => current === opId ? null : opId)}
+            onSelectOperation={(opId) => selectGraphic(selectedOperationId===opId?[]:[opId])}
             onUpdate={(opId, patch) => updateOperation(piece.id, opId, patch)}
             onSwitchContourRole={(opId, role) => {
               if (!window.confirm(role === "OUTER_CUT"
@@ -172,7 +312,7 @@ function PieceEditorPage() {
               }
             }}
             onRemove={(opId) => {
-              if (selectedOperationId === opId) setSelectedOperationId(null);
+              if (selectedIds.includes(opId)) selectGraphic(selectedIds.filter(id=>id!==opId));
               removeOperation(piece.id, opId);
             }}
           />
