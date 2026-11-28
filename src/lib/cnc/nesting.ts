@@ -986,6 +986,10 @@ function runNestingGroup(
   }
   if (grouped && !hasContours) {
     const blocks = new Map(feasible.filter((f) => f.members).map((f) => [`${f.pieceId}#${f.copyIndex}`, f]));
+    // Quando o usuário ativa "Agrupar peças iguais", a compactação trabalha
+    // sobre os blocos inteiros ANTES de expandir seus membros. Nunca separa
+    // componentes de um bloco nem modifica as regras de veio.
+    compactLastSheet(sheetsOut, byId, settings, blocks);
     for (const s of sheetsOut) s.placed = s.placed.flatMap((p) => explodeBlock(p, blocks.get(p.instanceId), sheet.gap));
     feasible = feasible.flatMap((f) => f.members ?? [f]);
   }
@@ -1131,9 +1135,12 @@ export function sheetFootprintArea(items: readonly PlacedPiece[]): number {
   return Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
 }
 
-function tailEdgeRisk(s: MaxRectsSheet, usable: Rect, gap: number): number {
-  return s.placed.reduce((sum, p) =>
-    sum + smallEdgePenalty(p.x, p.y, p.width, p.height, usable, gap), 0);
+function tailEdgeRisk(s: MaxRectsSheet, usable: Rect, gap: number, blocks?: Map<string, Instance>): number {
+  // Bloco de peças pequenas pode parecer grande em área: avalie o risco de
+  // cada membro após sua expansão, não só do envelope do bloco.
+  return s.placed.flatMap(p=>explodeBlock(p,blocks?.get(p.instanceId),gap))
+    .reduce((sum, p) =>
+      sum + smallEdgePenalty(p.x, p.y, p.width, p.height, usable, gap), 0);
 }
 
 /** Repactação determinística SOMENTE das peças já presentes na última chapa.
@@ -1144,6 +1151,7 @@ function tailEdgeRisk(s: MaxRectsSheet, usable: Rect, gap: number): number {
  */
 function compactLastSheet(
   sheets: MaxRectsSheet[], byId: Map<string, Piece>, settings: ProjectSettings,
+  blocks?: Map<string, Instance>,
 ): void {
   if (sheets.length < 2) return;
   const index = sheets.length - 1;
@@ -1159,6 +1167,14 @@ function compactLastSheet(
   const gap = settings.sheet.gap;
   const instances: Instance[] = [];
   for (const placed of original.placed) {
+    const block = blocks?.get(placed.instanceId);
+    if (block) {
+      const rotated = ((block.baseRotation + 90) % 360) as Rotation;
+      if (placed.rotation !== block.baseRotation &&
+          !(block.allowRotation && placed.rotation === rotated)) return;
+      instances.push(block);
+      continue;
+    }
     const piece = byId.get(placed.pieceId);
     if (!piece || piece.width === null || piece.height === null) return;
     const rots = allowedRotations(piece, settings);
@@ -1175,7 +1191,7 @@ function compactLastSheet(
   const expected = new Set(original.placed.map((p) => p.instanceId));
   let best = original;
   let bestSpread = sheetFootprintArea(original.placed);
-  const initialRisk = tailEdgeRisk(original, usable, gap);
+  const initialRisk = tailEdgeRisk(original, usable, gap, blocks);
   let bestRisk = initialRisk;
   const bestGravity = (sh: MaxRectsSheet) =>
     sh.placed.reduce((sum, p) => sum + originGravity(p.x, p.y, usable), 0);
@@ -1202,7 +1218,7 @@ function compactLastSheet(
     if (rest.length || candidate.placed.length !== count ||
         new Set(candidate.placed.map(p => p.instanceId)).size !== expected.size ||
         candidate.placed.some(p => !expected.has(p.instanceId))) continue;
-    const risk = tailEdgeRisk(candidate, usable, gap);
+    const risk = tailEdgeRisk(candidate, usable, gap, blocks);
     // Nunca sacrifica a proteção existente para melhorar só a aparência.
     if (risk > initialRisk) continue;
     const spread = sheetFootprintArea(candidate.placed);
