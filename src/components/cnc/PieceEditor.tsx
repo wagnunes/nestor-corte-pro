@@ -1,4 +1,5 @@
 import { duplicateOperation } from "@/lib/cnc/operation-duplicate";
+import { PieceGraphicLayer, type PieceGraphicController } from "@/components/cnc/PieceGraphicLayer";
 import {f4gCustomSource,isUnresolvedF4gCustom,resolveF4gCustomPiece,type F4gCustomDecision} from "@/lib/cnc/format4-custom-resolution";
 import { useEffect, useRef, useState } from "react";
 import { buildHardwareTemplate, detectHardwareKind, HARDWARE_BRANDS, HARDWARE_MODELS, type HardwareBrand, type HardwareKind } from "@/lib/cnc/hardware-templates";
@@ -62,8 +63,9 @@ type ViewState = { k: number; x: number; y: number };
 const FIT: ViewState = { k: 1, x: 0, y: 0 };
 
 export function PieceViewer({
-  piece, highlightId, emphasis = false, fillHeight = false,
-}: { piece: Piece; highlightId?: string | null; emphasis?: boolean; fillHeight?: boolean }) {
+  piece, highlightId, emphasis = false, fillHeight = false, graphic,
+}: { piece: Piece; highlightId?: string | null; emphasis?: boolean; fillHeight?: boolean;
+  graphic?: PieceGraphicController }) {
   const [showBanding, setShowBanding] = useState(true);
   const [showHoles, setShowHoles] = useState(true);
   const [showGrooves, setShowGrooves] = useState(true);
@@ -200,8 +202,9 @@ export function PieceViewer({
         <div
           ref={frameRef}
           className="piece-viewer__frame touch-none overflow-hidden rounded border border-border bg-card p-3 shadow-inner"
-          style={{ cursor: dragRef.current ? "grabbing" : "grab" }}
+          style={{ cursor: graphic && graphic.mode !== "pan" ? "crosshair" : dragRef.current ? "grabbing" : "grab" }}
           onPointerDown={(e) => {
+            if (graphic && graphic.mode !== "pan" && !e.altKey) return;
             dragRef.current = { px: e.clientX, py: e.clientY };
             e.currentTarget.setPointerCapture(e.pointerId);
           }}
@@ -400,6 +403,9 @@ export function PieceViewer({
                     stroke="var(--color-info)" strokeWidth={10} strokeDasharray="24 10" />
                 )}
               </g>
+            )}
+            {graphic && graphic.mode !== "pan" && (
+              <PieceGraphicLayer piece={piece} scale={u} height={ch} graphic={graphic} />
             )}
           </svg>
           </div>
