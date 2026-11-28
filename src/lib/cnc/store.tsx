@@ -10,6 +10,12 @@ import type { Offcut } from "./offcuts";
 import { canPlaceAt, nextAllowedRotation, runNesting } from "./nesting";
 import { orientPieceToGrainY } from "./parser";
 import { withGrainGroup } from "./grain-groups";
+import {
+  associateAssemblyOperations as calculateAssemblyLink,
+  moveAssemblyReference as calculateAssemblyMove,
+  unlinkAssemblyOperations as calculateAssemblyUnlink,
+  type AssemblyKind, type AssemblyChange,
+} from "./piece-assembly-links";
 import { actualArea } from "./nesting-shapes";
 import { applyOperationToPieces, applyOperationsToPieces, type OperationApplyScope } from "./apply-operation-equal-pieces";
 import { specForThickness } from "./import-sheet";
@@ -97,6 +103,11 @@ interface Ctx extends State {
   setProject: (p: Project) => void;
   setPieces: (p: Piece[], source: "csv" | "json" | "merge") => void;
   updatePiece: (id: string, patch: Partial<Piece>) => void;
+  /** Todas as alterações em peças de um módulo são commitadas em um único
+   * histórico de desfazer, depois de validadas contra o estado mais recente. */
+  associateAssemblyOperations: (sourceId:string,targetId:string,ids:string[],kind:AssemblyKind,positionMm:number)=>AssemblyChange;
+  moveAssemblyReference: (sourceId:string,positionMm:number)=>AssemblyChange;
+  unlinkAssemblyOperations: (targetId:string,ids:string[])=>AssemblyChange;
   /** Cria/reordena/remove um grupo de continuidade de veio em um único passo do histórico. */
   setGrainGroup: (orderedIds: string[], groupId: string | null) => string | null;
   updateOperation: (pieceId: string, opId: string, patch: Partial<CNCOperation>) => void;
@@ -395,6 +406,22 @@ export function CncProvider({ children }: { children: ReactNode }) {
     setStackVersion((v) => v + 1);
   }, []);
 
+  const commitAssemblyChange = useCallback((
+    calculate:(pieces:readonly Piece[])=>AssemblyChange,
+  ):AssemblyChange=>{
+    const current=stateRef.current;
+    const result=calculate(current.pieces);
+    if(result.error||result.pieces===current.pieces)return result;
+    pushUndo(current);
+    const next:State={
+      ...current,pieces:result.pieces,nestingStale:current.nesting!==null,
+      exportUnlocked:false,exportUnlockReason:"",
+    };
+    stateRef.current=next;
+    setState(next);
+    return result;
+  },[pushUndo]);
+
   const validation = useMemo(
     () => validateProject(state.pieces, state.project.settings, state.tools, state.nesting),
     [state.pieces, state.project.settings, state.tools, state.nesting],
@@ -522,6 +549,12 @@ export function CncProvider({ children }: { children: ReactNode }) {
           exportUnlockReason: "",
         };
       }),
+    associateAssemblyOperations: (sourceId,targetId,ids,kind,positionMm)=>
+      commitAssemblyChange(pieces=>calculateAssemblyLink(pieces,sourceId,targetId,ids,kind,positionMm)),
+    moveAssemblyReference: (sourceId,positionMm)=>
+      commitAssemblyChange(pieces=>calculateAssemblyMove(pieces,sourceId,positionMm)),
+    unlinkAssemblyOperations: (targetId,ids)=>
+      commitAssemblyChange(pieces=>calculateAssemblyUnlink(pieces,targetId,ids)),
     updatePiece: (id, patch) =>
       setState((s) => {
         pushUndo(s);
