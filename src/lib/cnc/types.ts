@@ -133,6 +133,10 @@ export interface Piece {
    * null = arquivo não informou módulo.
    */
   module?: { number: string | null; description: string | null } | null;
+  /** Cota de montagem informada pelo operador, no eixo local de uma lateral do mesmo
+   * módulo. Não é inferida das dimensões nem de um modelo 3D.
+   * Um mesmo componente de referência serve a várias laterais compatíveis. */
+  assemblyReference?: { kind: "shelf" | "divider"; axis: "x" | "y"; positionMm: number } | null;
   /** Projeto individual declarado na planilha Felder, exclusivo das etiquetas F4G. */
   felderLabelProject?: string | null;
   /** Código Angle e etiquetas XLSX originais para exportar sem perder a configuração Felder. */
