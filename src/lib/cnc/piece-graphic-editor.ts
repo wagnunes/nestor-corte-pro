@@ -200,3 +200,93 @@ export function marqueeGraphicIds(piece:Piece,a:Point,b:Point):string[]{
     op.x!>=minX-EPS && op.x!<=maxX+EPS &&
     op.y!>=minY-EPS && op.y!<=maxY+EPS).map(op=>op.id);
 }
+
+
+/** Comandos de alinhamento/distribuição por centros físicos das operações.
+ * A primeira operação selecionada é referência para alinhamento; na distribuição,
+ * os centros extremos permanecem fixos e as intermediárias ficam equidistantes.
+ * A alteração é atômica: uma posição inválida cancela todas. */
+export type GraphicArrangeMode = "align-x" | "align-y" | "distribute-x" | "distribute-y";
+const graphicCenter = (op: CNCOperation): Point => ({
+  x: op.x! + (RECTANGLES.has(op.type) ? op.width! / 2 : 0),
+  y: op.y! + (RECTANGLES.has(op.type) ? op.height! / 2 : 0),
+});
+const equalMachining = (a:CNCOperation,b:CNCOperation):boolean =>
+  a.type===b.type && a.face===b.face && a.tool===b.tool &&
+  Math.abs((a.x??NaN)-(b.x??NaN))<0.0005 &&
+  Math.abs((a.y??NaN)-(b.y??NaN))<0.0005 &&
+  a.diameter===b.diameter && a.width===b.width && a.height===b.height &&
+  a.depth===b.depth && a.angle===b.angle;
+const duplicateMachinePosition = (candidate:CNCOperation, others:readonly CNCOperation[]) =>
+  others.some(other=>other.id!==candidate.id && equalMachining(candidate,other));
+
+export function arrangeGraphicOperations(
+  piece:Piece, ids:readonly string[], mode:GraphicArrangeMode,
+):GraphicResult {
+  const selected=new Set(ids);
+  const source=ids.map(id=>piece.operations.find(op=>op.id===id));
+  if (selected.size!==ids.length || !source.length || source.some(op=>!op))
+    return {operations:piece.operations,error:"Seleção inválida ou vazia."};
+  if (source.some(op=>!graphicEditable(op!)))
+    return {operations:piece.operations,error:"Há operação com geometria ou comando importado não editável graficamente."};
+  if (mode.startsWith("distribute") && source.length<3)
+    return {operations:piece.operations,error:"Selecione ao menos três operações para distribuir."};
+  if (mode.startsWith("align") && source.length<2)
+    return {operations:piece.operations,error:"Selecione ao menos duas operações para alinhar."};
+  const axis: "x" | "y" = mode.endsWith("x") ? "x" : "y";
+  const centers=source.map(op=>graphicCenter(op!)[axis]);
+  const targets=new Map<string,number>();
+  if (mode.startsWith("align")) {
+    source.forEach(op=>targets.set(op!.id,centers[0]!));
+  } else {
+    const ordered=source.map((op,i)=>({op:op!,value:centers[i]!}))
+      .sort((a,b)=>a.value-b.value || a.op.id.localeCompare(b.op.id));
+    const lo=ordered[0]!.value, hi=ordered[ordered.length-1]!.value;
+    if (Math.abs(hi-lo)<EPS)
+      return {operations:piece.operations,error:"Os centros extremos coincidem; desloque uma extremidade antes de distribuir."};
+    ordered.forEach(({op},i)=>targets.set(op.id,lo+(hi-lo)*i/(ordered.length-1)));
+  }
+  const updated=piece.operations.map(op=>{
+    if (!targets.has(op.id)) return op;
+    const shift=roundMm(targets.get(op.id)!-graphicCenter(op)[axis]);
+    if (Math.abs(shift)<EPS) return op;
+    return {...op,[axis]:roundMm(op[axis]!+shift),metadata:{...op.metadata}};
+  });
+  const moved=updated.filter((op,i)=>op!==piece.operations[i]);
+  for (const op of moved) {
+    const error=validateGraphicPlacement(piece,op);
+    if (error) return {operations:piece.operations,error:"Operação "+op.id+": "+error};
+    if (duplicateMachinePosition(op,updated))
+      return {operations:piece.operations,error:"Operações idênticas ficariam sobrepostas na mesma posição."};
+  }
+  return {operations:moved.length?updated:piece.operations,error:null};
+}
+
+/** Gera 1..100 cópias de furo ou rasgo em linha com deslocamento exato,
+ * preservando diâmetro, profundidade, face e ferramenta, sem alterar o original. */
+export function repeatGraphicOperation(
+  piece:Piece, operationId:string, copies:number, stepX:number, stepY:number,
+  newId:()=>string=()=>crypto.randomUUID(),
+):GraphicResult {
+  const source=piece.operations.find(op=>op.id===operationId);
+  if (!source || !graphicEditable(source))
+    return {operations:piece.operations,error:"Selecione uma operação gráfica simples para repetir."};
+  if (!Number.isInteger(copies) || copies<1 || copies>100)
+    return {operations:piece.operations,error:"Quantidade de cópias deve ser de 1 a 100."};
+  if (!valid(stepX) || !valid(stepY) || Math.abs(stepX)+Math.abs(stepY)<EPS)
+    return {operations:piece.operations,error:"Defina um passo X ou Y diferente de zero."};
+  const added:CNCOperation[]=[];
+  for(let i=1;i<=copies;i++){
+    const next:CNCOperation={
+      ...source,id:newId(),pieceId:piece.id,
+      x:roundMm(source.x!+i*stepX),y:roundMm(source.y!+i*stepY),
+      metadata:{...source.metadata,duplicatedFrom:source.id},
+    };
+    const error=validateGraphicPlacement(piece,next);
+    if (error) return {operations:piece.operations,error:"Cópia "+i+": "+error};
+    if (duplicateMachinePosition(next,[...piece.operations,...added]))
+      return {operations:piece.operations,error:"Cópia "+i+" duplicaria uma usinagem idêntica na mesma posição."};
+    added.push(next);
+  }
+  return {operations:[...piece.operations,...added],error:null};
+}
