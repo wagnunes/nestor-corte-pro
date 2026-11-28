@@ -168,6 +168,8 @@ export function makeGraphicOperation(piece: Piece, kind:"hole"|"slot", at:Point,
 export function transformGraphicOperations(piece: Piece, ids:readonly string[],
   dx:number,dy:number,duplicate=false,createId:()=>string=()=>crypto.randomUUID()):GraphicResult {
   if (!valid(dx)||!valid(dy)) return {operations:piece.operations,error:"Deslocamento inválido."};
+  if (duplicate && Math.abs(dx)+Math.abs(dy)<EPS)
+    return {operations:piece.operations,error:"Informe deslocamento X ou Y para evitar duas usinagens idênticas no mesmo local."};
   if (!duplicate && Math.abs(dx)+Math.abs(dy)<EPS)
     return {operations:piece.operations,error:null};
   const selected=new Set(ids);

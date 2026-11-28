@@ -53,6 +53,12 @@ describe("Fase 1 - operações gráficas no editor",()=>{
     expect(result.operations.map(op=>[op.id,op.x,op.y])).toEqual([["a",69,48],["b",69,80]]);
     expect(p.operations[0]!.x).toBe(37);
   });
+  it("impede duplicação no mesmo ponto para evitar usinagem duplicada",()=>{
+    const p=part();p.operations=[hole("a",37,32)];
+    const r=transformGraphicOperations(p,["a"],0,0,true);
+    expect(r.error).toMatch(/deslocamento/i);
+    expect(r.operations).toBe(p.operations);
+  });
   it("não aplica movimento parcial se qualquer operação ultrapassar o contorno",()=>{
     const p=part();p.operations=[hole("a",37,32),hole("b",497,64)];
     const result=transformGraphicOperations(p,["a","b"],5,0);
