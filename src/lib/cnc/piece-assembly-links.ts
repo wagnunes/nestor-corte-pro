@@ -87,7 +87,8 @@ export function associateAssemblyOperations(
   if(!finite(positionMm)||positionMm<0)return failed(pieces,"Informe uma cota de montagem válida em milímetros.");
   if(!ids.length||new Set(ids).size!==ids.length)return failed(pieces,"Selecione um ou mais furos distintos.");
   const axis=assemblyAxis(kind);
-  if(!finite(target[axis])||target[axis]!<=0||positionMm>target[axis]!+1e-5)
+  const axisLength=axis==="x"?target.width:target.height;
+  if(!finite(axisLength)||axisLength<=0||positionMm>axisLength+1e-5)
     return failed(pieces,"A cota informada está fora do eixo da peça de destino.");
   const existing=source.assemblyReference;
   if(existing && (existing.kind!==kind||existing.axis!==axis||
