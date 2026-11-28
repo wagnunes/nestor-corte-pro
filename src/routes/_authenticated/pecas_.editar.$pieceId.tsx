@@ -2,7 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Copy } from "lucide-react";
 import type { GraphicTool, GraphicArrangeMode } from "@/lib/cnc/piece-graphic-editor";
 import { makeGraphicOperation, transformGraphicOperations,
-  arrangeGraphicOperations, repeatGraphicOperation } from "@/lib/cnc/piece-graphic-editor";
+  arrangeGraphicOperations, repeatGraphicOperation, mirrorGraphicOperations } from "@/lib/cnc/piece-graphic-editor";
+import { applyOperationPattern, createOperationPattern, mergeOperationPatternLibrary,
+  parseOperationPatternLibrary, serializeOperationPatternLibrary,
+  type OperationPattern } from "@/lib/cnc/operation-pattern-library";
+import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useCnc } from "@/lib/cnc/store";
@@ -63,6 +67,13 @@ function PieceEditorPage() {
   const [repeatCopies, setRepeatCopies] = useState(4);
   const [repeatStepX, setRepeatStepX] = useState(0);
   const [repeatStepY, setRepeatStepY] = useState(32);
+  const [mirrorCopies, setMirrorCopies] = useState(false);
+  const [libraryKey, setLibraryKey] = useState<string | null>(null);
+  const [library, setLibrary] = useState<OperationPattern[]>([]);
+  const [libraryName, setLibraryName] = useState("");
+  const [selectedPatternId, setSelectedPatternId] = useState("");
+  const [patternX, setPatternX] = useState(37);
+  const [patternY, setPatternY] = useState(32);
   const selectGraphic = (ids:string[]) => {
     setSelectedIds(ids);
     setSelectedOperationId(ids.length ? ids[ids.length - 1]! : null);
@@ -105,6 +116,75 @@ function PieceEditorPage() {
     selectGraphic(created.map(op=>op.id));
     toast.success(created.length+" cópia(s) criadas com o passo informado. Reprocesse o nesting.");
   };
+  const mirrorSelected = (axis:"x"|"y") => {
+    if (!piece) return;
+    const result=mirrorGraphicOperations(piece,selectedIds,axis,mirrorCopies);
+    if (result.error){toast.error(result.error);return;}
+    if (result.operations===piece.operations){toast.info("As operações já estão simétricas.");return;}
+    const created=result.operations.slice(piece.operations.length);
+    updatePiece(piece.id,{operations:result.operations});
+    if(mirrorCopies)selectGraphic(created.map(op=>op.id));
+    toast.success("Espelhamento "+axis.toUpperCase()+" aplicado. Reprocesse o nesting.");
+  };
+
+  /** Biblioteca local compartilhada entre projetos do mesmo usuário/empresa,
+   * sem gravar modelos em organizações ou contas diferentes do navegador. */
+  const persistLibrary = (next:OperationPattern[]) => {
+    if (!libraryKey){toast.error("Biblioteca indisponível. Confirme o login da empresa.");return false;}
+    try{
+      window.localStorage.setItem(libraryKey,serializeOperationPatternLibrary(next));
+      setLibrary(next);
+      return true;
+    }catch(error){
+      toast.error(error instanceof Error?error.message:"Não foi possível salvar a biblioteca neste navegador.");
+      return false;
+    }
+  };
+  const saveSelectedPattern = () => {
+    if (!piece) return;
+    const result=createOperationPattern(piece,selectedIds,libraryName);
+    if (result.error||!result.pattern){toast.error(result.error??"Modelo inválido.");return;}
+    try {
+      const next=mergeOperationPatternLibrary(library,[result.pattern]);
+      if(persistLibrary(next)){
+        setSelectedPatternId(result.pattern.id);
+        setLibraryName("");
+        toast.success("Modelo salvo neste navegador. Exporte o JSON para utilizá-lo em outro computador.");
+      }
+    }catch(error){toast.error(error instanceof Error?error.message:"Não foi possível salvar o modelo.");}
+  };
+  const applySelectedPattern = () => {
+    if(!piece)return;
+    const pattern=library.find(item=>item.id===selectedPatternId);
+    if(!pattern){toast.error("Selecione um modelo da biblioteca.");return;}
+    const result=applyOperationPattern(piece,pattern,{x:patternX,y:patternY});
+    if(result.error){toast.error(result.error);return;}
+    const created=result.operations.slice(piece.operations.length);
+    updatePiece(piece.id,{operations:result.operations});
+    selectGraphic(created.map(op=>op.id));
+    toast.success("Modelo aplicado. Revise as usinagens e reprocesse o nesting.");
+  };
+  const removeSelectedPattern = () => {
+    if(!selectedPatternId)return;
+    const pattern=library.find(item=>item.id===selectedPatternId);
+    if(!pattern || !window.confirm("Excluir o modelo "+pattern.name+" desta biblioteca local?"))return;
+    if(persistLibrary(library.filter(item=>item.id!==selectedPatternId)))setSelectedPatternId("");
+  };
+  const exportPatternLibrary = () => {
+    try{
+      if(!library.length){toast.error("Não há modelos para exportar.");return;}
+      downloadBlob(serializeOperationPatternLibrary(library),"NESTOR_BIBLIOTECA_USINAGENS.json","application/json");
+    }catch(error){toast.error(error instanceof Error?error.message:"Erro ao exportar biblioteca.");}
+  };
+  const importPatternLibrary = async(file:File|null) => {
+    if(!file)return;
+    try{
+      if(file.size>800_000)throw new Error("O arquivo ultrapassa o limite de 800 KB.");
+      const imported=parseOperationPatternLibrary(await file.text());
+      const merged=mergeOperationPatternLibrary(library,imported);
+      if(persistLibrary(merged))toast.success(imported.length+" modelo(s) importado(s) para esta biblioteca.");
+    }catch(error){toast.error(error instanceof Error?error.message:"Arquivo de modelos inválido.");}
+  };
   const insertGraphically = (kind:"hole"|"slot", at:{x:number;y:number}) => {
     if (!piece) return;
     const result=makeGraphicOperation(piece,kind,at,{
@@ -129,6 +209,27 @@ function PieceEditorPage() {
     }
   };
 
+  useEffect(()=>{
+    let alive=true;
+    void (async()=>{
+      try{
+        const {data:auth,error:authError}=await supabase.auth.getUser();
+        if(authError||!auth.user)throw new Error("Faça login para acessar a biblioteca.");
+        const {data:org,error:orgError}=await supabase.rpc("user_org_id");
+        if(orgError||!org)throw new Error("Não foi possível identificar a empresa.");
+        const key="nestor:operation-patterns:v1:"+auth.user.id+":"+org;
+        const raw=window.localStorage.getItem(key);
+        const items=raw?parseOperationPatternLibrary(raw):[];
+        if(alive){
+          setLibraryKey(key);setLibrary(items);
+          setSelectedPatternId(items[0]?.id??"");
+        }
+      }catch(error){
+        if(alive)toast.error(error instanceof Error?error.message:"Falha ao carregar a biblioteca local.");
+      }
+    })();
+    return ()=>{alive=false;};
+  },[]);
   useEffect(() => {
     selectGraphic(requestedOperationId?[requestedOperationId]:[]);
     setGraphicMode("pan");
@@ -280,6 +381,20 @@ function PieceEditorPage() {
               className="rounded border border-info bg-info/10 px-2 py-1 text-xs font-semibold text-info">
               Duplicar seleção
             </button>
+            <label className="flex items-center gap-1 text-xs">
+              <input type="checkbox" checked={mirrorCopies} onChange={e=>setMirrorCopies(e.target.checked)}/>
+              Criar cópias espelhadas
+            </label>
+            <button type="button" onClick={()=>mirrorSelected("x")}
+              className="rounded border border-border bg-card px-2 py-1 text-xs hover:bg-secondary"
+              title="Espelhar horizontalmente em relação ao centro da peça (X)">
+              Espelhar X
+            </button>
+            <button type="button" onClick={()=>mirrorSelected("y")}
+              className="rounded border border-border bg-card px-2 py-1 text-xs hover:bg-secondary"
+              title="Espelhar verticalmente em relação ao centro da peça (Y)">
+              Espelhar Y
+            </button>
             <button type="button" onClick={()=>selectGraphic([])}
               className="rounded border border-border px-2 py-1 text-xs">Limpar seleção</button>
           </div>
@@ -362,6 +477,69 @@ function PieceEditorPage() {
           </div>
         )}
       </div>
+      <details className="panel mb-3 shrink-0 p-2" aria-label="Biblioteca de usinagens reutilizáveis">
+        <summary className="cursor-pointer text-xs font-semibold">
+          Biblioteca de usinagens ({library.length} modelos)
+        </summary>
+        <div className="mt-2 flex flex-wrap items-end gap-2 border-t border-border pt-2">
+          <label className="text-xs">Nome do conjunto
+            <input aria-label="Nome do modelo de usinagens" maxLength={80}
+              value={libraryName} onChange={e=>setLibraryName(e.target.value)}
+              placeholder="Ex.: cavilhas 32 mm"
+              className="ml-1 w-44 rounded border border-input bg-background p-1"/>
+          </label>
+          <button type="button" disabled={!libraryKey||!selectedIds.length||!libraryName.trim()}
+            onClick={saveSelectedPattern}
+            className="rounded border border-info bg-info/10 px-2 py-1 text-xs font-semibold text-info disabled:opacity-40">
+            Salvar operações selecionadas
+          </button>
+          <label className="text-xs">Modelo salvo
+            <select aria-label="Escolher modelo de usinagens" value={selectedPatternId}
+              onChange={e=>setSelectedPatternId(e.target.value)}
+              className="ml-1 max-w-52 rounded border border-input bg-background p-1">
+              <option value="">Selecione</option>
+              {library.map(pattern=><option value={pattern.id} key={pattern.id}>
+                {pattern.name} ({pattern.operations.length} operações)
+              </option>)}
+            </select>
+          </label>
+          <label className="text-xs">Origem X (mm)
+            <input aria-label="Origem X do modelo" type="number" step="0.01"
+              value={patternX} onChange={e=>setPatternX(Number(e.target.value))}
+              className="ml-1 w-20 rounded border border-input bg-background p-1"/>
+          </label>
+          <label className="text-xs">Origem Y (mm)
+            <input aria-label="Origem Y do modelo" type="number" step="0.01"
+              value={patternY} onChange={e=>setPatternY(Number(e.target.value))}
+              className="ml-1 w-20 rounded border border-input bg-background p-1"/>
+          </label>
+          <button type="button" disabled={!selectedPatternId} onClick={applySelectedPattern}
+            className="rounded border border-info bg-info/10 px-2 py-1 text-xs font-semibold text-info disabled:opacity-40">
+            Aplicar na peça
+          </button>
+          <button type="button" disabled={!selectedPatternId} onClick={removeSelectedPattern}
+            className="rounded border border-border bg-card px-2 py-1 text-xs disabled:opacity-40">
+            Excluir modelo
+          </button>
+          <button type="button" disabled={!library.length} onClick={exportPatternLibrary}
+            className="rounded border border-border bg-card px-2 py-1 text-xs disabled:opacity-40">
+            Exportar JSON
+          </button>
+          <label className="cursor-pointer rounded border border-border bg-card px-2 py-1 text-xs">
+            Importar JSON
+            <input aria-label="Importar biblioteca JSON" type="file" accept=".json,application/json"
+              className="sr-only" onChange={e=>{
+                void importPatternLibrary(e.target.files?.[0]??null);
+                e.target.value="";
+              }}/>
+          </label>
+        </div>
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Modelos locais por usuário e empresa, disponíveis entre projetos neste navegador.
+          Para outro computador, exporte e importe o JSON. Apenas usinagens simples
+          são reutilizadas; ferramentas de máquina e comandos F4G não são transferidos.
+        </p>
+      </details>
       <div className="piece-editor-workspace grid min-w-0 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] xl:grid-cols-[minmax(0,1fr)_420px]">
         {/* À esquerda, a visualização ocupa toda a altura útil da janela. */}
         <main className="piece-editor-drawing h-[65dvh] min-w-0 lg:h-full lg:min-h-0">
