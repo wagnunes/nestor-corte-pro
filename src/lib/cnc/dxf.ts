@@ -544,7 +544,7 @@ function fillSheet(
   const th = sheet.thickness ?? settings.sheet?.thickness ?? null;
   const offZ = th !== null && th > 0 ? -th : 0;
   if (settings.sheet) {
-    for (const d of detectOffcuts([sheet], settings.sheet)) {
+    for (const d of detectOffcuts([sheet], settings.sheet, { pieces: byId, settings })) {
       b.polyline(OFFCUT_LAYER, [
         { x: dx + d.x, y: dy + d.y },
         { x: dx + d.x + d.width, y: dy + d.y },

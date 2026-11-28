@@ -333,7 +333,7 @@ export function mapSheetOperations(
   // A opção "Recortar sobras na CNC" governa os percursos 13_SOBRA.
   // Filtragem exclusiva das sobras; jamais remover peças ou operações normais.
   const offcuts = settings.sheet
-    ? filterGeneratedOffcuts(detectOffcuts([sheet], settings.sheet), settings, [sheet])
+    ? filterGeneratedOffcuts(detectOffcuts([sheet], settings.sheet, { pieces: byId, settings: { ...settings, cnc } }), settings, [sheet])
     : [];
   offcuts.forEach((d, i) => {
     const code = `SOBRA ${String(i + 1).padStart(2, "0")}`;

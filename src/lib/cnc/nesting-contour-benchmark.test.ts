@@ -81,10 +81,10 @@ describe("benchmark de contornos com lote real anonimizado", () => {
         .reduce((sum, offcut) => sum + offcut.width * offcut.height, 0);
       const oldArea = recover(old), newArea = recover(newer);
       if (w === 800 && h === 700 && leg === 210 && size === 320) {
-        // Regressão mensurável: mesma quantidade de chapas, mais sobras úteis.
+        // A maior sobra continua inteira quando a alternativa fragmenta o retalho.
         expect(old.sheets).toHaveLength(2);
         expect(newer.sheets).toHaveLength(2);
-        expect(newArea - oldArea).toBeGreaterThan(150_000);
+        expect(newArea).toBeGreaterThanOrEqual(750_000);
         const repeat = runNesting(batch, settings, undefined, [], { contourMultiStart: true });
         expect(repeat.sheets.map((sh) => sh.items.map((p) =>
           [p.instanceId, p.x, p.y, p.rotation]))).toEqual(newer.sheets.map((sh) => sh.items.map((p) =>
