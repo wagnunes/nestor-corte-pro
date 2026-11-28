@@ -82,6 +82,26 @@ describe("regressão de nesting: Cumaru 15 mm (chapa residual compacta)", () => 
     expect(validateNestingClearances(result, settings.sheet, pieces, settings).issues).toHaveLength(0);
   });
 
+  it("mantém blocos de peças iguais indivisíveis durante a compactação residual", () => {
+    const settings = { ...settingsFor(), groupSameSizeMaterials: ["CUMARU"] };
+    const pieces = lot();
+    const result = runNesting(pieces, settings, undefined, [], { advanced: true, timeLimitMs: 350 });
+    expect(result.unplaced).toHaveLength(0);
+    expect(result.totalPieces).toBe(20);
+    expect(result.sheets.length).toBeGreaterThanOrEqual(2);
+    expect(validateNestingClearances(result, settings.sheet, pieces, settings).issues).toHaveLength(0);
+    // Um bloco de 6 peças PDF_004 deve permanecer na mesma fileira:
+    // a compactação não pode dividir os membros do grupo.
+    const grouped = result.sheets.flatMap(sh =>
+      sh.items.filter(p => p.pieceId === "PDF_004")
+        .map(p => ({ ...p, sheetIndex: sh.index })));
+    expect(grouped).toHaveLength(6);
+    expect(new Set(grouped.map(p => p.sheetIndex)).size).toBe(1);
+    expect(new Set(grouped.map(p => p.y)).size).toBe(1);
+    const xs = grouped.map(p => p.x).sort((a,b) => a - b);
+    expect(xs.slice(1).every((x,i) => Math.abs(x - xs[i]! - 252) < 0.01)).toBe(true);
+  });
+
   it("mede dispersão de posições por envelope, independente de porcentagem de ocupação", () => {
     const asPlaced = (x: number, y: number): PlacedPiece => ({
       instanceId: `a#${x}-${y}`, pieceId: "a", code: "a", x, y,
