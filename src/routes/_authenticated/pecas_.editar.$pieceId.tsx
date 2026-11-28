@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Copy } from "lucide-react";
-import type { GraphicTool } from "@/lib/cnc/piece-graphic-editor";
-import { makeGraphicOperation, transformGraphicOperations } from "@/lib/cnc/piece-graphic-editor";
+import type { GraphicTool, GraphicArrangeMode } from "@/lib/cnc/piece-graphic-editor";
+import { makeGraphicOperation, transformGraphicOperations,
+  arrangeGraphicOperations, repeatGraphicOperation } from "@/lib/cnc/piece-graphic-editor";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useCnc } from "@/lib/cnc/store";
@@ -57,6 +58,11 @@ function PieceEditorPage() {
   const [graphicFace, setGraphicFace] = useState<"TOP"|"BOTTOM">("TOP");
   const [duplicateDx, setDuplicateDx] = useState(32);
   const [duplicateDy, setDuplicateDy] = useState(0);
+  const [precisionDx, setPrecisionDx] = useState(0);
+  const [precisionDy, setPrecisionDy] = useState(0);
+  const [repeatCopies, setRepeatCopies] = useState(4);
+  const [repeatStepX, setRepeatStepX] = useState(0);
+  const [repeatStepY, setRepeatStepY] = useState(32);
   const selectGraphic = (ids:string[]) => {
     setSelectedIds(ids);
     setSelectedOperationId(ids.length ? ids[ids.length - 1]! : null);
@@ -80,6 +86,24 @@ function PieceEditorPage() {
     updatePiece(piece.id,{operations:result.operations});
     selectGraphic(created.map(op=>op.id));
     toast.success(created.length+" operação(ões) duplicada(s). Reprocesse o nesting.");
+  };
+  const arrangeSelected = (mode: GraphicArrangeMode) => {
+    if (!piece) return;
+    const result=arrangeGraphicOperations(piece,selectedIds,mode);
+    if (result.error) { toast.error(result.error); return; }
+    if (result.operations===piece.operations) { toast.info("As operações já estão na posição solicitada."); return; }
+    updatePiece(piece.id,{operations:result.operations});
+    toast.success("Posições atualizadas com precisão. Reprocesse o nesting.");
+  };
+  const repeatSelected = () => {
+    if (!piece || selectedIds.length!==1) return;
+    const result=repeatGraphicOperation(piece,selectedIds[0]!,repeatCopies,repeatStepX,repeatStepY);
+    if (result.error) { toast.error(result.error); return; }
+    const created=result.operations.slice(piece.operations.length);
+    if (!created.length) return;
+    updatePiece(piece.id,{operations:result.operations});
+    selectGraphic(created.map(op=>op.id));
+    toast.success(created.length+" cópia(s) criadas com o passo informado. Reprocesse o nesting.");
   };
   const insertGraphically = (kind:"hole"|"slot", at:{x:number;y:number}) => {
     if (!piece) return;
@@ -258,6 +282,83 @@ function PieceEditorPage() {
             </button>
             <button type="button" onClick={()=>selectGraphic([])}
               className="rounded border border-border px-2 py-1 text-xs">Limpar seleção</button>
+          </div>
+        )}
+        {selectedIds.length>0 && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2"
+            aria-label="Movimento preciso e organização de usinagens">
+            <span className="text-xs font-semibold">Mover exatamente</span>
+            <label className="text-xs">X (mm)
+              <input aria-label="Movimento preciso X em milímetros" type="number" step="0.01"
+                value={precisionDx} onChange={e=>setPrecisionDx(Number(e.target.value))}
+                className="ml-1 w-20 rounded border border-input bg-background p-1" />
+            </label>
+            <label className="text-xs">Y (mm)
+              <input aria-label="Movimento preciso Y em milímetros" type="number" step="0.01"
+                value={precisionDy} onChange={e=>setPrecisionDy(Number(e.target.value))}
+                className="ml-1 w-20 rounded border border-input bg-background p-1" />
+            </label>
+            <button type="button" onClick={()=>moveSelected(selectedIds,precisionDx,precisionDy)}
+              disabled={precisionDx===0 && precisionDy===0}
+              className="rounded border border-info bg-info/10 px-2 py-1 text-xs font-semibold text-info disabled:opacity-40">
+              Mover seleção
+            </button>
+            {selectedIds.length>=2 && <>
+              <button type="button" onClick={()=>arrangeSelected("align-x")}
+                className="rounded border border-border bg-card px-2 py-1 text-xs hover:bg-secondary"
+                title="Alinhar os centros no X da primeira operação selecionada">
+                Alinhar X
+              </button>
+              <button type="button" onClick={()=>arrangeSelected("align-y")}
+                className="rounded border border-border bg-card px-2 py-1 text-xs hover:bg-secondary"
+                title="Alinhar os centros no Y da primeira operação selecionada">
+                Alinhar Y
+              </button>
+            </>}
+            {selectedIds.length>=3 && <>
+              <button type="button" onClick={()=>arrangeSelected("distribute-x")}
+                className="rounded border border-border bg-card px-2 py-1 text-xs hover:bg-secondary"
+                title="Distribuir centros no eixo X com extremos preservados">
+                Distribuir X
+              </button>
+              <button type="button" onClick={()=>arrangeSelected("distribute-y")}
+                className="rounded border border-border bg-card px-2 py-1 text-xs hover:bg-secondary"
+                title="Distribuir centros no eixo Y com extremos preservados">
+                Distribuir Y
+              </button>
+            </>}
+            <span className="text-[11px] text-muted-foreground">
+              Alinhamento pela primeira seleção; distribuição preserva os extremos.
+            </span>
+          </div>
+        )}
+        {selectedIds.length===1 && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2"
+            aria-label="Padrão linear de usinagens">
+            <span className="text-xs font-semibold">Padrão linear</span>
+            <label className="text-xs">Cópias
+              <input aria-label="Quantidade de cópias da furação ou rasgo" type="number"
+                min="1" max="100" step="1" value={repeatCopies}
+                onChange={e=>setRepeatCopies(Number(e.target.value))}
+                className="ml-1 w-16 rounded border border-input bg-background p-1" />
+            </label>
+            <label className="text-xs">Passo X (mm)
+              <input aria-label="Passo X do padrão linear" type="number" step="0.01"
+                value={repeatStepX} onChange={e=>setRepeatStepX(Number(e.target.value))}
+                className="ml-1 w-20 rounded border border-input bg-background p-1" />
+            </label>
+            <label className="text-xs">Passo Y (mm)
+              <input aria-label="Passo Y do padrão linear" type="number" step="0.01"
+                value={repeatStepY} onChange={e=>setRepeatStepY(Number(e.target.value))}
+                className="ml-1 w-20 rounded border border-input bg-background p-1" />
+            </label>
+            <button type="button" onClick={repeatSelected}
+              className="rounded border border-info bg-info/10 px-2 py-1 text-xs font-semibold text-info">
+              Criar cópias
+            </button>
+            <span className="text-[11px] text-muted-foreground">
+              Exemplos: passo Y = 32 mm para uma linha de furos; o original permanece.
+            </span>
           </div>
         )}
       </div>
