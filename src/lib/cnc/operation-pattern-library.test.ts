@@ -4,6 +4,7 @@ import {createOperationPattern,applyOperationPattern,parseOperationPatternLibrar
   serializeOperationPatternLibrary,mergeOperationPatternLibrary,validateOperationPattern}
   from "./operation-pattern-library";
 import type {Piece,CNCOperation} from "./types";
+import {resizePieceWithParametricAnchors,setParametricAnchors} from "./piece-parametric-anchors";
 const part=(w=500,h=320,thickness=15):Piece=>({
   id:"target",code:"P001",name:"Peça",material:"BRANCO15",thickness,
   width:w,height:h,quantity:1,grainDirection:"vertical",rotationLocked:false,
@@ -128,5 +129,34 @@ describe("biblioteca de operações reutilizáveis",()=>{
     const saved=createOperationPattern(p,["a"],"Meu modelo",()=>"a").pattern!;
     expect(mergeOperationPatternLibrary([saved],[{...saved,name:"Atualizado"}])).toHaveLength(1);
     expect(mergeOperationPatternLibrary([saved],[{...saved,name:"Atualizado"}])[0]!.name).toBe("Atualizado");
+  });
+});
+
+
+describe("gabaritos da biblioteca com vínculos paramétricos",()=>{
+  it("salva, exporta, importa e reaplica as referências X/Y com novos IDs",()=>{
+    const original=part();
+    original.operations=[hole("a",37,32),hole("b",463,32)];
+    original.operations=setParametricAnchors(original,["b"],{x:"right",y:"bottom"}).operations;
+    const pattern=createOperationPattern(original,["a","b"],"Laterais",()=>"pattern-param").pattern!;
+    expect(pattern.operations[1]).toMatchObject({anchorX:"right",anchorY:"bottom"});
+    const imported=parseOperationPatternLibrary(serializeOperationPatternLibrary([pattern]))[0]!;
+    const target=part(700,320);
+    let id=0;
+    const applied=applyOperationPattern(target,imported,{x:37,y:32},()=>String(++id));
+    expect(applied.error).toBeNull();
+    expect(applied.operations[1]!.metadata["parametricAnchorX"]).toBe("right");
+    const withOp:Piece={...target,operations:applied.operations};
+    const resized=resizePieceWithParametricAnchors(withOp,800,320);
+    expect(resized.error).toBeNull();
+    expect(resized.piece.operations.map(op=>op.x)).toEqual([37,563]);
+  });
+  it("bloqueia âncoras inválidas em JSON importado",()=>{
+    const original=part();original.operations=[hole("a",37,32)];
+    original.operations=setParametricAnchors(original,["a"],{x:"left",y:"bottom"}).operations;
+    const pattern=createOperationPattern(original,["a"],"Teste",()=>"id").pattern!;
+    const json=JSON.parse(serializeOperationPatternLibrary([pattern]));
+    json.patterns[0].operations[0].anchorX="executar()";
+    expect(()=>parseOperationPatternLibrary(JSON.stringify(json))).toThrow(/paramétrico/i);
   });
 });

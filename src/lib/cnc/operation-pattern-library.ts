@@ -3,6 +3,7 @@
  * projeto de origem. IDs e ferramentas de máquina não são reutilizados. */
 import { graphicEditable, validateGraphicPlacement, type GraphicResult } from "./piece-graphic-editor";
 import type { CNCOperation, OperationType, Piece } from "./types";
+import { getParametricAnchor, type AnchorX, type AnchorY } from "./piece-parametric-anchors";
 
 const MAX_PATTERNS=100, MAX_OPERATIONS=80, MAX_JSON_BYTES=800_000;
 const allowed: ReadonlySet<string>=new Set([
@@ -19,6 +20,8 @@ export interface PatternOperation {
   width:number|null; height:number|null; diameter:number|null;
   depth:number; face:"TOP"|"BOTTOM"; angle:number|null;
   brand?:string; model?:string; templateKind?:string; position?:number;
+  /** Vínculo das operações a bordas da nova peça após aplicar o modelo. */
+  anchorX?:AnchorX; anchorY?:AnchorY;
 }
 export interface OperationPattern {
   version:1;
@@ -68,6 +71,9 @@ export function createOperationPattern(
     width:op.width,height:op.height,diameter:op.diameter,
     depth:op.depth!,face:op.face as "TOP"|"BOTTOM",angle:op.angle,
     ...safeHardwareMeta(op),
+    ...(getParametricAnchor(op) ? {
+      anchorX:getParametricAnchor(op)!.x, anchorY:getParametricAnchor(op)!.y,
+    } : {}),
   }));
   return {pattern:{version:1,id:newId(),name:title,createdAt:new Date().toISOString(),
     sourceThickness:piece.thickness,operations:entries},error:null};
@@ -105,6 +111,14 @@ export function validateOperationPattern(input:unknown):OperationPattern {
       if(typeof v[k]==="string"&&v[k].length<=120)entry[k]=v[k];
     }
     if(validNumber(v["position"])&&Number.isInteger(v["position"])&&v["position"]>=0&&v["position"]<=100)entry.position=v["position"];
+    if(v["anchorX"]!==undefined||v["anchorY"]!==undefined){
+      const x=v["anchorX"],y=v["anchorY"];
+      if((x!=="left"&&x!=="center"&&x!=="right")||
+         (y!=="bottom"&&y!=="center"&&y!=="top"))
+        throw new Error("Modelo contém vínculo paramétrico inválido.");
+      entry.anchorX=x;
+      entry.anchorY=y;
+    }
     return entry;
   });
   return {version:1,id:input["id"],name:input["name"].trim(),
@@ -132,6 +146,10 @@ export function applyOperationPattern(
     const metadata:CNCOperation["metadata"]={source:"operation-library",patternId:selected.id};
     for(const key of ["brand","model","templateKind","position"] as const){
       if(item[key]!=null)metadata[key]=item[key]!;
+    }
+    if(item.anchorX&&item.anchorY){
+      metadata["parametricAnchorX"]=item.anchorX;
+      metadata["parametricAnchorY"]=item.anchorY;
     }
     const op:CNCOperation={
       id:newId(),pieceId:piece.id,type:item.type,x:mm(anchor.x+item.x),y:mm(anchor.y+item.y),
