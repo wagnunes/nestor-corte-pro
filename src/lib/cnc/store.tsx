@@ -7,7 +7,8 @@ import { runAudit } from "./audit";
 import { assignSheetMaterialIndexes } from "./sheet-naming";
 import { DEFAULT_TOOLS, defaultProject } from "./demo";
 import type { Offcut } from "./offcuts";
-import { canPlaceAt, nextAllowedRotation, runNesting } from "./nesting";
+import { areaWeightedUtilization, canPlaceAt, compareNestingPlans, nextAllowedRotation, runNesting } from "./nesting";
+import { nestInBackground } from "./nesting-background";
 import { orientPieceToGrainY } from "./parser";
 import { withGrainGroup } from "./grain-groups";
 import { actualArea } from "./nesting-shapes";
@@ -110,7 +111,7 @@ interface Ctx extends State {
   setTools: (t: Tool[]) => void;
   setColors: (c: OperationColors) => void;
   registerFile: (f: { name: string; kind: "CSV" | "JSON"; size: number }) => void;
-  reprocess: (onProgress?: (stage: string, pct: number) => void, offcuts?: Offcut[]) => Promise<void>;
+  reprocess: (onProgress?: (stage: string, pct: number) => void, offcuts?: Offcut[], signal?: AbortSignal) => Promise<void>;
   movePlaced: (instanceId: string, x: number, y: number, ignoreCollision?: boolean, recordUndo?: boolean) => boolean;
   /** Grava um único passo de desfazer no início de um arraste. */
   beginDrag: () => void;
@@ -228,6 +229,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
           saved.exportUnlocked = false;
           saved.exportUnlockReason = "";
         }
+        if (saved.nesting) saved.nesting = { ...saved.nesting, averageUtilization: areaWeightedUtilization(saved.nesting.sheets) };
         setState({ ...initialState(), ...saved });
       }
     } catch {
@@ -444,6 +446,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
     let csvPieces = bySource("csv");
     let jsonPieces = bySource("json");
     let nesting = (r.nesting?.data ?? null) as unknown as NestingResult | null;
+    if (nesting) nesting = { ...nesting, averageUtilization: areaWeightedUtilization(nesting.sheets) };
     let nestingStale = r.nesting?.stale ?? false;
     const project = r.projectData as unknown as Project;
     if (r.grainYAxisVersion !== 2) {
@@ -621,17 +624,21 @@ export function CncProvider({ children }: { children: ReactNode }) {
     setColors: (colors) => setState((s) => ({ ...s, colors })),
     registerFile: (f) =>
       setState((s) => ({ ...s, files: [{ ...f, at: new Date().toISOString() }, ...s.files].slice(0, 20) })),
-    reprocess: async (onProgress, offcuts = []) => {
-      const stages = ["Analisando arquivos", "Construindo peças", "Processando operações", "Validando geometrias"];
-      for (const st of stages) {
-        onProgress?.(st, 100);
-        await new Promise((r) => setTimeout(r, 60));
+    reprocess: async (onProgress, offcuts = [], signal) => {
+      const snapshot = stateRef.current;
+      const result = await nestInBackground({
+        pieces: snapshot.pieces, settings: snapshot.project.settings, offcuts,
+      }, onProgress, signal);
+      const isCurrent = (current: State) => current.pieces === snapshot.pieces &&
+        current.project === snapshot.project && current.nesting === snapshot.nesting;
+      if (!isCurrent(stateRef.current)) {
+        throw new Error("O projeto mudou durante o cálculo. Gere o plano atualizado.");
       }
-      onProgress?.("Executando nesting", 0);
-      const result = runNesting(state.pieces, state.project.settings, (pct) => onProgress?.("Executando nesting", pct), offcuts, { advanced: state.project.settings.nestingQuality !== "fast", timeLimitMs: 6000 });
-      onProgress?.("Auditoria", 100);
-      onProgress?.("Gerando DXF", 100);
+      if (signal?.aborted && snapshot.nesting && !snapshot.nestingStale &&
+          snapshot.nesting.sheets.every((sh) => !sh.offcutId || offcuts.some((o) => o.id === sh.offcutId)) &&
+          compareNestingPlans(snapshot.nesting, result, snapshot.pieces, snapshot.project.settings) <= 0) return;
       setState((s) => {
+        if (!isCurrent(s)) return s;
         pushUndo(s);
         const version = s.project.version + 1;
         return {
@@ -655,7 +662,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
           ].slice(0, 30),
         };
       });
-      onProgress?.("Finalizado", 100);
+      onProgress?.("Plano conferido", 100);
     },
     beginDrag: () => pushUndo(stateRef.current),
     movePlaced: (instanceId, x, y, ignoreCollision = false, recordUndo = true) => {
@@ -716,7 +723,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
         return sh;
       });
       const totalPieces = sheets.reduce((n, sh) => n + sh.items.length, 0);
-      const averageUtilization = sheets.length ? sheets.reduce((n, sh) => n + sh.utilization, 0) / sheets.length : 0;
+      const averageUtilization = areaWeightedUtilization(sheets);
       const next: State = {
         ...s,
         nesting: { ...s.nesting, sheets, totalPieces, averageUtilization },
@@ -769,13 +776,13 @@ export function CncProvider({ children }: { children: ReactNode }) {
         const item = s.nesting.sheets.flatMap((sh) => sh.items).find((p) => p.instanceId === instanceId);
         if (s.pieces.some((p) => p.id === item?.pieceId && p.grainGroup)) return s;
         pushUndo(s);
-        const sheets = s.nesting.sheets.map((sh) => ({
-          ...sh,
-          items: sh.items.filter((i) => i.instanceId !== instanceId),
-        }));
+        const sheets = s.nesting.sheets.map((sh) => sh.items.some((i) => i.instanceId === instanceId)
+          ? withStats({ ...sh, items: sh.items.filter((i) => i.instanceId !== instanceId) }, s.pieces)
+          : sh);
         return {
           ...s,
-          nesting: { ...s.nesting, sheets },
+          nesting: { ...s.nesting, sheets, totalPieces: sheets.reduce((n, sh) => n + sh.items.length, 0),
+            averageUtilization: areaWeightedUtilization(sheets) },
           nestingStale: true,
           exportUnlocked: false,
           exportUnlockReason: "",

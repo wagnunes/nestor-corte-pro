@@ -2,7 +2,9 @@
  * Sobras de chapa: tamanho mínimo, compatibilidade e detecção de áreas livres
  * retangulares após o nesting. Coordenadas em mm, origem inferior-esquerda.
  */
-import type { NestedSheet, SheetSpec } from "./types";
+import { gapForSheet } from "./import-sheet";
+import { contourStripCover, outerContour } from "./nesting-shapes";
+import type { NestedSheet, Piece, ProjectSettings, SheetSpec } from "./types";
 
 /** Menor sobra que vale guardar (X × Y, mm). */
 export const OFFCUT_MIN = 500;
@@ -83,12 +85,31 @@ function subtractRect(free: R[], used: R): R[] {
  * normal entre cortes mais um GAP padrão de segurança para o corte da sobra,
  * para que a fresa da sobra nunca encoste no corte das peças vizinhas.
  */
-function freeRects(sheet: NestedSheet, spec: SheetSpec): R[] {
+export interface OffcutGeometry {
+  pieces: ReadonlyMap<string, Piece>;
+  settings: ProjectSettings;
+}
+
+function freeRects(sheet: NestedSheet, spec: SheetSpec, geometry?: OffcutGeometry): R[] {
   let free: R[] = [{ x: 0, y: 0, width: sheet.width, height: sheet.height }];
-  const g = 2 * spec.gap;
+  const g = 2 * gapForSheet(spec, sheet.thickness);
+  // A fresa de cada um dos dois cortes externos alcança até um diâmetro
+  // além do perfil nominal. O intervalo protege os dois percursos.
+  const diameter = geometry ? Math.max(0, ...[geometry.settings.defaultToolDiameter,
+    ...(geometry.settings.cnc?.tools ?? []).map((tool) => tool.diameter)].filter(Number.isFinite)) : 0;
   for (const p of sheet.items) {
-    const used: R = { x: p.x - g, y: p.y - g, width: p.width + 2 * g, height: p.height + 2 * g };
-    free = subtractRect(free, used);
+    const piece = geometry?.pieces.get(p.pieceId);
+    // Outros percursos podem avançar sobre um recorte aberto. Só libere esse
+    // espaço quando o corte do perímetro é a única usinagem da peça.
+    const strips = piece?.contour?.length && !piece.operations.length
+      ? contourStripCover(outerContour(piece, p)) : null;
+    const clearance = strips?.length ? Math.max(g, 2 * diameter) + 0.001 : g;
+    for (const r of strips?.length ? strips : [p]) {
+      free = subtractRect(free, {
+        x: r.x - clearance, y: r.y - clearance,
+        width: r.width + 2 * clearance, height: r.height + 2 * clearance,
+      });
+    }
   }
   return free;
 }
@@ -148,10 +169,10 @@ function chooseOffcutRects(free: R[], minArea: number): R[] {
  * Sobras aproveitáveis por chapa, sem sobreposição entre si e com 2× GAP
  * reservado ao redor das peças. Retângulos arredondados para baixo em mm.
  */
-export function detectOffcuts(sheets: NestedSheet[], spec: SheetSpec): DetectedOffcut[] {
+export function detectOffcuts(sheets: NestedSheet[], spec: SheetSpec, geometry?: OffcutGeometry): DetectedOffcut[] {
   const out: DetectedOffcut[] = [];
   for (const sheet of sheets) {
-    const chosen = chooseOffcutRects(freeRects(sheet, spec), offcutMinArea(spec));
+    const chosen = chooseOffcutRects(freeRects(sheet, spec, geometry), offcutMinArea(spec));
     for (const c of chosen) {
       out.push({
         key: `${sheet.index}:${c.x}:${c.y}`,

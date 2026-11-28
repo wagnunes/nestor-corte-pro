@@ -28,7 +28,7 @@ export function toNestingOffcuts(rows: { id: string; material: string; thickness
 }
 
 export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { useStock: boolean; onUseStockChange: (v: boolean) => void; compact?: boolean }) {
-  const { nesting, nestingStale, project, currentProjectId } = useCnc();
+  const { nesting, nestingStale, pieces, project, currentProjectId } = useCnc();
   const qc = useQueryClient();
   const offcuts = useOffcuts();
   const create = useServerFn(createOffcuts);
@@ -47,8 +47,8 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
   const [busy, setBusy] = useState(false);
 
   const allDetected = useMemo(
-    () => (nesting && !nestingStale ? detectOffcuts(nesting.sheets, project.settings.sheet) : []),
-    [nesting, nestingStale, project.settings.sheet],
+    () => (nesting && !nestingStale ? detectOffcuts(nesting.sheets, project.settings.sheet, { pieces: new Map(pieces.map((p) => [p.id, p])), settings: project.settings }) : []),
+    [nesting, nestingStale, pieces, project.settings],
   );
   const detected=useMemo(()=>filterGeneratedOffcuts(allDetected,project.settings,nesting?.sheets),
     [allDetected,project.settings]);

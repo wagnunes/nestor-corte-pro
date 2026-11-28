@@ -9,10 +9,11 @@ import { assignSheetMaterialIndexes } from "./sheet-naming";
 import type { NestedSheet, NestingResult, Piece, PlacedPiece, ProjectSettings, Rotation } from "./types";
 import { detectOffcuts, offcutKey, type Offcut } from "./offcuts";
 import type { SheetOrigin } from "./coordinates";
-import { specForThickness } from "./import-sheet";
+import { gapForSheet, specForThickness } from "./import-sheet";
 import { actualArea, cutoutContours, orthogonalStrips, outerContour, shapesClear, shapeWithinSheet } from "./nesting-shapes";
 import { permittedGrainRotations } from "./material-grain";
 import { grainGroupsOf, grainGroupErrors } from "./grain-groups";
+import { calculateNestingAreaBounds } from "./nesting-lower-bound";
 
 interface Instance {
   pieceId: string;
@@ -69,6 +70,7 @@ function expandInstances(pieces: Piece[], settings: ProjectSettings): { list: In
 }
 
 class MaxRectsSheet {
+  physical = false;
   free: Rect[];
   placed: PlacedPiece[] = [];
 
@@ -630,6 +632,7 @@ function contourCandidates(
     const max = min + limit - size;
     if (max < min - 1e-6) return [];
     const exact = new Set<number>([min, max]);
+    const insideContacts = new Set<number>();
     const moving = new Set([0, size, ...movingVertices.map((point) => point[axis])]);
     const fixed = fixedAxes[axis];
     for (const vertex of fixed) {
@@ -637,7 +640,10 @@ function contourCandidates(
         const contact = vertex - local;
         for (const offset of [-gap, 0, gap]) {
           const value = Math.round((contact + offset) * 1000) / 1000;
-          if (value >= min && value <= max) exact.add(value);
+          if (value >= min && value <= max) {
+            exact.add(value);
+            if (local > 0 && local < size && offset !== 0) insideContacts.add(value);
+          }
         }
       }
     }
@@ -646,7 +652,12 @@ function contourCandidates(
     // Limita a busca em contornos densos, com amostras distribuídas por toda a chapa.
     const maxProbes = 80;
     if (aligned.length > maxProbes) {
-      return Array.from({ length: maxProbes }, (_, i) => aligned[Math.round(i * (aligned.length - 1) / (maxProbes - 1))]!);
+      const sample = (values: number[], count: number) => {
+        if (values.length <= count) return values;
+        return Array.from({ length: count }, (_, i) => values[Math.round(i * (values.length - 1) / (count - 1))]!);
+      };
+      const contacts = sample([...insideContacts].sort(sort), 24);
+      return [...new Set([...sample(aligned, maxProbes - contacts.length), ...contacts])].sort(sort);
     }
     if (fixed.size && aligned.length < 40) {
       const stride = grid * Math.max(1, Math.ceil((max - min) / grid / (40 - aligned.length)));
@@ -657,7 +668,7 @@ function contourCandidates(
   return { orderedX: axisCandidates("x", width, usable.width, right), orderedY: axisCandidates("y", height, usable.height, top) };
 }
 
-function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin, deadline = Date.now() + 4000): PlacedPiece[] {
+function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin, deadline = Date.now() + 4000, preferContacts = false): PlacedPiece[] {
   const out = [...placed];
   const fixedAxes = { x: new Set<number>(), y: new Set<number>() };
   const fixedStrips = new Map<string, Rect[]>();
@@ -701,6 +712,9 @@ function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rec
       const movingVertices = contourVertices([outline, ...cutouts]);
       const { orderedX, orderedY } = contourCandidates(fixedAxes, movingVertices, usable, prototype, origin, gap);
       let hit: PlacedPiece | null = null;
+      let hitKey: number[] | undefined;
+      let validRows = 0;
+      const existingArea = preferContacts ? sheetFootprintArea(out) : 0;
       for (const y of orderedY) {
         if (Date.now() >= deadline) break;
         for (const x of orderedX) {
@@ -717,16 +731,21 @@ function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rec
                 const p = byId.get(other.pieceId);
                 return p ? shapesClear(candidate, piece, other, p, settings, gap) : false;
               })) {
-            hit = candidate; break;
+            const key = preferContacts
+              ? [smallEdgePenalty(x, y, w, h, usable, gap), sheetFootprintArea([...out, candidate]) - existingArea]
+              : [];
+            if (!hitKey || lex(key, hitKey) < 0) { hit = candidate; hitKey = key; }
+            validRows++;
+            break;
           }
         }
-        if (hit) break;
+        if ((!preferContacts && hit) || validRows >= 4) break;
       }
       if (hit) {
         // Bottom-left relativo ao ponto zero: menor Y, depois menor X.
         const ky = origin === "tl" || origin === "tr" ? -(hit.y + h) : hit.y;
         const kx = origin === "br" || origin === "tr" ? -(hit.x + w) : hit.x;
-        const key = [ky, kx];
+        const key = [...(hitKey ?? []), ky, kx];
         if (!foundKey || lex(key, foundKey) < 0) { found = hit; foundKey = key; }
       }
     }
@@ -807,6 +826,30 @@ function packContourRemainder(
   return null;
 }
 
+export function areaWeightedUtilization(sheets: readonly Pick<NestedSheet, "usedArea" | "usableArea">[]): number {
+  const usable = sheets.reduce((sum, sheet) => sum + sheet.usableArea, 0);
+  return usable > 0 ? 100 * sheets.reduce((sum, sheet) => sum + sheet.usedArea, 0) / usable : 0;
+}
+
+function planKey(sheets: NestedSheet[], pieces: ReadonlyMap<string, Piece>, settings: ProjectSettings): number[] {
+  const areas = detectOffcuts(sheets, settings.sheet, { pieces, settings }).map((r) => r.width * r.height);
+  const margin = settings.sheet.margin;
+  let edgeRisk = 0, placed = 0, purchased = 0;
+  for (const sheet of sheets) {
+    const usable = { x: margin, y: margin, width: sheet.width - 2 * margin, height: sheet.height - 2 * margin };
+    const gap = gapForSheet(settings.sheet, sheet.thickness);
+    placed += sheet.items.length;
+    if (!sheet.offcutId) purchased++;
+    for (const p of sheet.items) edgeRisk += smallEdgePenalty(p.x, p.y, p.width, p.height, usable, gap);
+  }
+  return [-placed, purchased, edgeRisk, -Math.max(0, ...areas), -areas.reduce((n, a) => n + a, 0)];
+}
+
+export function compareNestingPlans(a: NestingResult, b: NestingResult, pieces: Piece[], settings: ProjectSettings): number {
+  const byId = new Map(pieces.map((piece) => [piece.id, piece]));
+  return lex(planKey(a.sheets, byId, settings), planKey(b.sheets, byId, settings));
+}
+
 export function runNesting(
   pieces: Piece[],
   settings: ProjectSettings,
@@ -828,14 +871,36 @@ export function runNesting(
   }
   const offcutsFor = (k: string) => offcuts.filter((o) => offcutKey(o.material, o.thickness) === k);
 
-  const keys = [...groups.keys()];
-  const partials = keys.map((k, i) =>
-    runNestingGroup(groups.get(k)!, settings, (pct) =>
-      onProgress?.(Math.round(((i + pct / 100) / Math.max(1, keys.length)) * 100)),
-      offcutsFor(k),
-      { ...options, timeLimitMs: (options.timeLimitMs ?? 6000) / Math.max(1, keys.length) },
-    ),
-  );
+  const materialGroups = [...groups];
+  const budgets = materialGroups.map(([, group]) => {
+    if (!options.advanced) return { weight: 1, minimum: 0 };
+    const minimum = calculateNestingAreaBounds(group, settings)[0]?.minimumFullSheets ?? 0;
+    const { sheet } = settings;
+    const usable = { x: sheet.margin, y: sheet.margin, width: sheet.width - 2 * sheet.margin, height: sheet.height - 2 * sheet.margin };
+    const gap = specForThickness(sheet, group[0]?.thickness ?? sheet.thickness).gap;
+    const remaining = makeGrainBlocks(expandInstances(group, settings).list, group, gap).sort(SORTERS[0]);
+    let estimate = 0;
+    while (remaining.length) {
+      if (!packSheetOrdered(remaining, usable, gap, "CP").placed.length) break;
+      estimate++;
+    }
+    const weight = Math.max(1, estimate - minimum) * (1 + Number(group.some((p) => (p.contour?.length ?? 0) >= 3)));
+    return { weight, minimum };
+  });
+  const totalWeight = budgets.reduce((total, budget) => total + budget.weight, 0);
+  const partials = materialGroups.map(([key, group], index) => {
+    const budget = budgets[index]!;
+    let reported = 0;
+    const result = runNestingGroup(group, settings, (pct) => {
+      reported = Math.max(reported, Math.min(99, pct));
+      onProgress?.(Math.floor((index + reported / 100) * 100 / materialGroups.length));
+    }, offcutsFor(key), {
+      ...options,
+      timeLimitMs: (options.timeLimitMs ?? 6000) * budget.weight / totalWeight,
+    }, budget.minimum);
+    onProgress?.(Math.floor((index + 1) * 100 / materialGroups.length));
+    return result;
+  });
   const sheets: NestedSheet[] = [];
   for (const r of partials) for (const s of r.sheets) sheets.push({ ...s, index: sheets.length + 1 });
   const namedSheets = assignSheetMaterialIndexes(sheets);
@@ -849,7 +914,7 @@ export function runNesting(
       })),
     ],
     totalPieces: namedSheets.reduce((a, s) => a + s.items.length, 0),
-    averageUtilization: namedSheets.length ? namedSheets.reduce((a, s) => a + s.utilization, 0) / namedSheets.length : 0,
+    averageUtilization: areaWeightedUtilization(namedSheets),
     createdAt: new Date().toISOString(),
   };
 }
@@ -860,6 +925,7 @@ function runNestingGroup(
   onProgress?: (pct: number) => void,
   offcuts: Offcut[] = [],
   options: NestingOptions = {},
+  minimum = 0,
 ): NestingResult {
   const first = pieces[0];
   const groupThickness = first ? (first.thickness ?? settings.sheet.thickness) : settings.sheet.thickness;
@@ -928,6 +994,8 @@ function runNestingGroup(
     }
   }
 
+  const lowerBound = offcutSheets.length ? 0 : minimum;
+
   // Busca multi-estratégia: combina ordenações e heurísticas de encaixe e mantém
   // o melhor resultado (menos chapas → maior aproveitamento).
   let bestSheets: MaxRectsSheet[] | null = null;
@@ -948,6 +1016,21 @@ function runNestingGroup(
         });
     }),
   );
+  const scoreLayout = (layouts: MaxRectsSheet[]) => {
+    const boards = layouts.map((layout, index): NestedSheet => ({
+      index: index + 1, materialIndex: index + 1, material: groupMaterial,
+      thickness: groupThickness, width: sheet.width, height: sheet.height,
+      items: layout.placed, usedArea: 0, usableArea: layout.usableArea, utilization: 0,
+    }));
+    return planKey(boards, byId, settings);
+  };
+  const consider = (current: MaxRectsSheet[], candidate: MaxRectsSheet[]) => {
+    if (!candidate.length || !validContourLayout(candidate)) return false;
+    if (lex(scoreLayout(candidate), scoreLayout(current)) >= 0) return false;
+    current.splice(0, current.length, ...candidate);
+    return true;
+  };
+  const finalists: MaxRectsSheet[][] = [];
   let protectedBlocks = new Set<string>();
   const packAll = (order: Instance[], h: OrderedHeuristic, ordered = true, enhanced = false) => {
     const remaining = [...order];
@@ -997,13 +1080,16 @@ function runNestingGroup(
   protectedBlocks = new Set(feasible.filter((inst) => inst.members?.some((m) => isSmallPiece(m.width, m.height)))
     .map((inst) => `${inst.pieceId}#${inst.copyIndex}`));
   for (const sorter of SORTERS) {
+    let finalist: ReturnType<typeof packAll> | undefined;
     const order = [...feasible].sort(sorter);
     const trials: [OrderedHeuristic, boolean][] = [
       ...HEURISTICS.map((h): [OrderedHeuristic, boolean] => [h, false]),
       ...ORDERED_H.map((h): [OrderedHeuristic, boolean] => [h, true]),
     ];
     for (const [h, ordered] of trials) {
-      const { sheets, key } = packAll(order, h, ordered);
+      const trial = packAll(order, h, ordered);
+      const { sheets, key } = trial;
+      if (!finalist || lex(key, finalist.key) < 0) finalist = trial;
       if (!bestSheets || lex(key, bestKey) < 0) {
         bestSheets = sheets;
         bestKey = key;
@@ -1013,8 +1099,9 @@ function runNestingGroup(
         bestEnhanced = false;
       }
       done++;
-      onProgress?.(Math.round((done / combos) * (advanced ? 40 : 100)));
+      onProgress?.(Math.round((done / combos) * (advanced ? 35 : 80)));
     }
+    if (finalist) finalists.push(finalist.sheets);
   }
 
   // Busca adicional preserva a estratégia anterior como fallback. Os quatro
@@ -1032,19 +1119,19 @@ function runNestingGroup(
         bestEnhanced = true;
       }
       done++;
-      onProgress?.(Math.round((done / combos) * (advanced ? 40 : 100)));
+      onProgress?.(Math.round((done / combos) * (advanced ? 35 : 80)));
     }
   }
 
   // Busca local (modo avançado): trocas/inserções na ordem das peças avaliadas
   // pelo empacotador real; aceita só melhorias (ou empates com sobra maior).
-  if (advanced && bestSheets && bestSheets.length > 0) {
+  if (advanced && bestSheets && bestSheets.length > Math.max(1, lowerBound)) {
     const rand = mulberry32(feasible.length * 7919 + Math.round(usable.width * 31 + usable.height));
-    const limit = Math.max(300, options.timeLimitMs ?? 3000);
+    const limit = Math.max(100, Math.round((options.timeLimitMs ?? 3000) * 0.6));
     const t0 = Date.now();
     let order = bestOrder;
     let iter = 0;
-    while (Date.now() - t0 < limit && iter < 20000) {
+    while (Date.now() - t0 < limit && iter < 20000 && bestSheets!.length > lowerBound) {
       iter++;
       const cand = [...order];
       const n = cand.length;
@@ -1072,11 +1159,16 @@ function runNestingGroup(
         if (lex(r.key, bestKey) < 0) { bestSheets = r.sheets; bestKey = r.key; bestH = h; bestOrdered = ordered; }
         order = cand;
       }
-      if (iter % 10 === 0) onProgress?.(40 + Math.round(Math.min(1, (Date.now() - t0) / limit) * 60));
+      if (iter % 10 === 0) onProgress?.(35 + Math.round(Math.min(1, (Date.now() - t0) / limit) * 35));
     }
   }
 
-  const sheetsOut = bestSheets ?? [];
+  const sheetsOut = [...(bestSheets ?? [])];
+  if (advanced && !hasGrainGroups && !hasContours) {
+    for (const finalist of finalists) consider(sheetsOut, finalist);
+  }
+  const groupedContourPool = hasGrainGroups && pieces.some((p) => (p.contour?.length ?? 0) >= 3)
+    ? [...feasible] : [];
   if (hasGrainGroups) {
     const blocks = new Map(grainBlocks.filter((f) => f.grainGroupId)
       .map((f) => [`${f.pieceId}#${f.copyIndex}`, f]));
@@ -1119,9 +1211,7 @@ function runNestingGroup(
       if (!sheet.placed.length) break;
       contourSheets.push(sheet);
     }
-    if (!trial.length && contourSheets.length && (contourSheets.length < sheetsOut.length || (contourSheets.length === sheetsOut.length && contourSheets[contourSheets.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0) < sheetsOut[sheetsOut.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0)))) {
-      sheetsOut.splice(0, sheetsOut.length, ...contourSheets);
-    }
+    if (!trial.length) consider(sheetsOut, contourSheets);
     if (!trial.length && advanced && feasible.length > 25 && options.contourMultiStart !== false && contourSheets.length > sheetsOut.length) {
       const areas = new Map([...byId].map(([id, piece]) => [id, actualArea(piece)]));
       const areaOf = (id: string) => areas.get(id)!;
@@ -1140,9 +1230,7 @@ function runNestingGroup(
         if (!packed) continue;
         for (const layout of packed) layout.placed = orientSheetItems(layout.placed, sheet.width, sheet.height, origin, byId, settings);
         packed.splice(index, 0, alternative);
-        if (!validContourLayout(packed)) continue;
-        sheetsOut.splice(0, sheetsOut.length, ...packed);
-        break;
+        consider(sheetsOut, packed);
       }
     }
   }
@@ -1164,14 +1252,6 @@ function runNestingGroup(
     // Prazo total compartilhado entre as estratégias, nunca por peça.
     const deadline = Date.now() + 1200;
     const expected = new Set(feasible.map((inst) => `${inst.pieceId}#${inst.copyIndex}`));
-    const recoveredArea = (layouts: MaxRectsSheet[]) => {
-      const temporary = layouts.map((layout, index): NestedSheet => ({
-        index: index + 1, materialIndex: index + 1, material: groupMaterial,
-        thickness: groupThickness, width: sheet.width, height: sheet.height,
-        items: layout.placed, usedArea: 0, usableArea: layout.usableArea, utilization: 0,
-      }));
-      return detectOffcuts(temporary, sheet).reduce((total, r) => total + r.width * r.height, 0);
-    };
     for (const sorter of sorters) {
       if (Date.now() >= deadline || sheetsOut.length <= 1) break;
       const trial = [...feasible].sort(sorter);
@@ -1186,13 +1266,104 @@ function runNestingGroup(
       const all = candidate.flatMap((s) => s.placed);
       if (all.length !== expected.size || new Set(all.map((p) => p.instanceId)).size !== expected.size
         || all.some((p) => !expected.has(p.instanceId))) continue;
-      if (!validContourLayout(candidate)) continue;
-      // Never spend an extra sheet. With equal sheets, accept only a meaningful
-      // increase in verified reusable rectangular offcut area.
-      const better = candidate.length < sheetsOut.length
-        || (candidate.length === sheetsOut.length
-          && recoveredArea(candidate) > recoveredArea(sheetsOut) + 50_000);
-      if (better) sheetsOut.splice(0, sheetsOut.length, ...candidate);
+      consider(sheetsOut, candidate);
+    }
+  }
+
+  // O bloco de veio tem sua geometria retangular própria durante a busca.
+  // Somente as peças originais aparecem no resultado e mantêm ordem e rotação.
+  if (groupedContourPool.length && groupedContourPool.length <= 120) {
+    const blocks = new Map<string, Instance>();
+    const shapes = new Map(byId);
+    const remaining = groupedContourPool.map((instance) => {
+      if (!instance.grainGroupId) return instance;
+      let id = `\u0000grain:${instance.grainGroupId}`;
+      while (shapes.has(id)) id += ":";
+      const first = byId.get(instance.pieceId)!;
+      shapes.set(id, {
+        ...first, id, width: instance.width, height: instance.height, thickness: null,
+        material: "", grainDirection: "none", rotationLocked: true,
+        contour: null, operations: [],
+      });
+      blocks.set(id, instance);
+      return { ...instance, pieceId: id, baseRotation: 0 as const };
+    }).sort(SORTERS[0]);
+    const deadline = Date.now() + Math.max(700, options.timeLimitMs ?? 1000);
+    const candidate: MaxRectsSheet[] = [];
+    while (remaining.length && candidate.length < sheetsOut.length && Date.now() < deadline) {
+      const layout = new MaxRectsSheet(usable, sheet.gap);
+      const filled = fillByContour(remaining, [], usable, settings, shapes, origin, deadline, true);
+      if (!filled.length) break;
+      layout.placed = filled.flatMap((item) => explodeBlock(item, blocks.get(item.pieceId), sheet.gap));
+      candidate.push(layout);
+    }
+    if (!remaining.length && candidate.length < sheetsOut.length && validContourLayout(candidate)) {
+      // Estas posições já vêm no sistema físico da chapa.
+      for (const layout of candidate) layout.physical = true;
+      sheetsOut.splice(0, sheetsOut.length, ...candidate);
+    }
+  }
+
+  onProgress?.(85);
+  if (advanced && !hasGrainGroups && sheetsOut.length > Math.max(1, lowerBound)) {
+    const deadline = Date.now() + Math.max(150, (options.timeLimitMs ?? 3000) * 0.4);
+    const byInstance = new Map(feasible.map((i) => [`${i.pieceId}#${i.copyIndex}`, i]));
+    const area = (layout: MaxRectsSheet) => layout.placed.reduce((sum, p) => sum + p.width * p.height, 0);
+    const random = mulberry32(feasible.length * 773 + Math.round(sheet.width));
+    // Selecione janelas pelo espaço livre e inclua chapas de qualquer posição.
+    // Cada tentativa recoloca todas as instâncias da janela antes de adotá-la.
+    for (let round = 0; round < 3 && sheetsOut.length > Math.max(1, lowerBound) && Date.now() < deadline; round++) {
+      const sparse = sheetsOut.map((layout, index) => ({ index, area: area(layout) }))
+        .sort((a, b) => a.area - b.area || b.index - a.index).slice(0, 10);
+      const windows: number[][] = [];
+      for (const [i, first] of sparse.entries()) {
+        for (const [j, second] of sparse.entries()) {
+          if (j <= i || (!hasContours && first.area + second.area > usable.width * usable.height)) continue;
+          windows.push([first.index, second.index]);
+        }
+      }
+      for (const [i, first] of sparse.entries()) {
+        for (const [j, second] of sparse.entries()) {
+          if (j <= i) continue;
+          for (const third of sparse.slice(j + 1)) {
+            if (!hasContours && first.area + second.area + third.area > 2 * usable.width * usable.height) continue;
+            windows.push([first.index, second.index, third.index]);
+          }
+        }
+      }
+      let changed = false;
+      for (const indices of windows) {
+        if (Date.now() >= deadline) break;
+        const pool = indices.flatMap((i) => sheetsOut[i]!.placed.map((p) => byInstance.get(p.instanceId)!));
+        if (pool.length > 32 || pool.some((p) => !p)) continue;
+        for (let attempt = 0; attempt < 20 && Date.now() < deadline; attempt++) {
+          const order = [...pool].sort(SORTERS[attempt % SORTERS.length]!);
+          if (attempt >= SORTERS.length) {
+            for (let i = order.length - 1; i > 0; i--) {
+              const j = Math.floor(random() * (i + 1));
+              [order[i], order[j]] = [order[j]!, order[i]!];
+            }
+          }
+          const candidate: MaxRectsSheet[] = [];
+          while (order.length && candidate.length < indices.length - 1 && Date.now() < deadline) {
+            const layout = hasContours
+              ? new MaxRectsSheet(usable, sheet.gap)
+              : attempt % 4 === 3
+                ? packSheet(order, usable, sheet.gap, HEURISTICS[Math.floor(attempt / 4) % HEURISTICS.length]!, false)
+                : packSheetOrdered(order, usable, sheet.gap, ORDERED_H[attempt % ORDERED_H.length]!, attempt % 2 === 0);
+            if (hasContours) layout.placed = fillByContour(order, [], usable, settings, byId, origin, deadline, attempt % 2 === 1);
+            if (!layout.placed.length) break;
+            candidate.push(layout);
+          }
+          if (order.length) continue;
+          const next = sheetsOut.filter((_, i) => !indices.includes(i));
+          next.splice(Math.min(...indices), 0, ...candidate);
+          if (consider(sheetsOut, next)) { changed = true; break; }
+        }
+        if (changed) break;
+      }
+      if (!changed) break;
+      onProgress?.(90 + round * 2);
     }
   }
 
@@ -1218,7 +1389,7 @@ function runNestingGroup(
       height,
       thickness: groupThickness,
       material: groupMaterial,
-      items: hasContours ? s.placed : preserveGrainOrder(orientSheetItems(s.placed, width, height, origin, byId, settings), pieces, origin, sheet.gap),
+      items: hasContours || s.physical ? s.placed : preserveGrainOrder(orientSheetItems(s.placed, width, height, origin, byId, settings), pieces, origin, sheet.gap),
       usedArea,
       usableArea: s.usableArea,
       utilization: (usedArea / s.usableArea) * 100,
@@ -1234,7 +1405,7 @@ function runNestingGroup(
     sheets: nested,
     unplaced,
     totalPieces: nested.reduce((a, s) => a + s.items.length, 0),
-    averageUtilization: nested.length ? nested.reduce((a, s) => a + s.utilization, 0) / nested.length : 0,
+    averageUtilization: areaWeightedUtilization(nested),
     createdAt: new Date().toISOString(),
   };
 }

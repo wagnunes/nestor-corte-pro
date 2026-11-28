@@ -11,6 +11,7 @@ const Nesting3DViewer = lazy(() => import("@/components/cnc/Nesting3DViewer").th
 import { OffcutsPanel, toNestingOffcuts, useOffcuts } from "@/components/cnc/OffcutsPanel";
 import { openPieceEditor, useCnc } from "@/lib/cnc/store";
 import { cncSettingsOf } from "@/lib/cnc/cnc/cnc-exporter";
+import { KEEP_BEST_NESTING } from "@/lib/cnc/nesting-task";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { isSmallPiece, smallEdgePenalty } from "@/lib/cnc/nesting";
 import { gapForSheet } from "@/lib/cnc/import-sheet";
@@ -38,19 +39,6 @@ export const Route = createFileRoute("/_authenticated/nesting")({
   component: NestingPage,
 });
 
-const STAGES = [
-  "Upload",
-  "Leitura",
-  "Interpretação",
-  "Validação",
-  "Geometria",
-  "Nesting",
-  "Auditoria",
-  "DXF",
-  "Relatório",
-  "Finalização",
-];
-
 function NestingPage() {
   const {
     pieces,
@@ -73,6 +61,8 @@ function NestingPage() {
   const [focusRequest, setFocusRequest] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ stage: string; pct: number } | null>(null);
+  const activeSearch = useRef<AbortController | null>(null);
+  useEffect(() => () => activeSearch.current?.abort(), []);
   const [collisionOn, setCollisionOn] = useState(true);
   const [useStock, setUseStock] = useState(true);
   const offcuts = useOffcuts();
@@ -123,13 +113,26 @@ function NestingPage() {
       toast.error("Nenhuma peça carregada.");
       return;
     }
+    if (activeSearch.current) return;
+    const controller = new AbortController();
+    activeSearch.current = controller;
     setProgress({ stage: "Iniciando", pct: 0 });
-    await reprocess((stage, pct) => setProgress({ stage, pct }), useStock ? toNestingOffcuts(offcuts.data ?? []) : []);
-    setProgress(null);
-    setSheetIdx(0);
-    if (pieces.some((p) => p.grainGroup))
-      toast.message("Nesting processado. Confira as peças não posicionadas e os grupos de veio antes da fabricação.");
-    else toast.success("Nesting concluído e nova versão registrada.");
+    try {
+      await reprocess((stage, pct) => setProgress({ stage, pct }),
+        useStock ? toNestingOffcuts(offcuts.data ?? []) : [], controller.signal);
+      setSheetIdx(0);
+      if (controller.signal.aborted) toast.info("Busca encerrada. Plano conferido disponível.");
+      else if (pieces.some((p) => p.grainGroup))
+        toast.message("Nesting processado. Confira as peças não posicionadas e os grupos de veio antes da fabricação.");
+      else toast.success("Nesting concluído e nova versão registrada.");
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        if (controller.signal.reason === KEEP_BEST_NESTING) toast.info("Busca cancelada.");
+      } else toast.error(error instanceof Error ? error.message : "Falha ao gerar o nesting.");
+    } finally {
+      activeSearch.current = null;
+      setProgress(null);
+    }
   };
 
   const rotateSelected = (id: string) => {
@@ -425,7 +428,7 @@ function NestingPage() {
             <div className="processing-progress border-l-2 border-border pl-3" role="status" aria-live="polite">
               <div className="mb-2 flex items-center justify-between text-sm"><span>{progress.stage}...</span><span className="num">{progress.pct}%</span></div>
               <div className="h-2 overflow-hidden rounded bg-secondary"><div className="h-full bg-nestor-green transition-all" style={{ width: `${progress.pct}%` }} /></div>
-              <ol className="num mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">{STAGES.map((stage, i) => <li key={stage}>{i + 1}. {stage}</li>)}</ol>
+              <Button size="sm" variant="outline" className="mt-2" onClick={() => activeSearch.current?.abort(KEEP_BEST_NESTING)}>Parar busca</Button>
             </div>
           )}
           {nestingStale && nesting && <p className="border-l-2 border-warning bg-warning/10 p-2 text-xs text-warning">NESTING DESATUALIZADO — houve alteração em peças, operações ou parâmetros. Reprocesse antes de exportar.</p>}

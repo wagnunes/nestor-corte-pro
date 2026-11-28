@@ -74,6 +74,41 @@ export function orthogonalStrips(outline: Point[]): Rect[] | null {
   return strips.length ? strips : null;
 }
 
+/** Envelopes por faixas para peças curvas ou diagonais. Cada faixa cobre
+ * toda a projeção do contorno naquele intervalo, inclusive nas extremidades. */
+export function contourStripCover(outline: Point[]): Rect[] {
+  const exact = orthogonalStrips(outline);
+  if (exact) return exact;
+  const cover = (points: Point[]) => {
+    const min = Math.min(...points.map((p) => p.x)), max = Math.max(...points.map((p) => p.x));
+    const edges = points.map((p, i) => [p, points[(i + 1) % points.length]!] as const);
+    const count = 24;
+    const strips: Rect[] = [];
+    for (let i = 0; i < count; i++) {
+      const x = min + (max - min) * i / count;
+      const end = min + (max - min) * (i + 1) / count;
+      let bottom = Infinity, top = -Infinity;
+      for (const [a, b] of edges) {
+        const left = Math.max(x, Math.min(a.x, b.x));
+        const right = Math.min(end, Math.max(a.x, b.x));
+        if (left > right) continue;
+        const slope = a.x === b.x ? 0 : (b.y - a.y) / (b.x - a.x);
+        const y1 = a.x === b.x ? a.y : a.y + slope * (left - a.x);
+        const y2 = a.x === b.x ? b.y : a.y + slope * (right - a.x);
+        bottom = Math.min(bottom, y1, y2);
+        top = Math.max(top, y1, y2);
+      }
+      if (top > bottom) strips.push({ x, y: bottom, width: end - x, height: top - bottom });
+    }
+    return strips;
+  };
+  const horizontal = cover(outline);
+  const vertical = cover(outline.map(({ x, y }) => ({ x: y, y: x })))
+    .map(({ x, y, width, height }) => ({ x: y, y: x, width: height, height: width }));
+  const area = (strips: Rect[]) => strips.reduce((sum, r) => sum + r.width * r.height, 0);
+  return area(horizontal) <= area(vertical) ? horizontal : vertical;
+}
+
 export function actualArea(piece: Piece): number {
   const w = piece.width ?? 0, h = piece.height ?? 0;
   const outer = piece.contour && validPolygon(piece.contour) ? Math.abs(Clipper.Clipper.Area(path(piece.contour))) / (SCALE * SCALE) : w * h;
