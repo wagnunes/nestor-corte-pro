@@ -159,8 +159,12 @@ describe("encaixe de peças em L e curvas pelo contorno real", () => {
     s.sheet = { ...s.sheet, width: 600, height: 600, margin: 15, gap: 12 };
     const arc = Array.from({ length: 33 }, (_, i) => ({ x: 250 + 250 * Math.cos(Math.PI * i / 32), y: 250 * Math.sin(Math.PI * i / 32) }));
     const half = piece("H", arc); half.width = 500; half.height = 250;
-    const r = runNesting([half, { ...piece("Q"), width: 120, height: 120 }], s);
+    const batch = [half, { ...piece("Q"), width: 120, height: 120 }];
+    const r = runNesting(batch, s);
     expect(r.unplaced).toHaveLength(0);
-    expect(validateNestingClearances(r, s.sheet, [half], s).issues).toHaveLength(0);
+    const curved = r.sheets[0]!.items.find((item) => item.pieceId === "H")!;
+    const square = r.sheets[0]!.items.find((item) => item.pieceId === "Q")!;
+    expect(square.y).toBeLessThan(curved.y + curved.height + s.sheet.gap);
+    expect(validateNestingClearances(r, s.sheet, batch, s).issues).toHaveLength(0);
   });
 });

@@ -14,7 +14,7 @@ import { actualArea, cutoutContours, orthogonalStrips, outerContour, shapesClear
 import { permittedGrainRotations } from "./material-grain";
 import { grainGroupsOf, grainGroupErrors } from "./grain-groups";
 import { calculateNestingAreaBounds } from "./nesting-lower-bound";
-import { squeezeSheetTowardsOrigin } from "./nesting-squeeze";
+import { smallPieceEdgeSetback, squeezeSheetTowardsOrigin } from "./nesting-squeeze";
 
 interface Instance {
   pieceId: string;
@@ -233,8 +233,6 @@ function prune(rects: Rect[]): Rect[] {
   return out;
 }
 
-/** Penaliza deslocamento relativo ao canto inferior esquerdo do espaço útil.
- * O peso tem escala de milímetros e desempata encaixes que antes subiam na chapa. */
 /** Superproteção de vácuo: peças pequenas (área < 0,1 m² ou lado < 120 mm)
  * evitam encostar nas bordas úteis da chapa, onde a vedação é mais fraca.
  * Retorna quantas bordas a posição toca (0 para peças grandes). */
@@ -263,7 +261,7 @@ export function placementCandidates(f: Rect, usable: Rect, w: number, h: number,
   if (maxX < f.x - 1e-6 || maxY < f.y - 1e-6) return [];
   const xs = [f.x, Math.max(f.x, maxX)], ys = [f.y, Math.max(f.y, maxY)];
   if (groupedSmall || isSmallPiece(w, h)) {
-    const protection = Math.max(20, gap * 2);
+    const protection = smallPieceEdgeSetback(gap);
     if (Math.abs(f.x - usable.x) < 1e-6 && f.x + protection <= maxX + 1e-6) xs.push(f.x + protection);
     if (Math.abs(right - usable.x - usable.width) < 1e-6 && maxX - protection >= f.x - 1e-6) xs.push(maxX - protection);
     if (Math.abs(f.y - usable.y) < 1e-6 && f.y + protection <= maxY + 1e-6) ys.push(f.y + protection);
@@ -1017,12 +1015,23 @@ function runNestingGroup(
         });
     }),
   );
+  const compactedContours = new WeakMap<PlacedPiece[], PlacedPiece[]>();
+  const sizeBlockByInstance = new Map<string, string>();
   const scoreLayout = (layouts: MaxRectsSheet[]) => {
-    const boards = layouts.map((layout, index): NestedSheet => ({
-      index: index + 1, materialIndex: index + 1, material: groupMaterial,
-      thickness: groupThickness, width: sheet.width, height: sheet.height,
-      items: layout.placed, usedArea: 0, usableArea: layout.usableArea, utilization: 0,
-    }));
+    const boards = layouts.map((layout, index): NestedSheet => {
+      const board = {
+        index: index + 1, materialIndex: index + 1, material: groupMaterial,
+        thickness: groupThickness, width: sheet.width, height: sheet.height,
+        items: layout.placed, usedArea: 0, usableArea: layout.usableArea, utilization: 0,
+      };
+      // Candidatos de contorno já estão nas coordenadas físicas da chapa.
+      if (!hasContours) return board;
+      const cached = compactedContours.get(layout.placed);
+      if (cached) return { ...board, items: cached };
+      const compacted = squeezeSheetTowardsOrigin(board, byId, settings, isSmallPiece, sizeBlockByInstance);
+      compactedContours.set(layout.placed, compacted.items);
+      return compacted;
+    });
     return planKey(boards, byId, settings);
   };
   const consider = (current: MaxRectsSheet[], candidate: MaxRectsSheet[]) => {
@@ -1181,6 +1190,9 @@ function runNestingGroup(
   }
   if (grouped && !hasContours) {
     const blocks = new Map(feasible.filter((f) => f.members).map((f) => [`${f.pieceId}#${f.copyIndex}`, f]));
+    for (const [blockId, block] of blocks) {
+      for (const member of block.members ?? []) sizeBlockByInstance.set(`${member.pieceId}#${member.copyIndex}`, blockId);
+    }
     // Quando o usuário ativa "Agrupar peças iguais", a compactação trabalha
     // sobre os blocos inteiros ANTES de expandir seus membros. Nunca separa
     // componentes de um bloco nem modifica as regras de veio.
@@ -1379,7 +1391,6 @@ function runNestingGroup(
       unplaced.push({ pieceId: inst.pieceId, code: inst.code, reason: "Não foi possível posicionar nesta configuração" });
   }
   void totalFeasible;
-  onProgress?.(100);
 
   const toSheet = (s: MaxRectsSheet, width: number, height: number, offcutId?: string): NestedSheet => {
     const usedArea = s.placed.reduce((a, p) => a + (byId.has(p.pieceId) ? actualArea(byId.get(p.pieceId) as Piece) : p.width * p.height), 0);
@@ -1400,11 +1411,14 @@ function runNestingGroup(
   const nested: NestedSheet[] = [
     ...offcutSheets.map((o) => toSheet(o.s, o.offcut.width, o.offcut.height, o.offcut.id)),
     ...sheetsOut.map((s) => toSheet(s, sheet.width, sheet.height)),
-  ].map((s, i) => compactCommonLines(
-    squeezeSheetTowardsOrigin({ ...s, index: i + 1, materialIndex: i + 1 },
-      byId, settings, isSmallPiece),
-    byId, settings,
-  ));
+  ].map((s, i) => {
+    const numbered = { ...s, index: i + 1, materialIndex: i + 1 };
+    const cached = compactedContours.get(s.items);
+    const compacted = cached ? { ...numbered, items: cached }
+      : squeezeSheetTowardsOrigin(numbered, byId, settings, isSmallPiece, s.offcutId ? undefined : sizeBlockByInstance);
+    return compactCommonLines(compacted, byId, settings, sizeBlockByInstance);
+  });
+  onProgress?.(100);
 
   return {
     sheets: nested,
