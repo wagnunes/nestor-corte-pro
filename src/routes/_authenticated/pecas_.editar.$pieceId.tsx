@@ -7,6 +7,7 @@ import { applyOperationPattern, createOperationPattern, mergeOperationPatternLib
   parseOperationPatternLibrary, serializeOperationPatternLibrary,
   type OperationPattern } from "@/lib/cnc/operation-pattern-library";
 import { supabase } from "@/integrations/supabase/client";
+import type { Piece } from "@/lib/cnc/types";
 import { hasParametricAnchors, resizePieceWithParametricAnchors,
   setParametricAnchors, type AnchorX, type AnchorY } from "@/lib/cnc/piece-parametric-anchors";
 import { useEffect, useMemo, useState } from "react";
@@ -116,7 +117,7 @@ function PieceEditorPage() {
     });
     toast.success("Dimensões aplicadas e usinagens paramétricas recalculadas. Reprocesse o nesting.");
   };
-  const changeInspector = (patch:Partial<typeof piece & {}>) => {
+  const changeInspector = (patch:Partial<Piece>) => {
     if(!piece)return;
     if((Object.prototype.hasOwnProperty.call(patch,"width") ||
         Object.prototype.hasOwnProperty.call(patch,"height")) &&
