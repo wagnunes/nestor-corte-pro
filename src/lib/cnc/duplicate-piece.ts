@@ -31,8 +31,6 @@ export function duplicatePiece(
   copy.code = nextDuplicatedPieceCode(source.code, pieces);
   // Uma cópia não participa automaticamente do grupo de continuidade original.
   delete copy.grainGroup;
-  // Duplicar não vincula automaticamente uma nova peça aos suportes da original.
-  delete copy.assemblyReference;
 
   const operationIds = new Map<string, string>();
   const newOperationId = (oldId: string): string => {
@@ -43,18 +41,11 @@ export function duplicatePiece(
     }
     return next;
   };
-  copy.operations = copy.operations.map((op) => {
-    const metadata = { ...op.metadata };
-    delete metadata["assemblySourcePieceId"];
-    delete metadata["assemblyAxis"];
-    delete metadata["assemblyOffsetMm"];
-    return {
-      ...op,
-      id: newOperationId(op.id),
-      pieceId: copy.id,
-      metadata,
-    };
-  });
+  copy.operations = copy.operations.map((op) => ({
+    ...op,
+    id: newOperationId(op.id),
+    pieceId: copy.id,
+  }));
   if (copy.f4gManualResolutionHistory) {
     copy.f4gManualResolutionHistory = copy.f4gManualResolutionHistory.map((event) => ({
       ...event,
