@@ -10,7 +10,7 @@ import type { NestedSheet, NestingResult, Piece, PlacedPiece, ProjectSettings, R
 import { detectOffcuts, offcutKey, type Offcut } from "./offcuts";
 import type { SheetOrigin } from "./coordinates";
 import { specForThickness } from "./import-sheet";
-import { actualArea, cutoutContours, outerContour, shapesClear, shapeWithinSheet } from "./nesting-shapes";
+import { actualArea, cutoutContours, orthogonalStrips, outerContour, shapesClear, shapeWithinSheet } from "./nesting-shapes";
 import { permittedGrainRotations } from "./material-grain";
 import { grainGroupsOf, grainGroupErrors } from "./grain-groups";
 
@@ -605,8 +605,8 @@ function preserveGrainOrder(items: PlacedPiece[], pieces: Piece[], origin: Sheet
   return items.map((item) => next.get(item.pieceId) ?? item);
 }
 
-function contourVertices(piece: Piece, item: PlacedPiece, settings: ProjectSettings) {
-  return [outerContour(piece, item), ...cutoutContours(piece, item, settings)].flatMap((ring) => {
+function contourVertices(rings: Point[][]) {
+  return rings.flatMap((ring) => {
     // Arcos discretizados podem ter centenas de vértices; use uma amostra por anel.
     const step = Math.max(1, Math.ceil(ring.length / 32));
     return ring.filter((_, index) => index % step === 0);
@@ -660,8 +660,13 @@ function contourCandidates(
 function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rect, settings: ProjectSettings, byId: Map<string, Piece>, origin: SheetOrigin, deadline = Date.now() + 4000): PlacedPiece[] {
   const out = [...placed];
   const fixedAxes = { x: new Set<number>(), y: new Set<number>() };
+  const fixedStrips = new Map<string, Rect[]>();
   const rememberVertices = (piece: Piece, item: PlacedPiece) => {
-    for (const { x, y } of contourVertices(piece, item, settings)) {
+    const outline = outerContour(piece, item);
+    const cutouts = cutoutContours(piece, item, settings);
+    const strips = cutouts.length ? null : orthogonalStrips(outline);
+    if (strips) fixedStrips.set(item.instanceId, strips);
+    for (const { x, y } of contourVertices([outline, ...cutouts])) {
       fixedAxes.x.add(x);
       fixedAxes.y.add(y);
     }
@@ -690,17 +695,25 @@ function fillByContour(remaining: Instance[], placed: PlacedPiece[], usable: Rec
         instanceId: `${inst.pieceId}#${inst.copyIndex}`, pieceId: inst.pieceId, code: inst.code,
         x: 0, y: 0, width: w, height: h, rotation, copyIndex: inst.copyIndex,
       };
-      const movingVertices = contourVertices(piece, prototype, settings);
+      const outline = outerContour(piece, prototype);
+      const cutouts = cutoutContours(piece, prototype, settings);
+      const strips = cutouts.length ? null : orthogonalStrips(outline);
+      const movingVertices = contourVertices([outline, ...cutouts]);
       const { orderedX, orderedY } = contourCandidates(fixedAxes, movingVertices, usable, prototype, origin, gap);
       let hit: PlacedPiece | null = null;
       for (const y of orderedY) {
         if (Date.now() >= deadline) break;
         for (const x of orderedX) {
           const candidate = { ...prototype, x, y };
-          if (shapeWithinSheet(candidate, piece, usable.x * 2 + usable.width, usable.y * 2 + usable.height, usable.x) &&
+          if (outline.every((p) => p.x + x >= usable.x - 0.001 && p.x + x <= usable.x + usable.width + 0.001 &&
+              p.y + y >= usable.y - 0.001 && p.y + y <= usable.y + usable.height + 0.001) &&
               out.every((other) => {
                 // Caixas afastadas pelo GAP já garantem folga: evita o teste caro de contorno.
                 if (!checkCollision(candidate, other, gap)) return true;
+                const fixed = fixedStrips.get(other.instanceId);
+                if (strips && fixed && strips.some((strip) => fixed.some((f) =>
+                  checkCollision({ ...strip, x: strip.x + x, y: strip.y + y }, f, Math.max(0, gap - 0.001)),
+                ))) return false;
                 const p = byId.get(other.pieceId);
                 return p ? shapesClear(candidate, piece, other, p, settings, gap) : false;
               })) {
@@ -745,6 +758,53 @@ function mulberry32(seed: number) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** Mantém uma chapa encaixada por contorno se o restante couber no limite do plano atual. */
+function packContourRemainder(
+  pieces: Instance[],
+  maxSheets: number,
+  usable: Rect,
+  gap: number,
+  areaOf: (pieceId: string) => number,
+  deadline: number,
+): MaxRectsSheet[] | null {
+  const heuristics: OrderedHeuristic[] = ["CP", ...HEURISTICS];
+  const random = mulberry32(49172);
+  let best: { order: Instance[]; key: number[]; heuristic: OrderedHeuristic } | undefined;
+  let order = pieces;
+  let withoutImprovement = 0;
+  const initialTrials = 2 * SORTERS.length * heuristics.length;
+  for (let attempt = 0; attempt < 2400 && Date.now() < deadline; attempt++) {
+    const initial = attempt < initialTrials;
+    const h = initial || !best || random() < 0.15 ? heuristics[attempt % heuristics.length]! : best.heuristic;
+    const current = initial ? [...pieces].sort(SORTERS[Math.floor(attempt / heuristics.length) % SORTERS.length]!) : [...order];
+    if (!initial) {
+      const i = Math.floor(random() * current.length), j = Math.floor(random() * current.length);
+      [current[i], current[j]] = [current[j]!, current[i]!];
+    }
+    const remaining = [...current];
+    const sheets: MaxRectsSheet[] = [];
+    while (remaining.length && sheets.length <= maxSheets + 1) {
+      const packed = attempt % 2 === 0 || h === "CP"
+        ? packSheetOrdered(remaining, usable, gap, h, attempt % 3 === 0)
+        : packSheet(remaining, usable, gap, h, attempt % 3 === 0);
+      if (!packed.placed.length) break;
+      sheets.push(packed);
+    }
+    if (!remaining.length && sheets.length <= maxSheets) return sheets;
+    const lastArea = sheets.at(-1)?.placed.reduce((sum, item) => sum + areaOf(item.pieceId), 0) ?? 0;
+    const key = [remaining.length, sheets.length, lastArea];
+    if (!best || lex(key, best.key) < 0) {
+      best = { order: current, key, heuristic: h };
+      order = best.order;
+      withoutImprovement = 0;
+    } else if (++withoutImprovement > 220) {
+      order = [...pieces].sort(SORTERS[Math.floor(random() * SORTERS.length)]!);
+      withoutImprovement = 0;
+    }
+  }
+  return null;
 }
 
 export function runNesting(
@@ -877,6 +937,17 @@ function runNestingGroup(
   let bestOrdered = true;
   let bestEnhanced = false;
   const ORDERED_H: OrderedHeuristic[] = ["CP", ...HEURISTICS];
+  const validContourLayout = (layouts: MaxRectsSheet[]) => layouts.every((layout) =>
+    layout.placed.every((item, index) => {
+      const piece = byId.get(item.pieceId);
+      return piece && allowedRotations(piece, settings).includes(item.rotation) &&
+        shapeWithinSheet(item, piece, sheet.width, sheet.height, sheet.margin) &&
+        layout.placed.slice(index + 1).every((other) => {
+          const otherPiece = byId.get(other.pieceId);
+          return otherPiece && shapesClear(item, piece, other, otherPiece, settings, sheet.gap);
+        });
+    }),
+  );
   let protectedBlocks = new Set<string>();
   const packAll = (order: Instance[], h: OrderedHeuristic, ordered = true, enhanced = false) => {
     const remaining = [...order];
@@ -1051,6 +1122,29 @@ function runNestingGroup(
     if (!trial.length && contourSheets.length && (contourSheets.length < sheetsOut.length || (contourSheets.length === sheetsOut.length && contourSheets[contourSheets.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0) < sheetsOut[sheetsOut.length - 1]!.placed.reduce((n, it) => n + it.width * it.height, 0)))) {
       sheetsOut.splice(0, sheetsOut.length, ...contourSheets);
     }
+    if (!trial.length && advanced && feasible.length > 25 && options.contourMultiStart !== false && contourSheets.length > sheetsOut.length) {
+      const areas = new Map([...byId].map(([id, piece]) => [id, actualArea(piece)]));
+      const areaOf = (id: string) => areas.get(id)!;
+      const occupied = (layout: MaxRectsSheet) => layout.placed.reduce((sum, item) => sum + areaOf(item.pieceId), 0);
+      const candidates = sheetsOut.flatMap((baseline, index) => {
+        const alternative = contourSheets[index]!;
+        const gain = occupied(alternative) - occupied(baseline);
+        const interlocks = alternative.placed.some((item, i) => alternative.placed.slice(i + 1).some((other) => checkCollision(item, other)));
+        return gain > 1 && interlocks && alternative.placed.length > baseline.placed.length ? [{ alternative, index, gain }] : [];
+      }).sort((a, b) => b.gain - a.gain);
+      const deadline = Date.now() + 5000;
+      for (const { alternative, index } of candidates.slice(0, 2)) {
+        const fixed = new Set(alternative.placed.map(({ instanceId }) => instanceId));
+        const rest = feasible.filter(({ pieceId, copyIndex }) => !fixed.has(`${pieceId}#${copyIndex}`));
+        const packed = packContourRemainder(rest, sheetsOut.length - 1, usable, sheet.gap, areaOf, deadline);
+        if (!packed) continue;
+        for (const layout of packed) layout.placed = orientSheetItems(layout.placed, sheet.width, sheet.height, origin, byId, settings);
+        packed.splice(index, 0, alternative);
+        if (!validContourLayout(packed)) continue;
+        sheetsOut.splice(0, sheetsOut.length, ...packed);
+        break;
+      }
+    }
   }
   // Busca multissemente só para lotes pequenos com contornos válidos.
   // Prioriza a quantidade de chapas, nunca desloca peças já aceitas sem
@@ -1092,16 +1186,7 @@ function runNestingGroup(
       const all = candidate.flatMap((s) => s.placed);
       if (all.length !== expected.size || new Set(all.map((p) => p.instanceId)).size !== expected.size
         || all.some((p) => !expected.has(p.instanceId))) continue;
-      const valid = candidate.every((sh) => sh.placed.every((p, i) => {
-        const piece = byId.get(p.pieceId);
-        return piece && allowedRotations(piece, settings).includes(p.rotation)
-          && shapeWithinSheet(p, piece, sheet.width, sheet.height, sheet.margin)
-          && sh.placed.slice(i + 1).every((other) => {
-            const otherPiece = byId.get(other.pieceId);
-            return otherPiece && shapesClear(p, piece, other, otherPiece, settings, sheet.gap);
-          });
-      }));
-      if (!valid) continue;
+      if (!validContourLayout(candidate)) continue;
       // Never spend an extra sheet. With equal sheets, accept only a meaningful
       // increase in verified reusable rectangular offcut area.
       const better = candidate.length < sheetsOut.length

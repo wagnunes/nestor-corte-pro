@@ -1,5 +1,5 @@
 import * as Clipper from "clipper-lib";
-import { decodePoints, type Point } from "./geometry";
+import { decodePoints, type Point, type Rect } from "./geometry";
 import { isLargeHoleCut, toSheet, throughCutDepth } from "./dxf";
 import type { Piece, PlacedPiece, ProjectSettings } from "./types";
 
@@ -51,6 +51,27 @@ export function outerContour(piece: Piece, item: PlacedPiece): Point[] {
 
 export function cutoutContours(piece: Piece, item: PlacedPiece, settings: ProjectSettings): Point[][] {
   return throughCutouts(piece, settings).map((points) => points.map((p) => toSheet(item, piece, p.x, p.y)));
+}
+
+/** Divide um perfil ortogonal em faixas sólidas para rejeitar colisões antes do Clipper. */
+export function orthogonalStrips(outline: Point[]): Rect[] | null {
+  const edges = outline.map((point, index) => [point, outline[(index + 1) % outline.length]!] as const);
+  if (edges.some(([a, b]) => a.x !== b.x && a.y !== b.y)) return null;
+  const xs = [...new Set(outline.map(({ x }) => x))].sort((a, b) => a - b);
+  const strips: Rect[] = [];
+  for (let index = 1; index < xs.length; index++) {
+    const x = xs[index - 1]!;
+    const width = xs[index]! - x;
+    const mid = x + width / 2;
+    const crossings = edges.flatMap(([a, b]) => mid > Math.min(a.x, b.x) && mid < Math.max(a.x, b.x) ? [a.y] : []).sort((a, b) => a - b);
+    if (crossings.length % 2) return null;
+    for (let i = 0; i < crossings.length; i += 2) {
+      const y = crossings[i]!;
+      const height = crossings[i + 1]! - y;
+      if (height > 0) strips.push({ x, y, width, height });
+    }
+  }
+  return strips.length ? strips : null;
 }
 
 export function actualArea(piece: Piece): number {
