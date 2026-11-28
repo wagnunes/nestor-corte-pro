@@ -14,6 +14,7 @@ import { actualArea, cutoutContours, orthogonalStrips, outerContour, shapesClear
 import { permittedGrainRotations } from "./material-grain";
 import { grainGroupsOf, grainGroupErrors } from "./grain-groups";
 import { calculateNestingAreaBounds } from "./nesting-lower-bound";
+import { squeezeSheetTowardsOrigin } from "./nesting-squeeze";
 
 interface Instance {
   pieceId: string;
@@ -1399,7 +1400,11 @@ function runNestingGroup(
   const nested: NestedSheet[] = [
     ...offcutSheets.map((o) => toSheet(o.s, o.offcut.width, o.offcut.height, o.offcut.id)),
     ...sheetsOut.map((s) => toSheet(s, sheet.width, sheet.height)),
-  ].map((s, i) => compactCommonLines({ ...s, index: i + 1, materialIndex: i + 1 }, byId, settings));
+  ].map((s, i) => compactCommonLines(
+    squeezeSheetTowardsOrigin({ ...s, index: i + 1, materialIndex: i + 1 },
+      byId, settings, isSmallPiece),
+    byId, settings,
+  ));
 
   return {
     sheets: nested,
