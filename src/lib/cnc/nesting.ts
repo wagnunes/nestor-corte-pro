@@ -871,9 +871,16 @@ function runNestingGroup(
     const edgeRisks = sheets.reduce((n, sh) => n + sh.placed.reduce((sum, item) =>
       sum + smallEdgePenalty(item.x, item.y, item.width, item.height, usable, sheet.gap,
         protectedBlocks.has(item.instanceId)), 0), 0);
+    // A escolha anterior priorizava -usefulResidual ANTES de concentrar peças
+    // nas chapas iniciais. Em lotes que exigem 2 chapas, isso deixava a
+    // segunda quase vazia com peças em extremidades opostas (ex.: CUMARU).
+    // Mais importante: nenhuma chapa a mais e nem peça não posicionada.
+    // Depois, proteger pequenas; entre opções igualmente seguras, primeiro
+    // esgotar a chapa inicial e depois compactar a última.
     return { sheets, key: [feasible.length - placedCount, sheets.length,
       ...(options.advanced ? [edgeRisks] : []),
-      -usefulResidual, last ? area(last) : 0, distance, -totalUsed] };
+      last ? area(last) : 0, last ? sheetFootprintArea(last.placed) : 0,
+      -usefulResidual, distance, -totalUsed] };
   };
   const extraSorters = options.advanced ? (feasible.length <= 180 ? SORTERS : [SORTERS[0]!, SORTERS[5]!]) : [];
   const extraTrials: [OrderedHeuristic, boolean][] = [["CP", true], ["BSSF", true], ["BSSF", false], ["BAF", false]];
@@ -983,7 +990,13 @@ function runNestingGroup(
     feasible = feasible.flatMap((f) => f.members ?? [f]);
   }
   // Agrupamentos de peças iguais e grupos de veio são indivisíveis.
-  if (!hasContours && !hasGrainGroups && !grouped) consolidateLastSheets(sheetsOut, byId, settings);
+  if (!hasContours && !hasGrainGroups && !grouped) {
+    consolidateLastSheets(sheetsOut, byId, settings);
+    // Reempacota a última chapa após a redistribuição: no algoritmo anterior
+    // as peças remanescentes conservavam as posições dispersas do primeiro
+    // encaixe, mesmo quando uma faixa compacta cabia sem risco adicional.
+    compactLastSheet(sheetsOut, byId, settings);
+  }
   if (hasContours) {
     // The MaxRects result remains a safe baseline; contour candidates may add
     // pieces in free voids without ever removing a previously placed part.
@@ -1106,6 +1119,102 @@ function runNestingGroup(
   };
 }
 
+
+/** Área do menor envelope que contém todas as peças de uma chapa.
+ * Menor envelope = sobras menos fragmentadas (sem modificar a área utilizada). */
+export function sheetFootprintArea(items: readonly PlacedPiece[]): number {
+  if (!items.length) return 0;
+  const x0 = Math.min(...items.map((it) => it.x));
+  const y0 = Math.min(...items.map((it) => it.y));
+  const x1 = Math.max(...items.map((it) => it.x + it.width));
+  const y1 = Math.max(...items.map((it) => it.y + it.height));
+  return Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
+}
+
+function tailEdgeRisk(s: MaxRectsSheet, usable: Rect, gap: number): number {
+  return s.placed.reduce((sum, p) =>
+    sum + smallEdgePenalty(p.x, p.y, p.width, p.height, usable, gap), 0);
+}
+
+/** Repactação determinística SOMENTE das peças já presentes na última chapa.
+ * Não altera o número de chapas nem permite rotação incompatível com veio.
+ * Prefere um envelope menor, mas nunca aceita mais peças pequenas nas bordas.
+ * Não usa a segurança da sucção como suposição física: posicionamento é apenas
+ * um auxílio; o operador continua responsável por validar a fixação.
+ */
+function compactLastSheet(
+  sheets: MaxRectsSheet[], byId: Map<string, Piece>, settings: ProjectSettings,
+): void {
+  if (sheets.length < 2) return;
+  const index = sheets.length - 1;
+  const original = sheets[index]!;
+  const count = original.placed.length;
+  // Limite evita custo elevado em lotes grandes; nunca retira peças do resultado.
+  if (count < 2 || count > 48) return;
+  const usable: Rect = {
+    x: settings.sheet.margin, y: settings.sheet.margin,
+    width: settings.sheet.width - 2 * settings.sheet.margin,
+    height: settings.sheet.height - 2 * settings.sheet.margin,
+  };
+  const gap = settings.sheet.gap;
+  const instances: Instance[] = [];
+  for (const placed of original.placed) {
+    const piece = byId.get(placed.pieceId);
+    if (!piece || piece.width === null || piece.height === null) return;
+    const rots = allowedRotations(piece, settings);
+    if (!rots.length || !rots.includes(placed.rotation)) return;
+    const baseRotation = rots[0]!;
+    const swapped = baseRotation === 90 || baseRotation === 270;
+    instances.push({
+      pieceId: piece.id, code: placed.code, copyIndex: placed.copyIndex,
+      width: swapped ? piece.height : piece.width,
+      height: swapped ? piece.width : piece.height,
+      baseRotation, allowRotation: rots.includes(((baseRotation + 90) % 360) as Rotation),
+    });
+  }
+  const expected = new Set(original.placed.map((p) => p.instanceId));
+  let best = original;
+  let bestSpread = sheetFootprintArea(original.placed);
+  const initialRisk = tailEdgeRisk(original, usable, gap);
+  let bestRisk = initialRisk;
+  const bestGravity = (sh: MaxRectsSheet) =>
+    sh.placed.reduce((sum, p) => sum + originGravity(p.x, p.y, usable), 0);
+  let gravity = bestGravity(best);
+  const orders: Instance[][] = [
+    ...SORTERS.map(sorter => [...instances].sort(sorter)),
+    [...instances].sort((a, b) => a.pieceId.localeCompare(b.pieceId) || a.copyIndex - b.copyIndex),
+    [...instances],
+  ];
+  const trials: { h: OrderedHeuristic; ordered: boolean; enhanced: boolean }[] = [
+    { h: "CP", ordered: true, enhanced: false },
+    { h: "BSSF", ordered: true, enhanced: false },
+    { h: "BAF", ordered: true, enhanced: false },
+    { h: "BSSF", ordered: false, enhanced: false },
+    { h: "CP", ordered: true, enhanced: true },
+    { h: "BSSF", ordered: true, enhanced: true },
+    { h: "BSSF", ordered: false, enhanced: true },
+  ];
+  for (const order of orders) for (const { h, ordered, enhanced } of trials) {
+    const rest = [...order];
+    const candidate = ordered || h === "CP"
+      ? packSheetOrdered(rest, usable, gap, h, enhanced)
+      : packSheet(rest, usable, gap, h as Heuristic, enhanced);
+    if (rest.length || candidate.placed.length !== count ||
+        new Set(candidate.placed.map(p => p.instanceId)).size !== expected.size ||
+        candidate.placed.some(p => !expected.has(p.instanceId))) continue;
+    const risk = tailEdgeRisk(candidate, usable, gap);
+    // Nunca sacrifica a proteção existente para melhorar só a aparência.
+    if (risk > initialRisk) continue;
+    const spread = sheetFootprintArea(candidate.placed);
+    const position = bestGravity(candidate);
+    if (spread + 1 < bestSpread ||
+        (Math.abs(spread - bestSpread) < 1 && (risk < bestRisk ||
+          (risk === bestRisk && position + 0.001 < gravity)))) {
+      best = candidate; bestSpread = spread; bestRisk = risk; gravity = position;
+    }
+  }
+  sheets[index] = best;
+}
 
 /**
  * Densidade global (eliminação de chapa): tenta realocar as peças das últimas
