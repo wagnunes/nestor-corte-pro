@@ -144,12 +144,14 @@ function PieceEditorPage() {
     if (!piece) return;
     const result=createOperationPattern(piece,selectedIds,libraryName);
     if (result.error||!result.pattern){toast.error(result.error??"Modelo inválido.");return;}
-    const next=mergeOperationPatternLibrary(library,[result.pattern]);
-    if(persistLibrary(next)){
-      setSelectedPatternId(result.pattern.id);
-      setLibraryName("");
-      toast.success("Modelo salvo neste navegador. Exporte o JSON para utilizá-lo em outro computador.");
-    }
+    try {
+      const next=mergeOperationPatternLibrary(library,[result.pattern]);
+      if(persistLibrary(next)){
+        setSelectedPatternId(result.pattern.id);
+        setLibraryName("");
+        toast.success("Modelo salvo neste navegador. Exporte o JSON para utilizá-lo em outro computador.");
+      }
+    }catch(error){toast.error(error instanceof Error?error.message:"Não foi possível salvar o modelo.");}
   };
   const applySelectedPattern = () => {
     if(!piece)return;
