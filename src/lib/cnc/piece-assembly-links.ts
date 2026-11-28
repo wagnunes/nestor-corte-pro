@@ -151,6 +151,9 @@ export function moveAssemblyReference(
     const selected=piece.operations.filter(op=>op.metadata["assemblySourcePieceId"]===sourceId);
     if(!selected.length){output.push(piece);continue;}
     const error=validSource(source,piece);if(error)return failed(pieces,error);
+    const length=ref.axis==="x"?piece.width:piece.height;
+    if(!finite(length)||position>length+0.0005)
+      return failed(pieces,"A nova cota ultrapassa o eixo útil da peça "+piece.code+".");
     if(piece.assemblyReference)return failed(pieces,"O módulo contém um vínculo em cadeia, não suportado.");
     const updated=piece.operations.map(op=>{
       if(op.metadata["assemblySourcePieceId"]!==sourceId)return op;

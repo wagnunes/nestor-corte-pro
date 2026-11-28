@@ -2,6 +2,8 @@ import {describe,it,expect} from "vitest";
 import {associateAssemblyOperations,countAssemblyDependents,moveAssemblyReference,
  readAssemblyLink,unlinkAssemblyOperations} from "./piece-assembly-links";
 import {duplicatePiece} from "./duplicate-piece";
+import {validateProject} from "./validation";
+import {defaultProject,DEFAULT_TOOLS} from "./demo";
 import type {Piece,CNCOperation} from "./types";
 
 const part=(id:string,number:string|null,quantity=1):Piece=>({
@@ -110,6 +112,29 @@ describe("vínculos de montagem entre peças",()=>{
   const moved=moveAssemblyReference(linked.pieces,shelf.id,240);
   expect(moved.error).toMatch(/idênticas/i);
   expect(moved.pieces).toBe(linked.pieces);
+ });
+ it("validação CNC detecta vínculo órfão ou alterado manualmente",()=>{
+  const {shelf,left}=fixture();
+  const linked=associateAssemblyOperations([shelf,left],shelf.id,left.id,["pino1"],"shelf",200);
+  const settings=defaultProject().settings;
+  const tools=DEFAULT_TOOLS;
+  expect(validateProject(linked.pieces,settings,tools,null).issues
+    .filter(issue=>issue.code.startsWith("ASSEMBLY_"))).toHaveLength(0);
+  const orphan=[linked.pieces[1]!];
+  expect(validateProject(orphan,settings,tools,null).issues
+    .map(issue=>issue.code)).toContain("ASSEMBLY_LINK_INVALID");
+  const edited=linked.pieces.map(p=>p.id===left.id?{...p,
+    operations:p.operations.map(op=>op.id==="pino1"?{...op,y:195}:op)}:p);
+  expect(validateProject(edited,settings,tools,null).issues
+    .map(issue=>issue.code)).toContain("ASSEMBLY_LINK_STALE");
+ });
+ it("recusa cota fora da lateral mesmo quando o offset de furo permitiria",()=>{
+  const {shelf,left}=fixture();
+  left.operations=[hole(left.id,"pino1",37,100)];
+  const linked=associateAssemblyOperations([shelf,left],shelf.id,left.id,["pino1"],"shelf",200);
+  const result=moveAssemblyReference(linked.pieces,shelf.id,850);
+  expect(result.error).toMatch(/ultrapassa o eixo/i);
+  expect(result.pieces).toBe(linked.pieces);
  });
  it("não altera peças na ausência de modificações e valida ID inexistente",()=>{
   const {shelf,left}=fixture();
