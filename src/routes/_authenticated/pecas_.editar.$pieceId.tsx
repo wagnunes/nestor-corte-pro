@@ -7,7 +7,9 @@ import { applyOperationPattern, createOperationPattern, mergeOperationPatternLib
   parseOperationPatternLibrary, serializeOperationPatternLibrary,
   type OperationPattern } from "@/lib/cnc/operation-pattern-library";
 import { supabase } from "@/integrations/supabase/client";
-import { useEffect, useState } from "react";
+import { hasParametricAnchors, resizePieceWithParametricAnchors,
+  setParametricAnchors, type AnchorX, type AnchorY } from "@/lib/cnc/piece-parametric-anchors";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useCnc } from "@/lib/cnc/store";
 import { duplicatePiece } from "@/lib/cnc/duplicate-piece";
@@ -74,6 +76,17 @@ function PieceEditorPage() {
   const [selectedPatternId, setSelectedPatternId] = useState("");
   const [patternX, setPatternX] = useState(37);
   const [patternY, setPatternY] = useState(32);
+  const [anchorX, setAnchorX] = useState<AnchorX>("right");
+  const [anchorY, setAnchorY] = useState<AnchorY>("bottom");
+  const [newWidth, setNewWidth] = useState<number>(0);
+  const [newHeight, setNewHeight] = useState<number>(0);
+  useEffect(()=>{
+    setNewWidth(piece?.width??0);
+    setNewHeight(piece?.height??0);
+  },[pieceId,piece?.width,piece?.height]);
+  const resizePreview=useMemo(()=>piece
+    ? resizePieceWithParametricAnchors(piece,newWidth,newHeight)
+    : null,[piece,newWidth,newHeight]);
   const selectGraphic = (ids:string[]) => {
     setSelectedIds(ids);
     setSelectedOperationId(ids.length ? ids[ids.length - 1]! : null);
@@ -81,6 +94,38 @@ function PieceEditorPage() {
   const highlightedOperationId = piece?.operations.some((op) => op.id === selectedOperationId)
     ? selectedOperationId : null;
 
+  const setSelectedAnchors = (attach:boolean) => {
+    if(!piece)return;
+    const result=setParametricAnchors(piece,selectedIds,attach?{x:anchorX,y:anchorY}:null);
+    if(result.error){toast.error(result.error);return;}
+    if(result.operations===piece.operations){toast.info("Os vínculos já estão configurados.");return;}
+    updatePiece(piece.id,{operations:result.operations});
+    toast.success(attach?"Usinagens vinculadas à referência escolhida.":"Vínculos removidos; posições preservadas.");
+  };
+  const applyParametricResize = () => {
+    if(!piece)return;
+    const result=resizePieceWithParametricAnchors(piece,newWidth,newHeight);
+    if(result.error){toast.error(result.error);return;}
+    if(result.piece===piece){toast.info("Não houve alteração de dimensões.");return;}
+    if(!window.confirm(
+      "Alterar a peça para "+newWidth+" × "+newHeight+" mm e atualizar "+result.changed+
+      " posição(ões) vinculada(s)? Confirme os furos, rasgos e o nesting antes de fabricar."
+    ))return;
+    updatePiece(piece.id,{
+      width:result.piece.width,height:result.piece.height,operations:result.piece.operations,
+    });
+    toast.success("Dimensões aplicadas e usinagens paramétricas recalculadas. Reprocesse o nesting.");
+  };
+  const changeInspector = (patch:Partial<typeof piece & {}>) => {
+    if(!piece)return;
+    if((Object.prototype.hasOwnProperty.call(patch,"width") ||
+        Object.prototype.hasOwnProperty.call(patch,"height")) &&
+        hasParametricAnchors(piece)){
+      toast.error("Esta peça tem vínculos paramétricos. Use o painel de redimensionamento paramétrico para conferir todas as operações.");
+      return;
+    }
+    updatePiece(piece.id,patch);
+  };
   const moveSelected = (ids:string[], dx:number, dy:number) => {
     if (!piece) return;
     const result=transformGraphicOperations(piece,ids,dx,dy);
@@ -540,6 +585,71 @@ function PieceEditorPage() {
           são reutilizadas; ferramentas de máquina e comandos F4G não são transferidos.
         </p>
       </details>
+      <details className="panel mb-3 shrink-0 p-2" aria-label="Gabaritos paramétricos de furos e rasgos">
+        <summary className="cursor-pointer text-xs font-semibold">
+          Gabaritos paramétricos — vínculos às bordas
+          {piece.operations.some(op=>op.metadata["parametricAnchorX"]!=null) ? " · ativos" : ""}
+        </summary>
+        <div className="mt-2 flex flex-wrap items-end gap-2 border-t border-border pt-2">
+          <label className="text-xs">Referência X
+            <select aria-label="Referência paramétrica no eixo X" value={anchorX}
+              onChange={e=>setAnchorX(e.target.value as AnchorX)}
+              className="ml-1 rounded border border-input bg-background p-1">
+              <option value="left">Esquerda</option>
+              <option value="center">Centro X</option>
+              <option value="right">Direita</option>
+            </select>
+          </label>
+          <label className="text-xs">Referência Y
+            <select aria-label="Referência paramétrica no eixo Y" value={anchorY}
+              onChange={e=>setAnchorY(e.target.value as AnchorY)}
+              className="ml-1 rounded border border-input bg-background p-1">
+              <option value="bottom">Inferior</option>
+              <option value="center">Centro Y</option>
+              <option value="top">Superior</option>
+            </select>
+          </label>
+          <button type="button" disabled={!selectedIds.length} onClick={()=>setSelectedAnchors(true)}
+            className="rounded border border-info bg-info/10 px-2 py-1 text-xs font-semibold text-info disabled:opacity-40">
+            Vincular seleção
+          </button>
+          <button type="button" disabled={!selectedIds.length} onClick={()=>setSelectedAnchors(false)}
+            className="rounded border border-border px-2 py-1 text-xs disabled:opacity-40">
+            Desvincular seleção
+          </button>
+          <span className="text-[11px] text-muted-foreground">
+            Mantém a distância atual da operação à borda ou centro escolhido.
+          </span>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
+          <span className="text-xs font-semibold">Redimensionar com pré-validação</span>
+          <label className="text-xs">Comprimento X (mm)
+            <input type="number" min="0.01" step="1" aria-label="Novo comprimento X paramétrico"
+              value={newWidth} onChange={e=>setNewWidth(Number(e.target.value))}
+              className="ml-1 w-24 rounded border border-input bg-background p-1"/>
+          </label>
+          <label className="text-xs">Largura Y (mm)
+            <input type="number" min="0.01" step="1" aria-label="Nova largura Y paramétrica"
+              value={newHeight} onChange={e=>setNewHeight(Number(e.target.value))}
+              className="ml-1 w-24 rounded border border-input bg-background p-1"/>
+          </label>
+          <button type="button" onClick={applyParametricResize}
+            disabled={!!resizePreview?.error || !resizePreview || resizePreview.piece===piece}
+            className="rounded border border-info bg-info/10 px-2 py-1 text-xs font-semibold text-info disabled:opacity-40">
+            Aplicar novo tamanho
+          </button>
+          {resizePreview?.error
+            ? <span role="alert" className="text-xs text-destructive">{resizePreview.error}</span>
+            : <span className="text-xs text-muted-foreground">
+                {resizePreview?.changed??0} operação(ões) reposicionada(s); nenhuma usinagem é alterada até confirmar
+              </span>}
+        </div>
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Modifica apenas posições X/Y dos elementos vinculados, sem alterar diâmetros,
+          profundidades, faces ou ferramentas. Contornos especiais e comandos importados
+          exigem revisão técnica. Após redimensionar, confira o nesting e os programas CNC.
+        </p>
+      </details>
       <div className="piece-editor-workspace grid min-w-0 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] xl:grid-cols-[minmax(0,1fr)_420px]">
         {/* À esquerda, a visualização ocupa toda a altura útil da janela. */}
         <main className="piece-editor-drawing h-[65dvh] min-w-0 lg:h-full lg:min-h-0">
@@ -599,7 +709,7 @@ function PieceEditorPage() {
           <HingePanel piece={piece} onUpdate={(opId, patch) => updateOperation(piece.id, opId, patch)} />
           <Inspector
             piece={piece}
-            onChange={(patch) => updatePiece(piece.id, patch)}
+            onChange={changeInspector}
             onRemove={() => {
               removePiece(piece.id);
               toast.success("Peça removida. Reprocesse o nesting.");
