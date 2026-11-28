@@ -20,6 +20,13 @@ describe("corte por linha única", () => {
     expect(s.items[1]!.x).toBe(15 + 800 + 6);
   });
 
+  it("mantém a peça de referência ao lado do ponto zero direito", () => {
+    const pcs = [piece("A", 800, 600), piece("B", 800, 600)];
+    const settingsRight = { ...settings, cnc: { ...cnc, sheetOrigin: "br" as const } };
+    const s = compactCommonLines(sheet([item("A", 15, 800, 600), item("B", 827, 800, 600)]), new Map(pcs.map((p) => [p.id, p])), settingsRight);
+    expect(s.items.map(({ x }) => x)).toEqual([21, 827]);
+  });
+
   it("não agrupa peças abaixo de 350.000 mm²", () => {
     const pcs = [piece("A", 500, 600), piece("B", 500, 600)]; // 300.000 mm²
     const s = compactCommonLines(sheet([item("A", 15, 500, 600), item("B", 527, 500, 600)]), new Map(pcs.map((p) => [p.id, p])), settings);

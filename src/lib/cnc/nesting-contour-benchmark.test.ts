@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultProject } from "./demo";
-import { runNesting } from "./nesting";
+import { compareNestingPlans, runNesting } from "./nesting";
 import { detectOffcuts } from "./offcuts";
 import { calculateNestingAreaBounds } from "./nesting-lower-bound";
 import { validateNestingClearances } from "./nesting-validation";
@@ -71,13 +71,14 @@ describe("benchmark de contornos com lote real anonimizado", () => {
         operations: [], ...(contour ? { contour } : {}),
       });
       const batch = [mk("L", w, h, qtyL, cont), mk("R", size, size, qtyR)];
+      const byId = new Map(batch.map((piece) => [piece.id, piece]));
       const old = runNesting(batch, settings, undefined, [], { contourMultiStart: false });
       const newer = runNesting(batch, settings, undefined, [], { contourMultiStart: true });
       expect(newer.sheets.length).toBeLessThanOrEqual(old.sheets.length);
       expect(newer.totalPieces).toBe(qtyL + qtyR);
       expect(newer.unplaced).toHaveLength(0);
       expect(validateNestingClearances(newer, settings.sheet, batch, settings).issues).toHaveLength(0);
-      const recover = (result: typeof newer) => detectOffcuts(result.sheets, settings.sheet)
+      const recover = (result: typeof newer) => detectOffcuts(result.sheets, settings.sheet, { pieces: byId, settings })
         .reduce((sum, offcut) => sum + offcut.width * offcut.height, 0);
       const oldArea = recover(old), newArea = recover(newer);
       if (w === 800 && h === 700 && leg === 210 && size === 320) {
@@ -113,8 +114,9 @@ describe("benchmark de contornos com lote real anonimizado", () => {
     expect(3 * bounds[0]!.usableSheetAreaMm2 - bounds[0]!.requiredAreaMm2).toBe(1_025_108);
     const baseline = runNesting(batch, settings, undefined, [], { contourMultiStart: false });
     const optimized = runNesting(batch, settings, undefined, [], { contourMultiStart: true });
+    const byId = new Map(batch.map((piece) => [piece.id, piece]));
     const recovered = (result: typeof optimized) =>
-      detectOffcuts(result.sheets, settings.sheet).reduce((sum, offcut) => sum + offcut.width * offcut.height, 0);
+      detectOffcuts(result.sheets, settings.sheet, { pieces: byId, settings }).reduce((sum, offcut) => sum + offcut.width * offcut.height, 0);
     console.info("benchmark grupo 0", {
       originalSheets: baseline.sheets.length, optimizedSheets: optimized.sheets.length,
       recoveredOldM2: (recovered(baseline) / 1e6).toFixed(3),
@@ -123,9 +125,7 @@ describe("benchmark de contornos com lote real anonimizado", () => {
     });
     expect(baseline.sheets).toHaveLength(4);
     expect(optimized.sheets.length).toBeLessThanOrEqual(baseline.sheets.length);
-    if (optimized.sheets.length === baseline.sheets.length) {
-      expect(recovered(optimized)).toBeGreaterThanOrEqual(recovered(baseline));
-    }
+    expect(compareNestingPlans(optimized, baseline, batch, settings)).toBeLessThanOrEqual(0);
     expect(optimized.totalPieces).toBe(15);
     expect(optimized.unplaced).toHaveLength(0);
     expect(new Set(optimized.sheets.flatMap((s) => s.items.map((p) => p.instanceId))).size).toBe(15);

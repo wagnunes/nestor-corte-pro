@@ -76,27 +76,40 @@ function overlapsWithGap(r: PlacedPiece, o: PlacedPiece, gap: number) {
  * Aproxima pares elegíveis separados pelo GAP até o diâmetro da fresa.
  * Só move se a nova posição respeita o GAP com todas as outras peças.
  */
-export function compactCommonLines(sheet: NestedSheet, byId: Map<string, Piece>, settings: ProjectSettings): NestedSheet {
+export function compactCommonLines(
+  sheet: NestedSheet,
+  byId: Map<string, Piece>,
+  settings: ProjectSettings,
+  sizeBlockByInstance?: ReadonlyMap<string, string>,
+): NestedSheet {
   const cnc = settings.cnc;
   if (!cnc?.commonLineEnabled) return sheet;
   const d = commonLineToolDiameter(cnc, sheet.thickness);
   const gap = settings.sheet.gap;
   if (d === null || !(d < gap)) return sheet;
+  const origin = cnc.sheetOrigin ?? "bl";
   const items = sheet.items.map((i) => ({ ...i }));
   for (let pass = 0; pass < 4; pass++) {
     let moved = false;
     for (const pair of findCommonLines(items, byId, cnc, gap, 0.5)) {
       const a = items.find((i) => i.instanceId === pair.a)!;
       const b = items.find((i) => i.instanceId === pair.b)!;
-      const cand = pair.axis === "X" ? { ...b, x: a.x + a.width + d } : { ...b, y: a.y + a.height + d };
-      // Após mover, toda vizinha de b deve respeitar o GAP ou formar uma linha
+      const axis = pair.axis === "X" ? "x" : "y";
+      const extent = pair.axis === "X" ? "width" : "height";
+      const towardHigh = pair.axis === "X" ? origin === "br" || origin === "tr" : origin === "tl" || origin === "tr";
+      const moving = towardHigh ? a : b;
+      if (sizeBlockByInstance?.has(moving.instanceId)) continue;
+      const target = towardHigh ? b[axis] - a[extent] - d : a[axis] + a[extent] + d;
+      if (towardHigh ? target <= moving[axis] + 1e-6 : target >= moving[axis] - 1e-6) continue;
+      const cand = { ...moving, [axis]: target };
+      // Após mover, toda vizinha deve respeitar o GAP ou formar uma linha
       // única válida (alinhada, a 1 diâmetro) — nunca quebrar uma já formada.
-      const trial = items.map((o) => (o === b ? cand : o));
+      const trial = items.map((o) => (o === moving ? cand : o));
       const lines = new Set(findCommonLines(trial, byId, cnc, d).map((c) => [c.a, c.b].sort().join("|")));
       const clash = trial.some((o) => o !== cand && overlapsWithGap(cand, o, gap - 1e-3) &&
         !lines.has([o.instanceId, cand.instanceId].sort().join("|")));
       if (clash) continue;
-      Object.assign(b, { x: cand.x, y: cand.y });
+      Object.assign(moving, { x: cand.x, y: cand.y });
       moved = true;
     }
     if (!moved) break;

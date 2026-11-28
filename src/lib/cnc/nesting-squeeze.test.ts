@@ -75,8 +75,8 @@ describe("espremer peças para o ponto zero selecionado",()=>{
     const before=layout([placed(pieces[0]!,100,110),placed(pieces[1]!,550,100)],settings);
     const result=squeezeSheetTowardsOrigin(before,new Map(pieces.map(p=>[p.id,p])),settings,isSmallPiece);
     const small=result.items.find(x=>x.pieceId==="small")!;
-    expect(small.x).toBeGreaterThanOrEqual(30);
-    expect(small.y).toBeGreaterThanOrEqual(30);
+    expect(small.x).toBe(34);
+    expect(small.y).toBe(34);
     expect(validate(result,pieces,settings).issues).toHaveLength(0);
   });
   it("não desloca grupos de veio fora de sequência nem quebra distâncias relativas",()=>{
@@ -104,6 +104,29 @@ describe("espremer peças para o ponto zero selecionado",()=>{
     expect(before.items[0]!.x).toBe(1200-100-450);
     expect(moved.items[0]).not.toBe(before.items[0]);
   });
+  it("desliza para dentro do recorte aberto de uma peça em L até o GAP real", () => {
+    const settings = cfg();
+    const a = { ...p("L", 500, 500), contour: [
+      { x: 0, y: 0 }, { x: 500, y: 0 }, { x: 500, y: 130 },
+      { x: 130, y: 130 }, { x: 130, y: 500 }, { x: 0, y: 500 },
+    ] } satisfies Piece;
+    const b = p("B", 330, 320);
+    const before = layout([placed(a, 10, 10), placed(b, 225, 245)], settings);
+    const after = squeezeSheetTowardsOrigin(before, new Map([[a.id, a], [b.id, b]]), settings, isSmallPiece);
+    expect(after.items[1]).toMatchObject({ x: 152, y: 152, rotation: 0 });
+    expect(validate(after, [a, b], settings).issues).toHaveLength(0);
+  });
+
+  it("preserva o bloco de tamanho quando só um membro encontra um obstáculo", () => {
+    const settings = cfg();
+    const a = p("a", 300, 400), b = p("b", 300, 400), stop = p("stop", 200, 150);
+    const before = layout([placed(a, 120, 240), placed(b, 432, 240), placed(stop, 10, 10)], settings);
+    const blocks = new Map([["a#1", "block"], ["b#1", "block"]]);
+    const after = squeezeSheetTowardsOrigin(before, new Map([a, b, stop].map((piece) => [piece.id, piece])), settings, isSmallPiece, blocks);
+    expect(after.items.map(({ x, y }) => [x, y])).toEqual([[10, 172], [322, 172], [10, 10]]);
+    expect(validate(after, [a, b, stop], settings).issues).toHaveLength(0);
+  });
+
   it("integra a compactação no nesting real com origem superior direita",()=>{
     const settings=cfg("tr");
     const pieces=[p("P1",460,290),p("P2",400,260),p("P3",220,220)];
