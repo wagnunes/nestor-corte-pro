@@ -66,7 +66,7 @@ describe("vínculos de montagem entre peças",()=>{
   const {shelf,left}=fixture();
   left.module={number:"M2",description:null};
   expect(associateAssemblyOperations([shelf,left],shelf.id,left.id,["pino1"],"shelf",200).error).toMatch(/módulos/i);
-  left.module=shelf.module;left.quantity=2;
+  left.module=shelf.module??null;left.quantity=2;
   expect(associateAssemblyOperations([shelf,left],shelf.id,left.id,["pino1"],"shelf",200).error).toMatch(/quantidade 1/i);
  });
  it("sem módulo só permite vínculo explicitamente selecionado, sem inferência",()=>{
