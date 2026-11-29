@@ -7,6 +7,7 @@ import { openPieceEditor, useCnc } from "@/lib/cnc/store";
 import { grainGroupError, grainGroupErrors, grainGroupsOf } from "@/lib/cnc/grain-groups";
 import type { GrainDirection, Piece } from "@/lib/cnc/types";
 import { Inp, Num, StatusTag, TapeCell } from "@/components/cnc/PieceEditor";
+import { ReplacementCutDialog } from "@/components/cnc/ReplacementCutDialog";
 
 export { StatusTag };
 
@@ -34,7 +35,7 @@ export const Route = createFileRoute("/_authenticated/pecas")({
 const openEditor = openPieceEditor;
 
 function PecasPage() {
-  const { pieces, addPiece, setGrainGroup, project, validation } = useCnc();
+  const { pieces, addPiece, setGrainGroup, project, currentProjectId, validation } = useCnc();
   const [selectedGrainIds, setSelectedGrainIds] = useState<string[]>([]);
   const grainGroups = useMemo(() => grainGroupsOf(pieces), [pieces]);
   const grainErrors = useMemo(() => grainGroupErrors(pieces, project.settings), [pieces, project.settings]);
@@ -89,7 +90,8 @@ function PecasPage() {
       <PageHeader
         title="Peças"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <ReplacementCutDialog key={currentProjectId ?? project.id} />
             <input
               placeholder="Filtrar por código ou nome"
               value={filter}
