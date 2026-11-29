@@ -218,6 +218,8 @@ export interface Project {
   /** Snapshot documental F4Toolbox/Outfit: não autoriza execução CNC. */
   felderToolchain?: import("./format4-toolchain").Format4ToolchainSnapshot;
   id: string;
+  /** Identifica o projeto da peça na etiqueta de uma reposição. */
+  replacementOf?: { name: string; projectId: string | null };
   name: string;
   client: string;
   projectRef: string;

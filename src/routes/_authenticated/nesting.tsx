@@ -56,6 +56,7 @@ function NestingPage() {
     redo,
     validation,
     setProject,
+    dirty,
   } = useCnc();
   const [sheetIdx, setSheetIdx] = useState(0);
   const [focusRequest, setFocusRequest] = useState(0);
@@ -431,7 +432,12 @@ function NestingPage() {
               <Button size="sm" variant="outline" className="mt-2" onClick={() => activeSearch.current?.abort(KEEP_BEST_NESTING)}>Parar busca</Button>
             </div>
           )}
-          {nestingStale && nesting && <p className="border-l-2 border-warning bg-warning/10 p-2 text-xs text-warning">NESTING DESATUALIZADO — houve alteração em peças, operações ou parâmetros. Reprocesse antes de exportar.</p>}
+          {project.replacementOf && dirty && !nestingStale && nesting?.sheets.some((sheet) => sheet.offcutId) && (
+            <p className="border-l-2 border-warning bg-warning/10 p-2 text-xs text-warning">
+              Salve o plano de reposição para reservar as sobras usadas.
+            </p>
+          )}
+          {nestingStale && nesting && <p className="border-l-2 border-warning bg-warning/10 p-2 text-xs text-warning">NESTING DESATUALIZADO — confira as peças, as operações e a disponibilidade das sobras. Reprocesse antes de exportar.</p>}
           {!collisionOn && <p className="border-l-2 border-warning bg-warning/10 p-2 text-xs text-warning">COLISÃO DESLIGADA — sobreposições aparecem em vermelho.</p>}
           {smallEdgeRiskCount > 0 && <p className="border-l-2 border-warning bg-warning/10 p-2 text-xs text-warning" role="status">
             PEÇAS PEQUENAS — {smallEdgeRiskCount} perto das bordas úteis. Confira vácuo, fixação e passadas antes da CNC.

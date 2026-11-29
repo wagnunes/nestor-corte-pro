@@ -14,6 +14,7 @@ import { withGrainGroup } from "./grain-groups";
 import { actualArea } from "./nesting-shapes";
 import { applyOperationToPieces, applyOperationsToPieces, type OperationApplyScope } from "./apply-operation-equal-pieces";
 import { specForThickness } from "./import-sheet";
+import { buildReplacementCut, type ReplacementSelection } from "./replacement-cut";
 
 import type { OcrValidationReport } from "./ocr-validation";
 import type {
@@ -133,7 +134,8 @@ interface Ctx extends State {
   /** Há alterações não salvas na nuvem. */
   dirty: boolean;
   saveToCloud: () => Promise<void>;
-  loadFromCloud: (id: string) => Promise<void>;
+  loadFromCloud: (id: string, options?: { generateReplacement?: boolean }) => Promise<void>;
+  createReplacement: (selection: ReplacementSelection) => Promise<{ id: string; name: string }>;
   newProject: () => void;
 }
 
@@ -320,6 +322,10 @@ export function CncProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (msg.type === "state" && msg.state) {
+        const openProject = stateRef.current.project;
+        const incomingProject = msg.state.project;
+        // A reposição mantém os IDs das peças, mas pertence a outro projeto.
+        if (openProject.id !== incomingProject.id && (openProject.replacementOf || incomingProject.replacementOf)) return;
         gotRemoteState.current = true;
         fromRemote.current = true;
         setState(msg.state);
@@ -433,11 +439,40 @@ export function CncProvider({ children }: { children: ReactNode }) {
     // gravado e só então sinaliza salvamento completo.
     setCurrentProjectId(res.id);
     const { reserveProjectOffcuts } = await import("@/lib/offcuts.functions");
-    await reserveProjectOffcuts({ data: { projectId: res.id } });
+    try {
+      await reserveProjectOffcuts({ data: { projectId: res.id } });
+    } catch (error) {
+      if (s.project.replacementOf && s.nesting?.sheets.some((sheet) => sheet.offcutId)) {
+        setState((current) => current.project.id === s.project.id && current.nesting === s.nesting
+          ? { ...current, nestingStale: true, exportUnlocked: false, exportUnlockReason: "" }
+          : current);
+      }
+      throw error;
+    }
     setDirty(false);
   }, [currentProjectId]);
 
-  const loadFromCloud = useCallback(async (id: string) => {
+  const createReplacement = useCallback(async (selection: ReplacementSelection) => {
+    const source = stateRef.current;
+    const replacement = buildReplacementCut(source.project, currentProjectId, source.pieces, selection, crypto.randomUUID());
+    const { saveProject } = await import("@/lib/projects.functions");
+    const saved = await saveProject({
+      data: {
+        id: null,
+        name: replacement.project.name,
+        client: replacement.project.client || null,
+        projectData: replacement.project,
+        settings: { tools: source.tools, colors: source.colors },
+        grainYAxisVersion: source.grainYAxisVersion,
+        pieces: replacement.pieces.map((data) => ({ source: "merge", data })),
+        nesting: null,
+      },
+    });
+    return { id: saved.id, name: replacement.project.name };
+  }, [currentProjectId]);
+
+  const loadFromCloud = useCallback(async (id: string, options?: { generateReplacement?: boolean }) => {
+    const previous = stateRef.current;
     const { loadProject } = await import("@/lib/projects.functions");
     const r = await loadProject({ data: { id } });
     const settings = (r.settings ?? {}) as Partial<State>;
@@ -458,6 +493,17 @@ export function CncProvider({ children }: { children: ReactNode }) {
         nestingStale = false;
       }
     }
+    const generate = options?.generateReplacement && project.replacementOf && !nesting && pieces.length > 0;
+    const versions = settings.versions ?? [];
+    if (generate) {
+      const { listOffcuts } = await import("@/lib/offcuts.functions");
+      const offcuts = await listOffcuts({ data: { projectId: id } });
+      nesting = await nestInBackground({ pieces, settings: project.settings, offcuts });
+      nestingStale = false;
+      if (stateRef.current !== previous) {
+        throw new Error("O projeto aberto mudou durante o cálculo. Abra a reposição novamente.");
+      }
+    }
     undoStack.current = [];
     redoStack.current = [];
     skipDirty.current = true;
@@ -472,11 +518,19 @@ export function CncProvider({ children }: { children: ReactNode }) {
       tools: settings.tools ?? DEFAULT_TOOLS,
       colors: settings.colors ?? DEFAULT_COLORS,
       files: settings.files ?? [],
-      versions: settings.versions ?? [],
+      versions: generate && nesting ? [{
+        version: project.version,
+        createdAt: nesting.createdAt,
+        author: project.responsible,
+        changes: "Plano inicial de recorte de reposição.",
+        pieceCount: nesting.totalPieces,
+        sheetCount: nesting.sheets.length,
+        utilization: nesting.averageUtilization,
+      }, ...versions] : versions,
       grainYAxisVersion: 2,
     });
     setCurrentProjectId(r.id);
-    setDirty(r.grainYAxisVersion !== 2);
+    setDirty(Boolean(generate) || r.grainYAxisVersion !== 2);
   }, []);
 
   const value: Ctx = {
@@ -485,6 +539,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
     dirty,
     saveToCloud,
     loadFromCloud,
+    createReplacement,
     newProject: () => {
       undoStack.current = [];
       redoStack.current = [];

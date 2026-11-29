@@ -200,7 +200,7 @@ export function buildLabels(project: Project, pieces: Piece[], nesting: NestingR
     client: project.client || "—",
     project: /\.(f4g|rhex)$/i.test(p.origin.file) && p.felderLabelProject?.trim()
       ? p.felderLabelProject.trim()
-      : project.name || "—",
+      : project.replacementOf?.name || project.name || "—",
     module: moduleOf(p),
     piece: dedupePieceLabel(p.code, p.name),
     code: p.code,
