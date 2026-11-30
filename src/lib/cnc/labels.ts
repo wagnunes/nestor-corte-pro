@@ -9,6 +9,7 @@ import { buildTapeRegistry, distinctTapes, pieceTapes, tapeKey, type EdgeTapes, 
 import { PRINT_TECHNICAL_PALETTE as PALETTE } from "./visual-palette";
 import { sheetName } from "./sheet-naming";
 import { detectOffcuts } from "./offcuts";
+import { filterGeneratedOffcuts } from "./offcut-generation";
 import { encodeOffcutBarcode } from "./offcut-barcode";
 import { encodeStoredOffcutId } from "./offcut-id-barcode";
 import QRCode from "qrcode";
@@ -241,7 +242,8 @@ export function buildLabels(project: Project, pieces: Piece[], nesting: NestingR
         );
       });
       // Etiquetas das sobras detectadas (mesma numeração do .TAP: SOBRA 01, 02...).
-      detectOffcuts([sheet], s, { pieces: byId, settings: project.settings }).forEach((d, i) => {
+      const detected = detectOffcuts([sheet], s, { pieces: byId, settings: project.settings });
+      filterGeneratedOffcuts(detected, project.settings, [sheet]).forEach((d, i) => {
         const code = `SOBRA ${String(i + 1).padStart(2, "0")}`;
         out.push({
           key: `${sheet.index}-sobra-${d.key}`,

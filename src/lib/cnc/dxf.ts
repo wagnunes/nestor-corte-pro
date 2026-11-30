@@ -6,6 +6,7 @@
 import { createSlot, decodePoints, type Geometry } from "./geometry";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings, Rotation } from "./types";
 import { detectOffcuts } from "./offcuts";
+import { filterGeneratedOffcuts } from "./offcut-generation";
 
 export const DXF_LAYERS = [
   "00_CHAPA",
@@ -544,7 +545,8 @@ function fillSheet(
   const th = sheet.thickness ?? settings.sheet?.thickness ?? null;
   const offZ = th !== null && th > 0 ? -th : 0;
   if (settings.sheet) {
-    for (const d of detectOffcuts([sheet], settings.sheet, { pieces: byId, settings })) {
+    const detected = detectOffcuts([sheet], settings.sheet, { pieces: byId, settings });
+    for (const d of filterGeneratedOffcuts(detected, settings, [sheet])) {
       b.polyline(OFFCUT_LAYER, [
         { x: dx + d.x, y: dy + d.y },
         { x: dx + d.x + d.width, y: dy + d.y },

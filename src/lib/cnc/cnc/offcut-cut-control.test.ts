@@ -1,7 +1,8 @@
 import {describe,expect,it} from "vitest";
 import {defaultProject} from "../demo";
-import {OFFCUT_LAYER} from "../dxf";
+import {generateSheetDxf,OFFCUT_LAYER} from "../dxf";
 import {offcutSheetKey} from "../offcut-generation";
+import {buildLabels} from "../labels";
 import type {NestedSheet,Piece,ProjectSettings} from "../types";
 import type {CncOperation} from "./types";
 import {exportSheetTap} from "./cnc-exporter";
@@ -150,6 +151,17 @@ describe("CNC normal — habilitar/desabilitar recorte de sobras por material",(
     expect(b.ops).toEqual(originalB.ops);
     const firstCutOps=originalA.ops.filter(op=>op.layer===OFFCUT_LAYER);
     expect(firstCutOps.length).toBeGreaterThan(0);
+    const labels=buildLabels({...defaultProject(),settings:selected},p,{
+      sheets:[first,second],unplaced:[],totalPieces:2,averageUtilization:0,createdAt:"",
+    });
+    const offcutLabels=labels.filter(label=>label.module==="SOBRA");
+    expect(labels.filter(label=>label.module!=="SOBRA")).toHaveLength(2);
+    expect(offcutLabels.map(label=>[label.key,label.instanceLabel]).sort()).toEqual(
+      offcuts(b).map(op=>[`2-${op.instanceId}`,op.pieceCode]).sort(),
+    );
+    const cutEntity = `\r\nPOLYLINE\r\n8\r\n${OFFCUT_LAYER}\r\n`;
+    expect(generateSheetDxf(first,p,selected)).not.toContain(cutEntity);
+    expect(generateSheetDxf(second,p,selected)).toContain(cutEntity);
     const firstCutIds=new Set(firstCutOps.map(op=>op.id));
     expect(originalA.moves.some(m=>m.g==="G1"&&m.operationId&&firstCutIds.has(m.operationId))).toBe(true);
     expect(a.moves.filter(m=>m.operationId&&firstCutIds.has(m.operationId))).toHaveLength(0);

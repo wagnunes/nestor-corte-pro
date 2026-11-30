@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { parseStoredOffcutId } from "@/lib/cnc/offcut-id-barcode";
+import { isOffcutSizeValid, offcutSizeRequirement } from "@/lib/cnc/offcuts";
 
 interface OffcutRow {
   id: string;
@@ -82,8 +83,8 @@ export const listAllOffcuts = createServerFn({ method: "GET" })
 const offcutInput = z.object({
   material: z.string().trim().min(1).max(200),
   thickness: z.number().positive().max(200),
-  width: z.number().min(500).max(10000),
-  height: z.number().min(500).max(10000),
+  width: z.number(),
+  height: z.number(),
   source: z.enum(["manual", "auto"]),
   notes: z.string().trim().max(500).nullable(),
   originProjectId: z.string().uuid().nullable(),
@@ -91,9 +92,18 @@ const offcutInput = z.object({
 
 export const createOffcuts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ items: z.array(offcutInput).min(1).max(200) }).parse(d))
+  .inputValidator((d) => z.object({
+    items: z.array(offcutInput).min(1).max(200),
+    sizeSettings: z.object({
+      offcutMinArea: z.number().finite().optional(),
+      offcutMinSide: z.number().finite().optional(),
+    }).optional(),
+  }).parse(d))
   .handler(async ({ data, context }) => {
     await requireOffcutManagementPermission(context.supabase);
+    if (data.items.some(({ width, height }) => !isOffcutSizeValid(width, height, data.sizeSettings))) {
+      throw new Error(offcutSizeRequirement(data.sizeSettings));
+    }
     const rows = data.items.map((i) => ({
       user_id: context.userId,
       material: i.material,

@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createOffcuts, deleteOffcut, listAllOffcuts, releaseOffcutReservation } from "@/lib/offcuts.functions";
 import { labelsHtml, type LabelData } from "@/lib/cnc/labels";
-import { OFFCUT_MIN, isOffcutSizeValid, offcutMinArea } from "@/lib/cnc/offcuts";
+import { isOffcutSizeValid, offcutSizeRequirement } from "@/lib/cnc/offcuts";
 import { parseOffcutBarcode } from "@/lib/cnc/offcut-barcode";
 import { useCnc } from "@/lib/cnc/store";
 import { fmt } from "@/lib/cnc/geometry";
@@ -185,7 +185,7 @@ function EstoquePage() {
     }
   }
 
-  const minArea = offcutMinArea(project.settings.sheet);
+  const sizeSettings = project.settings.sheet;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ material: "", thickness: "", width: "", height: "", notes: "" });
@@ -251,8 +251,8 @@ function EstoquePage() {
       toast.error("Informe uma espessura válida (mm).");
       return;
     }
-    if (w === null || h === null || w < OFFCUT_MIN || h < OFFCUT_MIN || !isOffcutSizeValid(w, h, minArea)) {
-      toast.error(`A sobra deve ter lados ≥ ${OFFCUT_MIN} mm e pelo menos ${minArea.toLocaleString("pt-BR")} mm².`);
+    if (w === null || h === null || !isOffcutSizeValid(w, h, sizeSettings)) {
+      toast.error(offcutSizeRequirement(sizeSettings));
       return;
     }
     const duplicates = rows.filter((r) =>
@@ -266,6 +266,7 @@ function EstoquePage() {
     try {
       await create({
         data: {
+          sizeSettings,
           items: [
             {
               material,
@@ -334,7 +335,7 @@ function EstoquePage() {
           <DialogHeader>
             <DialogTitle>Cadastrar sobra</DialogTitle>
             <DialogDescription>
-              Área mínima de {minArea.toLocaleString("pt-BR")} mm² (lados ≥ {OFFCUT_MIN} mm).
+              {offcutSizeRequirement(sizeSettings)}{" "}
               Leia o código de barras ou preencha os dados manualmente; a sobra ficará disponível para o nesting.
             </DialogDescription>
           </DialogHeader>
@@ -483,11 +484,11 @@ function EstoquePage() {
         </div>
         <div>
           <Label htmlFor="es-w">Largura X mínima (mm)</Label>
-          <Input id="es-w" inputMode="decimal" placeholder={`≥ ${OFFCUT_MIN}`} value={minX} onChange={(e) => setMinX(e.target.value)} />
+          <Input id="es-w" inputMode="decimal" value={minX} onChange={(e) => setMinX(e.target.value)} />
         </div>
         <div>
           <Label htmlFor="es-h">Altura Y mínima (mm)</Label>
-          <Input id="es-h" inputMode="decimal" placeholder={`≥ ${OFFCUT_MIN}`} value={minY} onChange={(e) => setMinY(e.target.value)} />
+          <Input id="es-h" inputMode="decimal" value={minY} onChange={(e) => setMinY(e.target.value)} />
         </div>
       </section>
 
