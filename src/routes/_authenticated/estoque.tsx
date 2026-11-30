@@ -43,6 +43,9 @@ interface OffcutRow {
 type SortKey = "material" | "thickness" | "width" | "height" | "area" | "created_at";
 type Situacao = "available" | "reserved" | "consumed" | "all";
 
+const MAX_OFFCUT_QUANTITY = 200; // Limite de itens por chamada de createOffcuts.
+const EMPTY_OFFCUT_FORM = { material: "", thickness: "", width: "", height: "", notes: "", quantity: "1" };
+
 const num = (v: string) => {
   const n = Number(v.replace(",", "."));
   return Number.isFinite(n) && n > 0 ? n : null;
@@ -188,23 +191,18 @@ function EstoquePage() {
   const sizeSettings = project.settings.sheet;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ material: "", thickness: "", width: "", height: "", notes: "" });
+  const [form, setForm] = useState(EMPTY_OFFCUT_FORM);
   const [barcodeText, setBarcodeText] = useState("");
   const [barcodeFeedback, setBarcodeFeedback] = useState<{ type: "success" | "warning" | "error"; text: string } | null>(null);
-  const [barcodeParsed, setBarcodeParsed] = useState(false);
 
   function openDialog() {
     resetForm();
-    setBarcodeText("");
-    setBarcodeFeedback(null);
-    setBarcodeParsed(false);
     setDialogOpen(true);
   }
 
   function readBarcode() {
     const barcode = parseOffcutBarcode(barcodeText, knownMaterials);
     if (!barcode) {
-      setBarcodeParsed(false);
       setBarcodeFeedback({
         type: "error",
         text: "Código não reconhecido. Leia uma etiqueta SOBRA com largura, altura, espessura e material.",
@@ -218,7 +216,6 @@ function EstoquePage() {
       thickness: String(barcode.thickness),
       material: barcode.material,
     }));
-    setBarcodeParsed(true);
     setBarcodeFeedback(barcode.materialNeedsReview
       ? {
         type: "warning",
@@ -226,23 +223,24 @@ function EstoquePage() {
       }
       : {
         type: "success",
-        text: "Medidas e material reconhecidos. Confira os dados e clique em Salvar sobra.",
+        text: "Medidas e material reconhecidos. Confira os dados e a quantidade antes de salvar.",
       });
   }
 
 
   function resetForm() {
-    setForm({ material: "", thickness: "", width: "", height: "", notes: "" });
-    setBarcodeParsed(false);
+    setForm(EMPTY_OFFCUT_FORM);
     setBarcodeText("");
     setBarcodeFeedback(null);
   }
 
   async function save() {
+    if (saving) return;
     const material = form.material.trim();
     const th = num(form.thickness);
     const w = num(form.width);
     const h = num(form.height);
+    const quantity = Number(form.quantity);
     if (!material) {
       toast.error("Informe o material da sobra.");
       return;
@@ -255,33 +253,36 @@ function EstoquePage() {
       toast.error(offcutSizeRequirement(sizeSettings));
       return;
     }
-    const duplicates = rows.filter((r) =>
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_OFFCUT_QUANTITY) {
+      toast.error(`Informe uma quantidade inteira entre 1 e ${MAX_OFFCUT_QUANTITY}.`);
+      return;
+    }
+    const matchingCount = rows.filter((r) =>
       r.consumed_at === null && r.material.trim().toLocaleLowerCase("pt-BR") === material.toLocaleLowerCase("pt-BR") &&
-      r.thickness === th && r.width === w && r.height === h);
-    if (duplicates.length > 0 &&
-        !window.confirm(`Já existe(m) ${duplicates.length} sobra(s) disponível(is) com estas mesmas medidas, espessura e material. Esta etiqueta representa outra sobra física? Deseja cadastrar mesmo assim?`)) {
+      r.thickness === th && r.width === w && r.height === h).length;
+    if (matchingCount > 0 &&
+        !window.confirm(`Já há ${matchingCount} unidade(s) no estoque com estas medidas, espessura e material. Confirma o cadastro de mais ${quantity} unidade(s)?`)) {
       return;
     }
     setSaving(true);
     try {
-      await create({
+      const notes = form.notes.trim() || null;
+      const { count } = await create({
         data: {
           sizeSettings,
-          items: [
-            {
-              material,
-              thickness: th,
-              width: w,
-              height: h,
-              source: "manual" as const,
-              notes: form.notes.trim() || null,
-              originProjectId: null,
-            },
-          ],
+          items: Array.from({ length: quantity }, () => ({
+            material,
+            thickness: th,
+            width: w,
+            height: h,
+            source: "manual" as const,
+            notes,
+            originProjectId: null,
+          })),
         },
       });
       await qc.invalidateQueries({ queryKey: ["offcuts"] });
-      toast.success("Sobra cadastrada no estoque.");
+      toast.success(count === 1 ? "Sobra cadastrada no estoque." : `${count} sobras cadastradas no estoque.`);
       setDialogOpen(false);
       resetForm();
     } catch (e) {
@@ -330,13 +331,13 @@ function EstoquePage() {
         }
       />
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog open={dialogOpen} onOpenChange={(open) => { if (!saving) setDialogOpen(open); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Cadastrar sobra</DialogTitle>
             <DialogDescription>
               {offcutSizeRequirement(sizeSettings)}{" "}
-              Leia o código de barras ou preencha os dados manualmente; a sobra ficará disponível para o nesting.
+              Leia o código de barras ou preencha os dados manualmente.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
@@ -355,7 +356,6 @@ function EstoquePage() {
                   onChange={(e) => {
                     setBarcodeText(e.target.value);
                     setBarcodeFeedback(null);
-                    setBarcodeParsed(false);
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
@@ -390,7 +390,7 @@ function EstoquePage() {
                 {knownMaterials.map((m) => <option key={m} value={m} />)}
               </datalist>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div>
                 <Label htmlFor="oc-thickness">Espessura (mm)</Label>
                 <Input
@@ -421,10 +421,20 @@ function EstoquePage() {
                   onChange={(e) => setForm((f) => ({ ...f, height: e.target.value }))}
                 />
               </div>
+              <div>
+                <Label htmlFor="oc-quantity">Quantidade</Label>
+                <Input
+                  id="oc-quantity"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={MAX_OFFCUT_QUANTITY}
+                  step={1}
+                  value={form.quantity}
+                  onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))}
+                />
+              </div>
             </div>
-            {barcodeParsed && <p className="text-xs text-muted-foreground">
-              Confira material, largura, altura e espessura antes de salvar. A leitura não grava a sobra automaticamente.
-            </p>}
             <div>
               <Label htmlFor="oc-notes">Observação (opcional)</Label>
               <Input
@@ -441,7 +451,7 @@ function EstoquePage() {
               Cancelar
             </Button>
             <Button onClick={save} disabled={saving}>
-              {saving ? "Salvando…" : "Salvar sobra"}
+              {saving ? "Salvando…" : Number(form.quantity) > 1 ? "Salvar sobras" : "Salvar sobra"}
             </Button>
           </DialogFooter>
         </DialogContent>
