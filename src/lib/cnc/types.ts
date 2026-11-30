@@ -161,6 +161,8 @@ export interface SheetSpec {
   thickGapMinThickness?: number;
   /** Área mínima (mm²) para guardar sobra; ausente = 250000. */
   offcutMinArea?: number;
+  /** Menor lado (mm) para fixar e reaproveitar a sobra; ausente = 100. */
+  offcutMinSide?: number;
   material: string;
   thickness: number | null;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectOffcuts, OFFCUT_MIN } from "./offcuts";
+import { detectOffcuts, isOffcutSizeValid, OFFCUT_MIN_SIDE } from "./offcuts";
 import { runNesting } from "./nesting";
 import type { Piece, ProjectSettings } from "./types";
 
@@ -144,10 +144,26 @@ describe("sobras", () => {
     expect(detectOffcuts([sheet], { ...settings.sheet, offcutMinArea: 1_700_000 })).toHaveLength(0);
   });
 
-  it("detecta áreas livres ≥ OFFCUT_MIN × OFFCUT_MIN mm", () => {
+  it("detecta sobras de acordo com os limites de lado e de área", () => {
     const r = runNesting([piece("A", 800, 800)], settings);
     const d = detectOffcuts(r.sheets, settings.sheet);
     expect(d.length).toBeGreaterThan(0);
-    for (const o of d) expect(Math.min(o.width, o.height)).toBeGreaterThanOrEqual(OFFCUT_MIN);
+    for (const o of d) expect(isOffcutSizeValid(o.width, o.height, settings.sheet)).toBe(true);
+  });
+
+  it("aceita o retalho estreito do Closet e respeita o limite de fixação e área do projeto", () => {
+    const sheet = {
+      index: 1, material: "Linho Couro", thickness: 18, width: 409, height: 1151,
+      items: [], usedArea: 0, usableArea: 409 * 1151, utilization: 0,
+    };
+    const stricter = { ...settings.sheet, offcutMinSide: 500 };
+    expect(detectOffcuts([sheet], settings.sheet)).toMatchObject([{ width: 409, height: 1151 }]);
+    expect(detectOffcuts([sheet], stricter)).toHaveLength(0);
+    expect(isOffcutSizeValid(409, 1151, stricter)).toBe(false);
+    expect(isOffcutSizeValid(409, 1151)).toBe(true);
+    expect(isOffcutSizeValid(OFFCUT_MIN_SIDE, 2499)).toBe(false);
+    expect(isOffcutSizeValid(OFFCUT_MIN_SIDE, 2500)).toBe(true);
+    expect(isOffcutSizeValid(99, 3000, { offcutMinSide: 1 })).toBe(false);
+    expect(isOffcutSizeValid(409, 10001)).toBe(false);
   });
 });

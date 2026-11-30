@@ -6,16 +6,31 @@ import { gapForSheet } from "./import-sheet";
 import { contourStripCover, outerContour } from "./nesting-shapes";
 import type { NestedSheet, Piece, ProjectSettings, SheetSpec } from "./types";
 
-/** Menor sobra que vale guardar (X × Y, mm). */
-export const OFFCUT_MIN = 500;
 /** Área mínima padrão de sobra (mm²) = 500 × 500. */
 export const DEFAULT_OFFCUT_MIN_AREA = 250_000;
-/** Menor lado aceito, evita filetes compridos sem uso (mm). */
+/** Limites físicos de cada lado do retalho, em mm. */
 export const OFFCUT_MIN_SIDE = 100;
+export const OFFCUT_MAX_SIDE = 10_000;
 
-export function offcutMinArea(spec?: { offcutMinArea?: number } | null): number {
+interface OffcutSizeSettings {
+  offcutMinArea?: number | undefined;
+  offcutMinSide?: number | undefined;
+}
+
+export function offcutMinArea(spec?: OffcutSizeSettings): number {
   const v = spec?.offcutMinArea;
-  return typeof v === "number" && v > 0 ? v : DEFAULT_OFFCUT_MIN_AREA;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : DEFAULT_OFFCUT_MIN_AREA;
+}
+
+export function offcutMinSide(spec?: OffcutSizeSettings): number {
+  const v = spec?.offcutMinSide;
+  return typeof v === "number" && Number.isFinite(v)
+    ? Math.min(OFFCUT_MAX_SIDE, Math.max(OFFCUT_MIN_SIDE, v))
+    : OFFCUT_MIN_SIDE;
+}
+
+export function offcutSizeRequirement(spec?: OffcutSizeSettings): string {
+  return `Cada lado deve ter entre ${offcutMinSide(spec).toLocaleString("pt-BR")} e ${OFFCUT_MAX_SIDE.toLocaleString("pt-BR")} mm, com área mínima de ${offcutMinArea(spec).toLocaleString("pt-BR")} mm².`;
 }
 
 export interface Offcut {
@@ -50,8 +65,10 @@ export function offcutKey(material: string | null | undefined, thickness: number
   return `${thickness === null || thickness === undefined ? "NA" : Number(thickness).toFixed(2)}|${(material ?? "").trim().toUpperCase()}`;
 }
 
-export function isOffcutSizeValid(width: number, height: number, minArea: number = DEFAULT_OFFCUT_MIN_AREA): boolean {
-  return width >= OFFCUT_MIN_SIDE && height >= OFFCUT_MIN_SIDE && width * height >= minArea;
+export function isOffcutSizeValid(width: number, height: number, spec?: OffcutSizeSettings): boolean {
+  const minSide = offcutMinSide(spec);
+  return width >= minSide && width <= OFFCUT_MAX_SIDE &&
+    height >= minSide && height <= OFFCUT_MAX_SIDE && width * height >= offcutMinArea(spec);
 }
 
 const inter = (a: R, b: R) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
@@ -127,11 +144,11 @@ function freeRects(sheet: NestedSheet, spec: SheetSpec, geometry?: OffcutGeometr
  * máximo. Comparar a área total só DEPOIS de fixar a sobra principal impede
  * que o algoritmo troque a maior sobra por várias menores.
  */
-function chooseOffcutRects(free: R[], minArea: number): R[] {
+function chooseOffcutRects(free: R[], spec: OffcutSizeSettings): R[] {
   const area = (r: R) => r.width * r.height;
   const candidates = (rects: R[]) => rects
     .map((r) => ({ ...r, width: Math.floor(r.width), height: Math.floor(r.height) }))
-    .filter((r) => isOffcutSizeValid(r.width, r.height, minArea))
+    .filter((r) => isOffcutSizeValid(r.width, r.height, spec))
     .sort((a, b) => area(b) - area(a) || b.width - a.width || a.y - b.y || a.x - b.x);
 
   const original = candidates(free);
@@ -172,7 +189,7 @@ function chooseOffcutRects(free: R[], minArea: number): R[] {
 export function detectOffcuts(sheets: NestedSheet[], spec: SheetSpec, geometry?: OffcutGeometry): DetectedOffcut[] {
   const out: DetectedOffcut[] = [];
   for (const sheet of sheets) {
-    const chosen = chooseOffcutRects(freeRects(sheet, spec, geometry), offcutMinArea(spec));
+    const chosen = chooseOffcutRects(freeRects(sheet, spec, geometry), spec);
     for (const c of chosen) {
       out.push({
         key: `${sheet.index}:${c.x}:${c.y}`,
