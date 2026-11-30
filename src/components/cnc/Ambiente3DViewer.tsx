@@ -6,6 +6,7 @@ import { triangulatePolygon } from "@/lib/cnc/promob-3d";
 import { safeSceneTexture, MAX_SCENE_TEXTURES, MAX_SCENE_TEXTURE_CHARS, NEUTRAL_CALIBRATION, hexRgb, type SceneMaterialCalibration } from "@/lib/cnc/scene-appearance";
 import { materialKey } from "@/lib/cnc/material-textures";
 import { panelContactLines } from "@/lib/cnc/panel-contact-lines";
+import { PROMOB_PREVIEW_LAYERS, type PromobPreviewFeature } from "@/lib/cnc/promob-preview-features";
 import { sharedLinkFaceGrainUvAxes, sharedLinkGrainUvSwap } from "./shared-link-grain";
 
 export type ColorMode = "material" | "piece";
@@ -35,6 +36,8 @@ interface Props {
   resetKey: number;
   /** muda para centralizar a câmera na peça selecionada */
   focusKey?: number;
+  previewFeatures?: readonly PromobPreviewFeature[];
+  previewFocus?: { key: number; feature: PromobPreviewFeature } | null;
   /** comando externo para aproximar, afastar ou reenquadrar */
   viewAction?: { key: number; type: "zoom-in" | "zoom-out" | "fit" };
   onSelect: (index: number) => void;
@@ -125,6 +128,16 @@ export function Ambiente3DViewer(props: Props) {
   }), [props.parts, props.hidden, props.activeModule, props.explode, bounds]);
   const contactsRef = useRef(contacts);
   contactsRef.current = contacts;
+  const preview = useMemo(() => {
+    const data: number[] = [];
+    for (const feature of props.previewFeatures ?? []) {
+      const color = PROMOB_PREVIEW_LAYERS.find((layer) => layer.key === feature.kind)!.color;
+      for (const segment of feature.lines) for (const point of segment) data.push(...point, 0, 0, 1, ...color, 1, 0, 0);
+    }
+    return data;
+  }, [props.previewFeatures]);
+  const previewRef = useRef(preview);
+  previewRef.current = preview;
 
   useEffect(() => {
     cam.current = { yaw: -0.6, pitch: 0.45, dist: bounds.radius * 2.6, target: [...bounds.center], panX: 0, panY: 0 };
@@ -487,6 +500,11 @@ export function Ambiente3DViewer(props: Props) {
         if (sharedLinkContours) gl!.depthFunc(gl!.LEQUAL);
         draw(g.joints, gl!.LINES);
         if (sharedLinkContours) gl!.depthFunc(gl!.LESS);
+        if (previewRef.current.length) {
+          gl!.depthFunc(gl!.LEQUAL);
+          draw(previewRef.current, gl!.LINES);
+          gl!.depthFunc(gl!.LESS);
+        }
         gl!.uniform1f(uF, 0);
         gl!.depthMask(true);
       }
@@ -597,6 +615,16 @@ export function Ambiente3DViewer(props: Props) {
   }, [props.focusKey]);
 
   useEffect(() => {
+    const feature = props.previewFocus?.feature;
+    if (!feature) return;
+    cam.current.target = [...feature.position];
+    cam.current.panX = 0;
+    cam.current.panY = 0;
+    cam.current.dist = Math.max(110, feature.span * 2.8);
+    renderRef.current();
+  }, [props.previewFocus?.key]);
+
+  useEffect(() => {
     const action = props.viewAction;
     if (!action) return;
     if (action.type === "fit") {
@@ -620,7 +648,7 @@ export function Ambiente3DViewer(props: Props) {
     raf = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(raf);
   }, [props.pulseSelected, props.selected]);
-  useEffect(() => { renderRef.current(); }, [props.selected, props.hidden, props.activeModule, props.dimOtherModules, props.explode, props.xray, props.shadows, props.colorMode, props.parts, props.calibrations]);
+  useEffect(() => { renderRef.current(); }, [props.selected, props.hidden, props.activeModule, props.dimOtherModules, props.explode, props.xray, props.shadows, props.colorMode, props.parts, props.calibrations, preview]);
 
   return <canvas ref={canvasRef} className="viewer-3d h-full w-full touch-none cursor-grab" aria-label="Visualização 3D do ambiente" />;
 }
