@@ -1,7 +1,7 @@
 import { ringFromVertices } from "./panel-shape";
 
 export type PreviewVector = [number, number, number];
-export type PreviewFeatureKind = "hole" | "machining" | "hinge" | "slide";
+export type PreviewFeatureKind = "hole" | "machining" | "hinge";
 export type PromobPreviewFeature = {
   id: string;
   kind: PreviewFeatureKind;
@@ -18,7 +18,6 @@ export const PROMOB_PREVIEW_LAYERS = [
   { key: "hole", label: "Furos", color: [0.02, 0.55, 0.85] },
   { key: "machining", label: "Usinagens", color: [0.95, 0.38, 0.08] },
   { key: "hinge", label: "Dobradiças", color: [0.85, 0.57, 0.04] },
-  { key: "slide", label: "Corrediças", color: [0.66, 0.3, 0.87] },
 ] as const;
 
 const child = (node: Element | null | undefined, name: string) =>
@@ -79,10 +78,8 @@ export function readPromobPreviewFeature(node: Element, parent: Element | undefi
   // sem confundir o desenho de uma furação de dobradiça com a ferragem.
   const isHinge = /^aca_ope_dob_/i.test(name) ||
     (/^dobradi[çc]a\b/i.test(label) && !/^dobradi[çc]a\b/i.test(description(parent)));
-  const isSlide = /^tri_(?:ext|int)_cor(?:_|$)/i.test(name) ||
-    /^trilho (?:externo|interno).*corredi[çc]a/i.test(label);
   const code = name.toUpperCase() === "OPE_CNC" ? datum(node, "CNC").trim() : "";
-  if (!isHinge && !isSlide && !code) return null;
+  if (!isHinge && !code) return null;
   const insertion = child(node, "POSICAOINSERCAO");
   const frame = insertion && promobFrame(insertion);
   if (!frame) return null;
@@ -96,8 +93,8 @@ export function readPromobPreviewFeature(node: Element, parent: Element | undefi
     if (points.length < 3) return null;
     edges = points.map((_, i) => [i, (i + 1) % points.length]);
   } else {
-    kind = isHinge ? "hinge" : "slide";
-    title = label || (isHinge ? "Dobradiça" : "Trilho de corrediça");
+    kind = "hinge";
+    title = label || "Dobradiça";
     const limits = child(node, "LIMITS"), min = child(limits, "MIN"), max = child(limits, "MAX");
     if (!min || !max) return null;
     const lo = xyz(min), hi = xyz(max);

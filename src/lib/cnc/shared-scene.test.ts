@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { doorAndFrontIndices } from "./shared-scene";
+import { doorAndFrontIndices, sharedPreviewFeatures } from "./shared-scene";
+import type { PromobPreviewFeature } from "./promob-preview-features";
+
+describe("detalhes Promob no link público", () => {
+  const hole: PromobPreviewFeature = {
+    id: "op-1", kind: "hole", moduleId: "m1", label: "Furação",
+    position: [5, 10, 18], span: 10, lines: [[[0, 10, 18], [10, 10, 18]]], code: "1010", depth: 12,
+  };
+
+  it("preserva as três camadas no JSON entregue pela RPC", () => {
+    const features: PromobPreviewFeature[] = [
+      hole,
+      { ...hole, id: "op-2", kind: "machining", label: "Canal" },
+      { ...hole, id: "hw-1", kind: "hinge", label: "Dobradiça" },
+    ];
+    const stored = sharedPreviewFeatures(features.map((feature) => ({ ...feature, internalKey: "ignorado" })));
+    const response = JSON.parse(JSON.stringify({ scene: { previewFeatures: stored } }));
+    expect(sharedPreviewFeatures(response.scene.previewFeatures)).toEqual(features);
+  });
+
+  it("aceita links antigos e descarta trilhos, duplicatas e coordenadas inválidas", () => {
+    expect(sharedPreviewFeatures(undefined)).toEqual([]);
+    expect(sharedPreviewFeatures([hole, hole, { ...hole, id: "rail", kind: "slide" },
+      { ...hole, id: "invalid-point", position: [0, 1, Infinity] },
+      { ...hole, id: "invalid-line", lines: [["a", "b"]] },
+    ])).toEqual([hole]);
+  });
+});
 
 describe("portas e frentes do ambiente compartilhado", () => {
   it("identifica portas e frentes explícitas na descrição ou nome", () => {

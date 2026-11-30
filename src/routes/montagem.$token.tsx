@@ -2,11 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { BrickWall, Eye, EyeOff, Maximize2, ScanLine, X } from "lucide-react";
 import { Ambiente3DViewer } from "@/components/cnc/Ambiente3DViewer";
+import { PromobPreviewControls, usePromobPreview } from "@/components/cnc/PromobPreviewControls";
 import { QrScanner } from "@/components/cnc/QrScanner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { wallIndices, type Promob3DScene } from "@/lib/cnc/promob-3d";
-import { doorAndFrontIndices, findPartByCode } from "@/lib/cnc/shared-scene";
+import { wallIndices } from "@/lib/cnc/promob-3d";
+import { doorAndFrontIndices, findPartByCode, sharedPreviewFeatures, type SharedPromobScene } from "@/lib/cnc/shared-scene";
 import { functionalPartName } from "@/lib/cnc/functional-part-name";
 import { sanitizeCalibrations } from "@/lib/cnc/scene-appearance";
 
@@ -28,7 +29,11 @@ export const Route = createFileRoute("/montagem/$token")({
 
 function MontagemPage() {
   const { token } = Route.useParams();
-  const [scene, setScene] = useState<Promob3DScene | null>(null);
+  return <MontagemScene key={token} token={token} />;
+}
+
+function MontagemScene({ token }: { token: string }) {
+  const [scene, setScene] = useState<SharedPromobScene | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(-1);
@@ -44,27 +49,38 @@ function MontagemPage() {
 
   useEffect(() => {
     if (!/^[0-9a-f-]{36}$/i.test(token)) { setError("Link inválido."); return; }
+    let current = true;
     supabase.rpc("get_shared_scene", { p_token: token }).then(({ data, error: e }) => {
-      const d = data as { name: string; scene: Promob3DScene } | null;
+      if (!current) return;
+      const d = data as { name: string; scene: SharedPromobScene } | null;
       if (e || !d) { setError("Ambiente não encontrado ou link expirado."); return; }
       setScene(d.scene); setName(d.name);
     });
+    return () => { current = false; };
   }, [token]);
 
   const parts = scene?.parts ?? [];
   const sel = selected >= 0 ? parts[selected] : null;
+  const activeModule = soloModule && sel ? sel.moduleId || "Sem módulo" : "";
+  const details = useMemo(() => sharedPreviewFeatures(scene?.previewFeatures), [scene]);
+  const preview = usePromobPreview(details, activeModule, explode);
   const walls = useMemo(() => wallIndices(parts), [parts]);
   const fronts = useMemo(() => doorAndFrontIndices(parts), [parts]);
   const viewerHidden = useMemo(() => new Set([
     ...(showWalls ? [] : walls),
     ...(showFronts ? [] : fronts),
   ]), [walls, showWalls, fronts, showFronts]);
-  const pickPart = (i: number) => { if (i < 0 || parts[i]?.kind !== "parede") { setSelected(i); setScanFocus(false); setSoloModule(false); } };
+  const pickPart = (i: number) => {
+    if (i < 0 || parts[i]?.kind !== "parede") {
+      preview.clearFocus(); setSelected(i); setScanFocus(false); setSoloModule(false);
+    }
+  };
 
   function locate(code: string) {
     const i = findPartByCode(parts, code);
     if (i < 0) { setMsg(`Peça "${code}" não pertence a este ambiente.`); return; }
     if (fronts.includes(i)) setShowFronts(true);
+    preview.clearFocus();
     setSelected(i); setScanFocus(true); setSoloModule(false); setMsg("");
   }
 
@@ -97,13 +113,18 @@ function MontagemPage() {
           <Button size="sm" variant="outline" aria-pressed={xray} onClick={() => setXray((v) => !v)}>
             {xray ? <EyeOff className="mr-1 h-4 w-4" /> : <Eye className="mr-1 h-4 w-4" />}Raio-X
           </Button>
-          <Button size="sm" variant="outline" onClick={() => { setSelected(-1); setScanFocus(false); setSoloModule(false); setResetKey((k) => k + 1); }}>
+          <Button size="sm" variant="outline" onClick={() => { preview.clearFocus(); setSelected(-1); setScanFocus(false); setSoloModule(false); setResetKey((k) => k + 1); }}>
             <Maximize2 className="mr-1 h-4 w-4" />Tudo
           </Button>
         </div>
       </header>
       <div className="relative min-h-[42dvh] flex-1 sm:min-h-0">
-        <Ambiente3DViewer sharedLinkContours sharedLinkGrainOrientation parts={parts} textures={scene.textures} calibrations={sanitizeCalibrations(scene.calibrations)} materialNames={scene.materialNames} selected={selected} hidden={viewerHidden} activeModule={soloModule && sel ? (sel.moduleId || "Sem módulo") : ""} dimOtherModules={scanFocus && !soloModule && !!sel} pulseSelected={scanFocus} explode={explode} xray={xray} colorMode="material" resetKey={resetKey} onSelect={pickPart} />
+        <Ambiente3DViewer sharedLinkContours sharedLinkGrainOrientation parts={parts} textures={scene.textures}
+          calibrations={sanitizeCalibrations(scene.calibrations)} materialNames={scene.materialNames}
+          selected={preview.focus ? -1 : selected} hidden={viewerHidden} activeModule={activeModule}
+          dimOtherModules={!preview.focus && scanFocus && !soloModule && !!sel} pulseSelected={scanFocus && !preview.focus}
+          explode={explode} xray={xray} colorMode="material" resetKey={resetKey} onSelect={pickPart}
+          previewFeatures={preview.visibleFeatures} previewFocus={preview.focus} />
         {scan && (
           <div className="absolute left-3 top-3 z-20 w-40 rounded border border-border bg-card p-2 shadow-lg landscape:w-32" aria-label="Leitura contínua de etiquetas">
             <div className="mb-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 text-xs font-semibold">
@@ -140,6 +161,9 @@ function MontagemPage() {
           Explodir
           <input className="h-8 w-full touch-pan-x" type="range" min={0} max={100} value={explode * 100} onChange={(e) => setExplode(Number(e.target.value) / 100)} />
         </label>
+        {details.length > 0 && <PromobPreviewControls preview={preview} paused={explode > 0} onFocus={(feature) => {
+          setXray(true); preview.focusFeature(feature);
+        }} />}
         {!scan && <Button className="h-12 w-full text-base" onClick={() => { setMsg(""); setScan(true); }}>
           <ScanLine className="mr-2 h-5 w-5" />Escanear etiqueta
         </Button>}

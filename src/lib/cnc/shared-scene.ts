@@ -1,4 +1,34 @@
-import type { Promob3DPart } from "@/lib/cnc/promob-3d";
+import type { Promob3DPart, Promob3DScene } from "@/lib/cnc/promob-3d";
+import type { PromobPreviewFeature, PreviewVector } from "./promob-preview-features";
+
+export type SharedPromobScene = Promob3DScene & { previewFeatures?: PromobPreviewFeature[] };
+
+function previewVector(value: unknown): value is PreviewVector {
+  return Array.isArray(value) && value.length === 3 &&
+    value.every((axis) => typeof axis === "number" && Number.isFinite(axis) && Math.abs(axis) <= 1e8);
+}
+
+/** Usa a mesma forma pública para gravar e ler os detalhes. Links antigos podem omitir a lista. */
+export function sharedPreviewFeatures(value: unknown): PromobPreviewFeature[] {
+  if (!Array.isArray(value)) return [];
+  const ids = new Set<string>();
+  return value.flatMap((item): PromobPreviewFeature[] => {
+    if (!item || typeof item !== "object") return [];
+    const { id, kind, moduleId, label, position, span, lines, code, depth } = item as Partial<PromobPreviewFeature>;
+    if (typeof id !== "string" || !id || ids.has(id) ||
+      (kind !== "hole" && kind !== "machining" && kind !== "hinge") ||
+      typeof moduleId !== "string" || typeof label !== "string" || !previewVector(position) ||
+      typeof span !== "number" || !Number.isFinite(span) || span <= 0 || span > 4e8 ||
+      !Array.isArray(lines) || !lines.length || !lines.every((line) =>
+        Array.isArray(line) && line.length === 2 && line.every(previewVector))) return [];
+    ids.add(id);
+    return [{
+      id, kind, moduleId, label, position, span, lines,
+      ...(typeof code === "string" && code ? { code } : {}),
+      ...(typeof depth === "number" && Number.isFinite(depth) && depth > 0 ? { depth } : {}),
+    }];
+  });
+}
 
 /**
  * Identifica portas e frentes pelo código ORIGINAL da peça importada.
