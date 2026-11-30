@@ -6,6 +6,9 @@
  */
 import type { Piece } from "./types";
 import { classifyShape, needsShape, ringFromVertices, validatePanelShape, type PanelShapeKind } from "./panel-shape";
+import { promobFrame, readPromobPreviewFeature, type PromobPreviewFeature } from "./promob-preview-features";
+
+type PromobReadOptions = { allowWallOnly?: boolean; onPreviewFeature?: (feature: PromobPreviewFeature) => void };
 
 export interface Promob3DPart {
   id: string;
@@ -219,7 +222,7 @@ const MATERIAL_NAMES: Record<string, string> = {
   esquadria: "Esquadria",
 };
 
-export function parsePromobSceneRoot(root: Element, options?: { allowWallOnly?: boolean }): Promob3DScene {
+export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions): Promob3DScene {
   const parts: Promob3DPart[] = [];
   const names: Record<string, string> = {};
   const unknown = new Set<string>();
@@ -248,26 +251,19 @@ export function parsePromobSceneRoot(root: Element, options?: { allowWallOnly?: 
     if (parts.length >= MAX_PARTS) throw new Error("O projeto excede o limite de 15.000 peças.");
     const p = child(e, "POSICAOINSERCAO");
     if (!p) return;
-    let n = vec(child(p, "NORMAL"), "ABC", child(p, "NORMAL") ? [0, 0, 0] : [0, 0, 1]) as number[];
-    const len = Math.hypot(...n);
-    if (len < 1e-9) throw new Error("Orientação de peça inválida.");
-    n = n.map((x) => x / len);
-    const rho = Math.hypot(n[0], n[1]);
-    const u = rho > 1e-7 ? [n[2] * n[0] / rho, n[2] * n[1] / rho, -rho] : [n[2], 0, 0];
-    const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
-    const t = Number(child(p, "ROTATION")?.textContent || 0) * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t);
-    const a = u.map((x, i) => x * cs + v[i] * sn), b = u.map((x, i) => -x * sn + v[i] * cs);
-    const origin = vec(child(p, "PONTOBASE"));
+    const frame = promobFrame(p);
+    if (!frame) throw new Error("Posição ou orientação de peça inválida.");
+    const { a, b, n, origin } = frame;
+    const world = (x: number, y: number, z: number) =>
+      frame.world(x, y, z).map((coordinate) => Math.round(coordinate * 10000) / 10000) as [number, number, number];
     const vertices: [number, number, number][] = [];
     for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]])
-      vertices.push(origin.map((o, i) => Math.round((o + a[i] * x + b[i] * y + n[i] * z) * 10000) / 10000) as [number, number, number]);
+      vertices.push(world(x, y, z));
     if (vertices.some((vv) => vv.some((x) => !Number.isFinite(x) || Math.abs(x) > 1e8))) throw new Error("Coordenadas inválidas no projeto.");
     // Só usa o contorno real quando a menor dimensão é a espessura (eixo Z local) — evita desenhar errado.
     // Só usa o contorno real quando a menor dimensão é a espessura (eixo Z local) — evita desenhar errado.
     const flat = hi[2] - lo[2] > 0 && hi[2] - lo[2] <= Math.min(hi[0] - lo[0], hi[1] - lo[1]);
     const read = flat ? panelShapeFromXml(e, lo, hi) : {};
-    const world = (x: number, y: number, z: number) =>
-      origin.map((o, i) => Math.round((o + a[i] * x + b[i] * y + n[i] * z) * 10000) / 10000) as [number, number, number];
     const ringW = (r: [number, number][]) => ({ outline: r, bottom: r.map(([x, y]) => world(x, y, lo[2])), top: r.map(([x, y]) => world(x, y, hi[2])) });
     const shape = read.shape ? { ...ringW(read.shape.outline), holes: read.shape.holes.map(ringW), kind: read.shape.kind, frame: { o: origin, a, b, n, z0: lo[2], z1: hi[2] } } : undefined;
     const dims = child(e, "INSERTDIMENSION");
@@ -285,7 +281,7 @@ export function parsePromobSceneRoot(root: Element, options?: { allowWallOnly?: 
       ...(read.issue ? { shapeIssue: read.issue } : {}),
     });
   }
-  function walk(e: Element, hidden = false, level = 0, moduleId = "") {
+  function walk(e: Element, hidden = false, level = 0, moduleId = "", parent?: Element) {
     if (level > 100) throw new Error("Hierarquia do projeto muito profunda.");
     entityCount++;
     hidden = hidden || attr(e, "VISIBLE") === "N";
@@ -293,6 +289,10 @@ export function parsePromobSceneRoot(root: Element, options?: { allowWallOnly?: 
     const ownId = attr(child(e, "ASSOCIATIONREGISTRY"), "UNIQUEID");
     const environment = /^(PISOTETO|PAREDE|PISO|TETO|AMBIENTE)$/i.test(attr(e, "ID"));
     const nextModule = moduleId || (!environment ? ownId : "");
+    if (!hidden && options?.onPreviewFeature) {
+      const feature = readPromobPreviewFeature(e, parent, nextModule, `preview:${entityCount}`);
+      if (feature) options.onPreviewFeature(feature);
+    }
     currentModuleId = nextModule;
     currentModule = nextModule ? "Módulo " + nextModule : "Sem módulo";
     // Piso/teto nunca viram peça nem parede: só as paredes reais do modelo são exibidas.
@@ -329,7 +329,7 @@ export function parsePromobSceneRoot(root: Element, options?: { allowWallOnly?: 
       const limits = child(e, "LIMITS");
       if (limits) add(e, vec(child(limits, "MIN")), vec(child(limits, "MAX")), mat, edge);
     }
-    for (const c of desc) walk(c, hidden, level + 1, nextModule);
+    for (const c of desc) walk(c, hidden, level + 1, nextModule, e);
   }
   for (const e of children(root, "INFORMACOES")) walk(e);
   if (!parts.some((p) => p.kind !== "parede") && !(options?.allowWallOnly && parts.length))
@@ -338,7 +338,7 @@ export function parsePromobSceneRoot(root: Element, options?: { allowWallOnly?: 
   return { parts, materialNames: names, unknownMaterials: [...unknown], entityCount, name: attr(root, "NAME", "Projeto").trim() };
 }
 
-export function parsePromobXml(xml: string, options?: { allowWallOnly?: boolean }): Promob3DScene {
+export function parsePromobXml(xml: string, options?: PromobReadOptions): Promob3DScene {
   if (/<!DOCTYPE/i.test(xml)) throw new Error("Declarações externas não são suportadas.");
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   if (doc.getElementsByTagName("parsererror").length || doc.documentElement?.localName !== "AMBIENT3D")
@@ -346,7 +346,7 @@ export function parsePromobXml(xml: string, options?: { allowWallOnly?: boolean 
   return parsePromobSceneRoot(doc.documentElement, options);
 }
 
-export async function readPromobFile(file: File, options?: { allowWallOnly?: boolean }): Promise<Promob3DScene> {
+export async function readPromobFile(file: File, options?: PromobReadOptions): Promise<Promob3DScene> {
   if (!/\.promob$/i.test(file.name)) throw new Error("Selecione um arquivo no formato .promob.");
   if (file.size > 150 * 1024 * 1024) throw new Error("O limite de importação é 150 MB.");
   return parsePromobXml(await promobZipXml(await file.arrayBuffer()), options);
