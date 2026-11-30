@@ -15,6 +15,7 @@ import { actualArea } from "./nesting-shapes";
 import { applyOperationToPieces, applyOperationsToPieces, type OperationApplyScope } from "./apply-operation-equal-pieces";
 import { specForThickness } from "./import-sheet";
 import { buildReplacementCut, type ReplacementSelection } from "./replacement-cut";
+import type { EnvironmentConstruction } from "./parametric-walls";
 
 import type { OcrValidationReport } from "./ocr-validation";
 import type {
@@ -97,6 +98,7 @@ interface Ctx extends State {
   validation: ValidationResult;
   audit: AuditReport;
   setProject: (p: Project) => void;
+  setEnvironmentConstruction: (drawing: EnvironmentConstruction) => void;
   setPieces: (p: Piece[], source: "csv" | "json" | "merge") => void;
   updatePiece: (id: string, patch: Partial<Piece>) => void;
   /** Cria/reordena/remove um grupo de continuidade de veio em um único passo do histórico. */
@@ -550,6 +552,8 @@ export function CncProvider({ children }: { children: ReactNode }) {
     },
     validation,
     audit,
+    setEnvironmentConstruction: (environmentConstruction) =>
+      setState((state) => ({ ...state, project: { ...state.project, environmentConstruction } })),
     setProject: (project) =>
       setState((s) => {
         if (JSON.stringify(s.project) === JSON.stringify(project)) return s;

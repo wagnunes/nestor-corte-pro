@@ -219,7 +219,7 @@ const MATERIAL_NAMES: Record<string, string> = {
   esquadria: "Esquadria",
 };
 
-export function parsePromobSceneRoot(root: Element): Promob3DScene {
+export function parsePromobSceneRoot(root: Element, options?: { allowWallOnly?: boolean }): Promob3DScene {
   const parts: Promob3DPart[] = [];
   const names: Record<string, string> = {};
   const unknown = new Set<string>();
@@ -332,23 +332,24 @@ export function parsePromobSceneRoot(root: Element): Promob3DScene {
     for (const c of desc) walk(c, hidden, level + 1, nextModule);
   }
   for (const e of children(root, "INFORMACOES")) walk(e);
-  if (!parts.some((p) => p.kind !== "parede")) throw new Error("Nenhum painel compatível foi encontrado no arquivo.");
+  if (!parts.some((p) => p.kind !== "parede") && !(options?.allowWallOnly && parts.length))
+    throw new Error(options?.allowWallOnly ? "Nenhuma parede compatível foi encontrada no arquivo." : "Nenhum painel compatível foi encontrado no arquivo.");
   unknown.delete("parede"); delete names.parede;
   return { parts, materialNames: names, unknownMaterials: [...unknown], entityCount, name: attr(root, "NAME", "Projeto").trim() };
 }
 
-export function parsePromobXml(xml: string): Promob3DScene {
+export function parsePromobXml(xml: string, options?: { allowWallOnly?: boolean }): Promob3DScene {
   if (/<!DOCTYPE/i.test(xml)) throw new Error("Declarações externas não são suportadas.");
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   if (doc.getElementsByTagName("parsererror").length || doc.documentElement?.localName !== "AMBIENT3D")
     throw new Error("A cena 3D não possui o XML suportado.");
-  return parsePromobSceneRoot(doc.documentElement);
+  return parsePromobSceneRoot(doc.documentElement, options);
 }
 
-export async function readPromobFile(file: File): Promise<Promob3DScene> {
+export async function readPromobFile(file: File, options?: { allowWallOnly?: boolean }): Promise<Promob3DScene> {
   if (!/\.promob$/i.test(file.name)) throw new Error("Selecione um arquivo no formato .promob.");
   if (file.size > 150 * 1024 * 1024) throw new Error("O limite de importação é 150 MB.");
-  return parsePromobXml(await promobZipXml(await file.arrayBuffer()));
+  return parsePromobXml(await promobZipXml(await file.arrayBuffer()), options);
 }
 
 const r1 = (v: number) => Math.round(v * 10) / 10;

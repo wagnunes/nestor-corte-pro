@@ -38,7 +38,7 @@ export const Route = createFileRoute("/_authenticated/ambiente-3d")({
 
 function Ambiente3DPage() {
   const [workspace, setWorkspace] = useState<"import" | "build">("import");
-  const { pieces, setPieces, project, setProject } = useCnc();
+  const { pieces, setPieces, project, setProject, currentProjectId, setEnvironmentConstruction } = useCnc();
   const queryClient = useQueryClient();
   const calibrations = useMemo(() => sanitizeCalibrations(project.settings.textureCalibrations), [project.settings.textureCalibrations]);
   const [calMaterial, setCalMaterial] = useState("");
@@ -207,7 +207,10 @@ function Ambiente3DPage() {
     <div className="environment-page flex h-full flex-col gap-3">
       <div className="flex flex-wrap gap-2"><Button variant={workspace === "import" ? "default" : "outline"} onClick={() => setWorkspace("import")}>Importar projeto</Button><Button variant={workspace === "build" ? "default" : "outline"} onClick={() => setWorkspace("build")}>Construção de Ambientes</Button></div>
       <div hidden={workspace !== "build"}>{workspace === "build" && <PageHeader title="Construção de Ambientes" description="Editor paramétrico de paredes em milímetros" />}</div>
-      <div hidden={workspace !== "build"}><ParametricWallEditor /></div>
+      <div hidden={workspace !== "build"}>
+        <ParametricWallEditor key={currentProjectId ?? project.id} active={workspace === "build"}
+          environment={project.environmentConstruction} onChange={setEnvironmentConstruction} importedScene={scene}/>
+      </div>
       {workspace === "import" && <>
       <PageHeader
         title="Ambiente 3D"

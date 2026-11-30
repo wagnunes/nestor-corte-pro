@@ -220,6 +220,8 @@ export interface Project {
   id: string;
   /** Identifica o projeto da peça na etiqueta de uma reposição. */
   replacementOf?: { name: string; projectId: string | null };
+  /** Desenho arquitetônico da aba Construção de Ambientes. */
+  environmentConstruction?: import("./parametric-walls").EnvironmentConstruction;
   name: string;
   client: string;
   projectRef: string;
