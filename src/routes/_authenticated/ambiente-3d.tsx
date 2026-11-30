@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Box, Copy, Eye, EyeOff, Link2, Maximize2, Send, Upload, X } from "lucide-react";
 import { toast } from "sonner";
+import { ParametricWallEditor } from "@/components/cnc/ParametricWallEditor";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { Ambiente3DViewer, type ColorMode } from "@/components/cnc/Ambiente3DViewer";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ export const Route = createFileRoute("/_authenticated/ambiente-3d")({
 });
 
 function Ambiente3DPage() {
+  const [workspace, setWorkspace] = useState<"import" | "build">("import");
   const { pieces, setPieces, project, setProject } = useCnc();
   const queryClient = useQueryClient();
   const calibrations = useMemo(() => sanitizeCalibrations(project.settings.textureCalibrations), [project.settings.textureCalibrations]);
@@ -203,6 +205,10 @@ function Ambiente3DPage() {
 
   return (
     <div className="environment-page flex h-full flex-col gap-3">
+      <div className="flex flex-wrap gap-2"><Button variant={workspace === "import" ? "default" : "outline"} onClick={() => setWorkspace("import")}>Importar projeto</Button><Button variant={workspace === "build" ? "default" : "outline"} onClick={() => setWorkspace("build")}>Construção de Ambientes</Button></div>
+      <div hidden={workspace !== "build"}>{workspace === "build" && <PageHeader title="Construção de Ambientes" description="Editor paramétrico de paredes em milímetros" />}</div>
+      <div hidden={workspace !== "build"}><ParametricWallEditor /></div>
+      {workspace === "import" && <>
       <PageHeader
         title="Ambiente 3D"
         description={scene ? `${scene.name} · ${parts.length - walls.length} peças · ${walls.length ? `${walls.length} parede(s) · ` : ""}${modules.length} módulo(s)` : "Importe um arquivo .promob"}
@@ -362,6 +368,7 @@ function Ambiente3DPage() {
           </aside>
         </div>
       )}
+      </>}
     </div>
   );
 }
