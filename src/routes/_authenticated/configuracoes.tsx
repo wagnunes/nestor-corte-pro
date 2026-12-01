@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { NumField } from "@/components/cnc/ProjetoPanel";
 import { DEFAULT_COLORS, useCnc, type OperationColors } from "@/lib/cnc/store";
+import { DEFAULT_OFFCUT_MIN_AREA, OFFCUT_MIN_SIDE, offcutSizeRequirement } from "@/lib/cnc/offcuts";
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   head: () => ({
@@ -58,11 +59,19 @@ function ConfiguracoesPage() {
             <NumField
               label="Área mínima de sobras (mm²)"
               step="1000"
-              value={s.sheet.offcutMinArea ?? 250000}
+              min={1}
+              value={s.sheet.offcutMinArea ?? DEFAULT_OFFCUT_MIN_AREA}
               onChange={(v) => patch({ sheet: { ...s.sheet, offcutMinArea: v } })}
             />
-            <p className="self-end text-xs text-muted-foreground">
-              = {((s.sheet.offcutMinArea ?? 250000) / 1e6).toLocaleString("pt-BR")} m² · lados ≥ 100 mm
+            <NumField
+              label="Lado mínimo para fixar a sobra (mm)"
+              step="1"
+              min={OFFCUT_MIN_SIDE}
+              value={s.sheet.offcutMinSide ?? OFFCUT_MIN_SIDE}
+              onChange={(v) => patch({ sheet: { ...s.sheet, offcutMinSide: v } })}
+            />
+            <p className="text-xs text-muted-foreground sm:col-span-2">
+              {offcutSizeRequirement(s.sheet)}
             </p>
             <label className="block text-xs sm:col-span-2">
               <span className="tech-label">Materiais com veio (separe por vírgula)</span>

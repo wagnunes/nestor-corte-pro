@@ -113,7 +113,7 @@ function CncPage() {
     if(skipped>0)toast.warning(`${skipped} sobra(s) ignorada(s) por falta de material ou espessura.`);
     if(!items.length)return;
     try {
-      await createOffcutsFn({data:{items}});
+      await createOffcutsFn({ data: { items, sizeSettings: project.settings.sheet } });
       savedOffcutsFor.current={
         nesting,
         savedKeys:new Set([...alreadySaved,...valid.map(it=>it.d.key)]),

@@ -48,6 +48,21 @@ const FACES = [
   [0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3],
 ];
 const EDGES = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+const XRAY_PANEL_EDGE = [0.1, 0.28, 0.42];
+const XRAY_WALL_EDGE = [0.26, 0.35, 0.43];
+
+function appendEdge(lines: number[], a: number[], b: number[], color: number[], alpha: number) {
+  for (const p of [a, b]) lines.push(...p, 0, 0, 1, ...color, alpha, 0, 0);
+}
+
+function appendPrismEdges(lines: number[], bottom: number[][], top: number[][], color: number[], alpha: number) {
+  for (let i = 0; i < bottom.length; i++) {
+    const next = (i + 1) % bottom.length;
+    appendEdge(lines, bottom[i], bottom[next], color, alpha);
+    appendEdge(lines, top[i], top[next], color, alpha);
+    appendEdge(lines, bottom[i], top[i], color, alpha);
+  }
+}
 
 const LIGHT_DIR = (() => { const v = [0.4, -0.6, 0.8], l = Math.hypot(...v); return v.map((x) => x / l); })();
 const PREC = `#ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -268,8 +283,14 @@ export function Ambiente3DViewer(props: Props) {
 
     function geometry(pickMode: boolean) {
       const P = propsRef.current;
+      const sharedXray = !pickMode && P.sharedLinkContours && P.xray;
+      const dimOtherModules = !pickMode && P.dimOtherModules && P.selected >= 0;
+      const sharedScanFocus = P.sharedLinkContours && dimOtherModules;
+      const useContextOutlines = sharedXray || sharedScanFocus;
+      const selectedModule = P.parts[P.selected]?.moduleId || "Sem módulo";
       const center = P.parts.length ? bounds.center : [0, 0, 0];
       const solid = new Map<string, number[]>(), trans = new Map<string, number[]>(), lines: number[] = [], joints: number[] = [];
+      const selectionLines: number[] = [];
       P.parts.forEach((part, i) => {
         if (P.hidden.has(i)) return;
         if (P.activeModule && (part.moduleId || "Sem módulo") !== P.activeModule) return;
@@ -277,6 +298,12 @@ export function Ambiente3DViewer(props: Props) {
           // Parede: prisma do contorno real da planta; nunca selecionável.
           if (pickMode) return;
           const { outline, z0, z1 } = part.prism;
+          if (sharedXray) {
+            const bottom = outline.map(([x, y]) => [x, y, z0]);
+            const top = outline.map(([x, y]) => [x, y, z1]);
+            appendPrismEdges(lines, bottom, top, XRAY_WALL_EDGE, 0.35);
+            return;
+          }
           const alpha = P.xray ? 0.14 : 1;
           const target = (alpha < 1 ? trans : solid).get("|") ?? [];
           (alpha < 1 ? trans : solid).set("|", target);
@@ -305,12 +332,29 @@ export function Ambiente3DViewer(props: Props) {
           vs = vs.map((v) => v.map((x, k) => x + off[k]) as [number, number, number]);
         }
         const sel = i === P.selected;
-        const faded = !pickMode && P.dimOtherModules && P.selected >= 0 &&
-          (part.moduleId || "Sem módulo") !== (P.parts[P.selected]?.moduleId || "Sem módulo");
+        const wall = part.kind === "parede";
+        const faded = dimOtherModules && (part.moduleId || "Sem módulo") !== selectedModule;
+        // Contornos de referência mantêm o interior legível no Raio-X e no
+        // destaque por etiqueta. No destaque, o módulo escaneado mantém as faces.
+        if (!sel && (sharedXray || (sharedScanFocus && faded && !wall))) {
+          const edge = wall ? XRAY_WALL_EDGE : XRAY_PANEL_EDGE;
+          const opacity = wall ? 0.35 : faded ? 0.38 : 0.8;
+          if (part.shape) {
+            const delta = vs[0].map((x, k) => x - part.vertices[0][k]);
+            const translate = (p: number[]) => p.map((x, k) => x + delta[k]);
+            for (const ring of [part.shape, ...(part.shape.holes ?? [])]) {
+              appendPrismEdges(lines, ring.bottom.map(translate), ring.top.map(translate), edge, opacity);
+            }
+          } else {
+            for (const [a, b] of EDGES) appendEdge(lines, vs[a], vs[b], edge, opacity);
+          }
+          return;
+        }
+        const partLines = useContextOutlines && sel ? selectionLines : lines;
         let rgb: number[];
         if (pickMode) rgb = [((i + 1) & 255), ((i + 1) >> 8) & 255, ((i + 1) >> 16) & 255].map((x) => x / 255);
         else rgb = (sel ? (P.pulseSelected ? [40 + 85 * pulsePhase.current, 125 + 100 * pulsePhase.current, 246] : [59, 130, 246]) : P.colorMode === "piece" && part.kind !== "parede" ? pieceColor(i) : part.color).map((x) => x / 255);
-        const alpha = pickMode || sel ? 1 : faded ? 0.16 : P.xray ? 0.14 : 1;
+        const alpha = pickMode || sel ? 1 : faded && !sharedScanFocus ? 0.16 : P.xray ? 0.14 : 1;
         const batches = alpha < 1 ? trans : solid;
         const thinAxis = part.size.indexOf(Math.min(...part.size));
         if (part.shape) {
@@ -364,7 +408,7 @@ export function Ambiente3DViewer(props: Props) {
             const q = [mv(ring.bottom[k]), mv(ring.bottom[k1]), mv(ring.top[k1]), mv(ring.top[k])];
             const n = nrm(q[0], q[1], q[2]);
             for (const v of [0, 1, 2, 0, 2, 3]) sideT.push(...q[v], ...n, ...sideRgb, alpha, 0, 0);
-            if (!pickMode) for (const [u, v] of [[0, 1], [3, 2], [0, 3]]) lines.push(...q[u], 0, 0, 1, ...ec, 1, 0, 0, ...q[v], 0, 0, 1, ...ec, 1, 0, 0);
+            if (!pickMode) for (const [u, v] of [[0, 1], [3, 2], [0, 3]]) appendEdge(partLines, q[u], q[v], ec, 1);
           });
           return;
         }
@@ -410,18 +454,19 @@ export function Ambiente3DViewer(props: Props) {
         }
         if (!pickMode) {
           const ec = sel ? [0.1, 0.3, 0.9] : part.kind === "parede" ? [0.08, 0.08, 0.1] : P.sharedLinkContours ? [0.1, 0.11, 0.13] : [0.15, 0.17, 0.2];
-          for (const [a, b] of EDGES) lines.push(...vs[a], 0, 0, 1, ...ec, 1, 0, 0, ...vs[b], 0, 0, 1, ...ec, 1, 0, 0);
+          for (const [a, b] of EDGES) appendEdge(partLines, vs[a], vs[b], ec, 1);
         }
       });
-      if (!pickMode) for (const contact of contactsRef.current) {
+      if (!pickMode && !sharedXray) for (const contact of contactsRef.current) {
         // Neutral black joints are independent of the blue selected-piece outline.
         // In Xray/dim mode, attenuate rather than creating opaque phantom seams.
-        const faded = P.dimOtherModules && P.selected >= 0 && contact.panels.some((i) =>
-          (P.parts[i]?.moduleId || "Sem módulo") !== (P.parts[P.selected]?.moduleId || "Sem módulo"));
+        const faded = dimOtherModules && contact.panels.some((i) =>
+          (P.parts[i]?.moduleId || "Sem módulo") !== selectedModule);
+        if (sharedScanFocus && faded) continue;
         const alpha = faded ? 0.16 : P.xray ? 0.14 : 1;
         for (const point of [contact.a, contact.b]) joints.push(...point, 0, 0, 1, 0, 0, 0, alpha, 0, 0);
       }
-      return { solid, trans, lines, joints };
+      return { solid, trans, lines, joints, selectionLines, useContextOutlines };
     }
 
     function draw(data: number[], mode: number, textureKey = "") {
@@ -485,10 +530,15 @@ export function Ambiente3DViewer(props: Props) {
       if (!pickMode) {
         gl!.disable(gl!.POLYGON_OFFSET_FILL);
         gl!.uniform1f(uF, 1);
-        // O link compartilhado aceita profundidades iguais nas junções coplanares;
-        // nunca desliga o depth-test (arestas atrás de peças seguem ocultas).
+        // Arestas empatadas em profundidade passam nas junções. No Raio-X,
+        // apenas a peça selecionada grava profundidade para ocluir o fundo.
         if (sharedLinkContours) { gl!.depthFunc(gl!.LEQUAL); gl!.depthMask(false); }
+        if (g.useContextOutlines) {
+          gl!.enable(gl!.BLEND);
+          gl!.blendFunc(gl!.SRC_ALPHA, gl!.ONE_MINUS_SRC_ALPHA);
+        }
         draw(g.lines, gl!.LINES);
+        draw(g.selectionLines, gl!.LINES);
         if (sharedLinkContours) { gl!.depthFunc(gl!.LESS); gl!.depthMask(true); }
         gl!.uniform1f(uF, 0);
         gl!.enable(gl!.BLEND); gl!.blendFunc(gl!.SRC_ALPHA, gl!.ONE_MINUS_SRC_ALPHA); gl!.depthMask(false);

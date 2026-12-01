@@ -118,7 +118,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.consume_reserved_offcut(p_offcut_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
-AS $
+AS $$
 DECLARE
   v_row public.offcuts%ROWTYPE;
   v_consumed_at timestamptz;
@@ -155,7 +155,7 @@ BEGIN
     'project_id', CASE WHEN v_status = 'consumed' THEN v_row.reserved_project_id ELSE v_row.consumed_project_id END
   );
 END;
-$;
+$$;
 
 -- Liberação consciente após cancelamento de produção, com trilha de auditoria.
 CREATE OR REPLACE FUNCTION public.release_reserved_offcut(p_offcut_id uuid)

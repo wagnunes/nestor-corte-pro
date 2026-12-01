@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createOffcuts, deleteOffcut, listOffcuts } from "@/lib/offcuts.functions";
-import { detectOffcuts, isOffcutSizeValid, offcutMinArea, type Offcut } from "@/lib/cnc/offcuts";
+import { detectOffcuts, isOffcutSizeValid, offcutSizeRequirement, type Offcut } from "@/lib/cnc/offcuts";
 import {allowsGeneratedOffcutsForMaterial, filterGeneratedOffcuts} from "@/lib/cnc/offcut-generation";
 import { useCnc } from "@/lib/cnc/store";
 import { fmt } from "@/lib/cnc/geometry";
@@ -33,6 +33,7 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
   const offcuts = useOffcuts();
   const create = useServerFn(createOffcuts);
   const del = useServerFn(deleteOffcut);
+  const sizeSettings = project.settings.sheet;
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
     material: project.settings.sheet.material ?? "",
@@ -61,11 +62,12 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
     const thickness = Number(form.thickness.replace(",", "."));
     if (!form.material.trim()) { toast.error("Informe o material."); return; }
     if (!(thickness > 0)) { toast.error("Informe a espessura."); return; }
-    if (!isOffcutSizeValid(width, height, offcutMinArea(project.settings.sheet))) { toast.error(`A sobra precisa ter pelo menos ${offcutMinArea(project.settings.sheet).toLocaleString("pt-BR")} mm² (lados ≥ 100 mm).`); return; }
+    if (!isOffcutSizeValid(width, height, sizeSettings)) { toast.error(offcutSizeRequirement(sizeSettings)); return; }
     setBusy(true);
     try {
       await create({
         data: {
+          sizeSettings,
           items: [
             { material: form.material.trim(), thickness, width, height, source: "manual", notes: form.notes.trim() || null, originProjectId: null },
           ],
@@ -105,7 +107,7 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
     if (!items.length) { toast.error("Nenhuma sobra selecionada atende ao material autorizado. Verifique a geração de sobras e o nome do material."); return; }
     setBusy(true);
     try {
-      await create({ data: { items } });
+      await create({ data: { items, sizeSettings } });
       toast.success(`${items.length} sobra(s) salva(s) no estoque.`);
       setPicked(new Set());
       setEditedMaterial({});
@@ -258,7 +260,7 @@ export function OffcutsPanel({ useStock, onUseStockChange, compact = false }: { 
               <Input id="oc-n" value={form.notes} maxLength={500} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">Veio no eixo Y. Mínimo {offcutMinArea(project.settings.sheet).toLocaleString("pt-BR")} mm².</p>
+          <p className="text-xs text-muted-foreground">Veio no eixo Y. {offcutSizeRequirement(sizeSettings)}</p>
           <Button onClick={saveManual} disabled={busy}>Salvar sobra</Button>
         </DialogContent>
       </Dialog>
