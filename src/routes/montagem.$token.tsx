@@ -94,7 +94,7 @@ function MontagemPage() {
           {walls.length > 0 && <Button size="sm" variant="outline" aria-pressed={showWalls} onClick={() => setShowWalls((v) => !v)}>
             <BrickWall className="mr-1 h-4 w-4" />{showWalls ? "Ocultar paredes" : "Paredes"}
           </Button>}
-          <Button size="sm" variant="outline" aria-pressed={xray} onClick={() => setXray((v) => !v)}>
+          <Button size="sm" variant={xray ? "default" : "outline"} aria-pressed={xray} onClick={() => setXray((v) => !v)}>
             {xray ? <EyeOff className="mr-1 h-4 w-4" /> : <Eye className="mr-1 h-4 w-4" />}Raio-X
           </Button>
           <Button size="sm" variant="outline" onClick={() => { setSelected(-1); setScanFocus(false); setSoloModule(false); setResetKey((k) => k + 1); }}>
