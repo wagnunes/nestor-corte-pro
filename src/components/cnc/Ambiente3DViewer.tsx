@@ -284,6 +284,10 @@ export function Ambiente3DViewer(props: Props) {
     function geometry(pickMode: boolean) {
       const P = propsRef.current;
       const sharedXray = !pickMode && P.sharedLinkContours && P.xray;
+      const dimOtherModules = !pickMode && P.dimOtherModules && P.selected >= 0;
+      const sharedScanFocus = P.sharedLinkContours && dimOtherModules;
+      const useContextOutlines = sharedXray || sharedScanFocus;
+      const selectedModule = P.parts[P.selected]?.moduleId || "Sem módulo";
       const center = P.parts.length ? bounds.center : [0, 0, 0];
       const solid = new Map<string, number[]>(), trans = new Map<string, number[]>(), lines: number[] = [], joints: number[] = [];
       const selectionLines: number[] = [];
@@ -328,12 +332,11 @@ export function Ambiente3DViewer(props: Props) {
           vs = vs.map((v) => v.map((x, k) => x + off[k]) as [number, number, number]);
         }
         const sel = i === P.selected;
-        const faded = !pickMode && P.dimOtherModules && P.selected >= 0 &&
-          (part.moduleId || "Sem módulo") !== (P.parts[P.selected]?.moduleId || "Sem módulo");
-        // Faces brancas e texturizadas se acumulam sobre as arestas em conjuntos
-        // densos. Na montagem pública, só a peça destacada mantém faces no Raio-X.
-        if (sharedXray && !sel) {
-          const wall = part.kind === "parede";
+        const wall = part.kind === "parede";
+        const faded = dimOtherModules && (part.moduleId || "Sem módulo") !== selectedModule;
+        // Contornos de referência mantêm o interior legível no Raio-X e no
+        // destaque por etiqueta. No destaque, o módulo escaneado mantém as faces.
+        if (!sel && (sharedXray || (sharedScanFocus && faded && !wall))) {
           const edge = wall ? XRAY_WALL_EDGE : XRAY_PANEL_EDGE;
           const opacity = wall ? 0.35 : faded ? 0.38 : 0.8;
           if (part.shape) {
@@ -347,11 +350,11 @@ export function Ambiente3DViewer(props: Props) {
           }
           return;
         }
-        const partLines = sharedXray ? selectionLines : lines;
+        const partLines = useContextOutlines && sel ? selectionLines : lines;
         let rgb: number[];
         if (pickMode) rgb = [((i + 1) & 255), ((i + 1) >> 8) & 255, ((i + 1) >> 16) & 255].map((x) => x / 255);
         else rgb = (sel ? (P.pulseSelected ? [40 + 85 * pulsePhase.current, 125 + 100 * pulsePhase.current, 246] : [59, 130, 246]) : P.colorMode === "piece" && part.kind !== "parede" ? pieceColor(i) : part.color).map((x) => x / 255);
-        const alpha = pickMode || sel ? 1 : faded ? 0.16 : P.xray ? 0.14 : 1;
+        const alpha = pickMode || sel ? 1 : faded && !sharedScanFocus ? 0.16 : P.xray ? 0.14 : 1;
         const batches = alpha < 1 ? trans : solid;
         const thinAxis = part.size.indexOf(Math.min(...part.size));
         if (part.shape) {
@@ -457,12 +460,13 @@ export function Ambiente3DViewer(props: Props) {
       if (!pickMode && !sharedXray) for (const contact of contactsRef.current) {
         // Neutral black joints are independent of the blue selected-piece outline.
         // In Xray/dim mode, attenuate rather than creating opaque phantom seams.
-        const faded = P.dimOtherModules && P.selected >= 0 && contact.panels.some((i) =>
-          (P.parts[i]?.moduleId || "Sem módulo") !== (P.parts[P.selected]?.moduleId || "Sem módulo"));
+        const faded = dimOtherModules && contact.panels.some((i) =>
+          (P.parts[i]?.moduleId || "Sem módulo") !== selectedModule);
+        if (sharedScanFocus && faded) continue;
         const alpha = faded ? 0.16 : P.xray ? 0.14 : 1;
         for (const point of [contact.a, contact.b]) joints.push(...point, 0, 0, 1, 0, 0, 0, alpha, 0, 0);
       }
-      return { solid, trans, lines, joints, selectionLines };
+      return { solid, trans, lines, joints, selectionLines, useContextOutlines };
     }
 
     function draw(data: number[], mode: number, textureKey = "") {
@@ -490,7 +494,6 @@ export function Ambiente3DViewer(props: Props) {
     function frame(pickMode: boolean) {
       if (disposed) return;
       const sharedLinkContours = !pickMode && !!propsRef.current.sharedLinkContours;
-      const sharedXray = sharedLinkContours && propsRef.current.xray;
       const d = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.round(canvas.clientWidth * d), h = Math.round(canvas.clientHeight * d);
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -530,7 +533,7 @@ export function Ambiente3DViewer(props: Props) {
         // Arestas empatadas em profundidade passam nas junções. No Raio-X,
         // apenas a peça selecionada grava profundidade para ocluir o fundo.
         if (sharedLinkContours) { gl!.depthFunc(gl!.LEQUAL); gl!.depthMask(false); }
-        if (sharedXray) {
+        if (g.useContextOutlines) {
           gl!.enable(gl!.BLEND);
           gl!.blendFunc(gl!.SRC_ALPHA, gl!.ONE_MINUS_SRC_ALPHA);
         }
