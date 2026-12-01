@@ -36,7 +36,7 @@ describe("prévia visual de operações .promob", () => {
     expect(readPromobPreviewFeature(xml(node("INFORMACOES", { ID: "OPE_CNC" }, [insertion])), undefined, "", "id")).toBeNull();
   });
 
-  it("identifica volumes de ferragens e omite duplicatas aninhadas", () => {
+  it("identifica dobradiças e omite as duplicatas e os trilhos", () => {
     const hinge = node("INFORMACOES", { ID: "aca_ope_dob_ret" }, [insertion, limits, attributes({ DESCRIPTION: "Dobradiça Reta - @catálogo" })]);
     expect(readPromobPreviewFeature(xml(hinge), undefined, "m", "id")).toMatchObject({
       kind: "hinge", label: "Dobradiça Reta", position: [325, 215, 307.5],
@@ -44,22 +44,22 @@ describe("prévia visual de operações .promob", () => {
     const nestedHinge = node("INFORMACOES", { ID: "dob_ret" }, [insertion, limits, attributes({ DESCRIPTION: "Dobradiça Reta" })]);
     expect(readPromobPreviewFeature(xml(nestedHinge), xml(hinge), "m", "id")).toBeNull();
     const slide = node("INFORMACOES", { ID: "TRI_EXT_COR_INV" }, [insertion, limits]);
-    expect(readPromobPreviewFeature(xml(slide), undefined, "m", "id")?.lines).toHaveLength(12);
+    expect(readPromobPreviewFeature(xml(slide), undefined, "m", "id")).toBeNull();
   });
 
   it("respeita a hierarquia do módulo e mantém os registros fora das peças de corte", () => {
     const collected: PromobPreviewFeature[] = [];
-    const slide = node("INFORMACOES", { ID: "TRI_INT_COR_INV" }, [insertion, limits]);
-    const hiddenSlide = node("INFORMACOES", { ID: "TRI_EXT_COR_INV", VISIBLE: "N" }, [insertion, limits]);
+    const hinge = node("INFORMACOES", { ID: "aca_ope_dob_ret" }, [insertion, limits]);
+    const hiddenHinge = node("INFORMACOES", { ID: "aca_ope_dob_ret", VISIBLE: "N" }, [insertion, limits]);
     const panel = node("INFORMACOES", { ID: "painel" }, [insertion, limits,
       node("MODELS", {}, [node("MODEL", { IDMODELTYPE: "mdf_faces_teste" })])]);
     const root = node("AMBIENT3D", {}, [
       node("INFORMACOES", { ID: "armario" }, [node("ASSOCIATIONREGISTRY", { UNIQUEID: "m1" }),
-        node("INFORMACOESCOLECAO", {}, [panel, slide, hiddenSlide])]),
+        node("INFORMACOESCOLECAO", {}, [panel, hinge, hiddenHinge])]),
     ]);
     const scene = parsePromobSceneRoot(xml(root), { onPreviewFeature: (feature) => collected.push(feature) });
     expect(collected).toHaveLength(1);
-    expect(collected[0]).toMatchObject({ kind: "slide", moduleId: "m1" });
+    expect(collected[0]).toMatchObject({ kind: "hinge", moduleId: "m1" });
     expect(scene).not.toHaveProperty("features");
     expect(promobSceneToPieces(scene, "teste.promob")).toHaveLength(1);
     expect(promobSceneToPieces(scene, "teste.promob")[0]?.operations).toEqual([]);

@@ -11,8 +11,9 @@ import { QrScanner } from "@/components/cnc/QrScanner";
 import { useCnc } from "@/lib/cnc/store";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { promobSceneToPieces, readPromobFile, wallIndices, type Promob3DScene } from "@/lib/cnc/promob-3d";
-import { PROMOB_PREVIEW_LAYERS, type PreviewFeatureKind, type PromobPreviewFeature } from "@/lib/cnc/promob-preview-features";
-import { findPartByCode, sharedSceneUrl } from "@/lib/cnc/shared-scene";
+import type { PromobPreviewFeature } from "@/lib/cnc/promob-preview-features";
+import { PromobPreviewControls, usePromobPreview } from "@/components/cnc/PromobPreviewControls";
+import { findPartByCode, sharedPreviewFeatures, sharedSceneUrl } from "@/lib/cnc/shared-scene";
 import { qrSvg } from "@/lib/cnc/labels";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
@@ -52,8 +53,6 @@ function Ambiente3DPage() {
   const texInputRef = useRef<HTMLInputElement>(null);
   const [scene, setScene] = useState<Promob3DScene | null>(null);
   const [previewFeatures, setPreviewFeatures] = useState<PromobPreviewFeature[]>([]);
-  const [previewLayers, setPreviewLayers] = useState<Set<PreviewFeatureKind>>(() => new Set(PROMOB_PREVIEW_LAYERS.map((layer) => layer.key)));
-  const [previewFocus, setPreviewFocus] = useState<{ key: number; feature: PromobPreviewFeature } | null>(null);
   const originalScene = useRef<Promob3DScene | null>(null);
   const { data: liveCatalog } = useQuery({ queryKey: ["nesting-textures"], queryFn: fetchNestingTextures, staleTime: 45 * 60 * 1000, refetchInterval: 45 * 60 * 1000 });
   useEffect(() => {
@@ -88,10 +87,7 @@ function Ambiente3DPage() {
   const visible = parts.map((p, i) => ({ p, i })).filter(({ p }) => p.kind !== "parede").filter(({ p }) => !activeModule || (p.moduleId || "Sem módulo") === activeModule);
   const sel = selected >= 0 ? parts[selected] : null;
   const walls = useMemo(() => wallIndices(parts), [parts]);
-  const modulePreview = useMemo(() => previewFeatures.filter((feature) =>
-    !activeModule || (feature.moduleId || "Sem módulo") === activeModule), [previewFeatures, activeModule]);
-  const visiblePreview = useMemo(() => explode > 0 ? [] : modulePreview.filter((feature) => previewLayers.has(feature.kind)),
-    [modulePreview, previewLayers, explode]);
+  const preview = usePromobPreview(previewFeatures, activeModule, explode);
   const viewerHidden = useMemo(() => showWalls ? hidden : new Set([...hidden, ...walls]), [hidden, walls, showWalls]);
   const pickPart = (i: number) => { if (i < 0 || parts[i]?.kind !== "parede") setSelected(i); };
   const materialOptions = useMemo(() => {
@@ -168,7 +164,7 @@ function Ambiente3DPage() {
       const s = await resolveSceneAppearance(imported, catalog);
       originalScene.current = imported;
       setPreviewFeatures(features);
-      setPreviewFocus(null);
+      preview.clearFocus();
       setScene(s); setFileName(f.name); setSelected(-1); setHidden(new Set()); setActiveModule(""); setExplode(0); setShareUrl("");
       toast.success(`${s.parts.filter((x) => x.kind !== "parede").length} peça(s) lidas de ${f.name}`);
     } catch (e) {
@@ -189,7 +185,7 @@ function Ambiente3DPage() {
     try {
       const { data, error } = await supabase
         .from("shared_scenes")
-        .insert({ name: scene.name || fileName || "Ambiente 3D", scene: { ...scene, calibrations } as unknown as Json })
+        .insert({ name: scene.name || fileName || "Ambiente 3D", scene: { ...scene, calibrations, previewFeatures: sharedPreviewFeatures(previewFeatures) } as unknown as Json })
         .select("share_token")
         .single();
       if (error) throw new Error(error.message);
@@ -301,47 +297,17 @@ function Ambiente3DPage() {
             <Ambiente3DViewer parts={parts} textures={scene.textures} calibrations={viewerCalibrations} materialNames={scene.materialNames}
               selected={selected} hidden={viewerHidden} activeModule={activeModule} explode={explode} xray={xray}
               colorMode={colorMode} resetKey={resetKey} focusKey={focusKey} onSelect={pickPart}
-              previewFeatures={visiblePreview} previewFocus={previewFocus} />
+              previewFeatures={preview.visibleFeatures} previewFocus={preview.focus} />
             <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/80 px-2 py-1 text-xs text-muted-foreground">
               Arrastar: girar · Botão direito/Shift: mover · Roda: zoom · Clique: selecionar
             </div>
           </div>
           <aside className="flex min-h-0 flex-col gap-2 overflow-y-auto rounded-lg border border-border bg-card p-3 text-sm">
-            <details className="space-y-2 border-b pb-3" open={!!previewFeatures.length}>
-              <summary className="cursor-pointer text-xs font-semibold uppercase">Furos, usinagens e ferragens</summary>
-              {previewFeatures.length ? <>
-                <div className="grid grid-cols-2 gap-1">
-                  {PROMOB_PREVIEW_LAYERS.map(({ key, label, color }) => {
-                    const count = modulePreview.filter((feature) => feature.kind === key).length;
-                    const enabled = previewLayers.has(key);
-                    return <Button key={key} size="sm" variant={enabled ? "secondary" : "outline"} aria-pressed={enabled}
-                      disabled={!count} onClick={() => setPreviewLayers((previous) => {
-                        const next = new Set(previous);
-                        if (next.has(key)) next.delete(key); else next.add(key);
-                        return next;
-                      })}>
-                      <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: `rgb(${color.map((v) => Math.round(v * 255)).join(" ")})` }} />
-                      {label} ({count})
-                    </Button>;
-                  })}
-                </div>
-                {explode > 0 ? <p className="text-xs text-muted-foreground">Volte à vista montada para conferir os detalhes nas posições do arquivo.</p> : <>
-                  <p className="text-xs text-muted-foreground">Contornos de operação e volumes de referência do arquivo. Use o Raio X ou selecione um registro para vê-lo de perto.</p>
-                  <div className="max-h-44 space-y-1 overflow-y-auto">
-                    {visiblePreview.map((feature) =>
-                      <button type="button" key={feature.id} className="block w-full rounded px-1 py-1 text-left hover:bg-muted"
-                        onClick={() => {
-                          setSelected(-1); setXray(true);
-                          setPreviewFocus((previous) => ({ key: (previous?.key ?? 0) + 1, feature }));
-                        }}>
-                        <span className="block text-xs font-medium">{feature.label}</span>
-                        {feature.code && <span className="text-xs text-muted-foreground">Código {feature.code}{feature.depth ? ` · profundidade declarada ${feature.depth} mm` : ""}</span>}
-                      </button>
-                    )}
-                  </div>
-                </>}
-              </> : <p className="text-xs text-muted-foreground">O arquivo não trouxe registros de operação ou ferragens compatíveis com esta prévia.</p>}
-            </details>
+            {previewFeatures.length > 0 ? (
+              <PromobPreviewControls preview={preview} paused={explode > 0} initiallyOpen onFocus={(feature) => {
+                setSelected(-1); setXray(true); preview.focusFeature(feature);
+              }} />
+            ) : <p className="text-xs text-muted-foreground">O arquivo não trouxe registros de operação ou dobradiças compatíveis com esta prévia.</p>}
             <div className="text-xs font-semibold uppercase text-muted-foreground">Peça selecionada</div>
             {sel ? (
               <>
