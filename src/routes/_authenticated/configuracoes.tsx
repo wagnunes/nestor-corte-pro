@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/cnc/AppShell";
 import { NumField } from "@/components/cnc/ProjetoPanel";
 import { DEFAULT_COLORS, useCnc, type OperationColors } from "@/lib/cnc/store";
 import { DEFAULT_OFFCUT_MIN_AREA, OFFCUT_MIN_SIDE, offcutSizeRequirement } from "@/lib/cnc/offcuts";
+import { FelderToolchainPanel } from "@/components/cnc/FelderToolchainPanel";
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   head: () => ({
@@ -152,6 +153,10 @@ function ConfiguracoesPage() {
           </button>
 
         </section>
+      </div>
+
+      <div className="mt-4">
+        <FelderToolchainPanel />
       </div>
     </div>
   );

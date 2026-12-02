@@ -185,7 +185,7 @@ function Ambiente3DPage() {
     try {
       const { data, error } = await supabase
         .from("shared_scenes")
-        .insert({ name: scene.name || fileName || "Ambiente 3D", scene: { ...scene, calibrations, previewFeatures: sharedPreviewFeatures(previewFeatures) } as unknown as Json })
+        .insert({ name: scene.name || fileName || "Ambiente 3D", scene: { ...scene, calibrations, previewFeatures: sharedPreviewFeatures(previewFeatures) } as unknown as NonNullable<Json> })
         .select("share_token")
         .single();
       if (error) throw new Error(error.message);

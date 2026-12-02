@@ -83,8 +83,8 @@ export const saveProject = createServerFn({ method: "POST" })
       user_id: userId,
       name: data.name,
       client: data.client,
-      project_data: data.projectData as Json,
-      settings: data.settings as Json,
+      project_data: data.projectData as NonNullable<Json>,
+      settings: data.settings as NonNullable<Json>,
       grain_y_axis_version: data.grainYAxisVersion,
     };
     let projectId = data.id;
@@ -106,7 +106,7 @@ export const saveProject = createServerFn({ method: "POST" })
         project_id: projectId!,
         source: p.source,
         position: i,
-        data: p.data as Json,
+        data: p.data as NonNullable<Json>,
       }));
       for (let i = 0; i < rows.length; i += 500) {
         const { error } = await sb.from("project_pieces").insert(rows.slice(i, i + 500));
@@ -115,7 +115,7 @@ export const saveProject = createServerFn({ method: "POST" })
     }
     if (data.nesting) {
       const { error } = await sb.from("nesting_results").upsert(
-        { user_id: userId, project_id: projectId, data: data.nesting.data as Json, stale: data.nesting.stale },
+        { user_id: userId, project_id: projectId, data: data.nesting.data as NonNullable<Json>, stale: data.nesting.stale },
         { onConflict: "project_id" },
       );
       if (error) throw new Error(error.message);
