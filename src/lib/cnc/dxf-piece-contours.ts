@@ -1,9 +1,10 @@
 /**
  * Importa contornos de um DXF para uma peça JÁ existente (editor de peças).
- * Coordenadas em mm reais, origem no canto inferior esquerdo da peça: nada é
- * escalado, centralizado ou deslocado. Formas fora da peça ficam bloqueadas;
+ * Coordenadas em mm reais, origem no canto inferior esquerdo da peça.
+ * A translação é explícita. Formas fora da peça ficam bloqueadas;
  * profundidade não comprovada fica null (nunca inventada).
  */
+import Clipper from "clipper-lib";
 import { readDxfShapes } from "./dxf-import";
 import { encodePoints, type Point } from "./geometry";
 import type { CNCOperation, Piece } from "./types";
@@ -38,13 +39,32 @@ const THROUGH_LAYER = /RECORTE|PASSANTE|THROUGH|INNER_CUT/i;
 const signedArea = (p: Point[]) =>
   p.reduce((s, a, k) => { const b = p[(k + 1) % p.length]!; return s + a.x * b.y - b.x * a.y; }, 0) / 2;
 
-function bbox(p: Point[]) {
+export function dxfContourBounds(p: Point[]) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const q of p) { minX = Math.min(minX, q.x); minY = Math.min(minY, q.y); maxX = Math.max(maxX, q.x); maxY = Math.max(maxY, q.y); }
   return { minX, minY, maxX, maxY };
 }
 
 const ccw = (p: Point[]) => (signedArea(p) < 0 ? [...p].reverse() : [...p]);
+
+function placementIssue(points: Point[], { width, height }: Pick<Piece, "width" | "height">): string | null {
+  if (!points.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y))) return "Coordenadas inválidas.";
+  if (width === null || height === null || !(width > 0) || !(height > 0)) return "Peça sem dimensões válidas.";
+  const bounds = dxfContourBounds(points);
+  const t = DXF_CONTOUR_BOUNDS_TOL;
+  if (bounds.minX < -t || bounds.minY < -t || bounds.maxX > width + t || bounds.maxY > height + t)
+    return `Fora dos limites da peça ${width} × ${height} mm (tolerância ${t} mm). Reposicione o contorno.`;
+  return null;
+}
+
+export function positionDxfContour(candidate: DxfContourCandidate, piece: Piece, offset: Point): DxfContourCandidate {
+  const points = candidate.points.map(({ x, y }) => ({ x: x + offset.x, y: y + offset.y }));
+  const issue = placementIssue(points, piece);
+  const issues = issue ? [issue] : [];
+  if (candidate.suggestedRole === "INNER_CUT" && candidate.depth === null)
+    issues.push("Profundidade NÃO INFORMADA: informe antes de fabricar.");
+  return { ...candidate, points, blocked: issue !== null, issues };
+}
 
 export function parseDxfContoursForPiece(text: string, piece: Piece): DxfContourParseResult {
   const { shapes, circles, warnings } = readDxfShapes(text, ARC_STEP);
@@ -73,22 +93,12 @@ export function parseDxfContoursForPiece(text: string, piece: Piece): DxfContour
   const largest = areas.length ? areas.indexOf(Math.max(...areas)) : -1;
 
   const candidates = raw.map((r, i): DxfContourCandidate => {
-    const issues: string[] = [];
     const pts = ccw(r.points);
-    let blocked = false;
-    if (!pts.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y))) { blocked = true; issues.push("Coordenadas inválidas."); }
-    if (w === null || h === null || !(w > 0) || !(h > 0)) { blocked = true; issues.push("Peça sem dimensões válidas."); }
-    else {
-      const b = bbox(pts);
-      const t = DXF_CONTOUR_BOUNDS_TOL;
-      if (b.minX < -t || b.minY < -t || b.maxX > w + t || b.maxY > h + t) {
-        blocked = true;
-        issues.push(`Fora dos limites da peça ${w} × ${h} mm (tolerância ${t} mm). Confira o ponto zero do DXF.`);
-      }
-    }
+    const issue = placementIssue(pts, piece);
+    const issues = issue ? [issue] : [];
     let suggestedRole: DxfContourRole = "INNER_CUT";
     if (i === largest && w && h) {
-      const b = bbox(pts);
+      const b = dxfContourBounds(pts);
       const t = DXF_CONTOUR_BOUNDS_TOL;
       if (Math.abs(b.minX) <= t && Math.abs(b.minY) <= t && Math.abs(b.maxX - w) <= t && Math.abs(b.maxY - h) <= t)
         suggestedRole = "OUTER_CUT";
@@ -96,7 +106,7 @@ export function parseDxfContoursForPiece(text: string, piece: Piece): DxfContour
     const depth = THROUGH_LAYER.test(r.layer) && th !== null && th > 0 ? th : null;
     if (suggestedRole === "INNER_CUT" && depth === null) issues.push("Profundidade NÃO INFORMADA: informe antes de fabricar.");
     return { id: `dxf_${i}`, layer: r.layer, points: pts, area: areas[i]!, suggestedRole, depth,
-      circleDiameter: r.circleDiameter, blocked, issues };
+      circleDiameter: r.circleDiameter, blocked: issue !== null, issues };
   });
   return { candidates, warnings };
 }
@@ -111,13 +121,18 @@ export interface DxfContourSelection {
 export function applyDxfContours(piece: Piece, selections: DxfContourSelection[], sourceFile: string,
   idPrefix = `dxf_contour_${Date.now()}`): Pick<Piece, "operations" | "contour"> {
   const usable = selections.filter((s) => !s.candidate.blocked);
+  for (const { candidate } of usable) {
+    const issue = placementIssue(candidate.points, piece);
+    if (issue) throw new Error(issue);
+  }
   const outers = usable.filter((s) => s.role === "OUTER_CUT");
   if (outers.length > 1) throw new Error("Escolha apenas um contorno externo.");
   const outer = outers[0]?.candidate.points ?? null;
+  const profile = outer ?? piece.contour;
   const ops: CNCOperation[] = usable.filter((s) => s.role === "INNER_CUT").map((s, k) => {
-    const b = bbox(s.candidate.points);
-    if (outer && !s.candidate.points.every((q) => pointInPolygon(q, outer)))
-      throw new Error(`Recorte da camada ${s.candidate.layer} não está dentro do contorno externo escolhido.`);
+    const b = dxfContourBounds(s.candidate.points);
+    if (profile && profile.length >= 3 && !insideProfile(s.candidate.points, profile))
+      throw new Error(`Recorte da camada ${s.candidate.layer} não está dentro do contorno externo da peça.`);
     return {
       id: `${idPrefix}_${k}`, pieceId: piece.id, type: "INNER_CUT",
       x: b.minX, y: b.minY, width: b.maxX - b.minX, height: b.maxY - b.minY,
@@ -131,13 +146,14 @@ export function applyDxfContours(piece: Piece, selections: DxfContourSelection[]
   };
 }
 
-function pointInPolygon(pt: Point, poly: Point[]): boolean {
-  let c = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i]!, b = poly[j]!;
-    if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y) + a.x) c = !c;
-  }
-  // pontos sobre a borda contam como dentro
-  return c || poly.some((a, i) => { const b = poly[(i + 1) % poly.length]!; const cross = (b.x - a.x) * (pt.y - a.y) - (b.y - a.y) * (pt.x - a.x);
-    return Math.abs(cross) < 1e-6 * Math.hypot(b.x - a.x, b.y - a.y) + 1e-9 && pt.x >= Math.min(a.x, b.x) - 1e-6 && pt.x <= Math.max(a.x, b.x) + 1e-6 && pt.y >= Math.min(a.y, b.y) - 1e-6 && pt.y <= Math.max(a.y, b.y) + 1e-6; });
+function insideProfile(points: Point[], profile: Point[]): boolean {
+  // Testa toda a área. Em peças côncavas, vértices internos podem ligar
+  // através de um recuo que fica fora do painel.
+  const path = (polygon: Point[]) => polygon.map(({ x, y }) => ({ X: Math.round(x * 1000), Y: Math.round(y * 1000) }));
+  const clipper = new Clipper.Clipper();
+  clipper.AddPath(path(points), Clipper.PolyType.ptSubject, true);
+  clipper.AddPath(path(profile), Clipper.PolyType.ptClip, true);
+  const outside: Clipper.Paths = [];
+  return clipper.Execute(Clipper.ClipType.ctDifference, outside,
+    Clipper.PolyFillType.pftNonZero, Clipper.PolyFillType.pftNonZero) && outside.length === 0;
 }
