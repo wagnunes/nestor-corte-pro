@@ -4,6 +4,7 @@ import {f4gCustomSource,isUnresolvedF4gCustom,resolveF4gCustomPiece,type F4gCust
 import { useEffect, useRef, useState } from "react";
 import { buildHardwareTemplate, detectHardwareKind, HARDWARE_BRANDS, HARDWARE_MODELS, type HardwareBrand, type HardwareKind } from "@/lib/cnc/hardware-templates";
 import { toast } from "sonner";
+import { DxfContourImport } from "@/components/cnc/DxfContourImport";
 import { decodePoints, fmt, type Point } from "@/lib/cnc/geometry";
 import type { CNCOperation, Face, GrainDirection, OperationType, Piece } from "@/lib/cnc/types";
 import { buildTapeRegistry, distinctTapes, pieceTapes, EDGE_LABEL, DEFAULT_TAPE_COLOR } from "@/lib/cnc/tapes";
@@ -669,6 +670,7 @@ export function OperationsPanel({
   onRemove,
   onResolveUninterpreted,
   onSwitchContourRole,
+  onApplyPiecePatch,
 }: {
   piece: Piece;
   pieces: Piece[];
@@ -680,6 +682,7 @@ export function OperationsPanel({
   onRemove: (opId: string) => void;
   onResolveUninterpreted:(opId:string,decision:F4gCustomDecision)=>void;
   onSwitchContourRole: (opId: string, role: "INNER_CUT" | "OUTER_CUT") => void;
+  onApplyPiecePatch?: (patch: Partial<Piece>) => void;
 }) {
   const recognizedKind = detectHardwareKind(piece);
   const [hardwareOpen, setHardwareOpen] = useState(false);
@@ -787,7 +790,8 @@ export function OperationsPanel({
     <section className="panel p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="tech-label">Operações ({piece.operations.length})</h2>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
+          {onApplyPiecePatch && <DxfContourImport piece={piece} onApply={onApplyPiecePatch} />}
           <button onClick={() => { setHardwareOpen((v) => !v); setHardwareError(null); }}
             className="rounded border border-accent bg-accent/10 px-2 py-1 text-[10px] font-medium text-accent hover:bg-accent/20">
             + Gabarito de ferragem

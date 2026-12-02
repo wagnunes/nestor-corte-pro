@@ -672,6 +672,7 @@ function PieceEditorPage() {
             selectedOperationId={highlightedOperationId}
             onSelectOperation={(opId) => selectGraphic(selectedOperationId===opId?[]:[opId])}
             onUpdate={(opId, patch) => updateOperation(piece.id, opId, patch)}
+            onApplyPiecePatch={(patch) => updatePiece(piece.id, patch)}
             onSwitchContourRole={(opId, role) => {
               if (!window.confirm(role === "OUTER_CUT"
                 ? "Usar este percurso como perfil externo da peça? O nesting será desatualizado e deverá ser recalculado. Confirme a geometria e a compensação antes de fabricar."
