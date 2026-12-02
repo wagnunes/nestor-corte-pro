@@ -1,4 +1,5 @@
 import type { CNCOperation, Piece } from "./types";
+import { dxfContourBounds, editDxfContourOperation, importedDxfContourPoints } from "./dxf-piece-contours";
 
 type Pt = { x: number; y: number } | [number, number];
 
@@ -22,8 +23,21 @@ export function duplicateOperation(
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return { ops: [], error: "Deslocamento inválido." };
   if (!Number.isInteger(count) || count < 1 || count > 100) return { ops: [], error: "Quantidade de cópias deve ser de 1 a 100." };
   const ops: CNCOperation[] = [];
+  const contour = importedDxfContourPoints(op);
+  if (contour.length >= 3 && dx === 0 && dy === 0)
+    return { ops: [], error: "Informe um deslocamento para separar o recorte duplicado do original." };
   for (let n = 1; n <= count; n++) {
     const ox = n * dx, oy = n * dy;
+    if (contour.length >= 3) {
+      const { minX, minY } = dxfContourBounds(contour);
+      try {
+        const next = editDxfContourOperation(piece, op, { x: minX + ox, y: minY + oy });
+        ops.push({ ...next, id: newId(), pieceId: piece.id, metadata: { ...next.metadata, duplicatedFrom: op.id } });
+      } catch (error) {
+        return { ops: [], error: error instanceof Error ? error.message : "Não foi possível duplicar o recorte DXF." };
+      }
+      continue;
+    }
     const x = op.x === null ? null : op.x + ox;
     const y = op.y === null ? null : op.y + oy;
     if (piece.width !== null && x !== null && (x < 0 || x > piece.width))

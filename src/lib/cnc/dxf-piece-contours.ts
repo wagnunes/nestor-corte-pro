@@ -6,7 +6,7 @@
  */
 import Clipper from "clipper-lib";
 import { readDxfShapes } from "./dxf-import";
-import { encodePoints, type Point } from "./geometry";
+import { decodePoints, encodePoints, type Point } from "./geometry";
 import type { CNCOperation, Piece } from "./types";
 
 export type DxfContourRole = "INNER_CUT" | "OUTER_CUT";
@@ -43,6 +43,45 @@ export function dxfContourBounds(p: Point[]) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const q of p) { minX = Math.min(minX, q.x); minY = Math.min(minY, q.y); maxX = Math.max(maxX, q.x); maxY = Math.max(maxY, q.y); }
   return { minX, minY, maxX, maxY };
+}
+
+export function importedDxfContourPoints(op: CNCOperation): Point[] {
+  if (op.type !== "INNER_CUT" || op.metadata["source"] !== "dxf-contour") return [];
+  return decodePoints(op.metadata["points"]);
+}
+
+/** Os vértices são a fonte da geometria, inclusive em peças salvas antes da reedição. */
+export function editDxfContourOperation(piece: Piece, op: CNCOperation, changes: {
+  x?: number; y?: number; width?: number; height?: number; depth?: number | null;
+}): CNCOperation {
+  const points = importedDxfContourPoints(op);
+  const b = dxfContourBounds(points);
+  const originalWidth = b.maxX - b.minX, originalHeight = b.maxY - b.minY;
+  if (points.length < 3 || !(originalWidth > 0) || !(originalHeight > 0))
+    throw new Error("O recorte DXF não possui um contorno válido.");
+  const { x = b.minX, y = b.minY, width = originalWidth, height = originalHeight, depth = op.depth } = changes;
+  if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0)
+    throw new Error("Informe coordenadas válidas e dimensões positivas para o recorte.");
+  if (depth !== op.depth && depth !== null && (!Number.isFinite(depth) || depth <= 0))
+    throw new Error("A profundidade deve ser positiva.");
+  const scaleX = width / originalWidth, scaleY = height / originalHeight;
+  const encoded = encodePoints(points.map((p) => ({
+    x: x + (p.x - b.minX) * scaleX,
+    y: y + (p.y - b.minY) * scaleY,
+  })));
+  const edited = decodePoints(encoded);
+  const bounds = dxfContourBounds(edited);
+  if (edited.length !== points.length || bounds.maxX <= bounds.minX || bounds.maxY <= bounds.minY)
+    throw new Error("As dimensões deixaram o recorte sem área válida.");
+  const issue = placementIssue(edited, piece);
+  if (issue) throw new Error(issue);
+  if (piece.contour && piece.contour.length >= 3 && !insideProfile(edited, piece.contour))
+    throw new Error("O recorte deve ficar dentro do contorno externo da peça.");
+  return {
+    ...op, x: bounds.minX, y: bounds.minY, width: bounds.maxX - bounds.minX, height: bounds.maxY - bounds.minY,
+    depth, diameter: op.diameter !== null && Math.abs(scaleX - scaleY) <= 1e-6 ? op.diameter * scaleX : null,
+    metadata: { ...op.metadata, points: encoded },
+  };
 }
 
 const ccw = (p: Point[]) => (signedArea(p) < 0 ? [...p].reverse() : [...p]);

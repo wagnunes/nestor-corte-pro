@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { applyDxfContours, parseDxfContoursForPiece, positionDxfContour } from "./dxf-piece-contours";
+import { applyDxfContours, editDxfContourOperation, parseDxfContoursForPiece, positionDxfContour } from "./dxf-piece-contours";
 import { decodePoints } from "./geometry";
+import { duplicateOperation } from "./operation-duplicate";
+import { graphicOperationAnchor, hitGraphicOperation, transformGraphicOperations } from "./piece-graphic-editor";
+import { generatePieceDxf } from "./dxf";
+import { readDxfShapes } from "./dxf-import";
 import type { Piece } from "./types";
 
 const piece = (): Piece => ({
@@ -79,6 +83,32 @@ describe("importar DXF de contornos para peça existente", () => {
     const moved = positionDxfContour(source, p, { x: 0, y: 200 });
     expect(() => applyDxfContours(p, [{ candidate: moved, role: "INNER_CUT", depth: 18 }], "a.dxf"))
       .toThrow(/contorno externo/);
+  });
+
+  it("seleciona pelo polígono salvo e leva a nova posição e dimensões ao DXF", () => {
+    const base = piece();
+    const c = parseDxfContoursForPiece(
+      dxf(lw("05_RECORTES", [[100, 100], [200, 100], [150, 150]])), base,
+    ).candidates[0]!;
+    const [cut] = applyDxfContours(base, [{ candidate: c, role: "INNER_CUT", depth: 18 }], "a.dxf").operations;
+    const old = { ...cut!, x: 300, y: 300 };
+    const withCut = { ...base, operations: [old] };
+    expect(graphicOperationAnchor(old)).toEqual({ x: 100, y: 100 });
+    expect(hitGraphicOperation(old, { x: 150, y: 125 }, 1)).toBe(true);
+    expect(hitGraphicOperation(old, { x: 199, y: 149 }, 1)).toBe(false);
+    const moved = transformGraphicOperations(withCut, [old.id], 50, 30);
+    expect(moved.error).toBeNull();
+    const op = editDxfContourOperation(withCut, moved.operations[0]!, { width: 80, height: 100, depth: 10 });
+    expect([op.x, op.y, op.width, op.height, op.depth]).toEqual([150, 130, 80, 100, 10]);
+    const points = [{ x: 150, y: 130 }, { x: 230, y: 130 }, { x: 190, y: 230 }];
+    expect(decodePoints(op.metadata["points"])).toEqual(points);
+    const exported = readDxfShapes(generatePieceDxf({ ...base, operations: [op] }), 0.5);
+    expect(exported.shapes.some((shape) => shape.layer === "05_RECORTES" &&
+      points.every((p) => shape.pts.some((q) => p.x === q.x && p.y === q.y)))).toBe(true);
+    expect(transformGraphicOperations(withCut, [old.id], 550, 0).error).toMatch(/Fora dos limites/);
+    const copied = duplicateOperation(op, 20, 30, 1, withCut, () => "copy");
+    expect(decodePoints(copied.ops[0]?.metadata["points"])).toEqual(points.map(({ x, y }) => ({ x: x + 20, y: y + 30 })));
+    expect(duplicateOperation(op, 0, 0, 1, withCut).error).toMatch(/deslocamento/);
   });
 
   it("forma aberta é ignorada com aviso", () => {

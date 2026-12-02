@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { graphicEditable, makeGraphicOperation, marqueeGraphicIds, snapGraphicPoint,
+import { graphicOperationAnchor, hitGraphicOperation, makeGraphicOperation, marqueeGraphicIds, snapGraphicPoint,
   type GraphicTool, type GraphicPoint, type SnapResult } from "@/lib/cnc/piece-graphic-editor";
+import { importedDxfContourPoints } from "@/lib/cnc/dxf-piece-contours";
 import type { Face, Piece } from "@/lib/cnc/types";
 
 export interface PieceGraphicController {
@@ -19,7 +20,7 @@ export interface PieceGraphicController {
 }
 type Interaction =
   | { kind: "marquee"; start: GraphicPoint }
-  | { kind: "move"; start: GraphicPoint; ids: string[]; anchor: GraphicPoint }
+  | { kind: "move"; start: GraphicPoint; ids: string[]; anchor: GraphicPoint; inverse: DOMMatrix }
   | { kind: "place" };
 type Preview = { dx: number; dy: number; ids: string[] };
 const diff = (a:number,b:number) => Math.abs(a-b);
@@ -38,10 +39,14 @@ export function PieceGraphicLayer({ piece, scale, height, graphic }: {
     setPreview(null); setHover(null); setMarquee(null);
   }, [piece.id, graphic.mode]);
 
-  const fromPointer = (e: PointerEvent<SVGGElement>): GraphicPoint | null => {
+  const pointerMatrix = (e: PointerEvent<SVGGElement>): DOMMatrix | null => {
     const m = e.currentTarget.getScreenCTM();
     if (!m || !Number.isFinite(m.a) || Math.abs(m.a*m.d-m.b*m.c)<1e-12) return null;
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    return m.inverse();
+  };
+  const fromPointer = (e: PointerEvent<SVGGElement>, inverse = pointerMatrix(e)): GraphicPoint | null => {
+    if (!inverse) return null;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(inverse);
     return {x:p.x/scale,y:(height-p.y)/scale};
   };
   const tol = (e: PointerEvent<SVGGElement>) => {
@@ -51,21 +56,11 @@ export function PieceGraphicLayer({ piece, scale, height, graphic }: {
   const snapAt = (e:PointerEvent<SVGGElement>, at:GraphicPoint, exclude:string[]=[]):SnapResult =>
     graphic.snap ? snapGraphicPoint(piece,at,tol(e),graphic.grid32,exclude) :
       {point:{x:n(at.x),y:n(at.y)},guideX:null,guideY:null};
-  const pick = (at:GraphicPoint,tolerance:number):string|null => {
-    for (const op of [...piece.operations].reverse()) {
-      if (!graphicEditable(op)) continue;
-      if (op.diameter!=null && op.diameter>0) {
-        if (Math.hypot(op.x!-at.x,op.y!-at.y)<=Math.max(op.diameter/2,tolerance)) return op.id;
-      } else if (op.width!=null && op.height!=null &&
-          at.x>=op.x!-tolerance && at.x<=op.x!+op.width+tolerance &&
-          at.y>=op.y!-tolerance && at.y<=op.y!+op.height+tolerance) return op.id;
-    }
-    return null;
-  };
-
   const down = (e:PointerEvent<SVGGElement>) => {
     if (e.button!==0 || e.altKey) return; // Alt conserva navegação/pan.
-    const at = fromPointer(e); if (!at) return;
+    const inverse = pointerMatrix(e);
+    if (!inverse) return;
+    const at = fromPointer(e, inverse); if (!at) return;
     e.stopPropagation(); e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     if (graphic.mode==="hole" || graphic.mode==="slot") {
@@ -73,16 +68,19 @@ export function PieceGraphicLayer({ piece, scale, height, graphic }: {
       setHover({at,snap:snapAt(e,at)});
       return;
     }
-    const hit=pick(at,tol(e));
+    const tolerance = tol(e);
+    const hits = piece.operations.filter((op) => hitGraphicOperation(op, at, tolerance)).reverse();
+    const hit = hits.find((op) => graphic.selectedIds.includes(op.id) && importedDxfContourPoints(op).length >= 3) ?? hits[0];
     if (hit) {
+      const hitId = hit.id;
       const ids=e.shiftKey
-        ? graphic.selectedIds.includes(hit) ? graphic.selectedIds.filter(id=>id!==hit)
-          : [...graphic.selectedIds,hit]
-        : graphic.selectedIds.includes(hit) ? graphic.selectedIds : [hit];
+        ? graphic.selectedIds.includes(hitId) ? graphic.selectedIds.filter(id=>id!==hitId)
+          : [...graphic.selectedIds,hitId]
+        : graphic.selectedIds.includes(hitId) ? graphic.selectedIds : [hitId];
       graphic.onSelect(ids);
-      if (!e.shiftKey && ids.length) {
-        const anchor=piece.operations.find(op=>op.id===hit)!;
-        interaction.current={kind:"move",start:at,ids,anchor:{x:anchor.x!,y:anchor.y!}};
+      const anchor = graphicOperationAnchor(hit);
+      if (!e.shiftKey && anchor) {
+        interaction.current={kind:"move",start:at,ids,anchor,inverse};
         setPreview({dx:0,dy:0,ids});
       }
       return;
@@ -92,8 +90,8 @@ export function PieceGraphicLayer({ piece, scale, height, graphic }: {
     if (!e.shiftKey) graphic.onSelect([]);
   };
   const move=(e:PointerEvent<SVGGElement>)=>{
-    const at=fromPointer(e);if(!at)return;
     const active=interaction.current;
+    const at=fromPointer(e, active?.kind === "move" ? active.inverse : undefined);if(!at)return;
     if (!active) {
       if (graphic.mode==="hole"||graphic.mode==="slot") setHover({at,snap:snapAt(e,at)});
       return;
@@ -138,7 +136,7 @@ export function PieceGraphicLayer({ piece, scale, height, graphic }: {
     slotWidth:graphic.slotWidth,depth:graphic.depth,face:graphic.face};
   const draft=hover&&(graphic.mode==="hole"||graphic.mode==="slot")
     ? makeGraphicOperation(piece,graphic.mode,hover.snap.point,options,()=> "graphic-preview") : null;
-  const selected=piece.operations.filter(op=>graphic.selectedIds.includes(op.id) && graphicEditable(op));
+  const selected=piece.operations.filter(op=>graphic.selectedIds.includes(op.id) && graphicOperationAnchor(op));
 
   return (
     <g className="piece-graphic-layer" onPointerDown={down} onPointerMove={move}
@@ -149,6 +147,11 @@ export function PieceGraphicLayer({ piece, scale, height, graphic }: {
       {selected.map(op=>{
         const dx=preview?.ids.includes(op.id)?preview.dx:0;
         const dy=preview?.ids.includes(op.id)?preview.dy:0;
+        const points = importedDxfContourPoints(op);
+        if (points.length >= 3) return (
+          <polygon key={op.id} points={points.map((p) => `${(p.x + dx) * scale},${height - (p.y + dy) * scale}`).join(" ")}
+            fill="none" stroke="var(--color-info)" strokeWidth={3} strokeDasharray="9 4" pointerEvents="none" />
+        );
         const x=(op.x!+dx)*scale,y=height-(op.y!+dy)*scale;
         return op.diameter!=null
           ? <circle key={op.id} cx={x} cy={y} r={Math.max(5,(op.diameter/2)*scale+4)}
