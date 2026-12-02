@@ -1,5 +1,6 @@
 /** Geometria do editor gráfico da peça. Não gera nem reinterpreta comandos CNC. */
 import { decodePoints, type Point } from "./geometry";
+import { dxfContourBounds, editDxfContourOperation, importedDxfContourPoints } from "./dxf-piece-contours";
 import type { CNCOperation, Face, Piece } from "./types";
 
 export type GraphicTool = "pan" | "select" | "hole" | "slot";
@@ -45,6 +46,26 @@ const intersects = (a: Point, b: Point, c: Point, d: Point) => {
   return ((ab1 > EPS && ab2 < -EPS) || (ab1 < -EPS && ab2 > EPS)) &&
     ((cd1 > EPS && cd2 < -EPS) || (cd1 < -EPS && cd2 > EPS));
 };
+
+export function graphicOperationAnchor(op: CNCOperation): Point | null {
+  const points = importedDxfContourPoints(op);
+  if (points.length >= 3) {
+    const { minX, minY } = dxfContourBounds(points);
+    return { x: minX, y: minY };
+  }
+  return graphicEditable(op) ? { x: op.x!, y: op.y! } : null;
+}
+
+export function hitGraphicOperation(op: CNCOperation, at: Point, tolerance: number): boolean {
+  const points = importedDxfContourPoints(op);
+  if (points.length >= 3)
+    return pointInside(at, points) || edges(points).some(([a, b]) => distanceSegment(at, a, b) <= tolerance);
+  if (!graphicEditable(op)) return false;
+  if (op.diameter != null && op.diameter > 0)
+    return Math.hypot(op.x! - at.x, op.y! - at.y) <= Math.max(op.diameter / 2, tolerance);
+  return at.x >= op.x! - tolerance && at.x <= op.x! + op.width! + tolerance &&
+    at.y >= op.y! - tolerance && at.y <= op.y! + op.height! + tolerance;
+}
 const bounds = (op: CNCOperation): {x: number; y: number; width: number; height: number} | null => {
   if (!graphicEditable(op)) return null;
   const x = op.x!, y = op.y!;
@@ -124,7 +145,14 @@ export function snapGraphicPoint(piece: Piece, at: Point, toleranceMm: number,
   const ys: number[] = [0,piece.height/2,piece.height];
   for (const p of piece.contour ?? []) {xs.push(p.x);ys.push(p.y);}
   for (const op of piece.operations) {
-    if (excluded.includes(op.id) || !valid(op.x) || !valid(op.y)) continue;
+    if (excluded.includes(op.id)) continue;
+    const contour = importedDxfContourPoints(op);
+    if (contour.length >= 3) {
+      const { minX, minY, maxX, maxY } = dxfContourBounds(contour);
+      xs.push(minX, maxX); ys.push(minY, maxY);
+      continue;
+    }
+    if (!valid(op.x) || !valid(op.y)) continue;
     xs.push(op.x);ys.push(op.y);
     if (RECTANGLES.has(op.type) && valid(op.width) && valid(op.height)) {
       xs.push(op.x + op.width); ys.push(op.y + op.height);
@@ -178,6 +206,17 @@ export function transformGraphicOperations(piece: Piece, ids:readonly string[],
   if (source.length!==selected.size) return {operations:piece.operations,error:"A seleção contém operação inexistente."};
   const moved:CNCOperation[]=[];
   for(const op of source){
+    const points = importedDxfContourPoints(op);
+    if (points.length >= 3) {
+      const { minX, minY } = dxfContourBounds(points);
+      try {
+        const next = editDxfContourOperation(piece, op, { x: minX + dx, y: minY + dy });
+        moved.push(duplicate ? { ...next, id: createId(), metadata: { ...next.metadata, duplicatedFrom: op.id } } : next);
+      } catch (error) {
+        return { operations: piece.operations, error: error instanceof Error ? error.message : "Não foi possível mover o recorte DXF." };
+      }
+      continue;
+    }
     if(!graphicEditable(op)) return {operations:piece.operations,error:"Operação "+op.id+" contém geometria não suportada pela edição gráfica."};
     const next:CNCOperation={
       ...op, id:duplicate?createId():op.id,
@@ -196,9 +235,11 @@ export function transformGraphicOperations(piece: Piece, ids:readonly string[],
 export function marqueeGraphicIds(piece:Piece,a:Point,b:Point):string[]{
   const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x);
   const minY=Math.min(a.y,b.y),maxY=Math.max(a.y,b.y);
-  return piece.operations.filter(op=>graphicEditable(op) &&
-    op.x!>=minX-EPS && op.x!<=maxX+EPS &&
-    op.y!>=minY-EPS && op.y!<=maxY+EPS).map(op=>op.id);
+  return piece.operations.filter((op) => {
+    const anchor = graphicOperationAnchor(op);
+    return anchor && anchor.x >= minX - EPS && anchor.x <= maxX + EPS &&
+      anchor.y >= minY - EPS && anchor.y <= maxY + EPS;
+  }).map(op=>op.id);
 }
 
 

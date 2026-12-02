@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { buildHardwareTemplate, detectHardwareKind, HARDWARE_BRANDS, HARDWARE_MODELS, type HardwareBrand, type HardwareKind } from "@/lib/cnc/hardware-templates";
 import { toast } from "sonner";
 import { DxfContourImport } from "@/components/cnc/DxfContourImport";
+import { dxfContourBounds, editDxfContourOperation, importedDxfContourPoints } from "@/lib/cnc/dxf-piece-contours";
 import { decodePoints, fmt, type Point } from "@/lib/cnc/geometry";
 import type { CNCOperation, Face, GrainDirection, OperationType, Piece } from "@/lib/cnc/types";
 import { buildTapeRegistry, distinctTapes, pieceTapes, EDGE_LABEL, DEFAULT_TAPE_COLOR } from "@/lib/cnc/tapes";
@@ -319,9 +320,18 @@ export function PieceViewer({
 
             {/* operações */}
             {piece.operations.map((op) => {
-              if (op.x === null || op.y === null) return null;
               const hot = selectedOperation?.id === op.id;
               const dimmed = !!selectedOperation && !hot;
+              const contour = importedDxfContourPoints(op);
+              if (contour.length >= 3) return (
+                <path key={op.id} d={toPath(contour)} data-selected-operation={hot ? op.id : undefined}
+                  fill={hot ? "var(--color-info)" : "none"} fillOpacity={0.12}
+                  stroke={hot ? "var(--color-info)" : "currentColor"} strokeWidth={hot ? 3 : 1.5}
+                  vectorEffect="non-scaling-stroke" strokeDasharray="5 3" opacity={dimmed ? 0.3 : 1} pointerEvents="none">
+                  <title>Recorte DXF</title>
+                </path>
+              );
+              if (op.x === null || op.y === null) return null;
               if (isHole(op.type)) {
                 if (!showHoles) return null;
                 const d = op.diameter ?? 5;
@@ -656,6 +666,49 @@ A decisão ficará no histórico; o nesting deverá ser reprocessado.`))return;
         </button>
       </div>
     </div>
+  );
+}
+
+const contourFields = [
+  ["x", "X (mm)"], ["y", "Y (mm)"], ["width", "Largura (mm)"], ["height", "Altura (mm)"], ["depth", "Profundidade (mm)"],
+] as const;
+
+function DxfCutoutFields({ piece, op, onSave }: { piece: Piece; op: CNCOperation; onSave: (op: CNCOperation) => void }) {
+  const [draft, setDraft] = useState(() => {
+    const b = dxfContourBounds(importedDxfContourPoints(op));
+    return { x: String(b.minX), y: String(b.minY), width: String(+(b.maxX - b.minX).toFixed(4)),
+      height: String(+(b.maxY - b.minY).toFixed(4)), depth: op.depth?.toString() ?? "" };
+  });
+  function apply() {
+    const number = (value: string) => value.trim() ? Number(value) : NaN;
+    try {
+      onSave(editDxfContourOperation(piece, op, {
+        x: number(draft.x), y: number(draft.y), width: number(draft.width), height: number(draft.height),
+        depth: draft.depth.trim() ? number(draft.depth) : null,
+      }));
+      toast.success("Recorte DXF atualizado. Reprocesse o nesting.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível editar o recorte DXF.");
+    }
+  }
+  return (
+    <fieldset>
+      <legend className="mb-1 text-xs font-medium">Editar recorte DXF</legend>
+      <div className="grid grid-cols-3 gap-1.5">
+        {contourFields.map(([field, label]) => (
+          <label key={field} className="block">
+            <span className="tech-label">{label}</span>
+            <input type="number" step="any" value={draft[field]}
+              onChange={(e) => setDraft({ ...draft, [field]: e.target.value })}
+              className="num w-full rounded border border-input bg-background px-1 py-0.5 text-xs" />
+          </label>
+        ))}
+      </div>
+      <button type="button" onClick={apply}
+        className="mt-2 rounded border border-info/50 px-2 py-1 text-xs text-info hover:bg-info/10">
+        Aplicar edição
+      </button>
+    </fieldset>
   );
 }
 
@@ -1049,6 +1102,11 @@ export function OperationsPanel({
             {isUnresolvedF4gCustom(op)
               ?<UninterpretedF4gOperation key={op.id} piece={piece} op={op}
                  onResolve={onResolveUninterpreted}/>
+              : importedDxfContourPoints(op).length >= 3
+              ? <DxfCutoutFields key={`${op.id}:${op.metadata["points"]}:${op.depth}`} piece={piece} op={op} onSave={(updated) => {
+                onUpdate(op.id, updated);
+                if (selectedOperationId !== op.id) onSelectOperation(op.id);
+              }} />
               :<div className="grid grid-cols-3 gap-1.5">
               {(["x", "y", "width", "height", "diameter", "depth"] as const).map((f) => (
                 <label key={f} className="block">
