@@ -791,7 +791,7 @@ export function OperationsPanel({
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="tech-label">Operações ({piece.operations.length})</h2>
         <div className="flex flex-wrap gap-1.5">
-          {onApplyPiecePatch && <DxfContourImport piece={piece} onApply={onApplyPiecePatch} />}
+          {onApplyPiecePatch && <DxfContourImport key={piece.id} piece={piece} onApply={onApplyPiecePatch} />}
           <button onClick={() => { setHardwareOpen((v) => !v); setHardwareError(null); }}
             className="rounded border border-accent bg-accent/10 px-2 py-1 text-[10px] font-medium text-accent hover:bg-accent/20">
             + Gabarito de ferragem
