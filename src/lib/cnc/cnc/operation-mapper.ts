@@ -171,6 +171,8 @@ export function mapSheetOperations(
       let kind = kindOf(op);
       if (!kind) continue;
       const poly = decodePoints(op.metadata?.["points"]);
+      const throughContour = kind === "OUTER_CUT" || (kind === "INNER_CUT" &&
+        (op.metadata?.["source"] !== "dxf-contour" || (op.depth !== null && op.depth >= surfaceZ - 1e-6)));
 
       // Furo maior que Ø35 = recorte circular passante, antes do corte externo.
       if (kind === "DRILL" && isLargeHoleCut(op) && op.diameter !== null && op.x !== null && op.y !== null) {
@@ -248,7 +250,7 @@ export function mapSheetOperations(
           const off = kind === "INNER_CUT" ? innerOffset : toolD / 2;
           const path = polygonOffsetPath(pts, off, outward);
           return path ? { diameter: null, paths: [kind === "INNER_CUT" && op.metadata?.["source"] === "f4g" ? fitF4gInnerArcs(path) : path], ...(kind === "INNER_CUT" ? { nominalPaths: [polygonPath(pts)] } : {}) } : "polígono inválido.";
-        }, kind === "OUTER_CUT" || kind === "INNER_CUT");
+        }, throughContour);
         continue;
       }
 
@@ -271,7 +273,7 @@ export function mapSheetOperations(
         push("INNER_CUT", placed, piece, op, op.depth, () => {
           const path = polygonOffsetPath(pts, innerOffset, false);
           return path ? { diameter: null, paths: [path], nominalPaths: [polygonPath(pts)] } : "recorte inválido.";
-        }, true);
+        }, throughContour);
         continue;
       }
 
