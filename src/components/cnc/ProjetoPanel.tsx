@@ -38,15 +38,6 @@ export function ProjetoPanel() {
         />
         <Field label="Data" type="date" value={draft.date} onChange={(v) => setDraft({ ...draft, date: v })} />
       </div>
-      <label className="mt-3 block">
-        <span className="tech-label">Observações</span>
-        <textarea
-          value={draft.notes}
-          onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
-          rows={3}
-          className="mt-1 w-full rounded border border-input bg-card px-2 py-1.5 text-sm outline-none focus:border-ring"
-        />
-      </label>
     </section>
   );
 }
