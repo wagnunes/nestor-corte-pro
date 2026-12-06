@@ -552,36 +552,50 @@ function contourOp(
 export const DEFAULT_GRAIN_MATERIALS = ["Savana"];
 
 const normName = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const materialFamily = (name: string) => normName(name)
+  .replace(/[\s_-]*\(?\d+(?:[.,]\d+)?\s*mm\)?$/, "")
+  .replace(/[\s_-]+/g, "");
+const RHEX_WITHOUT_GRAIN = ["Off White Suave", "Beton Matt", "Beton Matte", "Beton Mate", "Betomate"].map(materialFamily);
+const RHEX_WITH_GRAIN = new Set(["Jequitibá Trend", "Jiquitibá Trend"].map(materialFamily));
 
 export interface RhexOptions {
   /** Nomes (trechos) de materiais que sempre têm veio. Ausente = DEFAULT_GRAIN_MATERIALS. */
   grainMaterials?: string[] | undefined;
+  /** Famílias adicionais sem veio, comparadas sem o sufixo de espessura. */
+  noGrainMaterials?: string[] | undefined;
 }
 
 export function parseRhex(data: unknown, fileName: string, options: RhexOptions = {}): PromobResult {
   const file = (data ?? {}) as RhexFile;
   const grainList = (options.grainMaterials ?? DEFAULT_GRAIN_MATERIALS).map(normName).filter(Boolean);
+  const noGrain = new Set([...RHEX_WITHOUT_GRAIN, ...(options.noGrainMaterials ?? []).map(materialFamily).filter(Boolean)]);
   const inGrainList = (desc: string | undefined) => {
     const n = normName(desc ?? "");
     return !!n && grainList.some((g) => n.includes(g));
   };
-  // Materiais podem vir duplicados com Texture contraditória: a lista de
-  // qualquer registro com Texture=true prevalece (Branco TX nunca tem veio);
-  // a lista de materiais com veio força veio para os nomes cadastrados.
+  // A regra por família é aplicada antes da normalização da geometria em Y.
+  // Para as demais famílias, preserva a lista do projeto e a indicação do SMART.
   const grouped = new Map<string, RhexMaterial[]>();
   for (const m of file.Materials ?? []) if (m?.Code) grouped.set(String(m.Code), [...(grouped.get(String(m.Code)) ?? []), m]);
   const materials = new Map<string, RhexMaterial>();
   const conflictNotes: string[] = [];
   for (const [code, list] of grouped) {
     const base = list[0]!;
+    const family = materialFamily(base.Description ?? "");
     const listed = inGrainList(base.Description);
-    const conflict = list.some((m) => m.Texture === true) && list.some((m) => m.Texture !== true);
+    const declared = list.some((m) => m.Texture === true);
+    const conflict = declared && list.some((m) => m.Texture !== true);
     const brancoTx = /branco\s*_?tx/.test(normName(base.Description ?? "").replace(/_/g, " "));
-    const texture = !brancoTx && (listed || list.some((m) => m.Texture === true));
-    if (conflict)
+    const fixed = brancoTx || noGrain.has(family) ? false : RHEX_WITH_GRAIN.has(family) ? true : null;
+    const texture = fixed ?? (listed || declared);
+    const source = fixed !== null ? "regra por material" : listed ? "lista de materiais com veio" : "indicação do arquivo";
+    if (conflict) {
       conflictNotes.push(
-        `Material "${(base.Description ?? code).trim()}" (código ${code}) aparece duplicado com e sem veio — importado ${texture ? listed ? "COM veio (lista de materiais com veio)" : "COM veio (um dos registros declara veio)" : "SEM veio"}.`,
+        `Material "${(base.Description ?? code).trim()}" (código ${code}) aparece duplicado com e sem veio, importado ${texture ? "COM" : "SEM"} veio pela ${source}.`,
       );
+    } else if (fixed !== null && fixed !== declared) {
+      conflictNotes.push(`Material "${(base.Description ?? code).trim()}" (código ${code}) importado ${texture ? "COM" : "SEM"} veio pela regra por material.`);
+    }
     materials.set(code, { ...base, Texture: texture });
   }
 

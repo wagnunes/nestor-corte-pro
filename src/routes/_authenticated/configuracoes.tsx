@@ -84,6 +84,16 @@ function ConfiguracoesPage() {
                 }
               />
             </label>
+            <label className="block text-xs sm:col-span-2">
+              <span className="tech-label">Materiais adicionais sem veio no RHEX (separe por vírgula)</span>
+              <input
+                className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                defaultValue={(s.rhexNoGrainMaterials ?? []).join(", ")}
+                onBlur={(e) =>
+                  patch({ rhexNoGrainMaterials: e.target.value.split(",").map((name) => name.trim()).filter(Boolean) })
+                }
+              />
+            </label>
             <NumField
               label="Margem (mm)"
               min={0}
