@@ -198,6 +198,8 @@ export interface ProjectSettings {
   groupSameSizeMaterials?: string[];
   /** Trechos de nomes de materiais que sempre têm veio na importação. Ausente = ["Savana"]. */
   grainMaterials?: string[];
+  /** Famílias adicionais que entram sem veio pelo importador RHEX. */
+  rhexNoGrainMaterials?: string[];
   /** Controle de veio salvo por material e espessura no projeto. */
   materialGrainRules?: Record<string, { enabled: boolean; axis: "COMP" | "PROF" }>;
   /** Preferências independentes do otimizador guilhotinado de seccionadoras. */

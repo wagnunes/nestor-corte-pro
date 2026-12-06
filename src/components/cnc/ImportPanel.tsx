@@ -50,6 +50,10 @@ export function ImportPanel() {
   const [pdfStatus, setPdfStatus] = useState<string | null>(null);
   const [dxfLayers] = useState(DEFAULT_DXF_IMPORT.contourLayers.join(", "));
   const [felderWarnings, setFelderWarnings] = useState<string[]>([]);
+  const rhexOptions = {
+    grainMaterials: project.settings.grainMaterials,
+    noGrainMaterials: project.settings.rhexNoGrainMaterials,
+  };
 
   const applySheet = (res: PromobResult) => {
     // Convenção da casa: X (largura) = lado menor, Y (altura) = lado maior da chapa.
@@ -112,7 +116,9 @@ export function ImportPanel() {
     }
     if (parsed.length === 0) return;
 
-    const res = parsed.length === 1 ? parseRhex(parsed[0]!.data, parsed[0]!.name, { grainMaterials: project.settings.grainMaterials }) : parseRhexBatch(parsed, { grainMaterials: project.settings.grainMaterials });
+    const res = parsed.length === 1
+      ? parseRhex(parsed[0]!.data, parsed[0]!.name, rhexOptions)
+      : parseRhexBatch(parsed, rhexOptions);
     if (res.pieces.length === 0) {
       toast.error("Nenhuma peça encontrada nos arquivos .rhex.");
       return;
@@ -234,7 +240,7 @@ export function ImportPanel() {
         let res: { pieces: PromobResult["pieces"]; structure: string[]; warnings: string[] };
         if (isCorteCloudData(data)) res = parseCorteCloud(data, f.name);
         else if (isBoardPartData(data)) res = parseBoardPart(data, f.name);
-        else if (isRhexData(data)) res = parseRhex(data, f.name, { grainMaterials: project.settings.grainMaterials });
+        else if (isRhexData(data)) res = parseRhex(data, f.name, rhexOptions);
         else if (isPromobJson(data)) res = parsePromobJson(data, f.name);
         else res = parseProjectJson(text, f.name);
         if (res.pieces.length === 0) {
