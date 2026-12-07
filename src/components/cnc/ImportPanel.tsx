@@ -334,7 +334,6 @@ export function ImportPanel() {
           title="Arquivo JSON (operações CNC)"
           accent="green"
           accept=".json"
-          hint="Vários arquivos de uma vez — peças consolidadas em lote"
           multiple
           onFiles={handleJsonFiles}
         />
@@ -342,7 +341,6 @@ export function ImportPanel() {
           title="Arquivos RHEX (SMART / Gabster)"
           accent="cyan"
           accept=".rhex,.json"
-          hint="Vários arquivos de uma vez — materiais e peças consolidados · unidade detectada e corrigida"
           multiple
           onFiles={handleRhexFiles}
         />
@@ -350,7 +348,6 @@ export function ImportPanel() {
           title="Programas Felder (.f4g)"
           accent="amber"
           accept=".f4g,.xls,.xlsx,.tsv,.txt"
-          hint="Um programa por peça · vários arquivos de uma vez"
           multiple
           onFiles={handleF4gFiles}
         />
@@ -358,7 +355,6 @@ export function ImportPanel() {
           title="DXF de peças"
           accent="violet"
           accept=".dxf"
-          hint={`Contorno com arcos · camadas: ${dxfLayers} · material/espessura pelo nome`}
           multiple
           onFiles={handleDxfFiles}
         />

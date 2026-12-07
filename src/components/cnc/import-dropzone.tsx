@@ -41,7 +41,6 @@ export function ImportArrowIcon({ className }: { className?: string }) {
 export function DropZone({
   title,
   accept,
-  hint,
   accent,
   multiple,
   disabled,
@@ -52,7 +51,6 @@ export function DropZone({
 }: {
   title: string;
   accept: string;
-  hint?: string;
   accent: ImporterAccent;
   multiple?: boolean;
   disabled?: boolean;
@@ -135,9 +133,6 @@ export function DropZone({
         <ImportArrowIcon className="size-7" />
       </span>
       <p className="relative z-10 text-sm font-medium text-foreground">{title}</p>
-      <p className="relative z-10 text-xs leading-relaxed text-muted-foreground">
-        {hint ?? (multiple ? "Arraste os arquivos aqui ou selecione" : "Arraste o arquivo aqui ou selecione")}
-      </p>
       <div className="relative z-10 mt-1 flex flex-wrap items-center justify-center gap-2">
         <label
           className={`inline-flex items-center justify-center rounded border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}

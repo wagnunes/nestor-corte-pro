@@ -118,21 +118,18 @@ export function FelderToolchainPanel() {
           title="Ferramentas Felder (toolbox.json / catálogo Tools.sqlite convertido)"
           accent="amber"
           accept=".json"
-          hint="Cadastro de brocas, fresas e serras; confere RPM/avanço e habilita quarentena documental de divergências F4G"
           onFile={handleFormat4ToolboxFile}
         />
         <DropZone
           title="Outfit Felder (auditoria JSON)"
           accent="amber"
           accept=".json"
-          hint="Importe F4Toolbox_Tools_Outfit_auditoria.json · compara posições reais do arquivo com a biblioteca, sem afirmar montagem na máquina"
           onFile={handleFormat4OutfitFile}
         />
         <DropZone
           title="Resultado F4Nest (.F4NPres)"
           accent="amber"
           accept=".f4npres"
-          hint="Somente auditoria: orientações, chapas, sobras e referências F4G · não importa usinagens"
           onFile={handleF4NestResultFile}
         />
       </div>
