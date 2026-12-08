@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { CopyPlus } from "lucide-react";
+import { CopyPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -25,6 +25,7 @@ export function ReplacementCutDialog() {
   const term = filter.trim().toLocaleLowerCase("pt-BR");
   const filtered = pieces.filter((piece) =>
     [piece.code, piece.name, piece.material].some((value) => value.toLocaleLowerCase("pt-BR").includes(term)));
+  const selectedPieces = pieces.filter((piece) => selection.has(piece.id));
   const partialGrain = open && partialReplacementGrainGroups(pieces, selection).length > 0;
 
   function updateQuantity(id: string, quantity: number | null) {
@@ -83,7 +84,7 @@ export function ReplacementCutDialog() {
         <CopyPlus /> Recorte de reposição
       </Button>
       <Dialog open={open} onOpenChange={(next) => { if (!busy.current) setOpen(next); }}>
-        <DialogContent className="max-w-xl">
+        <DialogContent className="flex max-h-[calc(100dvh-1rem)] max-w-xl flex-col overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Recorte de reposição</DialogTitle>
             <DialogDescription>
@@ -104,35 +105,51 @@ export function ReplacementCutDialog() {
               </div>
             </div>
           ) : (
-            <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void create(); }}>
+            <form className="flex min-h-0 flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void create(); }}>
               <Input value={filter} onChange={(event) => setFilter(event.target.value)} disabled={!!action}
-                aria-label="Buscar peças para reposição" placeholder="Buscar por código, nome ou material" />
-              <div className="max-h-72 divide-y divide-border overflow-y-auto rounded border border-border">
-                {!filtered.length && <p className="p-3 text-sm text-muted-foreground">Nenhuma peça encontrada.</p>}
-                {filtered.map((piece) => {
-                  const quantity = selection.get(piece.id);
-                  return (
-                    <div className="flex items-center gap-3 p-2" key={piece.id}>
+                className="shrink-0" aria-label="Buscar peças para reposição" placeholder="Buscar por código, nome ou material" />
+              <div className="min-h-0 space-y-3 overflow-y-auto">
+                <div className={`${selectedPieces.length ? "max-h-40" : "max-h-72"} divide-y divide-border overflow-y-auto rounded border border-border`}>
+                  {!filtered.length && <p className="p-3 text-sm text-muted-foreground">Nenhuma peça encontrada.</p>}
+                  {filtered.map((piece) => (
+                    <label className="flex cursor-pointer items-center gap-3 p-2" key={piece.id}>
                       <input type="checkbox" aria-label={`Repor peça ${piece.code}`} disabled={!!action}
-                        checked={quantity !== undefined}
+                        checked={selection.has(piece.id)}
                         onChange={(event) => updateQuantity(piece.id, event.target.checked ? 1 : null)} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm"><strong>{piece.code}</strong> · {piece.name}</p>
-                        <p className="text-xs text-muted-foreground">{piece.material} · {piece.thickness ?? "—"} mm</p>
-                      </div>
-                      {quantity !== undefined && (
-                        <Input type="number" min={1} max={piece.quantity} step={1} required aria-label={`Quantidade de ${piece.code}`}
-                          className="w-20" disabled={!!action} value={quantity || ""}
-                          onChange={(event) => updateQuantity(piece.id, Number(event.target.value))} />
-                      )}
-                    </div>
-                  );
-                })}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm"><strong>{piece.code}</strong> · {piece.name}</span>
+                        <span className="block text-xs text-muted-foreground">{piece.material} · {piece.thickness ?? "—"} mm</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {selectedPieces.length > 0 && (
+                  <section aria-label="Peças selecionadas para reposição">
+                    <h3 className="mb-2 text-sm font-medium">Peças selecionadas</h3>
+                    <ul className="divide-y divide-border rounded border border-border">
+                      {selectedPieces.map((piece) => (
+                        <li className="flex items-center gap-2 p-2" key={piece.id}>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm"><strong>{piece.code}</strong> · {piece.name}</p>
+                            <p className="text-xs text-muted-foreground">{piece.material} · {piece.thickness ?? "—"} mm</p>
+                          </div>
+                          <Input type="number" min={1} max={piece.quantity} step={1} required aria-label={`Quantidade de ${piece.code}`}
+                            className="w-16 shrink-0 sm:w-20" disabled={!!action} value={selection.get(piece.id) || ""}
+                            onChange={(event) => updateQuantity(piece.id, Number(event.target.value))} />
+                          <Button type="button" size="icon" variant="ghost" disabled={!!action}
+                            className="shrink-0" aria-label={`Remover peça ${piece.code}`} onClick={() => updateQuantity(piece.id, null)}>
+                            <X />
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {partialGrain && <p className="text-sm text-warning">
+                  A seleção inclui parte de um grupo de veio. A direção será preservada. Para manter o alinhamento entre as peças, selecione o grupo inteiro.
+                </p>}
               </div>
-              {partialGrain && <p className="text-sm text-warning">
-                A seleção inclui parte de um grupo de veio. A direção será preservada. Para manter o alinhamento entre as peças, selecione o grupo inteiro.
-              </p>}
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
                 <p className="text-sm text-muted-foreground" aria-live="polite">{selection.size} tipo(s) de peça selecionado(s)</p>
                 <Button type="submit" disabled={!selection.size || !!action}>
                   {action === "save" ? "Criando reposição…" : "Criar projeto de reposição"}
