@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ParametricWallPreview } from "./ParametricWallPreview";
 import { environmentFromPromob } from "@/lib/cnc/environment-promob";
+import { doorSector, furnitureInDoorSwing, type DoorSector } from "@/lib/cnc/door-swing";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import {
   changeOpening, distance, editWall, endpoint, footprint, insertWall, openingFootprint,
   openingRange, parseEnvironment, round, snapPoint,
-  type EnvironmentConstruction, type Point, type Reference, type Wall, type WallOpening,
+  type DoorSwing, type EnvironmentConstruction, type Point, type Reference, type Wall, type WallOpening,
 } from "@/lib/cnc/parametric-walls";
 import { readPromobFile, type Promob3DScene } from "@/lib/cnc/promob-3d";
 
@@ -16,6 +17,18 @@ const initial = { length: 4000, height: 2700, thickness: 150, angle: 0, elevatio
 const points = (polygon: Point[]) => polygon.map(({ x, y }) => `${x},${-y}`).join(" ");
 const openingName = (kind: WallOpening["kind"]) => kind === "door" ? "Porta" : "Janela";
 const wallAngle = ({ a, b }: Wall) => Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+
+function DoorArc({ sector, warning }: { sector: DoorSector; warning: boolean }) {
+  const { hinge, closed, open, radius } = sector;
+  const counterclockwise = (closed.x - hinge.x) * (open.y - hinge.y) - (closed.y - hinge.y) * (open.x - hinge.x) > 0;
+  const color = warning ? "#b45309" : "#0369a1";
+  return <g pointerEvents="none">
+    <path d={`M ${hinge.x} ${-hinge.y} L ${closed.x} ${-closed.y} A ${radius} ${radius} 0 0 ${counterclockwise ? 0 : 1} ${open.x} ${-open.y} Z`}
+      fill={color} fillOpacity=".13" stroke={color} strokeDasharray="4 3" vectorEffect="non-scaling-stroke"/>
+    <line x1={hinge.x} y1={-hinge.y} x2={open.x} y2={-open.y}
+      stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke"/>
+  </g>;
+}
 
 export function ParametricWallEditor({ active, environment, onChange, importedScene }: {
   active: boolean;
@@ -52,6 +65,16 @@ export function ParametricWallEditor({ active, environment, onChange, importedSc
 
   const wall = walls.find((item) => item.id === selected);
   const furniture = showFurniture ? drawing.furniture : empty.furniture;
+  const draftSector = useMemo(() => wall && opening ? doorSector(wall, opening) : null, [wall, opening]);
+  const obstacles = useMemo(() => draftSector ? furnitureInDoorSwing(draftSector, drawing.furniture) : [],
+    [draftSector, drawing.furniture]);
+  const doors = useMemo(() => walls.flatMap((item) => (item.openings ?? []).flatMap((aperture) => {
+    if (item.id === selected && aperture.id === opening?.id) return [];
+    const sector = doorSector(item, aperture);
+    return sector ? [{ key: `${item.id}:${aperture.id}`, sector, obstacles: furnitureInDoorSwing(sector, drawing.furniture) }] : [];
+  })), [walls, selected, opening?.id, drawing.furniture]);
+  const obstacleIds = new Set([...obstacles, ...doors.flatMap((door) => door.obstacles)].map(({ id }) => id));
+  const doorsWithWarnings = doors.filter((door) => door.obstacles.length).length + Number(obstacles.length > 0);
   const width = 10000 / zoom, height = 7000 / zoom;
 
   function commit(next: EnvironmentConstruction) {
@@ -68,6 +91,13 @@ export function ParametricWallEditor({ active, environment, onChange, importedSc
   }
   function fit(next = drawing) {
     const coordinates = next.walls.flatMap(footprint);
+    for (const item of next.walls) for (const aperture of item.openings ?? []) {
+      const sector = doorSector(item, aperture);
+      if (sector) {
+        const { hinge, radius } = sector;
+        coordinates.push({ x: hinge.x - radius, y: hinge.y - radius }, { x: hinge.x + radius, y: hinge.y + radius });
+      }
+    }
     if (showFurniture) for (const ref of next.furniture) {
       coordinates.push({ x: ref.min[0], y: ref.min[1] }, { x: ref.max[0], y: ref.max[1] });
     }
@@ -166,6 +196,7 @@ export function ParametricWallEditor({ active, environment, onChange, importedSc
       id: crypto.randomUUID(), kind, sill, offset,
       width: Math.floor(Math.min(kind === "door" ? 800 : 1200, end - offset)),
       height: Math.floor(Math.min(kind === "door" ? 2100 : 1100, wall.height - sill)),
+      ...(kind === "door" && { swing: { hinge: "start", side: "left" } }),
     });
   }
   function saveOpening() {
@@ -248,7 +279,8 @@ export function ParametricWallEditor({ active, environment, onChange, importedSc
                 <rect x={center.x - width / 2} y={-center.y - height / 2} width={width} height={height} fill="url(#wall-grid)"/>
                 {furniture.map((ref) => <rect key={ref.id} x={ref.min[0]} y={-ref.max[1]}
                   width={ref.max[0] - ref.min[0]} height={ref.max[1] - ref.min[1]}
-                  fill="#94a3b8" fillOpacity=".28" stroke="#64748b" strokeDasharray="5 3" vectorEffect="non-scaling-stroke"
+                  fill={obstacleIds.has(ref.id) ? "#f59e0b" : "#94a3b8"} fillOpacity=".28"
+                  stroke={obstacleIds.has(ref.id) ? "#b45309" : "#64748b"} strokeDasharray="5 3" vectorEffect="non-scaling-stroke"
                   pointerEvents="none"><title>{ref.name}</title></rect>)}
                 {walls.map((item) => <g key={item.id}>
                   <polygon points={points(footprint(item))} fill={item.id === selected ? "#60a5fa" : "#64748b"}
@@ -261,6 +293,8 @@ export function ParametricWallEditor({ active, environment, onChange, importedSc
                   <text x={(item.a.x + item.b.x) / 2} y={-(item.a.y + item.b.y) / 2 - 120 / zoom} fontSize={140 / zoom}
                     textAnchor="middle" fill="#172554" pointerEvents="none">{round(distance(item.a, item.b))} mm</text>
                 </g>)}
+                {doors.map((door) => <DoorArc key={door.key} sector={door.sector} warning={door.obstacles.length > 0}/>)}
+                {draftSector && <DoorArc sector={draftSector} warning={obstacles.length > 0}/>}
                 {anchor && hover && <line x1={anchor.x} y1={-anchor.y} x2={hover.x} y2={-hover.y}
                   stroke="#2563eb" strokeWidth="2" strokeDasharray="6 4" vectorEffect="non-scaling-stroke"/>}
               </svg>
@@ -303,6 +337,36 @@ export function ParametricWallEditor({ active, environment, onChange, importedSc
                         onChange={(event) => { const value = event.target.valueAsNumber; setOpening({ ...opening, [key]: value }); }}/>
                     </label>
                   )}
+                  {opening.kind === "door" && <>
+                    <label className="block text-sm">Abertura da porta
+                      <select className="block w-full rounded border bg-background p-2" value={opening.swing ? "swing" : "none"}
+                        onChange={(event) => {
+                          const { swing, ...aperture } = opening;
+                          setOpening(event.target.value === "swing" ? { ...aperture, swing: swing ?? { hinge: "start", side: "left" } } : aperture);
+                        }}>
+                        <option value="none">Só o vão</option><option value="swing">Giro de 90°</option>
+                      </select>
+                    </label>
+                    {opening.swing && <div className="space-y-2">
+                      <label className="block text-sm">Dobradiça
+                        <select className="block w-full rounded border bg-background p-2" value={opening.swing.hinge}
+                          onChange={(event) => setOpening({ ...opening, swing: { ...opening.swing!, hinge: event.target.value as DoorSwing["hinge"] } })}>
+                          <option value="start">Início do vão</option><option value="end">Fim do vão</option>
+                        </select>
+                      </label>
+                      <label className="block text-sm">Abre para o lado
+                        <select className="block w-full rounded border bg-background p-2" value={opening.swing.side}
+                          onChange={(event) => setOpening({ ...opening, swing: { ...opening.swing!, side: event.target.value as DoorSwing["side"] } })}>
+                          <option value="left">Esquerdo da parede</option><option value="right">Direito da parede</option>
+                        </select>
+                      </label>
+                      <p className="text-xs text-muted-foreground">Os lados seguem o sentido do início ao fim da parede.</p>
+                      <div role="status" aria-live="polite" className={obstacles.length ? "text-sm text-warning" : "text-xs text-muted-foreground"}>
+                        {obstacles.length ? `Possível interferência no giro: ${obstacles.map(({ name }) => name).join(", ")}.`
+                          : draftSector && drawing.furniture.length > 0 ? "Nenhum volume de referência intercepta o giro." : ""}
+                      </div>
+                    </div>}
+                  </>}
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" onClick={saveOpening}>Aplicar vão</Button>
                     <Button size="sm" variant="outline" onClick={() => setOpening(null)}>Cancelar</Button>
@@ -322,6 +386,9 @@ export function ParametricWallEditor({ active, environment, onChange, importedSc
         </div>
       </fieldset>
       <p role="status" className="text-sm text-muted-foreground">{reading ? "Lendo arquivo…" : status || `${walls.length} parede(s)`}</p>
+      {doorsWithWarnings > 0 && <p className="text-sm text-warning">
+        {doorsWithWarnings === 1 ? "1 porta tem possível interferência no giro." : `${doorsWithWarnings} portas têm possível interferência no giro.`}
+      </p>}
       <p className="text-xs text-muted-foreground">Use Salvar na barra do projeto para guardar o desenho e os volumes de referência.</p>
     </section>
   );

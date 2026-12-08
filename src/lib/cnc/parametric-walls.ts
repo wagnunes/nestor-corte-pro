@@ -1,5 +1,6 @@
 export type Point = { x: number; y: number };
 export type Reference = "left" | "center" | "right";
+export type DoorSwing = { hinge: "start" | "end"; side: "left" | "right" };
 export type WallOpening = {
   id: string;
   kind: "door" | "window";
@@ -7,6 +8,7 @@ export type WallOpening = {
   width: number;
   height: number;
   sill: number;
+  swing?: DoorSwing;
 };
 export type Wall = {
   id: string;
@@ -63,7 +65,10 @@ function validOpening(opening: WallOpening, wall: Wall): boolean {
     [opening.offset, opening.width, opening.height, opening.sill].every(Number.isFinite) &&
     opening.offset >= start - tolerance && opening.offset + opening.width <= end + tolerance &&
     opening.width >= 1 && opening.height >= 1 && opening.sill >= 0 &&
-    (opening.kind === "window" || opening.sill === 0) && opening.sill + opening.height <= wall.height;
+    (opening.kind === "window" || opening.sill === 0) && opening.sill + opening.height <= wall.height &&
+    (opening.swing === undefined || (opening.kind === "door" && opening.swing !== null &&
+      (opening.swing.hinge === "start" || opening.swing.hinge === "end") &&
+      (opening.swing.side === "left" || opening.swing.side === "right")));
 }
 
 function openingsOverlap(a: WallOpening, b: WallOpening): boolean {
