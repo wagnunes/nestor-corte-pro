@@ -451,6 +451,9 @@ function CncPage() {
 
   const [tab, setTab] = useState<"simulacao" | "configuracoes">("simulacao");
   const activeProfile = activeProfileId ? profiles.find((p) => p.id === activeProfileId) : undefined;
+  const exportMachine = activeProfile
+    ? { name: activeProfile.name, logo: profileLogo(activeProfile, brands) }
+    : { name: "Nenhuma máquina selecionada", logo: null as string | null };
   const [creatingProfile, setCreatingProfile] = useState(false);
   const [newProfileName, setNewProfileName] = useState("");
   const createGeneralProfile = () => {
@@ -1559,6 +1562,16 @@ function CncPage() {
                 <p className="num text-xs text-muted-foreground">{r.filename} · {r.sheet.width} × {r.sheet.height} mm · espessura {r.sheet.thickness ?? "NÃO INFORMADA"}</p>
               </div>
             </div>
+            <div
+              aria-label={`Máquina usada para exportar: ${exportMachine.name}`}
+              className="mx-auto flex min-w-0 items-center gap-2.5 rounded border border-border bg-muted/40 px-3 py-1"
+            >
+              {exportMachine.logo && <img src={exportMachine.logo} alt="" className="max-h-6 w-auto max-w-24 shrink-0 object-contain" />}
+              <div className="min-w-0 text-right">
+                <p className="tech-label">Máquina da exportação</p>
+                <p className="num truncate text-xs font-semibold">{exportMachine.name}</p>
+              </div>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <SheetExportStatusSelect
                 results={results}
@@ -1578,7 +1591,7 @@ function CncPage() {
           </div>
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <ToolpathSimulation result={r} pieces={pieces} tools={cnc.tools} machine={activeProfile ? { name: activeProfile.name, logo: profileLogo(activeProfile, brands) } : { name: "Nenhuma máquina selecionada", logo: null }} summary={
+            <ToolpathSimulation result={r} pieces={pieces} tools={cnc.tools} summary={
               <div className="divide-y divide-border">
                 <div className="p-3">
                   <p className="tech-label mb-2">Operações programadas</p>
