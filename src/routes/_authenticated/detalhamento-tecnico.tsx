@@ -5,8 +5,10 @@ import { createRoot } from "react-dom/client";
 import { ChevronLeft, ChevronRight, FileUp, Printer } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { TechnicalSheet, TECHNICAL_PAGE_TITLES } from "@/components/cnc/TechnicalSheet";
+import { EMPTY_TECHNICAL_TITLE, TECHNICAL_TITLE_FIELDS } from "@/components/cnc/TechnicalTitleBlock";
 import sheetStyles from "@/components/cnc/technical-sheet.css?inline";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { buildTechnicalBook, type TechnicalBook } from "@/lib/cnc/technical-detailing";
 import { readPromobFile } from "@/lib/cnc/promob-3d";
 
@@ -18,6 +20,7 @@ export const Route = createFileRoute("/_authenticated/detalhamento-tecnico")({
 function TechnicalDetailing() {
   const input = useRef<HTMLInputElement>(null);
   const [book, setBook] = useState<TechnicalBook>();
+  const [titleFields, setTitleFields] = useState(EMPTY_TECHNICAL_TITLE);
   const [moduleIndex, setModuleIndex] = useState(-1);
   const [pageIndex, setPageIndex] = useState(0);
   const [includeOperations, setIncludeOperations] = useState(true);
@@ -39,6 +42,7 @@ function TechnicalDetailing() {
       const scene = await readPromobFile(file, { onPreviewFeature: (feature, panelIndex) => features.push({ feature, panelIndex }) });
       const nextBook = buildTechnicalBook(scene, file.name, features);
       setBook(nextBook);
+      setTitleFields({ ...EMPTY_TECHNICAL_TITLE, environment: nextBook.name });
       setModuleIndex(-1);
       setPageIndex(0);
     } catch (cause) {
@@ -70,7 +74,7 @@ function TechnicalDetailing() {
           <div className="td-print-controls">
             <button type="button" onClick={() => popup.print()}>Imprimir / Salvar como PDF</button>
           </div>
-          {pages.map((page, index) => <TechnicalSheet key={index} book={book} page={page} number={index + 1} total={pages.length} />)}
+          {pages.map((page, index) => <TechnicalSheet key={index} book={book} page={page} fields={titleFields} />)}
         </>,
       ));
       popup.addEventListener("pagehide", () => root.unmount(), { once: true });
@@ -145,10 +149,27 @@ function TechnicalDetailing() {
               </label>
             )}
           </div>
+          <details className="rounded border border-border bg-card p-3">
+            <summary className="cursor-pointer text-sm font-medium">Dados do carimbo</summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <label className="grid min-w-0 gap-1 text-sm">
+                Marca no carimbo
+                <Input maxLength={40} value={titleFields.brand}
+                  onChange={(event) => setTitleFields({ ...titleFields, brand: event.currentTarget.value })} />
+              </label>
+              {TECHNICAL_TITLE_FIELDS.map((field) => (
+                <label key={field.key} className="grid min-w-0 gap-1 text-sm">
+                  {field.label}
+                  <Input type={"date" in field ? "date" : "text"} maxLength={field.limit} value={titleFields[field.key]}
+                    onChange={(event) => setTitleFields({ ...titleFields, [field.key]: event.currentTarget.value })} />
+                </label>
+              ))}
+            </div>
+          </details>
           <style>{sheetStyles}</style>
           <div className="overflow-x-auto rounded border border-border">
             <div className="min-w-[760px]">
-              {activePage && <TechnicalSheet book={book} page={activePage} number={pageIndex + 1} total={pages.length} />}
+              {activePage && <TechnicalSheet book={book} page={activePage} fields={titleFields} />}
             </div>
           </div>
         </>
