@@ -49,6 +49,7 @@ function TechnicalDetailing() {
   const [logo, setLogo] = useState<string>();
   const [runIndex, setRunIndex] = useState(-1);
   const [pageIndex, setPageIndex] = useState(0);
+  const [showRoom, setShowRoom] = useState(true);
   const [includeSchedules, setIncludeSchedules] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -110,7 +111,7 @@ function TechnicalDetailing() {
   function renderPage(page: AssemblyPage, index: number) {
     if (page.type === "schedule") return <TechnicalSheet key={index} page={page.page} fields={fields} logo={logo} />;
     return <TechnicalPromobSheet key={index} run={page.run} kind={page.view} fields={fields} logo={logo}
-      textures={appearance?.textures} materials={appearance?.parts} />;
+      textures={appearance?.textures} materials={appearance?.parts} showRoom={showRoom} />;
   }
 
   function print() {
@@ -208,6 +209,12 @@ function TechnicalDetailing() {
                   : `${TECHNICAL_PAGE_TITLES[page.page.kind]} · ${page.page.module.label}`}</option>)}
               </select>
             </label>
+            {source.runs.some((run) => run.walls?.length || run.floorOutlines?.length) && (
+              <label className="flex w-full items-center gap-2 text-sm">
+                <input type="checkbox" checked={showRoom} onChange={(event) => setShowRoom(event.target.checked)} />
+                Mostrar paredes e piso nas perspectivas
+              </label>
+            )}
             <label className="flex w-full items-center gap-2 text-sm">
               <input type="checkbox" checked={includeSchedules} onChange={(event) => {
                 setIncludeSchedules(event.target.checked);

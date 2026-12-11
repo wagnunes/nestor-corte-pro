@@ -4,7 +4,7 @@ import type { PreviewVector as Vector } from "./promob-preview-features";
 import type { PrintLabel, PrintPoint } from "./promob-print";
 import type { TechnicalModule } from "./technical-detailing";
 
-export type ModuleOrientation = { front: PrintPoint; cabinet: boolean };
+export type ModuleOrientation = { front: PrintPoint; cabinet: boolean; wallId?: string };
 
 export type AssemblyBounds = { left: number; right: number; back: number; front: number; bottom: number; top: number };
 export type AssemblyRun = {
@@ -17,6 +17,9 @@ export type AssemblyRun = {
   labels: PrintLabel[];
   surfaces?: TechnicalSurface[];
   floor?: number;
+  floorOutlines?: PrintPoint[][];
+  structuralParts?: Promob3DPart[];
+  walls?: Promob3DPart[];
 };
 
 export const physicalVertices = (part: Promob3DPart): Vector[] =>

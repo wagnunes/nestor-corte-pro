@@ -95,14 +95,16 @@
 .td-print-body .td-sheet { max-width: 1120px; margin: 12px auto; }
 .td-print-controls { padding: 12px; text-align: center; }
 .td-print-controls button { cursor: pointer; padding: 7px 12px; font: inherit; }
-@page technical-sheet { size: A4 landscape; margin: 10mm; }
+@page technical-sheet { size: A4 landscape; margin: 0; }
 @media print {
   .td-print-body { background: white; }
   .td-print-controls { display: none; }
   .td-print-body .td-sheet {
     page: technical-sheet;
+    width: 277mm;
     max-width: none;
     margin: 0;
+    transform: translate(10mm, 10mm);
     break-inside: avoid;
     break-after: page;
   }
