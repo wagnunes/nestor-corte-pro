@@ -1,5 +1,5 @@
-import { useId } from "react";
-import type { SceneTexture } from "@/lib/cnc/promob-3d";
+import { useId, useMemo } from "react";
+import type { Promob3DPart, SceneTexture } from "@/lib/cnc/promob-3d";
 import type { PrintDimension, PrintPoint } from "@/lib/cnc/promob-print";
 import type { AssemblyRun } from "@/lib/cnc/technical-assembly";
 import { generatedPrintLayout, PRINT_VIEW_NAMES, printDimensionPlacement, printProjector, projectPrintFaces, type GeneratedPrintView } from "@/lib/cnc/promob-print-geometry";
@@ -14,7 +14,7 @@ function SheetDimension({ dimension }: { dimension: PrintDimension }) {
     <g>
       <path stroke="#252525" strokeWidth=".16" fill="none" d={
         line(start, end) + tick(start) + tick(end) +
-        (dimension.extensions ? line(dimension.start, start) + line(dimension.end, end) : "")
+        (dimension.extensions ? line(dimension.witnesses?.[0] ?? dimension.start, start) + line(dimension.witnesses?.[1] ?? dimension.end, end) : "")
       } />
       <g transform={`translate(${middle[0]} ${middle[1]}) rotate(${readableAngle})`}>
         <rect x={-labelWidth / 2} y="-4.7" width={labelWidth} height="3.6" fill="white" />
@@ -24,14 +24,18 @@ function SheetDimension({ dimension }: { dimension: PrintDimension }) {
   );
 }
 
-export function TechnicalPromobSheet({ run, kind, fields, logo, textures }: {
+export function TechnicalPromobSheet({ run, kind, fields, logo, textures, materials }: {
   run: AssemblyRun; kind: GeneratedPrintView; fields: TechnicalTitleFields; logo?: string | undefined;
   textures?: Record<string, SceneTexture> | undefined;
+  materials?: ReadonlyMap<Promob3DPart, Promob3DPart> | undefined;
 }) {
-  const { view, dimensions, guideLines } = generatedPrintLayout(run, kind);
-  const project = printProjector(view);
+  const { dimensions, guideLines, project, faces } = useMemo(() => {
+    const layout = generatedPrintLayout(run, kind);
+    const project = printProjector(layout.view);
+    const parts = materials ? run.parts.map((part) => materials.get(part) ?? part) : run.parts;
+    return { ...layout, project, faces: projectPrintFaces(parts, project, textures, run.surfaces) };
+  }, [run, kind, textures, materials]);
   const id = useId();
-  const faces = projectPrintFaces(run.parts, project, textures);
   const textureKeys = [...new Set(faces.flatMap(({ texture }) => texture ? [texture.key] : []))];
   const imageIds = new Map(textureKeys.map((key, index) => [key, `${id}-t${index}`]));
   const title = `${PRINT_VIEW_NAMES[kind]} · ${run.name}`;
@@ -45,16 +49,17 @@ export function TechnicalPromobSheet({ run, kind, fields, logo, textures }: {
           <defs>
             {textureKeys.map((key) => <image key={key} id={imageIds.get(key)} href={textures?.[key]?.image}
               width="1" height="1" preserveAspectRatio="none" />)}
-            {faces.map(({ texture, path }, index) => texture && (
-              <clipPath key={index} id={`${id}-f${index}`}><path d={path} clipRule="evenodd" /></clipPath>
+            {faces.map((face, index) => (face.texture || face.clipped) && (
+              <clipPath key={index} id={`${id}-f${index}`}><path d={face.visiblePath} clipRule="evenodd" /></clipPath>
             ))}
           </defs>
           {faces.map((face, index) => (
-            <g key={index}>
-              <path d={face.path} fill={face.fill} fillRule="evenodd" stroke="#62615f" strokeWidth=".1" />
-              {face.texture && <g clipPath={`url(#${id}-f${index})`}>
-                <use href={`#${imageIds.get(face.texture.key)}`} transform={face.texture.transform} />
-              </g>}
+            <g key={index} opacity={face.opacity}>
+              <path d={face.visiblePath} fill={face.fill} fillRule="evenodd" />
+              <g clipPath={face.texture || face.clipped ? `url(#${id}-f${index})` : undefined}>
+                {face.texture && <use href={`#${imageIds.get(face.texture.key)}`} transform={face.texture.transform} />}
+                <path d={face.path} fill="none" stroke="#62615f" strokeWidth=".1" />
+              </g>
             </g>
           ))}
           {run.labels.map((label, index) => {
