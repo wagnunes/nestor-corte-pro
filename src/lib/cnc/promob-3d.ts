@@ -5,12 +5,15 @@
  * com material, fita, módulo e ID único. Também converte painéis em peças de corte.
  */
 import type { Piece } from "./types";
+import { openPromobArchive, readPromobSceneXml } from "./promob-archive";
 import { classifyShape, needsShape, ringFromVertices, validatePanelShape, type PanelShapeKind } from "./panel-shape";
 import { promobFrame, readPromobPreviewFeature, type PromobPreviewFeature } from "./promob-preview-features";
 
 type PromobReadOptions = {
   allowWallOnly?: boolean;
   onPreviewFeature?: (feature: PromobPreviewFeature, panelIndex?: number) => void;
+  onPartHierarchy?: (index: number, ids: readonly string[], layer: string) => void;
+  onTechnicalLabel?: (label: { text: string; position: [number, number, number]; height: number; ids: readonly string[]; layer: string }) => void;
 };
 
 export interface Promob3DPart {
@@ -66,7 +69,6 @@ export interface Promob3DScene {
   calibrations?: Record<string, import("./scene-appearance").SceneMaterialCalibration>;
 }
 
-const MAX_XML = 80 * 1024 * 1024;
 const MAX_PARTS = 15000;
 
 const child = (e: Element | null | undefined, name: string) =>
@@ -169,52 +171,8 @@ export function triangulatePolygon(pts: [number, number][]): [number, number, nu
   return out;
 }
 
-async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
-  const ds = new DecompressionStream("deflate-raw");
-  const stream = new Blob([data as BlobPart]).stream().pipeThrough(ds);
-  const buf = await new Response(stream).arrayBuffer();
-  if (buf.byteLength > MAX_XML) throw new Error("Cena maior que o limite de 80 MB.");
-  return new Uint8Array(buf);
-}
-
 export async function promobZipXml(buffer: ArrayBuffer): Promise<string> {
-  const bytes = new Uint8Array(buffer);
-  const d = new DataView(buffer);
-  const decoder = new TextDecoder("utf-8");
-  if (bytes.length < 22) throw new Error("Arquivo .promob incompleto.");
-  let end = -1;
-  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
-    if (d.getUint32(i, true) === 0x06054b50 && i + 22 + d.getUint16(i + 20, true) === bytes.length) { end = i; break; }
-  }
-  if (end < 0) throw new Error("Este arquivo .promob não possui a estrutura ZIP suportada.");
-  let pos = d.getUint32(end + 16, true);
-  const count = d.getUint16(end + 10, true);
-  if (count === 65535 || pos === 0xffffffff) throw new Error("Esta versão ZIP64 não é suportada.");
-  const matches: { flags: number; method: number; size: number; uncompressed: number; offset: number }[] = [];
-  for (let i = 0; i < count; i++) {
-    if (pos + 46 > bytes.length || d.getUint32(pos, true) !== 0x02014b50) throw new Error("Estrutura interna do arquivo inválida.");
-    const nl = d.getUint16(pos + 28, true), extra = d.getUint16(pos + 30, true), comment = d.getUint16(pos + 32, true);
-    const name = decoder.decode(bytes.subarray(pos + 46, pos + 46 + nl));
-    if (/\.ambient3d$/i.test(name)) matches.push({
-      flags: d.getUint16(pos + 8, true), method: d.getUint16(pos + 10, true),
-      size: d.getUint32(pos + 20, true), uncompressed: d.getUint32(pos + 24, true), offset: d.getUint32(pos + 42, true),
-    });
-    pos += 46 + nl + extra + comment;
-  }
-  if (!matches.length) throw new Error("Nenhuma cena ambient3d foi encontrada no arquivo.");
-  if (matches.length > 1) throw new Error("O arquivo contém várias cenas 3D. Exporte um projeto com uma única cena.");
-  const e = matches[0];
-  if (e.flags & 1) throw new Error("Arquivos protegidos por senha não são suportados.");
-  if (e.uncompressed > MAX_XML) throw new Error("Cena maior que o limite de 80 MB.");
-  if (d.getUint32(e.offset, true) !== 0x04034b50) throw new Error("Cena compactada inválida.");
-  const start = e.offset + 30 + d.getUint16(e.offset + 26, true) + d.getUint16(e.offset + 28, true);
-  if (start + e.size > bytes.length) throw new Error("Arquivo incompleto.");
-  const compressed = bytes.subarray(start, start + e.size);
-  let out: Uint8Array;
-  if (e.method === 0) out = compressed;
-  else if (e.method === 8) out = await inflateRaw(compressed);
-  else throw new Error("Método de compactação não suportado.");
-  return decoder.decode(out).replace(/^\uFEFF/, "");
+  return readPromobSceneXml(openPromobArchive(buffer));
 }
 
 const MATERIAL_NAMES: Record<string, string> = {
@@ -284,12 +242,28 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
       ...(read.issue ? { shapeIssue: read.issue } : {}),
     });
   }
-  function walk(e: Element, hidden = false, level = 0, moduleId = "", parent?: Element, panelIndex?: number) {
+  function walk(e: Element, hidden = false, level = 0, moduleId = "", parent?: Element, panelIndex?: number, ancestors: readonly string[] = []) {
     if (level > 100) throw new Error("Hierarquia do projeto muito profunda.");
     entityCount++;
     hidden = hidden || attr(e, "VISIBLE") === "N";
     const desc = children(child(e, "INFORMACOESCOLECAO"), "INFORMACOES");
     const ownId = attr(child(e, "ASSOCIATIONREGISTRY"), "UNIQUEID");
+    const layer = options?.onPartHierarchy || options?.onTechnicalLabel ? attr(child(e, "LAYER"), "DESCRIPTION") : "";
+    const ids = (options?.onPartHierarchy || options?.onTechnicalLabel) && ownId ? [...ancestors, ownId] : ancestors;
+    if (!hidden && options?.onTechnicalLabel) {
+      const letter = /^com_ilu_let_([a-z])(?:_|$)/i.exec(attr(e, "ID"));
+      const limits = letter && child(e, "LIMITS");
+      const position = limits && promobFrame(child(e, "POSICAOINSERCAO"));
+      if (position) {
+        const lo = vec(child(limits, "MIN")), hi = vec(child(limits, "MAX"));
+        const height = Math.max(...hi.map((value, axis) => value - lo[axis]));
+        if (height > 0) options.onTechnicalLabel({
+          text: letter[1].toUpperCase(), height, ids, layer,
+          position: position.world(...lo.map((value, axis) => (value + hi[axis]) / 2)),
+        });
+      }
+    }
+    const indexBefore = parts.length;
     const environment = /^(PISOTETO|PAREDE|PISO|TETO|AMBIENTE)$/i.test(attr(e, "ID"));
     const nextModule = moduleId || (!environment ? ownId : "");
     if (!hidden && options?.onPreviewFeature) {
@@ -334,7 +308,8 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
       if (limits) add(e, vec(child(limits, "MIN")), vec(child(limits, "MAX")), mat, edge);
       panelIndex = parts.length > index ? index : undefined;
     }
-    for (const c of desc) walk(c, hidden, level + 1, nextModule, e, panelIndex);
+    if (parts.length > indexBefore) options?.onPartHierarchy?.(indexBefore, ids, layer);
+    for (const c of desc) walk(c, hidden, level + 1, nextModule, e, panelIndex, ids);
   }
   for (const e of children(root, "INFORMACOES")) walk(e);
   if (!parts.some((p) => p.kind !== "parede") && !(options?.allowWallOnly && parts.length))

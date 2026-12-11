@@ -1,4 +1,4 @@
-import { formatMillimeters, formatTechnicalPosition, type TechnicalBook, type TechnicalPage } from "@/lib/cnc/technical-detailing";
+import { formatMillimeters, formatTechnicalPosition, type TechnicalPage } from "@/lib/cnc/technical-detailing";
 import { TechnicalDrawing } from "./TechnicalDrawing";
 import { TechnicalTitleBlock, type TechnicalTitleFields } from "./TechnicalTitleBlock";
 
@@ -11,24 +11,15 @@ export const TECHNICAL_PAGE_TITLES = {
 
 const FEATURE_LABELS = { hole: "Furo", hinge: "Dobradiça", machining: "Usinagem" };
 
-export function TechnicalSheet({ book, page, fields }: {
-  book: TechnicalBook;
-  page: TechnicalPage;
+export function TechnicalSheet({ page, fields }: {
+  page: Extract<TechnicalPage, { kind: "panels" | "features" }>;
   fields: TechnicalTitleFields;
 }) {
-  const panels = page.module?.panels ?? book.panels;
+  const panels = page.module.panels;
   return (
     <article className="td-sheet">
       <div className="td-sheet-content">
         <h2 className="td-sheet-label">{TECHNICAL_PAGE_TITLES[page.kind]}</h2>
-        {(page.kind === "overview" || page.kind === "views") && (
-          <div className="td-views">
-            <TechnicalDrawing panels={panels} view="front" />
-            <TechnicalDrawing panels={panels} view="side" />
-            <TechnicalDrawing panels={panels} view="plan" />
-            <TechnicalDrawing panels={panels} view="iso" />
-          </div>
-        )}
         {page.kind === "panels" && (
           <div className="td-schedule">
             <div>

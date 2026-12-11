@@ -26,10 +26,11 @@ function printedDate(value: string) {
   return `${day}/${month}/${year}`;
 }
 
-export function TechnicalTitleBlock({ fields }: { fields: TechnicalTitleFields }) {
+export function TechnicalTitleBlock({ fields, logo }: { fields: TechnicalTitleFields; logo?: string | undefined }) {
   return (
     <footer className="td-title-block" aria-label="Carimbo da prancha">
-      <strong className="td-title-brand">{fields.brand.trim()}</strong>
+      {logo ? <img className="td-title-logo" alt="Marca do projeto" src={logo} />
+        : <strong className="td-title-brand">{fields.brand.trim()}</strong>}
       <dl className="td-title-fields">
         {TECHNICAL_TITLE_FIELDS.map((field) => (
           <div className={`td-title-field td-title-${field.key}`} key={field.key}>

@@ -1,16 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState } from "react";
+import { generatedPrintLayout, PRINT_VIEW_NAMES, type GeneratedPrintView } from "@/lib/cnc/promob-print-geometry";
+import type { TechnicalPage } from "@/lib/cnc/technical-detailing";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { ChevronLeft, ChevronRight, FileUp, Printer } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { TechnicalSheet, TECHNICAL_PAGE_TITLES } from "@/components/cnc/TechnicalSheet";
-import { EMPTY_TECHNICAL_TITLE, TECHNICAL_TITLE_FIELDS } from "@/components/cnc/TechnicalTitleBlock";
+import { TechnicalPromobSheet } from "@/components/cnc/TechnicalPromobSheet";
+import { EMPTY_TECHNICAL_TITLE, TECHNICAL_TITLE_FIELDS, type TechnicalTitleFields } from "@/components/cnc/TechnicalTitleBlock";
 import sheetStyles from "@/components/cnc/technical-sheet.css?inline";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { buildTechnicalBook, type TechnicalBook } from "@/lib/cnc/technical-detailing";
-import { readPromobFile } from "@/lib/cnc/promob-3d";
+import { readTechnicalPromob, type PromobPrintPage } from "@/lib/cnc/promob-print";
 
 export const Route = createFileRoute("/_authenticated/detalhamento-tecnico")({
   head: () => ({ meta: [{ title: "Detalhamento técnico — Nestor Corte Pro" }] }),
@@ -19,30 +21,49 @@ export const Route = createFileRoute("/_authenticated/detalhamento-tecnico")({
 
 function TechnicalDetailing() {
   const input = useRef<HTMLInputElement>(null);
-  const [book, setBook] = useState<TechnicalBook>();
-  const [titleFields, setTitleFields] = useState(EMPTY_TECHNICAL_TITLE);
+  const [source, setSource] = useState<Awaited<ReturnType<typeof readTechnicalPromob>>>();
+  const [mode, setMode] = useState<"native" | "generated">("generated");
+  const [titleOverrides, setTitleOverrides] = useState<Partial<TechnicalTitleFields>>({});
   const [moduleIndex, setModuleIndex] = useState(-1);
   const [pageIndex, setPageIndex] = useState(0);
-  const [includeOperations, setIncludeOperations] = useState(true);
+  const [generatedView, setGeneratedView] = useState<GeneratedPrintView>("front");
+  const [includeSchedules, setIncludeSchedules] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const book = source?.book;
+  const native = mode === "native" && !!source?.pages.length;
   const selectedModule = book?.modules[moduleIndex];
   const pages = book?.pages.filter((page) =>
-    (!selectedModule || page.module === selectedModule) && (includeOperations || page.kind !== "features"),
+    (!selectedModule || page.module === selectedModule) && (includeSchedules || page.kind === "overview" || page.kind === "views"),
   ) ?? [];
   const activePage = pages[pageIndex];
+  const nativePage = native ? source.pages[pageIndex] : undefined;
+  const pageCount = native ? source.pages.length : pages.length;
+
+  const defaultLogo = source?.pages[0]?.logo;
+
+  function fieldsFor(page?: PromobPrintPage, generatedEnvironment?: string): TechnicalTitleFields {
+    return {
+      ...EMPTY_TECHNICAL_TITLE,
+      client: page ? "" : source?.pages[0]?.fields.client ?? source?.clientName ?? "",
+      environment: page ? "" : generatedEnvironment ?? book?.name ?? "",
+      ...page?.fields,
+      ...titleOverrides,
+    };
+  }
+  const titleFields = fieldsFor(nativePage, activePage?.module?.label);
+  const importedLogo = native ? nativePage?.logo : defaultLogo;
 
   async function importFile(file?: File) {
     if (!file || busy) return;
     setBusy(true);
     setError("");
     try {
-      const features: Parameters<typeof buildTechnicalBook>[2][number][] = [];
-      const scene = await readPromobFile(file, { onPreviewFeature: (feature, panelIndex) => features.push({ feature, panelIndex }) });
-      const nextBook = buildTechnicalBook(scene, file.name, features);
-      setBook(nextBook);
-      setTitleFields({ ...EMPTY_TECHNICAL_TITLE, environment: nextBook.name });
+      const imported = await readTechnicalPromob(file);
+      setSource(imported);
+      setMode(imported.pages.length ? "native" : "generated");
+      setTitleOverrides({});
       setModuleIndex(-1);
       setPageIndex(0);
     } catch (cause) {
@@ -52,8 +73,24 @@ function TechnicalDetailing() {
     }
   }
 
+  function renderGenerated(page: TechnicalPage, index: number) {
+    if (!book || !source) return null;
+    if (page.kind !== "overview" && page.kind !== "views") {
+      return <TechnicalSheet key={index} page={page} fields={fieldsFor(undefined, page.module.label)} />;
+    }
+    const kind = page.kind === "overview" ? "iso" : generatedView;
+    const panels = (page.module?.panels ?? book.panels).map(({ part }) => part);
+    const geometry = generatedPrintLayout(panels, kind);
+    const name = page.module?.label ?? book.name;
+    return <TechnicalPromobSheet key={index}
+      page={{ id: String(index), name, fields: {}, ...geometry, ...(defaultLogo && { logo: defaultLogo }) }}
+      scene={{ parts: panels, partRefs: [], labels: [] }}
+      fields={fieldsFor(undefined, name)}
+      useImportedLogo={titleOverrides.brand === undefined} />;
+  }
+
   function print() {
-    if (!book || !pages.length) return;
+    if (!book || !source || !pageCount) return;
     setError("");
     const popup = window.open("", "_blank");
     if (!popup) {
@@ -74,14 +111,18 @@ function TechnicalDetailing() {
           <div className="td-print-controls">
             <button type="button" onClick={() => popup.print()}>Imprimir / Salvar como PDF</button>
           </div>
-          {pages.map((page, index) => <TechnicalSheet key={index} book={book} page={page} fields={titleFields} />)}
+          {native ? source.pages.map((page) => (
+            <TechnicalPromobSheet key={page.id} page={page} scene={source.scene} fields={fieldsFor(page)}
+              useImportedLogo={titleOverrides.brand === undefined} />
+          )) : pages.map(renderGenerated)}
         </>,
       ));
       popup.addEventListener("pagehide", () => root.unmount(), { once: true });
-      popup.setTimeout(() => {
+      void Promise.allSettled(Array.from(popup.document.images, (image) => image.decode())).then(() => {
+        if (popup.closed) return;
         popup.focus();
         popup.print();
-      }, 100);
+      });
     } catch {
       popup.close();
       setError("Não foi possível preparar as pranchas para impressão.");
@@ -104,7 +145,10 @@ function TechnicalDetailing() {
         </div>}
       />
       {error && <p className="rounded border border-destructive/50 p-3 text-sm" role="alert">{error}</p>}
-      {!book ? (
+      {source?.issues.length ? <ul className="space-y-1 rounded border border-warning/50 p-3 text-sm" role="status">
+        {source.issues.map((issue, index) => <li key={index}>{issue}</li>)}
+      </ul> : null}
+      {!book || !source ? (
         <button type="button" disabled={busy} onClick={() => input.current?.click()}
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => { event.preventDefault(); void importFile(event.dataTransfer.files[0]); }}
@@ -115,53 +159,84 @@ function TechnicalDetailing() {
       ) : (
         <>
           <div className="flex flex-wrap items-end gap-3 rounded border border-border bg-card p-3">
-            <label className="grid min-w-0 basis-full gap-1 text-sm sm:flex-1">
+            {source.pages.length > 0 && <label className="grid min-w-0 basis-full gap-1 text-sm sm:flex-1">
+              Origem das pranchas
+              <select value={mode} onChange={(event) => {
+                setMode(event.target.value === "native" ? "native" : "generated");
+                setPageIndex(0);
+                setModuleIndex(-1);
+              }} className="min-h-9 w-full min-w-0 rounded-md border border-input bg-background px-2">
+                <option value="native">Salvas no Promob ({source.pages.length})</option>
+                <option value="generated">Geradas pelo Nestor</option>
+              </select>
+            </label>}
+            {!native && <label className="grid min-w-0 basis-full gap-1 text-sm sm:flex-1">
               Pranchas a visualizar e imprimir
               <select value={moduleIndex} onChange={(event) => { setModuleIndex(Number(event.target.value)); setPageIndex(0); }}
                 className="min-h-9 w-full min-w-0 rounded-md border border-input bg-background px-2">
                 <option value={-1}>Projeto completo</option>
                 {book.modules.map((module, index) => <option value={index} key={module.id}>{module.label} ({module.panels.length} peças)</option>)}
               </select>
-            </label>
+            </label>}
             <div className="flex items-center gap-1">
               <Button variant="outline" size="icon" disabled={pageIndex === 0}
                 aria-label="Prancha anterior" onClick={() => setPageIndex(pageIndex - 1)}><ChevronLeft /></Button>
-              <span className="min-w-16 px-1 text-center text-sm tabular-nums" aria-live="polite">{pageIndex + 1} / {pages.length}</span>
-              <Button variant="outline" size="icon" disabled={pageIndex >= pages.length - 1}
+              <span className="min-w-16 px-1 text-center text-sm tabular-nums" aria-live="polite">{pageIndex + 1} / {pageCount}</span>
+              <Button variant="outline" size="icon" disabled={pageIndex >= pageCount - 1}
                 aria-label="Próxima prancha" onClick={() => setPageIndex(pageIndex + 1)}><ChevronRight /></Button>
             </div>
             <label className="grid min-w-0 flex-1 gap-1 text-sm">
               Ir para prancha
               <select value={pageIndex} onChange={(event) => setPageIndex(Number(event.target.value))}
                 className="min-h-9 w-full min-w-0 rounded-md border border-input bg-background px-2">
-                {pages.map((page, index) => <option key={index} value={index}>
+                {native ? source.pages.map((page, index) => <option key={page.id} value={index}>
+                  {index + 1} · {page.name}
+                </option>) : pages.map((page, index) => <option key={index} value={index}>
                   {index + 1} · {TECHNICAL_PAGE_TITLES[page.kind]}{page.module && ` · ${page.module.label}`}
                 </option>)}
               </select>
             </label>
-            {book.pages.some((page) => page.kind === "features" && (!selectedModule || page.module === selectedModule)) && (
+            {!native && <>
+              <label className="grid min-w-0 flex-1 gap-1 text-sm">
+                Vista dos módulos
+                <select value={generatedView} onChange={(event) => setGeneratedView(event.target.value as GeneratedPrintView)}
+                  className="min-h-9 w-full min-w-0 rounded-md border border-input bg-background px-2">
+                  {Object.entries(PRINT_VIEW_NAMES).map(([key, name]) => <option value={key} key={key}>{name}</option>)}
+                </select>
+              </label>
               <label className="flex w-full items-center gap-2 text-sm">
-                <input type="checkbox" checked={includeOperations} onChange={(event) => {
-                  setIncludeOperations(event.target.checked);
+                <input type="checkbox" checked={includeSchedules} onChange={(event) => {
+                  setIncludeSchedules(event.target.checked);
                   setPageIndex(0);
                 }} />
-                Incluir pranchas de furos, dobradiças e usinagens
+                Incluir listas de peças e operações
               </label>
-            )}
+            </>}
           </div>
           <details className="rounded border border-border bg-card p-3">
             <summary className="cursor-pointer text-sm font-medium">Dados do carimbo</summary>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="grid min-w-0 gap-1 text-sm">
                 Marca no carimbo
-                <Input maxLength={40} value={titleFields.brand}
-                  onChange={(event) => setTitleFields({ ...titleFields, brand: event.currentTarget.value })} />
+                <Input maxLength={40} value={importedLogo && titleOverrides.brand === undefined ? "" : titleFields.brand}
+                  placeholder={importedLogo ? "Logotipo importado" : undefined}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    setTitleOverrides((previous) => {
+                      if (value) return { ...previous, brand: value };
+                      const { brand: _brand, ...rest } = previous;
+                      return rest;
+                    });
+                  }} />
               </label>
               {TECHNICAL_TITLE_FIELDS.map((field) => (
                 <label key={field.key} className="grid min-w-0 gap-1 text-sm">
                   {field.label}
                   <Input type={"date" in field ? "date" : "text"} maxLength={field.limit} value={titleFields[field.key]}
-                    onChange={(event) => setTitleFields({ ...titleFields, [field.key]: event.currentTarget.value })} />
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      setTitleOverrides((previous) => ({ ...previous, [field.key]: value }));
+                    }} />
                 </label>
               ))}
             </div>
@@ -169,7 +244,9 @@ function TechnicalDetailing() {
           <style>{sheetStyles}</style>
           <div className="overflow-x-auto rounded border border-border">
             <div className="min-w-[760px]">
-              {activePage && <TechnicalSheet book={book} page={activePage} fields={titleFields} />}
+              {nativePage ? <TechnicalPromobSheet page={nativePage} scene={source.scene} fields={titleFields}
+                useImportedLogo={titleOverrides.brand === undefined} />
+                : activePage && renderGenerated(activePage, pageIndex)}
             </div>
           </div>
         </>

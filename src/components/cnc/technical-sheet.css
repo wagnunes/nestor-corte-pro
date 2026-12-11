@@ -108,3 +108,16 @@
   }
   .td-print-body .td-sheet:last-child { break-after: auto; }
 }
+.td-title-logo {
+  width: calc(100% - 1.5mm);
+  height: 18mm;
+  object-fit: contain;
+}
+.td-sheet-promob {
+  padding: 0;
+}
+.td-sheet-promob > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
