@@ -1,0 +1,57 @@
+import { openPromobArchive, readPromobSceneXml } from "./promob-archive";
+import { parsePromobXml } from "./promob-3d";
+import type { PreviewVector } from "./promob-preview-features";
+import { buildTechnicalBook } from "./technical-detailing";
+import { buildAssemblyRuns, type ModuleOrientation } from "./technical-assembly";
+
+export type PrintPoint = [number, number];
+export type PrintBox = { x: number; y: number; width: number; height: number };
+export type PrintCamera = {
+  target: PreviewVector; eye: PreviewVector; up: PreviewVector;
+  centerX: number; centerY: number; scale: number;
+};
+export type PrintDimension = {
+  start: PrintPoint; end: PrintPoint; label: string; angle: number;
+  textAngle: number | null; offset: number; tick: number; extensions: boolean;
+};
+export type PrintLabel = { text: string; position: PreviewVector; height: number };
+export type PrintView = { box: PrintBox; camera: PrintCamera };
+
+function readClientFields(xml: string) {
+  if (/<!DOCTYPE/i.test(xml)) throw new Error("Declarações externas não são suportadas.");
+  const root = new DOMParser().parseFromString(xml, "application/xml").documentElement;
+  if (root.localName !== "DATACLIENT") throw new Error("Dados do cliente inválidos.");
+  const known = new Map(Array.from(root.getElementsByTagName("FIELD"), (field) =>
+    [field.getAttribute("NAME"), field.getAttribute("VALUE")?.trim() ?? ""] as const));
+  return {
+    client: known.get("nomecliente") ?? "",
+    notes: known.get("observacoes") ?? "",
+    responsible: known.get("rep_contatoempresa") ?? "",
+  };
+}
+
+export async function readTechnicalPromob(file: File) {
+  if (!/\.promob$/i.test(file.name)) throw new Error("Selecione um arquivo no formato .promob.");
+  if (file.size > 150 * 1024 * 1024) throw new Error("O limite de importação é 150 MB.");
+  const archive = openPromobArchive(await file.arrayBuffer());
+  const features: Parameters<typeof buildTechnicalBook>[2][number][] = [];
+  const orientations = new Map<string, ModuleOrientation>();
+  const labels: PrintLabel[] = [];
+  const floors: number[] = [];
+  const scene = parsePromobXml(await readPromobSceneXml(archive), {
+    onTechnicalModule: ({ id, ...orientation }) => orientations.set(id, orientation),
+    onPreviewFeature: (feature, panelIndex) => features.push({ feature, panelIndex }),
+    onTechnicalLabel: (label) => labels.push(label),
+    onTechnicalFloor: (height) => { if (Number.isFinite(height)) floors.push(height); },
+  });
+  const book = buildTechnicalBook(scene, file.name, features);
+  const runs = buildAssemblyRuns(book.modules, orientations, labels, floors);
+  const clientPath = archive.names.find((name) => /\.dataclient$/i.test(name));
+  let clientFields;
+  let warning = "";
+  if (clientPath) {
+    try { clientFields = readClientFields(await archive.readText(clientPath, 256 * 1024)); }
+    catch { warning = "Os dados do cliente gravados no Promob não puderam ser lidos."; }
+  }
+  return { book, runs, scene, clientFields, warning };
+}

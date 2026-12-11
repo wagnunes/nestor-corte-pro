@@ -1,0 +1,123 @@
+.td-sheet {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  margin: 0 auto;
+  max-width: 277mm;
+  border: 0.5px solid #000;
+  background: white;
+  color: #14283a;
+  font: 13px/1.35 system-ui, sans-serif;
+}
+.td-sheet *, .td-sheet *::before, .td-sheet *::after { box-sizing: border-box; }
+.td-sheet-content { flex: 1; min-height: 155.5mm; padding: 5mm; }
+.td-sheet-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.td-title-block {
+  display: grid;
+  grid-template-columns: 16.8% minmax(0, 1fr);
+  align-items: center;
+  height: 33.7mm;
+  padding: 5mm 3mm 3mm 1.5mm;
+  border-top: 0.5px solid #000;
+  color: #000;
+  font: 11px/1.15 Arial, sans-serif;
+}
+.td-title-brand {
+  padding-right: 1.5mm;
+  font-size: 17px;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+.td-title-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 320fr) minmax(0, 136fr) minmax(0, 85fr) minmax(0, 85fr);
+  grid-template-rows: repeat(2, 12mm);
+  gap: 2mm;
+  margin: 0;
+}
+.td-title-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 0.5px solid #000;
+  padding: 0.5mm 1mm 1mm;
+}
+.td-title-field dd {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.td-title-projectDate dd, .td-title-approvalDate dd {
+  font-size: 11px;
+  text-align: center;
+  white-space: nowrap;
+}
+.td-title-notes, .td-title-responsible { grid-column: span 2; }
+.td-views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.td-drawing {
+  margin: 0;
+  border: 1px solid #c3d0da;
+  border-radius: 2px;
+}
+.td-drawing figcaption { padding: 6px 8px 0; font-weight: 650; }
+.td-drawing svg { display: block; width: 100%; height: auto; max-height: 217px; }
+.td-schedule {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+  align-items: start;
+  gap: 16px;
+}
+.td-schedule h3 { font-weight: 700; margin: 10px 0 4px; }
+.td-schedule p, .td-schedule ol { margin: 5px 0; }
+.td-schedule ol { padding-left: 20px; list-style: decimal; }
+.td-schedule li { padding-block: 3px; }
+.td-schedule table { width: 100%; border-collapse: collapse; text-align: left; font-size: 11px; }
+.td-schedule th, .td-schedule td { border-bottom: 1px solid #c3d0da; padding: 5px 6px; vertical-align: top; }
+.td-schedule th { font-weight: 700; }
+.td-schedule thead th { border-top: 1px solid #9aaab9; }
+.td-schedule td:not(.td-numbers) { overflow-wrap: anywhere; }
+.td-schedule td small { display: block; font-size: inherit; color: #4b5e70; }
+.td-numbers { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.td-print-body { margin: 0; background: #edf1f5; font: 14px/1.4 system-ui, sans-serif; }
+.td-print-body .td-sheet { max-width: 1120px; margin: 12px auto; }
+.td-print-controls { padding: 12px; text-align: center; }
+.td-print-controls button { cursor: pointer; padding: 7px 12px; font: inherit; }
+@page technical-sheet { size: A4 landscape; margin: 10mm; }
+@media print {
+  .td-print-body { background: white; }
+  .td-print-controls { display: none; }
+  .td-print-body .td-sheet {
+    page: technical-sheet;
+    max-width: none;
+    margin: 0;
+    break-inside: avoid;
+    break-after: page;
+  }
+  .td-print-body .td-sheet:last-child { break-after: auto; }
+}
+.td-title-logo {
+  width: calc(100% - 1.5mm);
+  height: 18mm;
+  object-fit: contain;
+}
+.td-sheet-promob {
+  padding: 0;
+}
+.td-sheet-promob > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
