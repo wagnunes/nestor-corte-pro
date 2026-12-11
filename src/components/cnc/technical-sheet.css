@@ -1,0 +1,74 @@
+.td-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  margin: 0;
+  min-height: 680px;
+  padding: 18px 22px 15px;
+  background: white;
+  color: #14283a;
+  font: 13px/1.35 system-ui, sans-serif;
+}
+.td-sheet *, .td-sheet *::before, .td-sheet *::after { box-sizing: border-box; }
+.td-sheet-header, .td-sheet-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 16px;
+  padding-block: 9px;
+  border-block: 1px solid #9aaab9;
+}
+.td-sheet-header { border-top: 3px solid #075e87; }
+.td-sheet-header p, .td-sheet-header h2 { margin: 0; }
+.td-sheet-header p { color: #075e87; font-weight: 650; font-size: 12px; }
+.td-sheet-header h2 { margin-top: 3px; font-size: 20px; font-weight: 700; line-height: 1.2; }
+.td-sheet-context { max-width: 49%; text-align: right; overflow-wrap: anywhere; }
+.td-sheet-context span, .td-sheet-footer span { display: block; }
+.td-views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.td-drawing {
+  margin: 0;
+  border: 1px solid #c3d0da;
+  border-radius: 2px;
+}
+.td-drawing figcaption { padding: 6px 8px 0; font-weight: 650; }
+.td-drawing svg { display: block; width: 100%; height: auto; max-height: 217px; }
+.td-schedule {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+  align-items: start;
+  gap: 16px;
+}
+.td-schedule h3 { font-weight: 700; margin: 10px 0 4px; }
+.td-schedule p, .td-schedule ol { margin: 5px 0; }
+.td-schedule ol { padding-left: 20px; list-style: decimal; }
+.td-schedule li { padding-block: 3px; }
+.td-schedule table { width: 100%; border-collapse: collapse; text-align: left; font-size: 11px; }
+.td-schedule th, .td-schedule td { border-bottom: 1px solid #c3d0da; padding: 5px 6px; vertical-align: top; }
+.td-schedule th { font-weight: 700; }
+.td-schedule thead th { border-top: 1px solid #9aaab9; }
+.td-schedule td:not(.td-numbers) { overflow-wrap: anywhere; }
+.td-schedule td small { display: block; font-size: inherit; color: #4b5e70; }
+.td-numbers, .td-page-number { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.td-sheet-footer { margin-top: auto; font-size: 10px; color: #394d5e; }
+.td-file { overflow-wrap: anywhere; }
+.td-sheet-footer > div:first-child { max-width: 30%; }
+.td-print-body { margin: 0; background: #edf1f5; font: 14px/1.4 system-ui, sans-serif; }
+.td-print-body .td-sheet { max-width: 1120px; margin: 12px auto; }
+.td-print-controls { padding: 12px; text-align: center; }
+.td-print-controls button { cursor: pointer; padding: 7px 12px; font: inherit; }
+@page technical-sheet { size: A4 landscape; margin: 10mm; }
+@media print {
+  .td-print-body { background: white; }
+  .td-print-controls { display: none; }
+  .td-print-body .td-sheet {
+    page: technical-sheet;
+    max-width: none;
+    margin: 0;
+    min-height: 188mm;
+    padding: 0;
+    break-inside: avoid;
+    break-after: page;
+  }
+  .td-print-body .td-sheet:last-child { break-after: auto; }
+}

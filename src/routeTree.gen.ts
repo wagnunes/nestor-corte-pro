@@ -19,6 +19,7 @@ import { Route as AuthenticatedChapasRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedCncRouteImport } from './routes/_authenticated/cnc'
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedContaRouteImport } from './routes/_authenticated/conta'
+import { Route as AuthenticatedDetalhamentoTecnicoRouteImport } from './routes/_authenticated/detalhamento-tecnico'
 import { Route as AuthenticatedDxfRouteImport } from './routes/_authenticated/dxf'
 import { Route as AuthenticatedEmpresaRouteImport } from './routes/_authenticated/empresa'
 import { Route as AuthenticatedEstoqueRouteImport } from './routes/_authenticated/estoque'
@@ -89,6 +90,12 @@ const AuthenticatedContaRoute = AuthenticatedContaRouteImport.update({
   path: '/conta',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedDetalhamentoTecnicoRoute =
+  AuthenticatedDetalhamentoTecnicoRouteImport.update({
+    id: '/detalhamento-tecnico',
+    path: '/detalhamento-tecnico',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDxfRoute = AuthenticatedDxfRouteImport.update({
   id: '/dxf',
   path: '/dxf',
@@ -200,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/cnc': typeof AuthenticatedCncRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/conta': typeof AuthenticatedContaRoute
+  '/detalhamento-tecnico': typeof AuthenticatedDetalhamentoTecnicoRoute
   '/dxf': typeof AuthenticatedDxfRoute
   '/empresa': typeof AuthenticatedEmpresaRoute
   '/estoque': typeof AuthenticatedEstoqueRoute
@@ -229,6 +237,7 @@ export interface FileRoutesByTo {
   '/cnc': typeof AuthenticatedCncRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/conta': typeof AuthenticatedContaRoute
+  '/detalhamento-tecnico': typeof AuthenticatedDetalhamentoTecnicoRoute
   '/dxf': typeof AuthenticatedDxfRoute
   '/empresa': typeof AuthenticatedEmpresaRoute
   '/estoque': typeof AuthenticatedEstoqueRoute
@@ -261,6 +270,7 @@ export interface FileRoutesById {
   '/_authenticated/cnc': typeof AuthenticatedCncRoute
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/conta': typeof AuthenticatedContaRoute
+  '/_authenticated/detalhamento-tecnico': typeof AuthenticatedDetalhamentoTecnicoRoute
   '/_authenticated/dxf': typeof AuthenticatedDxfRoute
   '/_authenticated/empresa': typeof AuthenticatedEmpresaRoute
   '/_authenticated/estoque': typeof AuthenticatedEstoqueRoute
@@ -294,6 +304,7 @@ export interface FileRouteTypes {
     | '/cnc'
     | '/configuracoes'
     | '/conta'
+    | '/detalhamento-tecnico'
     | '/dxf'
     | '/empresa'
     | '/estoque'
@@ -323,6 +334,7 @@ export interface FileRouteTypes {
     | '/cnc'
     | '/configuracoes'
     | '/conta'
+    | '/detalhamento-tecnico'
     | '/dxf'
     | '/empresa'
     | '/estoque'
@@ -354,6 +366,7 @@ export interface FileRouteTypes {
     | '/_authenticated/cnc'
     | '/_authenticated/configuracoes'
     | '/_authenticated/conta'
+    | '/_authenticated/detalhamento-tecnico'
     | '/_authenticated/dxf'
     | '/_authenticated/empresa'
     | '/_authenticated/estoque'
@@ -454,6 +467,13 @@ declare module '@tanstack/react-router' {
       path: '/conta'
       fullPath: '/conta'
       preLoaderRoute: typeof AuthenticatedContaRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/detalhamento-tecnico': {
+      id: '/_authenticated/detalhamento-tecnico'
+      path: '/detalhamento-tecnico'
+      fullPath: '/detalhamento-tecnico'
+      preLoaderRoute: typeof AuthenticatedDetalhamentoTecnicoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/dxf': {
@@ -599,6 +619,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCncRoute: typeof AuthenticatedCncRoute
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedContaRoute: typeof AuthenticatedContaRoute
+  AuthenticatedDetalhamentoTecnicoRoute: typeof AuthenticatedDetalhamentoTecnicoRoute
   AuthenticatedDxfRoute: typeof AuthenticatedDxfRoute
   AuthenticatedEmpresaRoute: typeof AuthenticatedEmpresaRoute
   AuthenticatedEstoqueRoute: typeof AuthenticatedEstoqueRoute
@@ -626,6 +647,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCncRoute: AuthenticatedCncRoute,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedContaRoute: AuthenticatedContaRoute,
+  AuthenticatedDetalhamentoTecnicoRoute: AuthenticatedDetalhamentoTecnicoRoute,
   AuthenticatedDxfRoute: AuthenticatedDxfRoute,
   AuthenticatedEmpresaRoute: AuthenticatedEmpresaRoute,
   AuthenticatedEstoqueRoute: AuthenticatedEstoqueRoute,

@@ -8,7 +8,10 @@ import type { Piece } from "./types";
 import { classifyShape, needsShape, ringFromVertices, validatePanelShape, type PanelShapeKind } from "./panel-shape";
 import { promobFrame, readPromobPreviewFeature, type PromobPreviewFeature } from "./promob-preview-features";
 
-type PromobReadOptions = { allowWallOnly?: boolean; onPreviewFeature?: (feature: PromobPreviewFeature) => void };
+type PromobReadOptions = {
+  allowWallOnly?: boolean;
+  onPreviewFeature?: (feature: PromobPreviewFeature, panelIndex?: number) => void;
+};
 
 export interface Promob3DPart {
   id: string;
@@ -281,7 +284,7 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
       ...(read.issue ? { shapeIssue: read.issue } : {}),
     });
   }
-  function walk(e: Element, hidden = false, level = 0, moduleId = "", parent?: Element) {
+  function walk(e: Element, hidden = false, level = 0, moduleId = "", parent?: Element, panelIndex?: number) {
     if (level > 100) throw new Error("Hierarquia do projeto muito profunda.");
     entityCount++;
     hidden = hidden || attr(e, "VISIBLE") === "N";
@@ -291,7 +294,7 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
     const nextModule = moduleId || (!environment ? ownId : "");
     if (!hidden && options?.onPreviewFeature) {
       const feature = readPromobPreviewFeature(e, parent, nextModule, `preview:${entityCount}`);
-      if (feature) options.onPreviewFeature(feature);
+      if (feature) options.onPreviewFeature(feature, panelIndex);
     }
     currentModuleId = nextModule;
     currentModule = nextModule ? "Módulo " + nextModule : "Sem módulo";
@@ -327,9 +330,11 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
       }
       mat = mat || "nao_identificado"; edge = edge || mat;
       const limits = child(e, "LIMITS");
+      const index = parts.length;
       if (limits) add(e, vec(child(limits, "MIN")), vec(child(limits, "MAX")), mat, edge);
+      panelIndex = parts.length > index ? index : undefined;
     }
-    for (const c of desc) walk(c, hidden, level + 1, nextModule, e);
+    for (const c of desc) walk(c, hidden, level + 1, nextModule, e, panelIndex);
   }
   for (const e of children(root, "INFORMACOES")) walk(e);
   if (!parts.some((p) => p.kind !== "parede") && !(options?.allowWallOnly && parts.length))
