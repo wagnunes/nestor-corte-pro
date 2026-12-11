@@ -1,3 +1,4 @@
+import type { TechnicalSurface } from "./promob-technical-surfaces";
 import type { Promob3DPart } from "./promob-3d";
 import type { PreviewVector as Vector } from "./promob-preview-features";
 import type { PrintLabel, PrintPoint } from "./promob-print";
@@ -14,6 +15,7 @@ export type AssemblyRun = {
   parts: Promob3DPart[];
   cabinetBounds: AssemblyBounds[];
   labels: PrintLabel[];
+  surfaces?: TechnicalSurface[];
   floor?: number;
 };
 

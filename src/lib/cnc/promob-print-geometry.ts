@@ -1,3 +1,5 @@
+import { projectedArea, visiblePrintRegions, type PrintPolygon } from "./promob-print-visibility";
+import type { TechnicalSurface } from "./promob-technical-surfaces";
 import type { Promob3DPart, SceneTexture } from "./promob-3d";
 import type { PreviewVector as Vector } from "./promob-preview-features";
 import type { PrintDimension, PrintPoint, PrintView } from "./promob-print";
@@ -57,7 +59,7 @@ function partFaces(part: Promob3DPart): Face[] {
   return BOX_FACES.map((indices) => ({ outer: indices.map((index) => part.vertices[index]!) }));
 }
 
-const path = (ring: [number, number, number][]) => ring.map(([x, y], index) =>
+const path = (ring: readonly (PrintPoint | Vector)[]) => ring.map(([x, y], index) =>
   `${index === 0 ? "M" : "L"}${x.toFixed(3)} ${y.toFixed(3)}`).join("") + "Z";
 const light = unit([0.3, -0.5, 1]);
 
@@ -67,14 +69,17 @@ function faceTexture(
   part: Promob3DPart, vertices: Vector[], normal: Vector, project: ReturnType<typeof printProjector>,
   textures?: Record<string, SceneTexture>,
 ): PrintFaceTexture | undefined {
-  const key = part.textureKey;
-  const texture = key ? textures?.[key] : undefined;
-  if (!key || !texture) return undefined;
   const origin = part.vertices[0]!;
   const axes = [4, 2, 1].map((i) => unit(subtract(part.vertices[i]!, origin)));
-  const across = axes.filter((axis) => Math.abs(dot(axis, normal)) < 0.05);
+  const across = axes.flatMap((axis, index) => Math.abs(dot(axis, normal)) < 0.05 ? [index] : []);
   if (across.length !== 2) return undefined;
-  const [u, v] = across as [Vector, Vector];
+  const thinAxis = part.size.indexOf(Math.min(...part.size));
+  const broad = !across.includes(thinAxis);
+  const key = broad ? part.textureKey : part.edgeTextureKey;
+  const texture = key ? textures?.[key] : undefined;
+  if (!key || !texture) return undefined;
+  if (broad && texture.grainDirection === "vertical") across.reverse();
+  const u = axes[across[0]!]!, v = axes[across[1]!]!;
   const vertex = vertices[0]!;
   const along = vertices.map((point) => dot(subtract(point, vertex), u));
   const acrossFace = vertices.map((point) => dot(subtract(point, vertex), v));
@@ -92,26 +97,46 @@ function faceTexture(
 
 export function projectPrintFaces(
   parts: readonly Promob3DPart[], project: ReturnType<typeof printProjector>, textures?: Record<string, SceneTexture>,
+  surfaces: readonly TechnicalSurface[] = [],
 ) {
-  return parts.flatMap((part) => partFaces(part).flatMap(({ outer, holes }) => {
+  const faces: (PrintPolygon & { fill: string; texture?: PrintFaceTexture | undefined })[] = parts.flatMap((part) => partFaces(part).flatMap(({ outer, holes }) => {
     const polygon = outer.map(project);
     if (polygon.some((point) => !point.every(Number.isFinite))) return [];
-    const winding = polygon.reduce((area, [x, y], i) => {
-      const [nx, ny] = polygon[(i + 1) % polygon.length]!;
-      return area + x * ny - y * nx;
-    }, 0);
+    const winding = projectedArea(polygon);
     if (Math.abs(winding) < 1e-6 || (!part.shape && !part.prism && winding > 0)) return [];
     const normal = unit(cross(subtract(outer[1]!, outer[0]!), subtract(outer[2]!, outer[0]!)));
     const shade = 0.86 + 0.14 * Math.abs(dot(normal, light));
-    const rgb = part.kind === "parede" ? [247, 247, 245] : part.color;
+    const thin = [4, 2, 1][part.size.indexOf(Math.min(...part.size))]!;
+    const thinAxis = unit(subtract(part.vertices[thin]!, part.vertices[0]!));
+    const rgb = part.kind === "parede" ? [247, 247, 245] : Math.abs(dot(thinAxis, normal)) > 0.95 ? part.color : part.edgeColor;
     const interior = (holes ?? []).map((hole) => hole.map(project)).filter((hole) => hole.every((p) => p.every(Number.isFinite)));
     return [{
-      depth: polygon.reduce((sum, point) => sum + point[2], 0) / polygon.length,
-      path: path(polygon) + interior.map(path).join(""),
+      outer: polygon,
+      holes: interior,
       fill: `rgb(${rgb.map((value) => Math.round(value * shade)).join(",")})`,
       texture: faceTexture(part, outer, normal, project, textures),
     }];
-  })).sort((a, b) => b.depth - a.depth);
+  }));
+  for (const surface of surfaces) {
+    const outer = surface.outline.map(project);
+    if (Math.abs(projectedArea(outer)) > 1e-6) {
+      faces.push({ outer, holes: [], fill: `rgb(${surface.color.join(",")})`, opacity: surface.opacity });
+    }
+  }
+  const regions = visiblePrintRegions(faces);
+  return faces.flatMap((face, index) => {
+    const visible = regions[index];
+    if (visible && !visible.length) return [];
+    const original = path(face.outer) + face.holes.map(path).join("");
+    return [{
+      path: original,
+      visiblePath: visible?.map(path).join("") ?? original,
+      clipped: visible !== undefined,
+      fill: face.fill,
+      opacity: face.opacity,
+      texture: face.texture,
+    }];
+  });
 }
 
 export function printDimensionPlacement(dimension: PrintDimension) {
@@ -135,7 +160,7 @@ export const PRINT_VIEW_NAMES = {
 export type GeneratedPrintView = keyof typeof PRINT_VIEW_NAMES;
 type PrintGuide = { start: PrintPoint; end: PrintPoint };
 
-const millimeters = new Intl.NumberFormat("pt-BR", { useGrouping: false, maximumFractionDigits: 1 });
+const millimeters = new Intl.NumberFormat("pt-BR", { useGrouping: false, maximumFractionDigits: 2 });
 
 function dimension(start: PrintPoint, end: PrintPoint, measure: number, angle: number, offset: number): PrintDimension {
   return { start, end, label: millimeters.format(measure), angle, offset, textAngle: null, tick: 1.15, extensions: true };
@@ -168,7 +193,7 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView)
     camera: { target, eye, up: [0, 0, 1], centerX: 0, centerY: 0, scale: 1 },
   };
   const point = (x: number, y: number, z: number) => assemblyPoint(run, x, y, z);
-  const fittingPoints = run.parts.flatMap(physicalVertices);
+  const fittingPoints = [...run.parts.flatMap(physicalVertices), ...(run.surfaces ?? []).flatMap((surface) => surface.outline)];
   if (run.floor !== undefined) {
     for (const x of [bounds.left, bounds.right]) for (const y of [bounds.back, bounds.front]) {
       fittingPoints.push(point(x, y, floor));
@@ -198,7 +223,28 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView)
   const guideLines: PrintGuide[] = [];
 
   if (kind === "detail") {
-    if (width > 0.1) dimensions.push(dimension(start, right, width, -90, 8));
+    const vertices = run.parts.flatMap(physicalVertices);
+    // The dimension stays parallel to its measured axis. Its extension lines start on the actual model.
+    function witness(axis: number, value: number, goal: Vector): PrintPoint {
+      let nearest: Vector | undefined;
+      let score = Infinity;
+      for (const vertex of vertices) {
+        const local = [-fy * vertex[0] + fx * vertex[1], fx * vertex[0] + fy * vertex[1], vertex[2]];
+        if (Math.abs(local[axis]! - value) > 0.01) continue;
+        const distance = Math.hypot(local[0]! - goal[0], local[1]! - goal[1], local[2]! - goal[2]);
+        if (distance < score) { score = distance; nearest = vertex; }
+      }
+      if (!nearest) return project(...goal);
+      const [x, y] = projector(nearest);
+      return [x, y];
+    }
+    if (width > 0.1) dimensions.push({
+      ...dimension(start, right, width, -90, 8),
+      witnesses: [
+        witness(0, bounds.left, [bounds.left, bounds.front, bounds.top]),
+        witness(0, bounds.right, [bounds.right, bounds.front, bounds.top]),
+      ],
+    });
     const flanks = run.parts.map((part) => assemblyBounds([part], run.facing))
       .filter((part) => part.right - part.left <= 50 && part.front - part.back >= Math.max(80, depth * 0.45) &&
         part.top - part.bottom >= height * 0.8 && bounds.top - part.top <= 100)
@@ -212,9 +258,21 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView)
           flank.front - flank.back, -30, 6));
       }
     } else if (depth > 0.1) {
-      dimensions.push(dimension(right, rightBack, depth, -12, 8));
+      dimensions.push({
+        ...dimension(right, rightBack, depth, -12, 8),
+        witnesses: [
+          witness(1, bounds.front, [bounds.right, bounds.front, bounds.top]),
+          witness(1, bounds.back, [bounds.right, bounds.back, bounds.top]),
+        ],
+      });
     }
-    if (bounds.top - floor > 0.1) dimensions.push(dimension(rightBottom, right, bounds.top - floor, 0, 16));
+    if (bounds.top - floor > 0.1) dimensions.push({
+      ...dimension(rightBottom, right, bounds.top - floor, 0, 16),
+      witnesses: [
+        run.floor === undefined ? witness(2, floor, [bounds.right, bounds.front, floor]) : rightBottom,
+        witness(2, bounds.top, [bounds.right, bounds.front, bounds.top]),
+      ],
+    });
   }
 
   if (kind === "front") {

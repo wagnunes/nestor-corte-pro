@@ -1,3 +1,4 @@
+import type { TechnicalSurface } from "./promob-technical-surfaces";
 import { openPromobArchive, readPromobSceneXml } from "./promob-archive";
 import { parsePromobXml } from "./promob-3d";
 import type { PreviewVector } from "./promob-preview-features";
@@ -11,7 +12,7 @@ export type PrintCamera = {
   centerX: number; centerY: number; scale: number;
 };
 export type PrintDimension = {
-  start: PrintPoint; end: PrintPoint; label: string; angle: number;
+  start: PrintPoint; end: PrintPoint; witnesses?: [PrintPoint, PrintPoint]; label: string; angle: number;
   textAngle: number | null; offset: number; tick: number; extensions: boolean;
 };
 export type PrintLabel = { text: string; position: PreviewVector; height: number };
@@ -38,20 +39,31 @@ export async function readTechnicalPromob(file: File) {
   const orientations = new Map<string, ModuleOrientation>();
   const labels: PrintLabel[] = [];
   const floors: number[] = [];
+  const surfaces: TechnicalSurface[] = [];
   const scene = parsePromobXml(await readPromobSceneXml(archive), {
     onTechnicalModule: ({ id, ...orientation }) => orientations.set(id, orientation),
     onPreviewFeature: (feature, panelIndex) => features.push({ feature, panelIndex }),
+    onTechnicalSurface: (surface) => surfaces.push(surface),
     onTechnicalLabel: (label) => labels.push(label),
     onTechnicalFloor: (height) => { if (Number.isFinite(height)) floors.push(height); },
   });
   const book = buildTechnicalBook(scene, file.name, features);
   const runs = buildAssemblyRuns(book.modules, orientations, labels, floors);
+  for (const run of runs) {
+    const ids = new Set(run.modules.map(({ id }) => id));
+    run.surfaces = surfaces.filter(({ moduleId }) => ids.has(moduleId));
+  }
   const clientPath = archive.names.find((name) => /\.dataclient$/i.test(name));
   let clientFields;
   let warning = "";
   if (clientPath) {
     try { clientFields = readClientFields(await archive.readText(clientPath, 256 * 1024)); }
     catch { warning = "Os dados do cliente gravados no Promob não puderam ser lidos."; }
+  }
+  const approximate = scene.parts.filter((part) => part.shapeIssue).length;
+  if (approximate) {
+    const notice = `${approximate} peça(s) com contorno incompatível foram representadas pelo limite externo. Confira essas peças no Promob antes de usar as cotas.`;
+    warning = [warning, notice].filter(Boolean).join(" ");
   }
   return { book, runs, scene, clientFields, warning };
 }

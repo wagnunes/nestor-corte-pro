@@ -109,11 +109,8 @@ function TechnicalDetailing() {
 
   function renderPage(page: AssemblyPage, index: number) {
     if (page.type === "schedule") return <TechnicalSheet key={index} page={page.page} fields={fields} logo={logo} />;
-    const run = appearance ? {
-      ...page.run,
-      parts: page.run.parts.map((part) => appearance.parts.get(part) ?? part),
-    } : page.run;
-    return <TechnicalPromobSheet key={index} run={run} kind={page.view} fields={fields} logo={logo} textures={appearance?.textures} />;
+    return <TechnicalPromobSheet key={index} run={page.run} kind={page.view} fields={fields} logo={logo}
+      textures={appearance?.textures} materials={appearance?.parts} />;
   }
 
   function print() {

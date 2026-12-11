@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parsePromobSceneRoot, promobSceneToPieces } from "./promob-3d";
+import { panelShapeFromXml, parsePromobSceneRoot, promobSceneToPieces } from "./promob-3d";
+import type { TechnicalSurface } from "./promob-technical-surfaces";
 import { readPromobPreviewFeature, type PromobPreviewFeature } from "./promob-preview-features";
 
 type TestNode = { localName: string; children: TestNode[]; getAttribute(key: string): string | null; textContent: string };
@@ -63,5 +64,38 @@ describe("prévia visual de operações .promob", () => {
     expect(scene).not.toHaveProperty("features");
     expect(promobSceneToPieces(scene, "teste.promob")).toHaveLength(1);
     expect(promobSceneToPieces(scene, "teste.promob")[0]?.operations).toEqual([]);
+  });
+});
+
+describe("geometria de detalhamento técnico do Promob", () => {
+  it("aplica a rotação da região e conserva um retângulo menor que o limite da peça", () => {
+    const region = node("REGION", { ID: "PAINEL_FACE_SUPERIOR_CONTORNO" }, [
+      node("POSITION", {}, [node("PONTOBASE", { X: "45", Y: "10" }), node("ROTATION", {}, [], "90")]),
+      node("POINTS", {}, [node("POINT"), node("POINT", { X: "60" }),
+        node("POINT", { X: "60", Y: "30" }), node("POINT", { Y: "30" })]),
+    ]);
+    const result = panelShapeFromXml(xml(node("INFORMACOES", {}, [node("REGIONS", {}, [region])])), [0, 0, 0], [50, 80, 18]);
+    expect(result.issue).toBeUndefined();
+    expect(result.shape?.outline.map((point) => point.map(Math.round))).toEqual([[45, 10], [45, 70], [15, 70], [15, 10]]);
+  });
+
+  it("importa o vidro visível em coordenadas mundiais sem transformá-lo em peça de corte", () => {
+    const collected: TechnicalSurface[] = [];
+    const makeGlass = (visible: string) => node("INFORMACOES", { ID: "ace_vid_pta", TYPE: "GEOMETRY", VISIBLE: visible }, [
+      insertion, node("GEOMETRY"), outline,
+      node("MODELS", {}, [node("MODEL", { IDMODELTYPE: "ace_vid_4mm_ref_bro" })]),
+    ]);
+    const panel = node("INFORMACOES", { ID: "painel" }, [insertion, limits,
+      node("MODELS", {}, [node("MODEL", { IDMODELTYPE: "mdf_faces_teste" })])]);
+    const root = node("AMBIENT3D", {}, [
+      node("INFORMACOES", { ID: "armario" }, [node("ASSOCIATIONREGISTRY", { UNIQUEID: "m1" }),
+        node("INFORMACOESCOLECAO", {}, [panel, makeGlass("Y"), makeGlass("N")])]),
+    ]);
+    const scene = parsePromobSceneRoot(xml(root), { onTechnicalSurface: (surface) => collected.push(surface) });
+    expect(collected).toHaveLength(1);
+    expect(collected[0]).toMatchObject({
+      moduleId: "m1", outline: [[100, 200, 300], [140, 200, 300], [140, 206, 300], [100, 206, 300]],
+    });
+    expect(promobSceneToPieces(scene, "teste.promob")).toHaveLength(1);
   });
 });

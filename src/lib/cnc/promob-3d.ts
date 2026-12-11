@@ -4,6 +4,7 @@
  * Portado do Sofistkato 3D: reconstrói cada painel como caixa orientada em mm,
  * com material, fita, módulo e ID único. Também converte painéis em peças de corte.
  */
+import { readTechnicalGlazing, type TechnicalSurface } from "./promob-technical-surfaces";
 import type { Piece } from "./types";
 import { openPromobArchive, readPromobSceneXml } from "./promob-archive";
 import { classifyShape, needsShape, ringFromVertices, validatePanelShape, type PanelShapeKind } from "./panel-shape";
@@ -15,6 +16,7 @@ type PromobReadOptions = {
   onTechnicalModule?: (module: { id: string; front: [number, number]; cabinet: boolean }) => void;
   onTechnicalLabel?: (label: { text: string; position: [number, number, number]; height: number }) => void;
   onTechnicalFloor?: (height: number) => void;
+  onTechnicalSurface?: (surface: TechnicalSurface) => void;
 };
 
 export interface Promob3DPart {
@@ -118,11 +120,13 @@ export function panelShapeFromXml(e: Element, lo: number[], hi: number[]): { sha
   if (!regions) return {};
   const all = Array.from(regions.children);
   const read = (r: Element, mirror: boolean) => {
-    const base = vec(child(child(r, "POSITION"), "PONTOBASE"));
+    const frame = promobFrame(child(r, "POSITION"));
+    if (!frame || Math.abs(frame.n[2]) < 0.99999) return { ring: [], curved: false };
     const vs = children(child(r, "POINTS"), "POINT").map((pt) => {
       const bulge = pt.getAttribute("BULGE");
       const x = num(pt, "X"), y = num(pt, "Y");
-      return { x: base[0] + (mirror ? -x : x), y: base[1] + y, ...(bulge != null && Number.isFinite(Number(bulge)) ? { bulge: (mirror ? -1 : 1) * Number(bulge) } : {}) };
+      const [u, v] = frame.world(x, y, 0);
+      return { x: u, y: v, ...(bulge != null && Number.isFinite(Number(bulge)) ? { bulge: (mirror ? -1 : 1) * Number(bulge) } : {}) };
     });
     return ringFromVertices(vs);
   };
@@ -135,7 +139,13 @@ export function panelShapeFromXml(e: Element, lo: number[], hi: number[]): { sha
   const ar = (r: [number, number][]) => Math.abs(r.reduce((s, a, i) => { const b = r[(i + 1) % r.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
   const sorted = [...rings].sort((a, b) => ar(b.ring) - ar(a.ring));
   const outer = sorted[0].ring, holes = sorted.slice(1).map((r) => r.ring);
-  if (!needsShape(outer, holes)) return {};
+  const sameLimits = (
+    Math.abs(Math.min(...outer.map(([x]) => x)) - lo[0]) < 0.005 &&
+    Math.abs(Math.max(...outer.map(([x]) => x)) - hi[0]) < 0.005 &&
+    Math.abs(Math.min(...outer.map(([, y]) => y)) - lo[1]) < 0.005 &&
+    Math.abs(Math.max(...outer.map(([, y]) => y)) - hi[1]) < 0.005
+  );
+  if (!needsShape(outer, holes) && sameLimits) return {};
   const other = tops.length && bottoms.length ? [...bottoms].sort((a, b) => ar(b.ring) - ar(a.ring))[0].ring : null;
   const issue = validatePanelShape(outer, holes, lo, hi, other);
   if (issue) return { issue: "Contorno do Promob inválido: " + issue };
@@ -223,7 +233,6 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
       vertices.push(world(x, y, z));
     if (vertices.some((vv) => vv.some((x) => !Number.isFinite(x) || Math.abs(x) > 1e8))) throw new Error("Coordenadas inválidas no projeto.");
     // Só usa o contorno real quando a menor dimensão é a espessura (eixo Z local) — evita desenhar errado.
-    // Só usa o contorno real quando a menor dimensão é a espessura (eixo Z local) — evita desenhar errado.
     const flat = hi[2] - lo[2] > 0 && hi[2] - lo[2] <= Math.min(hi[0] - lo[0], hi[1] - lo[1]);
     const read = flat ? panelShapeFromXml(e, lo, hi) : {};
     const ringW = (r: [number, number][]) => ({ outline: r, bottom: r.map(([x, y]) => world(x, y, lo[2])), top: r.map(([x, y]) => world(x, y, hi[2])) });
@@ -264,6 +273,10 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
     }
     const environment = /^(PISOTETO|PAREDE|PISO|TETO|AMBIENTE)$/i.test(attr(e, "ID"));
     const nextModule = moduleId || (!environment ? ownId : "");
+    if (!hidden && options?.onTechnicalSurface) {
+      const surface = readTechnicalGlazing(e, nextModule);
+      if (surface) options.onTechnicalSurface(surface);
+    }
     if (!hidden && options?.onTechnicalModule && nextModule && nextModule !== moduleId) {
       const frame = promobFrame(child(e, "POSICAOINSERCAO"));
       if (frame && Math.hypot(frame.b[0], frame.b[1]) > 0.9) {
