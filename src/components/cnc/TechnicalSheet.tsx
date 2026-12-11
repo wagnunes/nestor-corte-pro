@@ -11,9 +11,10 @@ export const TECHNICAL_PAGE_TITLES = {
 
 const FEATURE_LABELS = { hole: "Furo", hinge: "Dobradiça", machining: "Usinagem" };
 
-export function TechnicalSheet({ page, fields }: {
+export function TechnicalSheet({ page, fields, logo }: {
   page: Extract<TechnicalPage, { kind: "panels" | "features" }>;
   fields: TechnicalTitleFields;
+  logo?: string | undefined;
 }) {
   const panels = page.module.panels;
   return (
@@ -77,7 +78,7 @@ export function TechnicalSheet({ page, fields }: {
           </div>
         )}
       </div>
-      <TechnicalTitleBlock fields={fields} />
+      <TechnicalTitleBlock fields={fields} logo={logo} />
     </article>
   );
 }

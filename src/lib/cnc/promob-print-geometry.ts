@@ -1,6 +1,7 @@
-import type { Promob3DPart } from "./promob-3d";
+import type { Promob3DPart, SceneTexture } from "./promob-3d";
 import type { PreviewVector as Vector } from "./promob-preview-features";
 import type { PrintDimension, PrintPoint, PrintView } from "./promob-print";
+import { assemblyBounds, assemblyPoint, groupCabinetTiers, physicalVertices, type AssemblyRun } from "./technical-assembly";
 
 const BOX_FACES = [
   [0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3],
@@ -17,20 +18,14 @@ export function printProjector({ camera, box }: PrintView) {
   const forward = unit(subtract(camera.target, camera.eye));
   const right = unit(cross(forward, camera.up));
   const up = cross(right, forward);
-  const scale = box.height / (camera.top - camera.bottom);
-  const focal = box.height / (2 * Math.tan(camera.fov * Math.PI / 360));
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
   return (point: Vector): [number, number, number] => {
     const depth = dot(subtract(point, camera.eye), forward);
     const relative = subtract(point, camera.target);
-    if (camera.perspective) {
-      if (depth <= 0) return [NaN, NaN, depth];
-      return [cx + focal * dot(relative, right) / depth, cy - focal * dot(relative, up) / depth, depth];
-    }
     return [
-      cx + (dot(relative, right) - (camera.left + camera.right) / 2) * scale,
-      cy - (dot(relative, up) - (camera.bottom + camera.top) / 2) * scale,
+      cx + (dot(relative, right) - camera.centerX) * camera.scale,
+      cy - (dot(relative, up) - camera.centerY) * camera.scale,
       depth,
     ];
   };
@@ -66,7 +61,38 @@ const path = (ring: [number, number, number][]) => ring.map(([x, y], index) =>
   `${index === 0 ? "M" : "L"}${x.toFixed(3)} ${y.toFixed(3)}`).join("") + "Z";
 const light = unit([0.3, -0.5, 1]);
 
-export function projectPrintFaces(parts: readonly Promob3DPart[], project: ReturnType<typeof printProjector>) {
+type PrintFaceTexture = { key: string; transform: string };
+
+function faceTexture(
+  part: Promob3DPart, vertices: Vector[], normal: Vector, project: ReturnType<typeof printProjector>,
+  textures?: Record<string, SceneTexture>,
+): PrintFaceTexture | undefined {
+  const key = part.textureKey;
+  const texture = key ? textures?.[key] : undefined;
+  if (!key || !texture) return undefined;
+  const origin = part.vertices[0]!;
+  const axes = [4, 2, 1].map((i) => unit(subtract(part.vertices[i]!, origin)));
+  const across = axes.filter((axis) => Math.abs(dot(axis, normal)) < 0.05);
+  if (across.length !== 2) return undefined;
+  const [u, v] = across as [Vector, Vector];
+  const vertex = vertices[0]!;
+  const along = vertices.map((point) => dot(subtract(point, vertex), u));
+  const acrossFace = vertices.map((point) => dot(subtract(point, vertex), v));
+  const lowU = Math.min(...along), lowV = Math.min(...acrossFace);
+  const aspect = Math.max(0.05, Math.min(20, texture.aspect));
+  const vLength = Math.max(Math.max(...acrossFace) - lowV, (Math.max(...along) - lowU) / aspect);
+  const uLength = vLength * aspect;
+  const anchor = vertex.map((value, i) => value + u[i]! * lowU + v[i]! * lowV) as Vector;
+  const p = project(anchor);
+  const pu = project(anchor.map((value, i) => value + u[i]! * uLength) as Vector);
+  const pv = project(anchor.map((value, i) => value + v[i]! * vLength) as Vector);
+  const values = [pu[0] - p[0], pu[1] - p[1], pv[0] - p[0], pv[1] - p[1], p[0], p[1]];
+  return { key, transform: `matrix(${values.map((value) => value.toFixed(4)).join(" ")})` };
+}
+
+export function projectPrintFaces(
+  parts: readonly Promob3DPart[], project: ReturnType<typeof printProjector>, textures?: Record<string, SceneTexture>,
+) {
   return parts.flatMap((part) => partFaces(part).flatMap(({ outer, holes }) => {
     const polygon = outer.map(project);
     if (polygon.some((point) => !point.every(Number.isFinite))) return [];
@@ -83,6 +109,7 @@ export function projectPrintFaces(parts: readonly Promob3DPart[], project: Retur
       depth: polygon.reduce((sum, point) => sum + point[2], 0) / polygon.length,
       path: path(polygon) + interior.map(path).join(""),
       fill: `rgb(${rgb.map((value) => Math.round(value * shade)).join(",")})`,
+      texture: faceTexture(part, outer, normal, project, textures),
     }];
   })).sort((a, b) => b.depth - a.depth);
 }
@@ -100,75 +127,133 @@ export function printDimensionPlacement(dimension: PrintDimension) {
 }
 
 export const PRINT_VIEW_NAMES = {
-  iso: "Perspectiva",
-  front: "Elevação X/Z",
-  side: "Elevação Y/Z",
-  plan: "Planta X/Y",
+  cover: "Vista geral",
+  front: "Elevação cotada",
+  detail: "Perspectiva cotada",
 } as const;
 
 export type GeneratedPrintView = keyof typeof PRINT_VIEW_NAMES;
+type PrintGuide = { start: PrintPoint; end: PrintPoint };
 
-const GENERATED_DIRECTION: Record<GeneratedPrintView, Vector> = {
-  iso: [1, -1.6, 1],
-  front: [0, -1, 0],
-  side: [1, 0, 0],
-  plan: [0, 0, 1],
-};
+const millimeters = new Intl.NumberFormat("pt-BR", { useGrouping: false, maximumFractionDigits: 1 });
 
-/** Uses physical extents in the chosen orthographic view. Saved dimensions use their authored points instead. */
-export function generatedPrintLayout(parts: readonly Promob3DPart[], kind: GeneratedPrintView) {
-  const min: Vector = [Infinity, Infinity, Infinity];
-  const max: Vector = [-Infinity, -Infinity, -Infinity];
-  const vertices = parts.flatMap((part) => part.shape ? [...part.shape.top, ...part.shape.bottom] : part.vertices);
-  for (const point of vertices) for (const axis of [0, 1, 2] as const) {
-    min[axis] = Math.min(min[axis], point[axis]);
-    max[axis] = Math.max(max[axis], point[axis]);
-  }
-  const target: Vector = min.map((value, axis) => (value + max[axis]!) / 2) as Vector;
-  const distance = Math.max(1, Math.hypot(...subtract(max, min)));
-  const eye = target.map((value, axis) => value + distance * GENERATED_DIRECTION[kind][axis]!) as Vector;
-  const up: Vector = kind === "plan" ? [0, 1, 0] : [0, 0, 1];
+function dimension(start: PrintPoint, end: PrintPoint, measure: number, angle: number, offset: number): PrintDimension {
+  return { start, end, label: millimeters.format(measure), angle, offset, textAngle: null, tick: 1.15, extensions: true };
+}
+
+function typicalTop(row: ReturnType<typeof groupCabinetTiers>[number]) {
+  const sorted = row.map((cabinet) => cabinet.top).sort((a, b) => a - b);
+  return sorted[Math.floor((sorted.length - 1) / 2)]!;
+}
+
+/** Projects facing, depth and installation height from the imported assembly in millimetres. */
+export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView) {
+  const bounds = run.bounds;
+  const floor = run.floor ?? bounds.bottom;
+  const width = bounds.right - bounds.left;
+  const height = bounds.top - bounds.bottom;
+  const depth = bounds.front - bounds.back;
+  const target = assemblyPoint(run, (bounds.left + bounds.right) / 2, (bounds.back + bounds.front) / 2, (floor + bounds.top) / 2);
+  const distance = Math.max(1, Math.hypot(width, height, depth));
+  const [fx, fy] = run.facing;
+  const oblique = kind === "front" ? 0 : kind === "cover" ? -0.44 : 0.64;
+  const eye: Vector = [
+    target[0] + (fx - fy * oblique) * distance,
+    target[1] + (fy + fx * oblique) * distance,
+    target[2] + (kind === "front" ? 0 : 0.55 * distance),
+  ];
   const viewport = { x: 10, y: 10, width: 277, height: 156 };
   const view: PrintView = {
     box: viewport,
-    camera: { target, eye, up, left: -1, right: 1, bottom: -1, top: 1, perspective: false, fov: 45 },
-    hidden: new Set(), hiddenLayers: new Set(),
+    camera: { target, eye, up: [0, 0, 1], centerX: 0, centerY: 0, scale: 1 },
   };
-  const camera = view.camera;
-  const projection = printProjector(view);
-  function projectedBounds(project: typeof projection) {
-    const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
-    for (const vertex of vertices) {
-      const [x, y] = project(vertex);
-      bounds.left = Math.min(bounds.left, x);
-      bounds.right = Math.max(bounds.right, x);
-      bounds.top = Math.min(bounds.top, y);
-      bounds.bottom = Math.max(bounds.bottom, y);
+  const point = (x: number, y: number, z: number) => assemblyPoint(run, x, y, z);
+  const fittingPoints = run.parts.flatMap(physicalVertices);
+  if (run.floor !== undefined) {
+    for (const x of [bounds.left, bounds.right]) for (const y of [bounds.back, bounds.front]) {
+      fittingPoints.push(point(x, y, floor));
     }
-    return bounds;
   }
-  const box = projectedBounds(projection);
-  const fit = Math.max(0.1, (box.right - box.left) / 220, (box.bottom - box.top) / 116);
-  const cx = (box.left + box.right - 2 * viewport.x - viewport.width) / viewport.height;
-  const cy = (2 * viewport.y + viewport.height - box.top - box.bottom) / viewport.height;
-  camera.left = cx - fit * viewport.width / viewport.height;
-  camera.right = cx + fit * viewport.width / viewport.height;
-  camera.bottom = cy - fit;
-  camera.top = cy + fit;
-
+  const projectBeforeFit = printProjector(view);
+  let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+  for (const vertex of fittingPoints) {
+    const [x, y] = projectBeforeFit(vertex);
+    xMin = Math.min(xMin, x); xMax = Math.max(xMax, x);
+    yMin = Math.min(yMin, y); yMax = Math.max(yMax, y);
+  }
+  view.camera.centerX = (xMin + xMax) / 2 - (viewport.x + viewport.width / 2);
+  view.camera.centerY = viewport.y + viewport.height / 2 - (yMin + yMax) / 2;
+  view.camera.scale = Math.min((kind === "cover" ? 245 : 211) / Math.max(xMax - xMin, 1),
+    (kind === "cover" ? 132 : 101) / Math.max(yMax - yMin, 1));
+  const projector = printProjector(view);
+  const project = (x: number, y: number, z: number): PrintPoint => {
+    const [u, v] = projector(point(x, y, z));
+    return [u, v];
+  };
+  const start = project(bounds.left, bounds.front, bounds.top);
+  const right = project(bounds.right, bounds.front, bounds.top);
+  const rightBack = project(bounds.right, bounds.back, bounds.top);
+  const rightBottom = project(bounds.right, bounds.front, floor);
   const dimensions: PrintDimension[] = [];
-  if (kind !== "iso") {
-    const fitted = projectedBounds(printProjector(view));
-    const horizontal = kind === "side" ? max[1] - min[1] : max[0] - min[0];
-    const vertical = kind === "plan" ? max[1] - min[1] : max[2] - min[2];
-    const number = new Intl.NumberFormat("pt-BR", { useGrouping: false, maximumFractionDigits: 2 });
-    dimensions.push({
-      start: [fitted.left, fitted.top], end: [fitted.right, fitted.top],
-      label: number.format(horizontal), angle: -90, textAngle: 0, offset: 8, tick: 1.2, extensions: true,
-    }, {
-      start: [fitted.right, fitted.bottom], end: [fitted.right, fitted.top],
-      label: number.format(vertical), angle: 0, textAngle: -90, offset: 8, tick: 1.2, extensions: true,
+  const guideLines: PrintGuide[] = [];
+
+  if (kind === "detail") {
+    if (width > 0.1) dimensions.push(dimension(start, right, width, -90, 8));
+    const flanks = run.parts.map((part) => assemblyBounds([part], run.facing))
+      .filter((part) => part.right - part.left <= 50 && part.front - part.back >= Math.max(80, depth * 0.45) &&
+        part.top - part.bottom >= height * 0.8 && bounds.top - part.top <= 100)
+      .sort((a, b) => a.left - b.left);
+    const first = flanks[0];
+    const last = flanks.at(-1);
+    if (first && last && (last.left - first.left) * view.camera.scale >= 22) {
+      for (const flank of [first, last]) {
+        const x = (flank.left + flank.right) / 2;
+        dimensions.push(dimension(project(x, flank.front, flank.top), project(x, flank.back, flank.top),
+          flank.front - flank.back, -30, 6));
+      }
+    } else if (depth > 0.1) {
+      dimensions.push(dimension(right, rightBack, depth, -12, 8));
+    }
+    if (bounds.top - floor > 0.1) dimensions.push(dimension(rightBottom, right, bounds.top - floor, 0, 16));
+  }
+
+  if (kind === "front") {
+    if (width > 0.1) dimensions.push(dimension(start, right, width, -90, 17));
+    const measuredHeight = bounds.top - floor;
+    if (measuredHeight > 0.1) {
+      dimensions.push(dimension(project(bounds.right, bounds.front, floor), right, measuredHeight, 0, 20));
+    }
+    const tiers = groupCabinetTiers(run.cabinetBounds);
+    const shown = tiers.length > 1 ? [tiers[0]!, tiers.at(-1)!] : tiers;
+    for (const [index, tier] of shown.entries()) {
+      const below = shown.length === 2 && index === 0;
+      const cabin = tier.slice().sort((a, b) => a.left - b.left);
+      const measures = cabin.flatMap(({ left, right }) => [left, right]).sort((a, b) => a - b);
+      const boundaries = measures.filter((value, i) => i === 0 || value - measures[i - 1]! >= 1);
+      const anchorZ = below ? floor : bounds.top;
+      for (let i = 1; i < boundaries.length; i++) {
+        const left = boundaries[i - 1]!, right = boundaries[i]!;
+        if ((right - left) * view.camera.scale < 4) continue;
+        dimensions.push(dimension(project(left, bounds.front, anchorZ), project(right, bounds.front, anchorZ),
+          right - left, below ? 90 : -90, 8));
+      }
+    }
+    const levels = [floor, bounds.bottom, ...shown.flatMap((row) => [
+      Math.min(...row.map((cabinet) => cabinet.bottom)),
+      typicalTop(row),
+    ]), bounds.top].sort((a, b) => a - b);
+    for (let i = 1; i < levels.length; i++) {
+      const low = levels[i - 1]!, high = levels[i]!;
+      if ((high - low) * view.camera.scale < 4) continue;
+      dimensions.push(dimension(project(bounds.right, bounds.front, low), project(bounds.right, bounds.front, high),
+        high - low, 0, 9));
+    }
+  }
+  if (run.floor !== undefined) {
+    guideLines.push({
+      start: project(bounds.left - 80, bounds.front, run.floor),
+      end: project(bounds.right + 80, bounds.front, run.floor),
     });
   }
-  return { views: [view], dimensions };
+  return { view, dimensions, guideLines };
 }
