@@ -1,9 +1,10 @@
+import { printFloorContext } from "./technical-room-context";
 import { projectedArea, visiblePrintRegions, type PrintPolygon } from "./promob-print-visibility";
 import type { TechnicalSurface } from "./promob-technical-surfaces";
 import type { Promob3DPart, SceneTexture } from "./promob-3d";
 import type { PreviewVector as Vector } from "./promob-preview-features";
 import type { PrintDimension, PrintPoint, PrintView } from "./promob-print";
-import { assemblyBounds, assemblyPoint, groupCabinetTiers, physicalVertices, type AssemblyRun } from "./technical-assembly";
+import { assemblyBounds, assemblyPoint, groupCabinetTiers, physicalVertices, type AssemblyBounds, type AssemblyRun } from "./technical-assembly";
 
 const BOX_FACES = [
   [0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3],
@@ -172,7 +173,7 @@ function typicalTop(row: ReturnType<typeof groupCabinetTiers>[number]) {
 }
 
 /** Projects facing, depth and installation height from the imported assembly in millimetres. */
-export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView) {
+export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView, showRoom = true) {
   const bounds = run.bounds;
   const floor = run.floor ?? bounds.bottom;
   const width = bounds.right - bounds.left;
@@ -181,7 +182,9 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView)
   const target = assemblyPoint(run, (bounds.left + bounds.right) / 2, (bounds.back + bounds.front) / 2, (floor + bounds.top) / 2);
   const distance = Math.max(1, Math.hypot(width, height, depth));
   const [fx, fy] = run.facing;
-  const oblique = kind === "front" ? 0 : kind === "cover" ? -0.44 : 0.64;
+  const showContext = showRoom && kind !== "front";
+  const walls = showContext ? run.walls ?? [] : [];
+  const oblique = kind === "front" ? 0 : kind === "cover" || walls.length > 0 ? -0.44 : 0.64;
   const eye: Vector = [
     target[0] + (fx - fy * oblique) * distance,
     target[1] + (fy + fx * oblique) * distance,
@@ -193,7 +196,10 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView)
     camera: { target, eye, up: [0, 0, 1], centerX: 0, centerY: 0, scale: 1 },
   };
   const point = (x: number, y: number, z: number) => assemblyPoint(run, x, y, z);
-  const fittingPoints = [...run.parts.flatMap(physicalVertices), ...(run.surfaces ?? []).flatMap((surface) => surface.outline)];
+  const floorContext = showContext ? printFloorContext(run) : [];
+  const fittingPoints = [...run.parts.flatMap(physicalVertices), ...(run.surfaces ?? []).flatMap((surface) => surface.outline),
+    ...floorContext.flat(), ...walls.flatMap((wall) => wall.prism!.outline.flatMap(([x, y]): Vector[] =>
+      [[x, y, wall.prism!.z0], [x, y, wall.prism!.z1]]))];
   if (run.floor !== undefined) {
     for (const x of [bounds.left, bounds.right]) for (const y of [bounds.back, bounds.front]) {
       fittingPoints.push(point(x, y, floor));
@@ -208,8 +214,8 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView)
   }
   view.camera.centerX = (xMin + xMax) / 2 - (viewport.x + viewport.width / 2);
   view.camera.centerY = viewport.y + viewport.height / 2 - (yMin + yMax) / 2;
-  view.camera.scale = Math.min((kind === "cover" ? 245 : 211) / Math.max(xMax - xMin, 1),
-    (kind === "cover" ? 132 : 101) / Math.max(yMax - yMin, 1));
+  const fit = kind === "cover" ? [258, 143] : kind === "front" ? [224, 111] : [231, 116];
+  view.camera.scale = Math.min(fit[0]! / Math.max(xMax - xMin, 1), fit[1]! / Math.max(yMax - yMin, 1));
   const projector = printProjector(view);
   const project = (x: number, y: number, z: number): PrintPoint => {
     const [u, v] = projector(point(x, y, z));
@@ -221,6 +227,14 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView)
   const rightBottom = project(bounds.right, bounds.front, floor);
   const dimensions: PrintDimension[] = [];
   const guideLines: PrintGuide[] = [];
+
+  // Keep lateral measurements on individual panels. An overall depth remains available when no lateral is authored.
+  const findFlanks = (parts: Promob3DPart[]) => parts.map((part) => assemblyBounds([part], run.facing))
+    .filter((part) => part.right - part.left <= 50 && part.front - part.back >= Math.max(80, depth * 0.45) &&
+      part.top - part.bottom >= height * 0.8 && bounds.top - part.top <= 100)
+    .sort((a, b) => a.left - b.left);
+  const structural = findFlanks(run.structuralParts ?? []);
+  const flanks = structural.length >= 2 ? structural : findFlanks(run.parts);
 
   if (kind === "detail") {
     const vertices = run.parts.flatMap(physicalVertices);
@@ -245,17 +259,22 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView)
         witness(0, bounds.right, [bounds.right, bounds.front, bounds.top]),
       ],
     });
-    const flanks = run.parts.map((part) => assemblyBounds([part], run.facing))
-      .filter((part) => part.right - part.left <= 50 && part.front - part.back >= Math.max(80, depth * 0.45) &&
-        part.top - part.bottom >= height * 0.8 && bounds.top - part.top <= 100)
-      .sort((a, b) => a.left - b.left);
-    const first = flanks[0];
-    const last = flanks.at(-1);
-    if (first && last && (last.left - first.left) * view.camera.scale >= 22) {
-      for (const flank of [first, last]) {
+    const groups: AssemblyBounds[][] = [];
+    for (const flank of flanks) {
+      const previous = groups.at(-1);
+      if (previous && (flank.left - previous[0]!.left) * view.camera.scale < 13) previous.push(flank);
+      else groups.push([flank]);
+    }
+    if (groups.length) {
+      for (const group of groups) {
+        const flank = group.reduce((best, part) => part.front - part.back > best.front - best.back ? part : best);
         const x = (flank.left + flank.right) / 2;
-        dimensions.push(dimension(project(x, flank.front, flank.top), project(x, flank.back, flank.top),
-          flank.front - flank.back, -30, 6));
+        dimensions.push({
+          ...dimension(project(x, flank.front, flank.top), project(x, flank.back, flank.top),
+            flank.front - flank.back, -30, 6),
+          description: "Profundidade da lateral",
+          witnesses: [project(flank.right, flank.front, flank.top), project(flank.right, flank.back, flank.top)],
+        });
       }
     } else if (depth > 0.1) {
       dimensions.push({
@@ -296,6 +315,65 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView)
           right - left, below ? 90 : -90, 8));
       }
     }
+    for (let i = 1; i < flanks.length; i++) {
+      const left = flanks[i - 1]!.right;
+      const right = flanks[i]!.left;
+      if ((right - left) * view.camera.scale < 13) continue;
+      const inBay = run.cabinetBounds.filter((cabinet) => cabinet.left < right - 1 && cabinet.right > left + 1);
+      let lastTop = floor;
+      const sections = inBay.map((cabinet) => [cabinet.bottom, cabinet.top] as const).sort((a, b) => a[0] - b[0]);
+      const openings: [number, number][] = [];
+      for (const [bottom, top] of sections) {
+        if (bottom > lastTop) openings.push([lastTop, bottom]);
+        lastTop = Math.max(lastTop, top);
+      }
+      if (lastTop < bounds.top) openings.push([lastTop, bounds.top]);
+      const opening = openings.reduce<[number, number] | undefined>((best, current) =>
+        !best || current[1] - current[0] > best[1] - best[0] ? current : best, undefined);
+      if (!opening || (opening[1] - opening[0]) * view.camera.scale < 13) continue;
+      const [bottom, top] = opening;
+      const z = bottom + (top - bottom) * 0.78;
+      const x = left + (right - left) * 0.28;
+      dimensions.push({
+        ...dimension(project(left, bounds.front, z), project(right, bounds.front, z), right - left, 90, 0),
+        description: "Largura do vão entre laterais",
+        extensions: false,
+      }, {
+        ...dimension(project(x, bounds.front, bottom), project(x, bounds.front, top), top - bottom, 0, 0),
+        description: "Altura do vão",
+        extensions: false,
+      });
+    }
+    if (shown.length === 2) {
+      const [lower, upper] = shown as [AssemblyBounds[], AssemblyBounds[]];
+      const bottom = typicalTop(lower);
+      const top = Math.min(...upper.map((item) => item.bottom));
+      if ((top - bottom) * view.camera.scale >= 16) {
+        // The span describes the row of base units. Taller columns intersecting the clear band are separate.
+        const units = lower.filter((item) => item.top < top - 1);
+        if (units.length > 1) {
+          const left = Math.min(...units.map((item) => item.left));
+          const right = Math.max(...units.map((item) => item.right));
+          dimensions.push({
+            ...dimension(project(left, bounds.front, bottom), project(right, bounds.front, bottom),
+              right - left, -90, 8),
+            description: "Largura acumulada dos módulos inferiores",
+          });
+          const midpoint = (left + right) / 2;
+          const edge = run.parts.map((part) => assemblyBounds([part], run.facing))
+            .filter((part) => part.right - part.left < 45 && part.front - part.back > depth * 0.35 &&
+              part.top <= bottom + 20 && part.top - part.bottom >= (bottom - floor) * 0.55 &&
+              (part.left - left) * view.camera.scale >= 19 && (right - part.right) * view.camera.scale >= 19)
+            .sort((a, b) => Math.abs(a.left - midpoint) - Math.abs(b.left - midpoint))[0]?.left;
+          if (edge !== undefined && (top - bottom) * view.camera.scale >= 23) {
+            for (const [a, b] of [[left, edge], [edge, right]] as const) dimensions.push({
+              ...dimension(project(a, bounds.front, bottom), project(b, bounds.front, bottom), b - a, -90, 16),
+              description: "Distância até a divisão inferior",
+            });
+          }
+        }
+      }
+    }
     const levels = [floor, bounds.bottom, ...shown.flatMap((row) => [
       Math.min(...row.map((cabinet) => cabinet.bottom)),
       typicalTop(row),
@@ -313,5 +391,5 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView)
       end: project(bounds.right + 80, bounds.front, run.floor),
     });
   }
-  return { view, dimensions, guideLines };
+  return { view, dimensions, guideLines, walls, floorPaths: floorContext.map((ring) => path(ring.map(projector))) };
 }

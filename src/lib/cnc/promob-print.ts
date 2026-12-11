@@ -12,7 +12,7 @@ export type PrintCamera = {
   centerX: number; centerY: number; scale: number;
 };
 export type PrintDimension = {
-  start: PrintPoint; end: PrintPoint; witnesses?: [PrintPoint, PrintPoint]; label: string; angle: number;
+  start: PrintPoint; end: PrintPoint; witnesses?: [PrintPoint, PrintPoint]; description?: string; label: string; angle: number;
   textAngle: number | null; offset: number; tick: number; extensions: boolean;
 };
 export type PrintLabel = { text: string; position: PreviewVector; height: number };
@@ -39,19 +39,29 @@ export async function readTechnicalPromob(file: File) {
   const orientations = new Map<string, ModuleOrientation>();
   const labels: PrintLabel[] = [];
   const floors: number[] = [];
+  const floorOutlines = new Map<number, PrintPoint[][]>();
   const surfaces: TechnicalSurface[] = [];
   const scene = parsePromobXml(await readPromobSceneXml(archive), {
     onTechnicalModule: ({ id, ...orientation }) => orientations.set(id, orientation),
     onPreviewFeature: (feature, panelIndex) => features.push({ feature, panelIndex }),
     onTechnicalSurface: (surface) => surfaces.push(surface),
     onTechnicalLabel: (label) => labels.push(label),
-    onTechnicalFloor: (height) => { if (Number.isFinite(height)) floors.push(height); },
+    onTechnicalFloor: (height, outline) => {
+      if (!Number.isFinite(height)) return;
+      floors.push(height);
+      if (outline) floorOutlines.set(height, [...floorOutlines.get(height) ?? [], outline]);
+    },
   });
   const book = buildTechnicalBook(scene, file.name, features);
   const runs = buildAssemblyRuns(book.modules, orientations, labels, floors);
   for (const run of runs) {
     const ids = new Set(run.modules.map(({ id }) => id));
     run.surfaces = surfaces.filter(({ moduleId }) => ids.has(moduleId));
+    const walls = new Set(run.modules.map(({ id }) => orientations.get(id)?.wallId));
+    run.walls = scene.parts.filter((part) => part.kind === "parede" && part.prism && walls.has(part.id));
+    const footprints = run.floor === undefined ? undefined : floorOutlines.get(run.floor);
+    if (footprints) run.floorOutlines = footprints;
+    run.structuralParts = run.parts.filter((part) => !orientations.get(part.moduleId)?.cabinet);
   }
   const clientPath = archive.names.find((name) => /\.dataclient$/i.test(name));
   let clientFields;

@@ -36,6 +36,36 @@ describe("geração de pranchas a partir da cena Promob", () => {
     expect(generatedPrintLayout(main!, "cover").dimensions).toEqual([]);
   });
 
+  it("cota as laterais físicas e o vão entre suas faces sem alterar a largura externa", () => {
+    const lower = cabinet("base", 20, 0, 150);
+    const upper = cabinet("alto", 20, 0, 1680);
+    const [run] = buildAssemblyRuns([lower, upper], new Map(), [], [0]);
+    const assembly = run!;
+    const lateral = (id: string, x: number, depth: number): Promob3DPart => {
+      const part = cabinet(id, 0, 0, 0).panels[0]!.part;
+      return { ...part, vertices: part.vertices.map(([a, b, c]) => [x + a / 30, b / 570 * depth, c / 740 * 2710]) };
+    };
+    assembly.structuralParts = [lateral("esquerda", 0, 700), lateral("direita", 620, 890)];
+    assembly.parts.push(...assembly.structuralParts);
+    assembly.bounds = { left: 0, right: 640, back: -890, front: 0, bottom: 0, top: 2710 };
+    const detail = generatedPrintLayout(assembly, "detail");
+    expect(detail.dimensions.filter((item) => item.description === "Profundidade da lateral").map((item) => item.label))
+      .toEqual(["700", "890"]);
+    const front = generatedPrintLayout(assembly, "front");
+    expect(front.dimensions[0]?.label).toBe("640");
+    expect(front.dimensions.find((item) => item.description === "Largura do vão entre laterais")?.label).toBe("600");
+    expect(front.dimensions.find((item) => item.description === "Altura do vão")?.label).toBe("790");
+  });
+
+  it("recorta o piso original na região do móvel e o mantém opcional", () => {
+    const [run] = buildAssemblyRuns([cabinet("A", 0, 0, 150)], new Map(), [], [0]);
+    const assembly = run!;
+    assembly.floorOutlines = [[[-2000, -2000], [2000, -2000], [2000, 2000], [-2000, 2000]]];
+    expect(generatedPrintLayout(assembly, "cover").floorPaths).toHaveLength(1);
+    expect(generatedPrintLayout(assembly, "front").floorPaths).toEqual([]);
+    expect(generatedPrintLayout(assembly, "detail", false).floorPaths).toEqual([]);
+  });
+
   it("centraliza e escala uma elevação ortográfica com Y positivo para cima no modelo", () => {
     const view: PrintView = {
       box: { x: 10, y: 10, width: 277, height: 156 },

@@ -11,7 +11,7 @@ function SheetDimension({ dimension }: { dimension: PrintDimension }) {
   const tick = ([x, y]: PrintPoint) => line([x - dimension.tick / 2, y + dimension.tick], [x + dimension.tick / 2, y - dimension.tick]);
   const labelWidth = Math.max(3.5, dimension.label.length * 1.7 + 1);
   return (
-    <g>
+    <g aria-label={dimension.description ? `${dimension.description} · ${dimension.label} mm` : undefined}>
       <path stroke="#252525" strokeWidth=".16" fill="none" d={
         line(start, end) + tick(start) + tick(end) +
         (dimension.extensions ? line(dimension.witnesses?.[0] ?? dimension.start, start) + line(dimension.witnesses?.[1] ?? dimension.end, end) : "")
@@ -24,17 +24,18 @@ function SheetDimension({ dimension }: { dimension: PrintDimension }) {
   );
 }
 
-export function TechnicalPromobSheet({ run, kind, fields, logo, textures, materials }: {
+export function TechnicalPromobSheet({ run, kind, fields, logo, textures, materials, showRoom }: {
   run: AssemblyRun; kind: GeneratedPrintView; fields: TechnicalTitleFields; logo?: string | undefined;
   textures?: Record<string, SceneTexture> | undefined;
+  showRoom?: boolean;
   materials?: ReadonlyMap<Promob3DPart, Promob3DPart> | undefined;
 }) {
-  const { dimensions, guideLines, project, faces } = useMemo(() => {
-    const layout = generatedPrintLayout(run, kind);
+  const { dimensions, guideLines, project, faces, floorPaths } = useMemo(() => {
+    const layout = generatedPrintLayout(run, kind, showRoom);
     const project = printProjector(layout.view);
     const parts = materials ? run.parts.map((part) => materials.get(part) ?? part) : run.parts;
-    return { ...layout, project, faces: projectPrintFaces(parts, project, textures, run.surfaces) };
-  }, [run, kind, textures, materials]);
+    return { ...layout, project, faces: projectPrintFaces([...layout.walls, ...parts], project, textures, run.surfaces) };
+  }, [run, kind, textures, materials, showRoom]);
   const id = useId();
   const textureKeys = [...new Set(faces.flatMap(({ texture }) => texture ? [texture.key] : []))];
   const imageIds = new Map(textureKeys.map((key, index) => [key, `${id}-t${index}`]));
@@ -44,6 +45,8 @@ export function TechnicalPromobSheet({ run, kind, fields, logo, textures, materi
       <div className="td-sheet-content td-sheet-promob">
         <h2 className="td-sheet-label">{title}</h2>
         <svg viewBox="10 10 277 156" role="img" aria-label={title}>
+          {floorPaths.map((d, index) => <path key={index} d={d} fill="#f6f5f3" stroke="#c3c1bc"
+            strokeWidth=".1" data-floor-context />)}
           {guideLines.map(({ start, end }, index) => <line key={index} x1={start[0]} y1={start[1]} x2={end[0]} y2={end[1]}
             stroke="#929292" strokeWidth=".16" />)}
           <defs>
@@ -58,7 +61,7 @@ export function TechnicalPromobSheet({ run, kind, fields, logo, textures, materi
               <path d={face.visiblePath} fill={face.fill} fillRule="evenodd" />
               <g clipPath={face.texture || face.clipped ? `url(#${id}-f${index})` : undefined}>
                 {face.texture && <use href={`#${imageIds.get(face.texture.key)}`} transform={face.texture.transform} />}
-                <path d={face.path} fill="none" stroke="#62615f" strokeWidth=".1" />
+                <path d={face.path} fill="none" stroke={face.opacity ? "#463a2f" : "#62615f"} strokeWidth={face.opacity ? ".26" : ".1"} />
               </g>
             </g>
           ))}
