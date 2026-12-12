@@ -35,17 +35,6 @@ export function TechnicalSheet({ page, fields, logo, info, instructions }: {
           <div className="td-schedule">
             <div>
               <TechnicalDrawing panels={panels} view="iso" identified={page.rows} explode />
-              {firstPiecePage && <div className="td-assembly-instructions">
-                <h3>Montagem · {page.module.code}</h3>
-                <p><strong>Ponto de partida</strong> {instructions?.start.trim() || "A definir pelo projetista."}</p>
-                {steps.length ? <ol>{steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
-                  : <p>Sequência de montagem a definir.</p>}
-                {instructions?.notes.trim() && <p><strong>Observações</strong> {instructions.notes.trim()}</p>}
-                <p>{hingeCount > 0
-                  ? `${hingeCount} registro(s) de dobradiça reconhecido(s). Veja a posição na prancha de operações.`
-                  : "Dobradiças a conferir com o projeto."}</p>
-                <p>Conferir fixações, folgas e demais ferragens antes da montagem.</p>
-              </div>}
               <p>X/Y/Z são medidos a partir dos extremos mínimos do módulo nos eixos do projeto.</p>
             </div>
             <table>
@@ -63,6 +52,24 @@ export function TechnicalSheet({ page, fields, logo, info, instructions }: {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {firstPiecePage && (
+          <div className="td-schedule td-assembly-instructions">
+            <div>
+              <h3>Montagem · {page.module.code}</h3>
+              <p><strong>Ponto de partida</strong> {instructions?.start.trim() || "A definir pelo projetista."}</p>
+              {instructions?.notes.trim() && <p><strong>Observações</strong> {instructions.notes.trim()}</p>}
+              <p>{hingeCount > 0
+                ? `${hingeCount} registro(s) de dobradiça reconhecido(s). Veja a posição na prancha de operações.`
+                : "Dobradiças a conferir com o projeto."}</p>
+              <p>Conferir fixações, folgas e demais ferragens antes da montagem.</p>
+            </div>
+            <div>
+              <h3>Sequência de montagem</h3>
+              {steps.length ? <ol>{steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
+                : <p>A definir pelo projetista.</p>}
+            </div>
           </div>
         )}
         {page.kind === "features" && (
