@@ -185,6 +185,18 @@ export function buildAssemblyRuns(
     }
   }
 
+  for (const run of runs) {
+    if (run.modules.length !== 1 || cabinetModules.includes(run.modules[0]!)) continue;
+    const { left, right, back, front } = run.bounds;
+    const width = right - left, depth = front - back;
+    if (width > 50 || depth < 3 * width || depth < 100) continue;
+    // An isolated flat panel needs an elevation facing its broad side.
+    const [x, y] = run.facing;
+    run.facing = [-y, x];
+    run.bounds = assemblyBounds(run.parts, run.facing);
+    if (run.cabinetBounds.length) run.cabinetBounds = [run.bounds];
+  }
+
   const footprint = (run: AssemblyRun) => (run.bounds.right - run.bounds.left) * (run.bounds.top - run.bounds.bottom);
   runs.sort((a, b) => b.cabinetBounds.length - a.cabinetBounds.length || footprint(b) - footprint(a));
   runs.forEach((run, index) => {

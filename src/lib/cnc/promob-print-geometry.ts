@@ -182,6 +182,23 @@ function typicalTop(row: ReturnType<typeof groupCabinetTiers>[number]) {
 }
 
 /** Projects facing, depth and installation height from the imported assembly in millimetres. */
+function wallObscuresFurniture(wall: Promob3DPart, samples: Vector[], direction: Vector) {
+  const prism = wall.prism;
+  if (!prism) return false;
+  const [dx, dy, dz] = direction;
+  return samples.some(([x, y, z]) => prism.outline.some(([ax, ay], index) => {
+    const [bx, by] = prism.outline[(index + 1) % prism.outline.length]!;
+    const ex = bx - ax, ey = by - ay;
+    const determinant = dx * ey - dy * ex;
+    if (Math.abs(determinant) < 1e-8) return false;
+    const t = ((ax - x) * ey - (ay - y) * ex) / determinant;
+    const edgePosition = ((ax - x) * dy - (ay - y) * dx) / determinant;
+    const elevation = z + t * dz;
+    return t > 0 && t <= 1 && edgePosition >= 0 && edgePosition <= 1 &&
+      elevation > prism.z0 + 0.1 && elevation < prism.z1 - 0.1;
+  }));
+}
+
 export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView, showRoom = true) {
   const bounds = run.bounds;
   const floor = run.floor ?? bounds.bottom;
@@ -192,13 +209,20 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
   const distance = Math.max(1, Math.hypot(width, height, depth));
   const [fx, fy] = run.facing;
   const showContext = showRoom && kind !== "front";
-  const walls = showContext ? run.walls ?? [] : [];
-  const oblique = kind === "front" ? 0 : kind === "cover" || walls.length > 0 ? -0.44 : 0.64;
+  const roomWalls = showContext ? run.walls ?? [] : [];
+  const oblique = kind === "front" ? 0 : kind === "cover" || roomWalls.length > 0 ? -0.44 : 0.64;
   const eye: Vector = [
     target[0] + (fx - fy * oblique) * distance,
     target[1] + (fy + fx * oblique) * distance,
     target[2] + (kind === "front" ? 0 : 0.55 * distance),
   ];
+  const direction: Vector = [eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]];
+  const furnitureVertices = run.parts.flatMap(physicalVertices);
+  const wallSamples = roomWalls.length ? [...furnitureVertices, ...run.parts.map((part): Vector => {
+    const { left, right, back, front, bottom, top } = assemblyBounds([part], run.facing);
+    return assemblyPoint(run, (left + right) / 2, (back + front) / 2, (bottom + top) / 2);
+  })] : [];
+  const walls = roomWalls.filter((wall) => !wallObscuresFurniture(wall, wallSamples, direction));
   const viewport = { x: 10, y: 10, width: 277, height: 156 };
   const view: PrintView = {
     box: viewport,
@@ -206,7 +230,7 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
   };
   const point = (x: number, y: number, z: number) => assemblyPoint(run, x, y, z);
   const floorContext = showContext ? printFloorContext(run) : [];
-  const fittingPoints = [...run.parts.flatMap(physicalVertices), ...(run.surfaces ?? []).flatMap((surface) => surface.outline),
+  const fittingPoints = [...furnitureVertices, ...(run.surfaces ?? []).flatMap((surface) => surface.outline),
     ...floorContext.flat(), ...walls.flatMap((wall) => wall.prism!.outline.flatMap(([x, y]): Vector[] =>
       [[x, y, wall.prism!.z0], [x, y, wall.prism!.z1]]))];
   if (run.floor !== undefined) {
@@ -248,7 +272,7 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
   const flanks = structural.length >= 2 ? structural : findFlanks(run.parts);
 
   if (kind === "detail") {
-    const vertices = run.parts.flatMap(physicalVertices);
+    const vertices = furnitureVertices;
     // The dimension stays parallel to its measured axis. Its extension lines start on the actual model.
     function witness(axis: number, value: number, goal: Vector): PrintPoint {
       let nearest: Vector | undefined;
@@ -326,7 +350,8 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
       const anchorZ = below ? floor : bounds.top;
       for (let i = 1; i < boundaries.length; i++) {
         const left = boundaries[i - 1]!, right = boundaries[i]!;
-        if ((right - left) * view.camera.scale < 4) continue;
+        if ((right - left) * view.camera.scale < 4 ||
+          (Math.abs(left - bounds.left) <= 0.1 && Math.abs(right - bounds.right) <= 0.1)) continue;
         dimensions.push(dimension(project(left, bounds.front, anchorZ), project(right, bounds.front, anchorZ),
           right - left, below ? 90 : -90, 8));
       }
@@ -398,7 +423,8 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
     ]), bounds.top].sort((a, b) => a - b);
     for (let i = 1; i < levels.length; i++) {
       const low = levels[i - 1]!, high = levels[i]!;
-      if ((high - low) * view.camera.scale < 4) continue;
+      if ((high - low) * view.camera.scale < 4 ||
+        (Math.abs(low - floor) <= 0.1 && Math.abs(high - bounds.top) <= 0.1)) continue;
       dimensions.push(dimension(project(bounds.right, bounds.front, low), project(bounds.right, bounds.front, high),
         high - low, 0, 9));
     }
