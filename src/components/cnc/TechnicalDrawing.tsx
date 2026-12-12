@@ -8,22 +8,42 @@ type Callout = { reference: string; position: PreviewVector; lines?: [PreviewVec
 
 const WIDTH = 430;
 const HEIGHT = 210;
-const MARGIN = 54;
+const MARGIN = 71;
 const projectCenter = (panel: TechnicalPanel): PreviewVector => {
   const first = panel.part.vertices[0]!;
   const last = panel.part.vertices[7]!;
   return [(first[0] + last[0]) / 2, (first[1] + last[1]) / 2, (first[2] + last[2]) / 2];
 };
 
-export function TechnicalDrawing({ panels, view, identified = [], callouts = [] }: {
+export function TechnicalDrawing({ panels, view, identified = [], callouts = [], explode = false, focus }: {
   panels: TechnicalPanel[];
   view: TechnicalView;
   identified?: TechnicalPanel[];
   callouts?: Callout[];
+  explode?: boolean;
+  focus?: { position: PreviewVector; radius: number };
 }) {
   const viewSpec = TECHNICAL_VIEWS[view];
+  const offsets = new Map<TechnicalPanel, PreviewVector>();
+  if (explode && panels.length > 1) {
+    const centers = panels.map(projectCenter);
+    const midpoint: PreviewVector = [0, 1, 2].map((axis) =>
+      centers.reduce((sum, center) => sum + center[axis]!, 0) / centers.length) as PreviewVector;
+    const step = Math.max(35, Math.min(180, Math.max(...panels.map(({ dimensions }) => dimensions[0])) * 0.22));
+    for (const [index, panel] of panels.entries()) {
+      const delta = centers[index]!.map((value, axis) => value - midpoint[axis]!) as PreviewVector;
+      const distance = Math.hypot(...delta);
+      offsets.set(panel, distance < 0.01
+        ? [step * Math.cos(index * 2.4), step * Math.sin(index * 2.4), step / 2]
+        : delta.map((value) => value * (0.65 + step / distance)) as PreviewVector);
+    }
+  }
+  function shifted(panel: TechnicalPanel, position: PreviewVector): PreviewVector {
+    const offset = offsets.get(panel);
+    return offset ? [position[0] + offset[0], position[1] + offset[1], position[2] + offset[2]] : position;
+  }
   const markers = [
-    ...identified.map((panel): Callout => ({ reference: panel.reference, position: projectCenter(panel) })),
+    ...identified.map((panel): Callout => ({ reference: panel.reference, position: shifted(panel, projectCenter(panel)) })),
     ...callouts,
   ];
   let xMin = Infinity, yMin = Infinity, xMax = -Infinity, yMax = -Infinity;
@@ -34,12 +54,20 @@ export function TechnicalDrawing({ panels, view, identified = [], callouts = [] 
     yMin = Math.min(yMin, y);
     yMax = Math.max(yMax, y);
   }
-  for (const { part } of panels) {
-    for (const vertex of part.shape ? [...part.shape.bottom, ...part.shape.top] : part.vertices) expand(vertex);
-  }
-  for (const marker of markers) {
-    expand(marker.position);
-    for (const [a, b] of marker.lines ?? []) { expand(a); expand(b); }
+  if (focus) {
+    const [x, y] = projectTechnicalPoint(focus.position, view);
+    xMin = x - focus.radius; xMax = x + focus.radius;
+    yMin = y - focus.radius; yMax = y + focus.radius;
+  } else {
+    for (const panel of panels) {
+      for (const vertex of panel.part.shape ? [...panel.part.shape.bottom, ...panel.part.shape.top] : panel.part.vertices) {
+        expand(shifted(panel, vertex));
+      }
+    }
+    for (const marker of markers) {
+      expand(marker.position);
+      for (const [a, b] of marker.lines ?? []) { expand(a); expand(b); }
+    }
   }
   const width = xMax - xMin;
   const height = yMax - yMin;
@@ -52,11 +80,11 @@ export function TechnicalDrawing({ panels, view, identified = [], callouts = [] 
     const [x, y] = projectTechnicalPoint(point, view);
     return [left + (x - xMin) * scale, top + (yMax - y) * scale];
   }
-  function path(edges: Iterable<[PreviewVector, PreviewVector]>) {
+  function path(edges: Iterable<[PreviewVector, PreviewVector]>, panel?: TechnicalPanel) {
     const commands = [];
     for (const [start, end] of edges) {
-      const [x1, y1] = project(start).map((v) => v.toFixed(2));
-      const [x2, y2] = project(end).map((v) => v.toFixed(2));
+      const [x1, y1] = project(panel ? shifted(panel, start) : start).map((v) => v.toFixed(2));
+      const [x2, y2] = project(panel ? shifted(panel, end) : end).map((v) => v.toFixed(2));
       if (x1 !== x2 || y1 !== y2) commands.push(`M${x1} ${y1}L${x2} ${y2}`);
     }
     return commands.join("");
@@ -67,13 +95,14 @@ export function TechnicalDrawing({ panels, view, identified = [], callouts = [] 
     .sort((a, b) => a.coordinates[0] - b.coordinates[0]);
   const columns = [projectedMarkers.slice(0, Math.ceil(markers.length / 2)), projectedMarkers.slice(Math.ceil(markers.length / 2))];
 
+  const label = focus ? "Ampliação da operação" : explode ? "Vista explodida" : viewSpec.label;
   return (
     <figure className="td-drawing">
-      <figcaption>{viewSpec.label}</figcaption>
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={viewSpec.label}>
+      <figcaption>{label}</figcaption>
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label} style={{ overflow: "hidden" }}>
         <g fill="none" stroke={markers.length ? "#617487" : "#31465b"} strokeWidth={markers.length ? 0.65 : 0.85}>
           {panels.map((panel, index) => (
-            <path key={index} d={path(technicalEdges(panel.part))}
+            <path key={index} d={path(technicalEdges(panel.part), panel)}
               stroke={active.has(panel) ? "#075e87" : undefined} strokeWidth={active.has(panel) ? 1.4 : undefined} />
           ))}
         </g>
@@ -89,15 +118,15 @@ export function TechnicalDrawing({ panels, view, identified = [], callouts = [] 
         {callouts.map(({ reference, lines }) => <path key={reference} d={path(lines ?? [])}
           fill="none" stroke="#9b3c15" strokeWidth="1.45" />)}
         {columns.map((column, side) => column.sort((a, b) => a.coordinates[1] - b.coordinates[1]).map(({ reference, coordinates: [x, y] }, index) => {
-          const tagX = side ? WIDTH - 25 : 25;
+          const tagX = side ? WIDTH - 35 : 35;
           const tagY = HEIGHT / 2 + (index - (column.length - 1) / 2) * 35;
           const color = callouts.length ? "#9b3c15" : "#075e87";
           return (
-            <g key={reference}>
-              <path d={`M${x} ${y}L${side ? tagX - 22 : tagX + 22} ${tagY - 4}`} stroke={color} strokeWidth=".8" />
+            <g key={`${reference}-${index}`}>
+              <path d={`M${x} ${y}L${side ? tagX - 31 : tagX + 31} ${tagY - 4}`} stroke={color} strokeWidth=".8" />
               <circle cx={x} cy={y} r="2.2" fill={color} />
-              <rect x={tagX - 20} y={tagY - 13} width="40" height="18" rx="4" fill="#fff" stroke={color} />
-              <text x={tagX} y={tagY} textAnchor="middle" fontSize="11" fontWeight="700" fill={color}>{reference}</text>
+              <rect x={tagX - 30} y={tagY - 13} width="60" height="18" rx="4" fill="#fff" stroke={color} />
+              <text x={tagX} y={tagY} textAnchor="middle" fontSize="11" fontWeight="700" fill={color} textLength={reference.length > 8 ? 51 : undefined} lengthAdjust="spacingAndGlyphs">{reference}</text>
             </g>
           );
         }))}

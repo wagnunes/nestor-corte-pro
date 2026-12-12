@@ -1,6 +1,6 @@
 import { formatMillimeters, formatTechnicalPosition, type TechnicalPage } from "@/lib/cnc/technical-detailing";
 import { TechnicalDrawing } from "./TechnicalDrawing";
-import { TechnicalTitleBlock, type TechnicalTitleFields } from "./TechnicalTitleBlock";
+import { TechnicalTitleBlock, type TechnicalTitleFields, type TechnicalSheetInfo } from "./TechnicalTitleBlock";
 
 export const TECHNICAL_PAGE_TITLES = {
   overview: "Vista geral do mobiliário",
@@ -11,12 +11,22 @@ export const TECHNICAL_PAGE_TITLES = {
 
 const FEATURE_LABELS = { hole: "Furo", hinge: "Dobradiça", machining: "Usinagem" };
 
-export function TechnicalSheet({ page, fields, logo }: {
+export type AssemblyInstructions = { start: string; steps: string; notes: string };
+
+export function TechnicalSheet({ page, fields, logo, info, instructions }: {
   page: Extract<TechnicalPage, { kind: "panels" | "features" }>;
   fields: TechnicalTitleFields;
   logo?: string | undefined;
+  info: TechnicalSheetInfo;
+  instructions?: AssemblyInstructions | undefined;
 }) {
   const panels = page.module.panels;
+  const hingeCount = page.module.features.filter(({ feature }) => feature.kind === "hinge").length;
+  const firstPiecePage = page.kind === "panels" && page.rows[0] === panels[0];
+  const steps = instructions?.steps.split("\n").map((line) => line.trim()).filter(Boolean) ?? [];
+  const detail = page.kind === "features" ? page.rows.find((row) =>
+    row.panelReference && panels.filter((panel) => panel.reference === row.panelReference).length === 1) : undefined;
+  const detailPanel = detail && panels.find((panel) => panel.reference === detail.panelReference);
   return (
     <article className="td-sheet">
       <div className="td-sheet-content">
@@ -24,22 +34,27 @@ export function TechnicalSheet({ page, fields, logo }: {
         {page.kind === "panels" && (
           <div className="td-schedule">
             <div>
-              <TechnicalDrawing panels={panels} view="iso" identified={page.rows} />
-              <h3>Conferência para montagem</h3>
-              <ol>
-                <li>Separe as peças pelo módulo e confira os códigos e as dimensões.</li>
-                <li>Use as referências P para localizar os painéis e conferir a orientação de faces e bordas.</li>
-                <li>Confira ferragens e fixações com o projeto antes de montar. Verifique o esquadro e o nível no local.</li>
-              </ol>
-              <p>A posição X/Y/Z usa os extremos mínimos do painel em relação aos mínimos do módulo. Use Z para conferir a altura de cada peça dentro do conjunto.</p>
+              <TechnicalDrawing panels={panels} view="iso" identified={page.rows} explode />
+              {firstPiecePage && <div className="td-assembly-instructions">
+                <h3>Montagem · {page.module.code}</h3>
+                <p><strong>Ponto de partida</strong> {instructions?.start.trim() || "A definir pelo projetista."}</p>
+                {steps.length ? <ol>{steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
+                  : <p>Sequência de montagem a definir.</p>}
+                {instructions?.notes.trim() && <p><strong>Observações</strong> {instructions.notes.trim()}</p>}
+                <p>{hingeCount > 0
+                  ? `${hingeCount} registro(s) de dobradiça reconhecido(s). Veja a posição na prancha de operações.`
+                  : "Dobradiças a conferir com o projeto."}</p>
+                <p>Conferir fixações, folgas e demais ferragens antes da montagem.</p>
+              </div>}
+              <p>X/Y/Z são medidos a partir dos extremos mínimos do módulo nos eixos do projeto.</p>
             </div>
             <table>
-              <thead><tr><th scope="col">Ref.</th><th scope="col">Peça e material</th><th scope="col">Maior × menor × esp.</th><th scope="col">Posição X/Y/Z</th></tr></thead>
+              <thead><tr><th scope="col">Código da etiqueta</th><th scope="col">Peça e material</th><th scope="col">Maior × menor × esp.</th><th scope="col">Posição X/Y/Z</th></tr></thead>
               <tbody>
-                {page.rows.map(({ reference, part, dimensions, min }) => (
-                  <tr key={reference}>
+                {page.rows.map(({ reference, part, dimensions, min }, index) => (
+                  <tr key={index}>
                     <th scope="row">{reference}</th>
-                    <td><strong>{part.id}</strong> · {part.description || part.name}
+                    <td>{part.description || part.name}
                       <small>{part.materialName || part.material}{part.shapeIssue ? " · Contorno a conferir*" : ""}</small>
                     </td>
                     <td className="td-numbers">{dimensions.map(formatMillimeters).join(" × ")}</td>
@@ -57,8 +72,11 @@ export function TechnicalSheet({ page, fields, logo }: {
                 reference, position: feature.position, lines: feature.lines,
               }))} />
               <h3>Localização das operações</h3>
-              <p>As referências F marcam os registros reconhecidos no arquivo. Para localizar uma peça vinculada, consulte sua referência P na prancha de peças do módulo.</p>
-              <p>X, Y e Z indicam o centro da geometria, medido a partir dos mínimos dos painéis do módulo nos eixos do projeto.</p>
+              <p>Os códigos da coluna Peça correspondem às etiquetas. Operações sem vínculo confirmado estão marcadas com —.</p>
+              <p>Centros medidos a partir da origem do módulo. Modelos e quantidades de ferragens a conferir com o projeto.</p>
+              {detail && detailPanel && <TechnicalDrawing panels={[detailPanel]} view="iso"
+                focus={{ position: detail.feature.position, radius: Math.max(18, detail.feature.span) }}
+                callouts={[{ reference: detail.reference, position: detail.feature.position, lines: detail.feature.lines }]} />}
             </div>
             <table>
               <thead><tr><th scope="col">Ref.</th><th scope="col">Operação</th><th scope="col">Peça</th><th scope="col">Centro X/Y/Z</th></tr></thead>
@@ -78,7 +96,7 @@ export function TechnicalSheet({ page, fields, logo }: {
           </div>
         )}
       </div>
-      <TechnicalTitleBlock fields={fields} logo={logo} />
+      <TechnicalTitleBlock fields={fields} logo={logo} info={info} />
     </article>
   );
 }

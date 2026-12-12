@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generatedPrintLayout, printDimensionPlacement, printDimensionSegments, printProjector } from "./promob-print-geometry";
 import { buildAssemblyRuns, type ModuleOrientation } from "./technical-assembly";
 import { technicalEnvironment, type PrintView } from "./promob-print";
+import { installationSection, nearbyInstallationPoints, type InstallationPoint } from "./technical-installation";
 import type { Promob3DPart } from "./promob-3d";
 import type { TechnicalModule } from "./technical-detailing";
 
@@ -14,10 +15,25 @@ function cabinet(id: string, x: number, y: number, z: number): TechnicalModule {
     color: [190, 194, 197], edgeColor: [190, 194, 197],
     dimensions: { WIDTH: "600", HEIGHT: "740", DEPTH: "570" },
   };
-  return { id, label: id, panels: [{ part, reference: "P1", dimensions: [740, 600, 570], min: [x, y, z] }], features: [], origin: [x, y, z] };
+  return { id, label: id, code: id, panels: [{ part, reference: "P1", dimensions: [740, 600, 570], min: [x, y, z] }], features: [], origin: [x, y, z] };
 }
 
 describe("geração de pranchas a partir da cena Promob", () => {
+  it("deduplica pontos de instalação coincidentes e corta as faces na posição indicada", () => {
+    const [run] = buildAssemblyRuns([cabinet("A", 0, 0, 150)], new Map(), [], [0]);
+    const water: InstallationPoint = { name: "Água fria", position: [200, 570, 450] };
+    const higher: InstallationPoint = { ...water, position: [200, 570, 550] };
+    const outlet: InstallationPoint = { ...water, name: "Tomada" };
+    expect(nearbyInstallationPoints(run!, [
+      water, { ...water, position: [200.001, 570, 450] }, higher, outlet, { ...water, position: [1600, 570, 450] },
+    ])).toEqual([water, higher, outlet]);
+
+    const { station, lines } = installationSection(run!);
+    expect(station).toBe(300);
+    expect(lines).toHaveLength(4);
+    expect(lines.flat()).toEqual(expect.arrayContaining([[-570, 150], [0, 150], [-570, 890], [0, 890]]));
+  });
+
   it("agrupa módulos adjacentes e separa fachadas voltadas para lados opostos", () => {
     const modules = [cabinet("A", 0, 0, 150), cabinet("B", 600, 0, 150), cabinet("C", 0, 1600, 150), cabinet("D", 0, 0, 1500)];
     const orientations = new Map<string, ModuleOrientation>(modules.map(({ id }) => [id, {

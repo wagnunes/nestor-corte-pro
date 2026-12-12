@@ -1,0 +1,114 @@
+import { assemblyPoint, physicalVertices, type AssemblyRun } from "./technical-assembly";
+import type { PrintPoint, PrintView } from "./promob-print";
+import type { PreviewVector as Vector } from "./promob-preview-features";
+import { technicalPartFaces } from "./promob-print-geometry";
+import { formatMillimeters } from "./technical-detailing";
+
+export type InstallationPoint = { name: string; position: Vector; wallId?: string };
+
+export function installationName(id: string): string | undefined {
+  if (/^S_AGUA_FRIA(?:_|$)/i.test(id)) return "Água fria";
+  if (/^S_AGUA_QUENTE(?:_|$)/i.test(id)) return "Água quente";
+  if (/^S_ESGOTO(?:_|$)/i.test(id)) return "Esgoto";
+  if (/^S_GAS(?:_|$)/i.test(id)) return "Gás";
+  if (/^S_REGISTRO(?:_|$)/i.test(id)) return "Registro";
+  if (/^(?:S_)?TOMADA(?:_|$)/i.test(id)) return "Tomada";
+  return undefined;
+}
+
+const horizontal = ([x, y]: Vector, [fx, fy]: PrintPoint) => -fy * x + fx * y;
+const depth = ([x, y]: Vector, [fx, fy]: PrintPoint) => fx * x + fy * y;
+
+export function nearbyInstallationPoints(run: AssemblyRun, points: InstallationPoint[]) {
+  const b = run.bounds;
+  const walls = new Set(run.walls?.map(({ id }) => id));
+  const seen = new Set<string>();
+  return points.filter(({ name, position, wallId }) => {
+    if (wallId && walls.size && !walls.has(wallId)) return false;
+    const x = horizontal(position, run.facing), y = depth(position, run.facing);
+    if (x < b.left - 400 || x > b.right + 400 || y < b.back - 400 || y > b.front + 400) return false;
+    const key = [name, ...position.map((value) => Math.round(value * 100))].join("|");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function installationPlan(run: AssemblyRun, points: InstallationPoint[], box: PrintView["box"]) {
+  const b = run.bounds;
+  const target = assemblyPoint(run, (b.left + b.right) / 2, (b.front + b.back) / 2, 0);
+  let { left: x0, right: x1, back: y0, front: y1 } = b;
+  const include = (point: Vector) => {
+    const x = horizontal(point, run.facing), y = depth(point, run.facing);
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  };
+  for (const { position } of points) include(position);
+  for (const part of run.walls ?? []) for (const [x, y] of part.prism?.outline ?? []) include([x, y, 0]);
+  const [fx, fy] = run.facing;
+  const view: PrintView = {
+    box,
+    camera: {
+      target, eye: [target[0], target[1], b.top + 1000], up: [-fx, -fy, 0],
+      centerX: (x0 + x1 - b.left - b.right) / 2,
+      centerY: (b.back + b.front - y0 - y1) / 2,
+      scale: Math.min((box.width - 18) / Math.max(1, x1 - x0), (box.height - 20) / Math.max(1, y1 - y0)),
+    },
+  };
+  const offsets: { side: string; start: Vector; end: Vector; label: string }[] = [];
+  // Orthogonal clearance measured against an aligned wall face spanning the run midpoint.
+  const mid = (b.left + b.right) / 2;
+  let wall = -Infinity;
+  for (const part of run.walls ?? []) {
+    const ring = part.prism?.outline ?? [];
+    for (const [i, [x, y]] of ring.entries()) {
+      const [nx, ny] = ring[(i + 1) % ring.length]!;
+      const a = horizontal([x, y, 0], run.facing), c = horizontal([nx, ny, 0], run.facing);
+      const d = depth([x, y, 0], run.facing), e = depth([nx, ny, 0], run.facing);
+      if (Math.abs(d - e) > 0.1 || mid < Math.min(a, c) || mid > Math.max(a, c) || d > b.back + 0.1) continue;
+      wall = Math.max(wall, d);
+    }
+  }
+  if (Number.isFinite(wall) && b.back - wall > 0.1) offsets.push({
+    side: "Parede posterior", start: assemblyPoint(run, mid, wall, 0), end: assemblyPoint(run, mid, b.back, 0),
+    label: formatMillimeters(b.back - wall),
+  });
+  return { view, offsets };
+}
+
+export function installationSection(run: AssemblyRun) {
+  const b = run.bounds;
+  const middle = (b.left + b.right) / 2;
+  const representative = [...run.cabinetBounds].sort((a, c) =>
+    Math.abs((a.left + a.right) / 2 - middle) - Math.abs((c.left + c.right) / 2 - middle),
+  )[0];
+  const preferred = representative ? (representative.left + representative.right) / 2 : middle;
+  // Move the nominal section off vertices only when necessary. Report its actual station.
+  const crossesVertex = run.parts.some((part) => physicalVertices(part).some((point) =>
+    Math.abs(horizontal(point, run.facing) - preferred) < 0.01));
+  const station = crossesVertex ? preferred + 0.02 : preferred;
+  const lines: [PrintPoint, PrintPoint][] = [];
+  for (const part of run.parts) for (const face of technicalPartFaces(part)) {
+    const hits: PrintPoint[] = [];
+    for (const ring of [face.outer, ...face.holes ?? []]) for (const [i, a] of ring.entries()) {
+      const c = ring[(i + 1) % ring.length]!;
+      const x = horizontal(a, run.facing), y = horizontal(c, run.facing);
+      if ((x <= station) === (y <= station)) continue;
+      const t = (station - x) / (y - x);
+      const result = a.map((v, axis) => v + (c[axis]! - v) * t) as Vector;
+      hits.push([depth(result, run.facing), result[2]]);
+    }
+    if (hits.length < 2) continue;
+    const spanX = Math.max(...hits.map(([x]) => x)) - Math.min(...hits.map(([x]) => x));
+    const spanY = Math.max(...hits.map(([, y]) => y)) - Math.min(...hits.map(([, y]) => y));
+    const axis = spanX > spanY ? 0 : 1;
+    hits.sort((a, c) => a[axis] - c[axis]);
+    for (let i = 1; i < hits.length; i += 2) {
+      const a = hits[i - 1]!, c = hits[i]!;
+      if (Math.hypot(a[0] - c[0], a[1] - c[1]) > 0.01) lines.push([a, c]);
+    }
+  }
+  return { station, lines };
+}

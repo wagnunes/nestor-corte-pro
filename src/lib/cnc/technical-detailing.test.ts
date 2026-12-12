@@ -16,7 +16,7 @@ function panel(id: string, moduleId: string, z = 0): Promob3DPart {
 }
 
 describe("detalhamento técnico", () => {
-  it("preserva referências distintas por ocorrência, pagina peças e associa somente registros com painel de origem", () => {
+  it("preserva os códigos originais por ocorrência, pagina peças e associa somente registros com painel de origem", () => {
     const wall = { ...panel("parede", ""), kind: "parede" };
     const parts = [wall, ...Array.from({ length: 11 }, (_, i) => panel("mesmo-código", "A", i * 100)), panel("B", "")];
     const feature: PromobPreviewFeature = {
@@ -28,11 +28,12 @@ describe("detalhamento técnico", () => {
     expect(book.name).toBe("Projeto");
     expect(book.panels).toHaveLength(12);
     expect(book.modules.map((module) => module.label)).toEqual(["Módulo A", "Peças sem módulo"]);
+    expect(book.modules.map((module) => module.code)).toEqual(["M01", "M02"]);
     expect(book.pages.map((page) => page.kind)).toEqual(["overview", "views", "panels", "panels", "features", "views", "panels"]);
     const module = book.modules[0]!;
-    expect(module.panels[10]).toMatchObject({ reference: "P11", dimensions: [500, 200, 18] });
+    expect(module.panels[10]).toMatchObject({ reference: "mesmo-código", dimensions: [500, 200, 18] });
     expect(formatTechnicalPosition(module.panels[10]!.min, module.origin)).toBe("0 / 0 / 1.000");
-    expect(module.features[0]).toMatchObject({ reference: "F1", panelReference: "P11" });
+    expect(module.features[0]).toMatchObject({ reference: "F1", panelReference: "mesmo-código" });
     expect(module.features[1]).not.toHaveProperty("panelReference");
   });
 

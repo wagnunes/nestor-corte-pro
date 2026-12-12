@@ -1,3 +1,4 @@
+import type { InstallationPoint } from "./technical-installation";
 import type { TechnicalSurface } from "./promob-technical-surfaces";
 import type { Promob3DPart } from "./promob-3d";
 import type { PreviewVector as Vector } from "./promob-preview-features";
@@ -20,6 +21,7 @@ export type AssemblyRun = {
   floorOutlines?: PrintPoint[][];
   structuralParts?: Promob3DPart[];
   walls?: Promob3DPart[];
+  installations?: InstallationPoint[];
 };
 
 export const physicalVertices = (part: Promob3DPart): Vector[] =>

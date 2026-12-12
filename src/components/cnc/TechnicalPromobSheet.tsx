@@ -3,7 +3,7 @@ import type { Promob3DPart, SceneTexture } from "@/lib/cnc/promob-3d";
 import type { PrintDimension, PrintPoint } from "@/lib/cnc/promob-print";
 import type { AssemblyRun } from "@/lib/cnc/technical-assembly";
 import { generatedPrintLayout, PRINT_VIEW_NAMES, printDimensionPlacement, printDimensionSegments, printProjector, projectPrintFaces, type GeneratedPrintView } from "@/lib/cnc/promob-print-geometry";
-import { TechnicalTitleBlock, type TechnicalTitleFields } from "./TechnicalTitleBlock";
+import { TechnicalTitleBlock, type TechnicalTitleFields, type TechnicalSheetInfo } from "./TechnicalTitleBlock";
 
 function SheetDimension({ dimension }: { dimension: PrintDimension }) {
   const { start, end, middle, readableAngle } = printDimensionPlacement(dimension);
@@ -24,10 +24,11 @@ function SheetDimension({ dimension }: { dimension: PrintDimension }) {
   );
 }
 
-export function TechnicalPromobSheet({ run, kind, fields, logo, textures, materials, showRoom }: {
+export function TechnicalPromobSheet({ run, kind, fields, logo, textures, materials, showRoom, info }: {
   run: AssemblyRun; kind: GeneratedPrintView; fields: TechnicalTitleFields; logo?: string | undefined;
   textures?: Record<string, SceneTexture> | undefined;
   showRoom?: boolean;
+  info: TechnicalSheetInfo;
   materials?: ReadonlyMap<Promob3DPart, Promob3DPart> | undefined;
 }) {
   const { dimensions, guideLines, project, faces, floorPaths } = useMemo(() => {
@@ -75,7 +76,7 @@ export function TechnicalPromobSheet({ run, kind, fields, logo, textures, materi
           {dimensions.map((item, index) => <SheetDimension key={index} dimension={item} />)}
         </svg>
       </div>
-      <TechnicalTitleBlock fields={fields} logo={logo} />
+      <TechnicalTitleBlock fields={fields} logo={logo} info={info} />
     </article>
   );
 }

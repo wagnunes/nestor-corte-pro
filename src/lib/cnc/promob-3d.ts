@@ -16,6 +16,7 @@ type PromobReadOptions = {
   onTechnicalModule?: (module: { id: string; front: [number, number]; cabinet: boolean; wallId?: string }) => void;
   onTechnicalLabel?: (label: { text: string; position: [number, number, number]; height: number }) => void;
   onTechnicalFloor?: (height: number, outline?: [number, number][]) => void;
+  onTechnicalInstallation?: (id: string, position: [number, number, number], wallId?: string) => void;
   onTechnicalSurface?: (surface: TechnicalSurface) => void;
 };
 
@@ -274,6 +275,17 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
     }
     const environment = /^(PISOTETO|PAREDE|PISO|TETO|AMBIENTE)$/i.test(attr(e, "ID"));
     const nextModule = moduleId || (!environment ? ownId : "");
+    if (!hidden && options?.onTechnicalInstallation && /^(?:S_|TOMADA)/i.test(attr(e, "ID"))) {
+      const base = child(child(e, "POSICAOINSERCAO"), "PONTOBASE");
+      if (base) {
+        const position: [number, number, number] = [
+          Number(attr(base, "X")), Number(attr(base, "Y")), Number(attr(base, "Z")),
+        ];
+        if (position.every((value) => Math.abs(value) <= 1e8)) {
+          options.onTechnicalInstallation(attr(e, "ID"), position, attachedWall);
+        }
+      }
+    }
     if (!hidden && options?.onTechnicalSurface) {
       const surface = readTechnicalGlazing(e, nextModule);
       if (surface) options.onTechnicalSurface(surface);
