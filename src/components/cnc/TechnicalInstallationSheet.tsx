@@ -18,6 +18,15 @@ export function TechnicalInstallationSheet({ run, fields, logo, info, pointOffse
     const [x, y] = projection(point);
     return [x, y];
   };
+  const markers = positions.map(({ name, position }, index) => ({
+    name, number: pointOffset + index + 1, center: project(position),
+  })).sort((a, b) => a.center[0] - b.center[0]);
+  const markerLabels: number[] = [];
+  for (const [index, { center: [x] }] of markers.entries()) {
+    const spaceOnRight = (markers.length - index - 1) * 8;
+    const left = index === 0 ? 8 : markerLabels[index - 1]! + 8;
+    markerLabels.push(Math.min(142 - spaceOnRight, Math.max(left, x)));
+  }
   const faces = projectPrintFaces([...(run.walls ?? []), ...run.parts], projection);
   const section = installationSection(run);
   const b = run.bounds;
@@ -43,15 +52,14 @@ export function TechnicalInstallationSheet({ run, fields, logo, info, pointOffse
                 stroke="#64748b" strokeWidth=".18" />)}
               <path d={svgLine(project(cutLine[0]), project(cutLine[1]))} stroke="#075985" strokeWidth=".5" strokeDasharray="2 1" />
               <text x={project(cutLine[1])[0]} y={project(cutLine[1])[1] + 5} textAnchor="middle" fontSize="3" fill="#075985">A–A</text>
-              {offsets.map(({ start, end, label: distance, side }) => <g key={side} aria-label={side}>
-                <path d={svgLine(project(start), project(end))} stroke="#27272a" strokeWidth=".5" />
-                <text x={project(end)[0] - 2} y={project(end)[1] - 2} textAnchor="end" fontSize="3">{distance}</text>
-              </g>)}
-              {positions.map(({ position, name }, i) => {
-                const [x, y] = project(position);
-                return <g key={i} aria-label={name}>
+              {offsets.map(({ start, end, side }) => <path key={side} aria-label={side}
+                d={svgLine(project(start), project(end))} stroke="#27272a" strokeWidth=".5" />)}
+              {markers.map(({ name, number, center: [x, y] }, index) => {
+                const labelX = markerLabels[index]!;
+                return <g key={number} aria-label={name}>
+                  <path d={svgLine([labelX, 8], [x, y])} stroke="#991b1b" strokeWidth=".3" />
                   <circle cx={x} cy={y} r="1.5" fill="#b91c1c" />
-                  <text x={x + 2} y={y - 2} fontSize="3.2" stroke="white" strokeWidth=".8" paintOrder="stroke">I{pointOffset + i + 1}</text>
+                  <text x={labelX} y="6.5" textAnchor="middle" fontSize="3.2" fill="#991b1b">I{number}</text>
                 </g>;
               })}
             </svg>
@@ -66,6 +74,7 @@ export function TechnicalInstallationSheet({ run, fields, logo, info, pointOffse
             </svg>
           </figure>
         </div>
+        {offsets.map(({ side, label: distance }) => <p key={side}><strong>{side}</strong> · Afastamento de {distance} mm</p>)}
         {positions.length > 0 && <p><strong>Pontos identificados</strong> · lateral desde a esquerda / profundidade desde a face posterior / altura desde o piso, em mm.</p>}
         {positions.length > 0 && (
           <ol className="td-install-points">

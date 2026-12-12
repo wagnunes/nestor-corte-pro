@@ -82,7 +82,10 @@ function TechnicalDetailing() {
       const imported = await readTechnicalPromob(file);
       setSource(imported);
       setAppearance(undefined);
-      setFields({ ...EMPTY_TECHNICAL_TITLE, ...imported.clientFields, project: imported.book.name, environment: technicalEnvironment(imported.book.name, file.name) });
+      setFields({
+        ...EMPTY_TECHNICAL_TITLE, ...imported.clientFields, project: file.name.replace(/\.promob$/i, ""),
+        environment: technicalEnvironment(imported.book.name, file.name),
+      });
       setRunIndex(-1);
       setAssemblyModuleIndex(-1);
       setInstructions({});

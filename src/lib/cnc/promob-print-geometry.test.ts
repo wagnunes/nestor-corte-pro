@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generatedPrintLayout, printDimensionPlacement, printDimensionSegments, printProjector } from "./promob-print-geometry";
 import { buildAssemblyRuns, type ModuleOrientation } from "./technical-assembly";
 import { technicalEnvironment, type PrintView } from "./promob-print";
-import { installationSection, nearbyInstallationPoints, type InstallationPoint } from "./technical-installation";
+import { installationPlan, installationSection, nearbyInstallationPoints, type InstallationPoint } from "./technical-installation";
 import type { Promob3DPart } from "./promob-3d";
 import type { TechnicalModule } from "./technical-detailing";
 
@@ -32,6 +32,17 @@ describe("geração de pranchas a partir da cena Promob", () => {
     expect(station).toBe(300);
     expect(lines).toHaveLength(4);
     expect(lines.flat()).toEqual(expect.arrayContaining([[-570, 150], [0, 150], [-570, 890], [0, 890]]));
+  });
+
+  it("mede até a face mais próxima da parede e evita cotar a espessura da parede como folga", () => {
+    const [run] = buildAssemblyRuns([cabinet("A", 0, 0, 150)], new Map(), [], [0]);
+    const wall = cabinet("parede", -200, 600, 0).panels[0]!.part;
+    wall.prism = { outline: [[-200, 600], [800, 600], [800, 750], [-200, 750]], z0: 0, z1: 2700 };
+    run!.walls = [wall];
+    const box = { x: 0, y: 0, width: 150, height: 100 };
+    expect(installationPlan(run!, [], box).offsets[0]?.label).toBe("30");
+    wall.prism.outline = [[-200, 569.6], [800, 569.6], [800, 719.6], [-200, 719.6]];
+    expect(installationPlan(run!, [], box).offsets).toEqual([]);
   });
 
   it("agrupa módulos adjacentes e separa fachadas voltadas para lados opostos", () => {

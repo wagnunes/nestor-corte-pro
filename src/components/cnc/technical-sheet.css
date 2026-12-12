@@ -140,6 +140,6 @@
 .td-installation h2 { font-size: 16px; font-weight: 700; }
 .td-installation figure { margin: 0; min-width: 0; }
 .td-installation figure svg { display: block; width: 100%; height: 320px; }
-.td-installation ol { margin: 0; padding-left: 20px; columns: 3; }
+.td-installation ol { margin: 0; padding: 0; columns: 3; list-style: none; }
 .td-assembly-instructions ol { overflow-wrap: anywhere; }
 .td-assembly-instructions p { overflow-wrap: anywhere; white-space: pre-wrap; }

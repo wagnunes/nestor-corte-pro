@@ -58,17 +58,25 @@ export function installationPlan(run: AssemblyRun, points: InstallationPoint[], 
     },
   };
   const offsets: { side: string; start: Vector; end: Vector; label: string }[] = [];
-  // Orthogonal clearance measured against an aligned wall face spanning the run midpoint.
+  // Measure from the rear of the furniture to the nearest wall at the run midpoint.
   const mid = (b.left + b.right) / 2;
   let wall = -Infinity;
   for (const part of run.walls ?? []) {
     const ring = part.prism?.outline ?? [];
-    for (const [i, [x, y]] of ring.entries()) {
-      const [nx, ny] = ring[(i + 1) % ring.length]!;
-      const a = horizontal([x, y, 0], run.facing), c = horizontal([nx, ny, 0], run.facing);
-      const d = depth([x, y, 0], run.facing), e = depth([nx, ny, 0], run.facing);
-      if (Math.abs(d - e) > 0.1 || mid < Math.min(a, c) || mid > Math.max(a, c) || d > b.back + 0.1) continue;
-      wall = Math.max(wall, d);
+    const intersections: number[] = [];
+    for (const [index, [x, y]] of ring.entries()) {
+      const [nextX, nextY] = ring[(index + 1) % ring.length]!;
+      const a = horizontal([x, y, 0], run.facing);
+      const c = horizontal([nextX, nextY, 0], run.facing);
+      if ((a <= mid) === (c <= mid)) continue;
+      const d = depth([x, y, 0], run.facing);
+      const e = depth([nextX, nextY, 0], run.facing);
+      intersections.push(d + (e - d) * (mid - a) / (c - a));
+    }
+    intersections.sort((a, c) => a - c);
+    for (let index = 1; index < intersections.length; index += 2) {
+      if (intersections[index - 1]! > b.back) break;
+      wall = Math.max(wall, Math.min(intersections[index]!, b.back));
     }
   }
   if (Number.isFinite(wall) && b.back - wall > 0.1) offsets.push({
