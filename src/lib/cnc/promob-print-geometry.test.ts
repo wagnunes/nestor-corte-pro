@@ -19,6 +19,29 @@ function cabinet(id: string, x: number, y: number, z: number): TechnicalModule {
 }
 
 describe("geração de pranchas a partir da cena Promob", () => {
+  it("oculta a parede que intercepta a vista e mantém a parede de referência", () => {
+    const module = cabinet("A", 0, 0, 0);
+    const [run] = buildAssemblyRuns([module], new Map([["A", { front: [0, -1], cabinet: true }]]), [], []);
+    const wall = (id: string, y: number): Promob3DPart => ({
+      ...module.panels[0]!.part, id, kind: "parede",
+      prism: { outline: [[-800, y], [1000, y], [1000, y + 50], [-800, y + 50]], z0: 0, z1: 2500 },
+    });
+    const foreground = wall("frente", -300), background = wall("fundo", 590);
+    run!.walls = [foreground, background];
+    expect(generatedPrintLayout(run!, "cover").walls).toEqual([background]);
+    expect(generatedPrintLayout(run!, "detail").walls).toEqual([background]);
+  });
+
+  it("mostra a face larga de um painel isolado com uma única cota de altura total", () => {
+    const panel = cabinet("painel", 0, 0, 0);
+    const part = panel.panels[0]!.part;
+    part.vertices = part.vertices.map(([x, y, z]) => [x / 30, y, z]);
+    const [run] = buildAssemblyRuns([panel], new Map([["painel", { front: [0, -1], cabinet: false }]]), [], [0]);
+    expect(run!.bounds.right - run!.bounds.left).toBe(570);
+    expect(generatedPrintLayout(run!, "front").dimensions.map(({ label }) => label)).toEqual(["570", "740"]);
+    expect(generatedPrintLayout(run!, "detail").dimensions.map(({ label }) => label)).toContain("20");
+  });
+
   it("deduplica pontos de instalação coincidentes e corta as faces na posição indicada", () => {
     const [run] = buildAssemblyRuns([cabinet("A", 0, 0, 150)], new Map(), [], [0]);
     const water: InstallationPoint = { name: "Água fria", position: [200, 570, 450] };
