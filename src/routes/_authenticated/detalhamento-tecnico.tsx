@@ -4,7 +4,8 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { ChevronLeft, ChevronRight, FileUp, Printer } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
-import { TechnicalSheet, TECHNICAL_PAGE_TITLES } from "@/components/cnc/TechnicalSheet";
+import { TechnicalSheet, TECHNICAL_PAGE_TITLES, type AssemblyInstructions } from "@/components/cnc/TechnicalSheet";
+import { TechnicalInstallationSheet } from "@/components/cnc/TechnicalInstallationSheet";
 import { TechnicalPromobSheet } from "@/components/cnc/TechnicalPromobSheet";
 import { EMPTY_TECHNICAL_TITLE, TECHNICAL_TITLE_FIELDS, type TechnicalTitleFields } from "@/components/cnc/TechnicalTitleBlock";
 import sheetStyles from "@/components/cnc/technical-sheet.css?inline";
@@ -25,16 +26,24 @@ export const Route = createFileRoute("/_authenticated/detalhamento-tecnico")({
 
 type AssemblyPage =
   | { type: "drawing"; run: AssemblyRun; view: GeneratedPrintView }
+  | { type: "installation"; run: AssemblyRun; pointOffset: number }
   | { type: "schedule"; run: AssemblyRun; page: Extract<TechnicalPage, { kind: "panels" | "features" }> };
 
-function getPages(runs: AssemblyRun[], includeSchedules: boolean, bookPages: TechnicalPage[]): AssemblyPage[] {
+function getPages(runs: AssemblyRun[], bookPages: TechnicalPage[], options: {
+  schedules: boolean; installation: boolean; moduleId?: string;
+}): AssemblyPage[] {
   return runs.flatMap((run, index) => {
     const views: GeneratedPrintView[] = index === 0 ? ["cover", "front", "detail"] : ["front", "detail"];
     const drawings: AssemblyPage[] = views.map((view) => ({ type: "drawing", run, view }));
-    if (!includeSchedules) return drawings;
+    if (options.installation) {
+      for (let offset = 0; offset < Math.max(1, run.installations?.length ?? 0); offset += 15) {
+        drawings.push({ type: "installation", run, pointOffset: offset });
+      }
+    }
+    if (!options.schedules) return drawings;
     const modules = new Set(run.modules);
     for (const page of bookPages) {
-      if ((page.kind === "panels" || page.kind === "features") && modules.has(page.module)) drawings.push({ type: "schedule", run, page });
+      if ((page.kind === "panels" || page.kind === "features") && modules.has(page.module) && (options.moduleId === undefined || options.moduleId === page.module.id)) drawings.push({ type: "schedule", run, page });
     }
     return drawings;
   });
@@ -51,12 +60,17 @@ function TechnicalDetailing() {
   const [pageIndex, setPageIndex] = useState(0);
   const [showRoom, setShowRoom] = useState(true);
   const [includeSchedules, setIncludeSchedules] = useState(false);
+  const [includeInstallation, setIncludeInstallation] = useState(false);
+  const [assemblyModuleIndex, setAssemblyModuleIndex] = useState(-1);
+  const [instructions, setInstructions] = useState<Record<string, AssemblyInstructions>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const selectedRun = source?.runs[runIndex];
-  const pages = source ? getPages(source.runs, includeSchedules, source.book.pages)
-    .filter((page) => !selectedRun || page.run === selectedRun) : [];
+  const selectedModule = source?.book.modules[assemblyModuleIndex];
+  const pages = source ? getPages(source.runs, source.book.pages, {
+    schedules: includeSchedules, installation: includeInstallation, ...(selectedModule && { moduleId: selectedModule.id }),
+  }).filter((page) => !selectedRun || page.run === selectedRun) : [];
   const activePage = pages[pageIndex];
 
   async function importFile(file?: File) {
@@ -68,8 +82,13 @@ function TechnicalDetailing() {
       const imported = await readTechnicalPromob(file);
       setSource(imported);
       setAppearance(undefined);
-      setFields({ ...EMPTY_TECHNICAL_TITLE, ...imported.clientFields, environment: technicalEnvironment(imported.book.name, file.name) });
+      setFields({
+        ...EMPTY_TECHNICAL_TITLE, ...imported.clientFields, project: file.name.replace(/\.promob$/i, ""),
+        environment: technicalEnvironment(imported.book.name, file.name),
+      });
       setRunIndex(-1);
+      setAssemblyModuleIndex(-1);
+      setInstructions({});
       setPageIndex(0);
       try {
         const catalog = await fetchNestingTextures();
@@ -109,9 +128,16 @@ function TechnicalDetailing() {
   }
 
   function renderPage(page: AssemblyPage, index: number) {
-    if (page.type === "schedule") return <TechnicalSheet key={index} page={page.page} fields={fields} logo={logo} />;
+    const info = {
+      subject: page.type === "schedule" ? `${page.page.module.code} · ${page.page.module.label}` : page.run.name,
+      number: index + 1, total: pages.length,
+    };
+    if (page.type === "schedule") return <TechnicalSheet key={index} page={page.page} fields={fields} logo={logo}
+      info={info} instructions={instructions[page.page.module.id]} />;
+    if (page.type === "installation") return <TechnicalInstallationSheet key={index} run={page.run} fields={fields}
+      logo={logo} info={info} pointOffset={page.pointOffset} />;
     return <TechnicalPromobSheet key={index} run={page.run} kind={page.view} fields={fields} logo={logo}
-      textures={appearance?.textures} materials={appearance?.parts} showRoom={showRoom} />;
+      textures={appearance?.textures} materials={appearance?.parts} showRoom={showRoom} info={info} />;
   }
 
   function print() {
@@ -206,7 +232,8 @@ function TechnicalDetailing() {
                 className="min-h-9 w-full min-w-0 rounded-md border border-input bg-background px-2">
                 {pages.map((page, i) => <option key={i} value={i}>{i + 1} · {page.type === "drawing"
                   ? `${PRINT_VIEW_NAMES[page.view]} · ${page.run.name}`
-                  : `${TECHNICAL_PAGE_TITLES[page.page.kind]} · ${page.page.module.label}`}</option>)}
+                  : page.type === "installation" ? `Implantação e corte · ${page.run.name}`
+                    : `${TECHNICAL_PAGE_TITLES[page.page.kind]} · ${page.page.module.code}`}</option>)}
               </select>
             </label>
             {source.runs.some((run) => run.walls?.length || run.floorOutlines?.length) && (
@@ -220,9 +247,50 @@ function TechnicalDetailing() {
                 setIncludeSchedules(event.target.checked);
                 setPageIndex(0);
               }} />
-              Incluir listas de peças e operações
+              Incluir pranchas de montagem por módulo
+            </label>
+            <label className="flex w-full items-center gap-2 text-sm">
+              <input type="checkbox" checked={includeInstallation} onChange={(event) => {
+                setIncludeInstallation(event.target.checked); setPageIndex(0);
+              }} />
+              Incluir planta e corte de instalação
             </label>
           </div>
+          {includeSchedules && <details className="rounded border border-border bg-card p-3">
+            <summary className="cursor-pointer text-sm font-medium">Instruções de montagem</summary>
+            <div className="mt-3 space-y-3">
+              <label className="grid gap-1 text-sm">
+                Módulo para detalhar
+                <select className="min-h-9 rounded border border-input bg-background px-2" value={assemblyModuleIndex}
+                  onChange={(event) => { setAssemblyModuleIndex(Number(event.target.value)); setPageIndex(0); }}>
+                  <option value={-1}>Todos os módulos</option>
+                  {source.book.modules.map((item, index) => <option value={index} key={item.id}>
+                    {item.code} · {item.label}
+                  </option>)}
+                </select>
+              </label>
+              {selectedModule && ([
+                ["start", "Ponto de partida", 90],
+                ["steps", "Sequência de montagem, até 8 etapas, uma por linha", 580],
+                ["notes", "Ferragens, fixações e observações confirmadas", 200],
+              ] as const).map(([key, label, max]) => (
+                <label key={key} className="grid gap-1 text-sm">
+                  {label}
+                  <textarea className="rounded border border-input bg-background p-2" maxLength={max}
+                    rows={key === "steps" ? 4 : 2} value={instructions[selectedModule.id]?.[key] ?? ""}
+                    onChange={(event) => {
+                      const raw = event.currentTarget.value;
+                      const value = key === "steps" ? raw.split("\n").slice(0, 8).join("\n") : raw;
+                      const id = selectedModule.id;
+                      setInstructions((previous) => ({
+                        ...previous,
+                        [id]: { start: "", steps: "", notes: "", ...previous[id], [key]: value },
+                      }));
+                    }} />
+                </label>
+              ))}
+            </div>
+          </details>}
           <details className="rounded border border-border bg-card p-3">
             <summary className="cursor-pointer text-sm font-medium">Dados do carimbo</summary>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

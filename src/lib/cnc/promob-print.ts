@@ -1,3 +1,4 @@
+import { installationName, nearbyInstallationPoints, type InstallationPoint } from "./technical-installation";
 import type { TechnicalSurface } from "./promob-technical-surfaces";
 import { openPromobArchive, readPromobSceneXml } from "./promob-archive";
 import { parsePromobXml } from "./promob-3d";
@@ -47,11 +48,16 @@ export async function readTechnicalPromob(file: File) {
   const orientations = new Map<string, ModuleOrientation>();
   const labels: PrintLabel[] = [];
   const floors: number[] = [];
+  const installations: InstallationPoint[] = [];
   const floorOutlines = new Map<number, PrintPoint[][]>();
   const surfaces: TechnicalSurface[] = [];
   const scene = parsePromobXml(await readPromobSceneXml(archive), {
     onTechnicalModule: ({ id, ...orientation }) => orientations.set(id, orientation),
     onPreviewFeature: (feature, panelIndex) => features.push({ feature, panelIndex }),
+    onTechnicalInstallation: (id, position, wallId) => {
+      const name = installationName(id);
+      if (name) installations.push({ name, position, ...(wallId && { wallId }) });
+    },
     onTechnicalSurface: (surface) => surfaces.push(surface),
     onTechnicalLabel: (label) => labels.push(label),
     onTechnicalFloor: (height, outline) => {
@@ -67,6 +73,7 @@ export async function readTechnicalPromob(file: File) {
     run.surfaces = surfaces.filter(({ moduleId }) => ids.has(moduleId));
     const walls = new Set(run.modules.map(({ id }) => orientations.get(id)?.wallId));
     run.walls = scene.parts.filter((part) => part.kind === "parede" && part.prism && walls.has(part.id));
+    run.installations = nearbyInstallationPoints(run, installations);
     const footprints = run.floor === undefined ? undefined : floorOutlines.get(run.floor);
     if (footprints) run.floorOutlines = footprints;
     run.structuralParts = run.parts.filter((part) => !orientations.get(part.moduleId)?.cabinet);

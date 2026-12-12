@@ -51,7 +51,7 @@ function prismFaces(bottom: Ring, top: Ring, holes: { bottom: Ring; top: Ring }[
   ];
 }
 
-function partFaces(part: Promob3DPart): Face[] {
+export function technicalPartFaces(part: Promob3DPart): Face[] {
   if (part.prism) {
     const { outline, z0, z1 } = part.prism;
     return prismFaces(outline.map(([x, y]) => [x, y, z0]), outline.map(([x, y]) => [x, y, z1]));
@@ -100,7 +100,7 @@ export function projectPrintFaces(
   parts: readonly Promob3DPart[], project: ReturnType<typeof printProjector>, textures?: Record<string, SceneTexture>,
   surfaces: readonly TechnicalSurface[] = [],
 ) {
-  const faces: (PrintPolygon & { fill: string; texture?: PrintFaceTexture | undefined })[] = parts.flatMap((part) => partFaces(part).flatMap(({ outer, holes }) => {
+  const faces: (PrintPolygon & { fill: string; texture?: PrintFaceTexture | undefined })[] = parts.flatMap((part) => technicalPartFaces(part).flatMap(({ outer, holes }) => {
     const polygon = outer.map(project);
     if (polygon.some((point) => !point.every(Number.isFinite))) return [];
     const winding = projectedArea(polygon);

@@ -1,0 +1,92 @@
+import { assemblyPoint, type AssemblyRun } from "@/lib/cnc/technical-assembly";
+import { installationPlan, installationSection } from "@/lib/cnc/technical-installation";
+import { printProjector, projectPrintFaces } from "@/lib/cnc/promob-print-geometry";
+import { formatMillimeters } from "@/lib/cnc/technical-detailing";
+import type { PrintPoint } from "@/lib/cnc/promob-print";
+import { TechnicalTitleBlock, type TechnicalSheetInfo, type TechnicalTitleFields } from "./TechnicalTitleBlock";
+
+const label = formatMillimeters;
+const svgLine = ([x1, y1]: PrintPoint, [x2, y2]: PrintPoint) => `M${x1} ${y1}L${x2} ${y2}`;
+
+export function TechnicalInstallationSheet({ run, fields, logo, info, pointOffset }: {
+  run: AssemblyRun; fields: TechnicalTitleFields; logo?: string | undefined; info: TechnicalSheetInfo; pointOffset: number;
+}) {
+  const positions = (run.installations ?? []).slice(pointOffset, pointOffset + 15);
+  const { view, offsets } = installationPlan(run, positions, { x: 0, y: 0, width: 150, height: 100 });
+  const projection = printProjector(view);
+  const project = (point: Parameters<typeof projection>[0]): PrintPoint => {
+    const [x, y] = projection(point);
+    return [x, y];
+  };
+  const markers = positions.map(({ name, position }, index) => ({
+    name, number: pointOffset + index + 1, center: project(position),
+  })).sort((a, b) => a.center[0] - b.center[0]);
+  const markerLabels: number[] = [];
+  for (const [index, { center: [x] }] of markers.entries()) {
+    const spaceOnRight = (markers.length - index - 1) * 8;
+    const left = index === 0 ? 8 : markerLabels[index - 1]! + 8;
+    markerLabels.push(Math.min(142 - spaceOnRight, Math.max(left, x)));
+  }
+  const faces = projectPrintFaces([...(run.walls ?? []), ...run.parts], projection);
+  const section = installationSection(run);
+  const b = run.bounds;
+  const floor = run.floor ?? b.bottom;
+  const cutLine = [
+    assemblyPoint(run, section.station, b.back, b.top),
+    assemblyPoint(run, section.station, b.front, b.top),
+  ] as const;
+  const scale = Math.min(65 / Math.max(1, b.front - b.back), 76 / Math.max(1, b.top - floor));
+  const sectionPoint = ([a, z]: PrintPoint): PrintPoint => [
+    62 + (a - (b.front + b.back) / 2) * scale, 88 - (z - floor) * scale,
+  ];
+  const [fx, fy] = run.facing;
+  return (
+    <article className="td-sheet">
+      <div className="td-sheet-content td-installation">
+        <h2>Instalação · {run.name}</h2>
+        <div className="td-views">
+          <figure>
+            <figcaption><strong>Planta de implantação</strong></figcaption>
+            <svg viewBox="0 0 150 100" role="img" aria-label="Planta de implantação">
+              {faces.map((face, index) => <path key={index} d={face.visiblePath} fill={face.fill} fillRule="evenodd"
+                stroke="#64748b" strokeWidth=".18" />)}
+              <path d={svgLine(project(cutLine[0]), project(cutLine[1]))} stroke="#075985" strokeWidth=".5" strokeDasharray="2 1" />
+              <text x={project(cutLine[1])[0]} y={project(cutLine[1])[1] + 5} textAnchor="middle" fontSize="3" fill="#075985">A–A</text>
+              {offsets.map(({ start, end, side }) => <path key={side} aria-label={side}
+                d={svgLine(project(start), project(end))} stroke="#27272a" strokeWidth=".5" />)}
+              {markers.map(({ name, number, center: [x, y] }, index) => {
+                const labelX = markerLabels[index]!;
+                return <g key={number} aria-label={name}>
+                  <path d={svgLine([labelX, 8], [x, y])} stroke="#991b1b" strokeWidth=".3" />
+                  <circle cx={x} cy={y} r="1.5" fill="#b91c1c" />
+                  <text x={labelX} y="6.5" textAnchor="middle" fontSize="3.2" fill="#991b1b">I{number}</text>
+                </g>;
+              })}
+            </svg>
+          </figure>
+          <figure>
+            <figcaption><strong>Corte A–A</strong> · {label(section.station - b.left)} mm da extremidade esquerda</figcaption>
+            <svg viewBox="0 0 125 100" role="img" aria-label="Corte vertical A–A">
+              {section.lines.map(([a, z], i) => <path key={i}
+                d={svgLine(sectionPoint(a), sectionPoint(z))} stroke="#334155" strokeWidth=".4" />)}
+              {run.floor !== undefined && <path d={svgLine(sectionPoint([b.back - 100, floor]), sectionPoint([b.front + 100, floor]))}
+                stroke="#94a3b8" strokeWidth=".3" />}
+            </svg>
+          </figure>
+        </div>
+        {offsets.map(({ side, label: distance }) => <p key={side}><strong>{side}</strong> · Afastamento de {distance} mm</p>)}
+        {positions.length > 0 && <p><strong>Pontos identificados</strong> · lateral desde a esquerda / profundidade desde a face posterior / altura desde o piso, em mm.</p>}
+        {positions.length > 0 && (
+          <ol className="td-install-points">
+            {positions.map(({ name, position: [x, y, z] }, i) => <li key={i}>
+              I{pointOffset + i + 1} {name} · {label(-fy * x + fx * y - b.left)} / {label(fx * x + fy * y - b.back)} / {run.floor === undefined ? "—" : label(z - floor)}
+            </li>)}
+          </ol>
+        )}
+        {positions.length === 0 && <p>Pontos de instalações a conferir em obra.</p>}
+        <p>Confira interferências, folgas de instalação e pontos de fixação com o projeto e no local.</p>
+      </div>
+      <TechnicalTitleBlock fields={fields} info={info} logo={logo} />
+    </article>
+  );
+}

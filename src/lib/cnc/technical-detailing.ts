@@ -19,6 +19,7 @@ type ImportedFeature = { feature: PromobPreviewFeature; panelIndex?: number | un
 export type TechnicalModule = {
   id: string;
   label: string;
+  code: string;
   panels: TechnicalPanel[];
   features: TechnicalFeature[];
   origin: PreviewVector;
@@ -64,6 +65,7 @@ export function buildTechnicalBook(
     if (!module) {
       module = {
         id: part.moduleId,
+        code: `M${String(modules.size + 1).padStart(2, "0")}`,
         label: part.moduleId ? part.module : "Peças sem módulo",
         panels: [], features: [], origin: [Infinity, Infinity, Infinity],
       };
@@ -72,7 +74,7 @@ export function buildTechnicalBook(
     const [thickness, width, length] = [...part.size].sort((a, b) => a - b);
     const panel: TechnicalPanel = {
       part, dimensions: [length!, width!, thickness!],
-      reference: `P${module.panels.length + 1}`,
+      reference: part.id,
       min: [Infinity, Infinity, Infinity],
     };
     for (const vertex of part.shape ? [...part.shape.bottom, ...part.shape.top] : part.vertices) {

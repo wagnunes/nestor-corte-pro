@@ -25,7 +25,9 @@
   grid-template-columns: 16.8% minmax(0, 1fr);
   align-items: center;
   height: 33.7mm;
-  padding: 5mm 3mm 3mm 1.5mm;
+  padding: 2mm 3mm 2mm 1.5mm;
+  grid-template-rows: 1fr auto;
+  row-gap: 1mm;
   border-top: 0.5px solid #000;
   color: #000;
   font: 11px/1.15 Arial, sans-serif;
@@ -39,8 +41,8 @@
 .td-title-fields {
   display: grid;
   grid-template-columns: minmax(0, 320fr) minmax(0, 136fr) minmax(0, 85fr) minmax(0, 85fr);
-  grid-template-rows: repeat(2, 12mm);
-  gap: 2mm;
+  grid-template-rows: repeat(2, 10.5mm);
+  gap: 1.5mm;
   margin: 0;
 }
 .td-title-field {
@@ -123,3 +125,23 @@
   width: 100%;
   height: auto;
 }
+
+.td-title-revision {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.2fr) auto auto auto;
+  border: .5px solid #000;
+  font-size: 10px;
+}
+.td-title-revision span { padding: 1mm; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-title-revision span + span { border-left: .5px solid #000; }
+.td-installation { display: flex; flex-direction: column; gap: 6px; }
+.td-installation h2, .td-installation p { margin: 0; }
+.td-installation h2 { font-size: 16px; font-weight: 700; }
+.td-installation figure { margin: 0; min-width: 0; }
+.td-installation figure svg { display: block; width: 100%; height: 320px; }
+.td-installation ol { margin: 0; padding: 0; columns: 3; list-style: none; }
+.td-assembly-instructions { margin-top: 8px; border-top: 1px solid #c3d0da; }
+.td-assembly-instructions ol { overflow-wrap: anywhere; }
+.td-assembly-instructions li { padding-block: 1px; }
+.td-assembly-instructions p { overflow-wrap: anywhere; white-space: pre-wrap; }
