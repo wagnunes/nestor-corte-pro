@@ -12,11 +12,19 @@ export type PrintCamera = {
   centerX: number; centerY: number; scale: number;
 };
 export type PrintDimension = {
-  start: PrintPoint; end: PrintPoint; witnesses?: [PrintPoint, PrintPoint]; description?: string; label: string; angle: number;
+  start: PrintPoint; end: PrintPoint; witnesses?: [PrintPoint, PrintPoint]; crossing?: number; description?: string; label: string; angle: number;
   textAngle: number | null; offset: number; tick: number; extensions: boolean;
 };
 export type PrintLabel = { text: string; position: PreviewVector; height: number };
 export type PrintView = { box: PrintBox; camera: PrintCamera };
+
+export function technicalEnvironment(sceneName: string, fileName: string): string {
+  const known = /^(cozinha(?: gourmet)?|lavanderia|banheiro|lavabo|closet|dormitório|quarto|sala|escritório)(?=$|[\s_\d.-])/iu;
+  const scene = sceneName.trim();
+  if (known.test(scene)) return scene;
+  const fileEnvironment = known.exec(fileName.trim().replace(/\.promob$/i, ""))?.[1];
+  return fileEnvironment?.toLocaleUpperCase("pt-BR") ?? scene;
+}
 
 function readClientFields(xml: string) {
   if (/<!DOCTYPE/i.test(xml)) throw new Error("Declarações externas não são suportadas.");

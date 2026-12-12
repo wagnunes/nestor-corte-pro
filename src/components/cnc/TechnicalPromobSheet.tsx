@@ -2,7 +2,7 @@ import { useId, useMemo } from "react";
 import type { Promob3DPart, SceneTexture } from "@/lib/cnc/promob-3d";
 import type { PrintDimension, PrintPoint } from "@/lib/cnc/promob-print";
 import type { AssemblyRun } from "@/lib/cnc/technical-assembly";
-import { generatedPrintLayout, PRINT_VIEW_NAMES, printDimensionPlacement, printProjector, projectPrintFaces, type GeneratedPrintView } from "@/lib/cnc/promob-print-geometry";
+import { generatedPrintLayout, PRINT_VIEW_NAMES, printDimensionPlacement, printDimensionSegments, printProjector, projectPrintFaces, type GeneratedPrintView } from "@/lib/cnc/promob-print-geometry";
 import { TechnicalTitleBlock, type TechnicalTitleFields } from "./TechnicalTitleBlock";
 
 function SheetDimension({ dimension }: { dimension: PrintDimension }) {
@@ -13,7 +13,7 @@ function SheetDimension({ dimension }: { dimension: PrintDimension }) {
   return (
     <g aria-label={dimension.description ? `${dimension.description} · ${dimension.label} mm` : undefined}>
       <path stroke="#252525" strokeWidth=".16" fill="none" d={
-        line(start, end) + tick(start) + tick(end) +
+        printDimensionSegments(dimension, start, end).map(([from, to]) => line(from, to)).join("") + tick(start) + tick(end) +
         (dimension.extensions ? line(dimension.witnesses?.[0] ?? dimension.start, start) + line(dimension.witnesses?.[1] ?? dimension.end, end) : "")
       } />
       <g transform={`translate(${middle[0]} ${middle[1]}) rotate(${readableAngle})`}>

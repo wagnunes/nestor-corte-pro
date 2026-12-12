@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { generatedPrintLayout, printDimensionPlacement, printProjector } from "./promob-print-geometry";
+import { generatedPrintLayout, printDimensionPlacement, printDimensionSegments, printProjector } from "./promob-print-geometry";
 import { buildAssemblyRuns, type ModuleOrientation } from "./technical-assembly";
-import type { PrintView } from "./promob-print";
+import { technicalEnvironment, type PrintView } from "./promob-print";
 import type { Promob3DPart } from "./promob-3d";
 import type { TechnicalModule } from "./technical-detailing";
 
@@ -64,6 +64,33 @@ describe("geração de pranchas a partir da cena Promob", () => {
     expect(generatedPrintLayout(assembly, "cover").floorPaths).toHaveLength(1);
     expect(generatedPrintLayout(assembly, "front").floorPaths).toEqual([]);
     expect(generatedPrintLayout(assembly, "detail", false).floorPaths).toEqual([]);
+  });
+
+  it("mantém a largura embaixo na perspectiva e a profundidade nas laterais superiores", () => {
+    const [run] = buildAssemblyRuns([cabinet("A", 0, 0, 150)], new Map(), [], [0]);
+    const { dimensions, view } = generatedPrintLayout(run!, "detail");
+    const overall = printDimensionPlacement(dimensions.find((item) => item.description === "Largura total")!);
+    const depth = printDimensionPlacement(dimensions.find((item) => item.label === "570")!);
+    expect(overall.middle[1]).toBeGreaterThan(depth.middle[1] + 20);
+    expect(overall.end[1]).toBeLessThan(view.box.y + view.box.height);
+  });
+
+  it("abre um intervalo na cota horizontal para deixar a vertical contínua", () => {
+    const segments = printDimensionSegments({
+      start: [10, 30], end: [30, 30], crossing: 0.3, label: "800", angle: 0, offset: 0,
+      textAngle: null, tick: 1.15, extensions: false,
+    }, [10, 30], [30, 30]);
+    expect(segments).toHaveLength(2);
+    expect(segments[0]![0]).toEqual([10, 30]);
+    expect(segments[0]![1][0]).toBeLessThan(16);
+    expect(segments[1]![0][0]).toBeGreaterThan(16);
+    expect(segments[1]![1]).toEqual([30, 30]);
+  });
+
+  it("usa o nome de ambiente explícito do Promob e reconhece o prefixo do nome do arquivo quando necessário", () => {
+    expect(technicalEnvironment("JHB", "COZINHA22 Rafael e Vanessa.promob")).toBe("COZINHA");
+    expect(technicalEnvironment("Closet casal", "COZINHA22 Rafael e Vanessa.promob")).toBe("Closet casal");
+    expect(technicalEnvironment("JHB", "Rafael Cozinha.promob")).toBe("JHB");
   });
 
   it("centraliza e escala uma elevação ortográfica com Y positivo para cima no modelo", () => {
