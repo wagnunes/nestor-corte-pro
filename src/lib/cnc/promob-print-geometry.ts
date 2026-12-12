@@ -152,6 +152,15 @@ export function printDimensionPlacement(dimension: PrintDimension) {
   return { start, end, middle, readableAngle };
 }
 
+/** Leave a gap underneath a continuous perpendicular dimension. End ticks and labels are unchanged. */
+export function printDimensionSegments(dimension: PrintDimension, start: PrintPoint, end: PrintPoint): [PrintPoint, PrintPoint][] {
+  const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  if (dimension.crossing === undefined || length < 6) return [[start, end]];
+  const gap = 1.35 / length;
+  const at = (t: number): PrintPoint => [start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t];
+  return [[start, at(Math.max(0, dimension.crossing - gap))], [at(Math.min(1, dimension.crossing + gap)), end]];
+}
+
 export const PRINT_VIEW_NAMES = {
   cover: "Vista geral",
   front: "Elevação cotada",
@@ -214,8 +223,10 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
   }
   view.camera.centerX = (xMin + xMax) / 2 - (viewport.x + viewport.width / 2);
   view.camera.centerY = viewport.y + viewport.height / 2 - (yMin + yMax) / 2;
-  const fit = kind === "cover" ? [258, 143] : kind === "front" ? [224, 111] : [231, 116];
+  const fit = kind === "cover" ? [258, 143] : kind === "front" ? [224, 104] : [231, 114];
   view.camera.scale = Math.min(fit[0]! / Math.max(xMax - xMin, 1), fit[1]! / Math.max(yMax - yMin, 1));
+  // Make room below the view for the exterior chains, keeping a single scale.
+  if (kind !== "cover") view.camera.centerY -= 3 / view.camera.scale;
   const projector = printProjector(view);
   const project = (x: number, y: number, z: number): PrintPoint => {
     const [u, v] = projector(point(x, y, z));
@@ -252,13 +263,18 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
       const [x, y] = projector(nearest);
       return [x, y];
     }
-    if (width > 0.1) dimensions.push({
-      ...dimension(start, right, width, -90, 8),
-      witnesses: [
-        witness(0, bounds.left, [bounds.left, bounds.front, bounds.top]),
-        witness(0, bounds.right, [bounds.right, bounds.front, bounds.top]),
-      ],
-    });
+    if (width > 0.1) {
+      const leftBottom = project(bounds.left, bounds.front, floor);
+      const lineAngle = Math.atan2(rightBottom[1] - leftBottom[1], rightBottom[0] - leftBottom[0]) * 180 / Math.PI;
+      dimensions.push({
+        ...dimension(leftBottom, rightBottom, width, lineAngle + 90, 8),
+        description: "Largura total",
+        witnesses: [
+          witness(0, bounds.left, [bounds.left, bounds.front, bounds.bottom]),
+          witness(0, bounds.right, [bounds.right, bounds.front, bounds.bottom]),
+        ],
+      });
+    }
     const groups: AssemblyBounds[][] = [];
     for (const flank of flanks) {
       const previous = groups.at(-1);
@@ -333,10 +349,12 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
       if (!opening || (opening[1] - opening[0]) * view.camera.scale < 13) continue;
       const [bottom, top] = opening;
       const z = bottom + (top - bottom) * 0.78;
-      const x = left + (right - left) * 0.28;
+      const heightPosition = 0.28;
+      const x = left + (right - left) * heightPosition;
       dimensions.push({
         ...dimension(project(left, bounds.front, z), project(right, bounds.front, z), right - left, 90, 0),
         description: "Largura do vão entre laterais",
+        crossing: heightPosition,
         extensions: false,
       }, {
         ...dimension(project(x, bounds.front, bottom), project(x, bounds.front, top), top - bottom, 0, 0),
@@ -355,8 +373,8 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
           const left = Math.min(...units.map((item) => item.left));
           const right = Math.max(...units.map((item) => item.right));
           dimensions.push({
-            ...dimension(project(left, bounds.front, bottom), project(right, bounds.front, bottom),
-              right - left, -90, 8),
+            ...dimension(project(left, bounds.front, floor), project(right, bounds.front, floor),
+              right - left, 90, 23),
             description: "Largura acumulada dos módulos inferiores",
           });
           const midpoint = (left + right) / 2;
@@ -367,7 +385,7 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
             .sort((a, b) => Math.abs(a.left - midpoint) - Math.abs(b.left - midpoint))[0]?.left;
           if (edge !== undefined && (top - bottom) * view.camera.scale >= 23) {
             for (const [a, b] of [[left, edge], [edge, right]] as const) dimensions.push({
-              ...dimension(project(a, bounds.front, bottom), project(b, bounds.front, bottom), b - a, -90, 16),
+              ...dimension(project(a, bounds.front, floor), project(b, bounds.front, floor), b - a, 90, 15),
               description: "Distância até a divisão inferior",
             });
           }

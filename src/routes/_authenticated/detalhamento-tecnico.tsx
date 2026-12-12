@@ -10,7 +10,7 @@ import { EMPTY_TECHNICAL_TITLE, TECHNICAL_TITLE_FIELDS, type TechnicalTitleField
 import sheetStyles from "@/components/cnc/technical-sheet.css?inline";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { readTechnicalPromob } from "@/lib/cnc/promob-print";
+import { readTechnicalPromob, technicalEnvironment } from "@/lib/cnc/promob-print";
 import { PRINT_VIEW_NAMES, type GeneratedPrintView } from "@/lib/cnc/promob-print-geometry";
 import { fetchNestingTextures } from "@/lib/cnc/material-textures";
 import { resolveSceneAppearance } from "@/lib/cnc/scene-appearance";
@@ -68,7 +68,7 @@ function TechnicalDetailing() {
       const imported = await readTechnicalPromob(file);
       setSource(imported);
       setAppearance(undefined);
-      setFields({ ...EMPTY_TECHNICAL_TITLE, ...imported.clientFields, environment: imported.book.name });
+      setFields({ ...EMPTY_TECHNICAL_TITLE, ...imported.clientFields, environment: technicalEnvironment(imported.book.name, file.name) });
       setRunIndex(-1);
       setPageIndex(0);
       try {
