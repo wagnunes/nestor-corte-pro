@@ -1,12 +1,12 @@
-export const TECHNICAL_TITLE_FIELDS = [
-  { key: "project", label: "Projeto", limit: 50 },
-  { key: "revision", label: "Revisão", limit: 12 },
-  { key: "client", label: "Cliente", limit: 70 },
-  { key: "environment", label: "Ambiente", limit: 36 },
-  { key: "projectDate", label: "Data Projeto", limit: 10, date: true },
-  { key: "approvalDate", label: "Data Aprovação", limit: 10, date: true },
-  { key: "notes", label: "Observação", limit: 120 },
-  { key: "responsible", label: "Responsável", limit: 45 },
+const TECHNICAL_TITLE_FIELDS = [
+  { key: "project", label: "Projeto" },
+  { key: "revision", label: "Revisão" },
+  { key: "client", label: "Cliente" },
+  { key: "environment", label: "Ambiente" },
+  { key: "projectDate", label: "Data do projeto", date: true },
+  { key: "approvalDate", label: "Data de aprovação", date: true },
+  { key: "notes", label: "Observação" },
+  { key: "responsible", label: "Responsável" },
 ] as const;
 
 type TitleKey = (typeof TECHNICAL_TITLE_FIELDS)[number]["key"];
@@ -15,7 +15,7 @@ export type TechnicalTitleFields = Record<TitleKey, string> & { brand: string };
 export const EMPTY_TECHNICAL_TITLE: TechnicalTitleFields = {
   brand: "Nestor Corte Pro",
   project: "",
-  revision: "R01",
+  revision: "",
   client: "",
   environment: "",
   projectDate: "",
@@ -44,13 +44,12 @@ export function TechnicalSheetHeader({ title, info }: { title: string; info: Tec
   );
 }
 
-export function TechnicalTitleBlock({ fields, logo, info }: {
-  fields: TechnicalTitleFields; logo?: string | undefined; info: TechnicalSheetInfo;
+export function TechnicalTitleBlock({ fields, info }: {
+  fields: TechnicalTitleFields; info: TechnicalSheetInfo;
 }) {
   return (
     <footer className="td-title-block" aria-label="Carimbo da prancha">
-      {logo ? <img className="td-title-logo" alt="Marca do projeto" src={logo} />
-        : <strong className="td-title-brand">{fields.brand.trim()}</strong>}
+      <strong className="td-title-brand">{fields.brand}</strong>
       <dl className="td-title-fields">
         {TECHNICAL_TITLE_FIELDS.filter(({ key }) => key !== "project" && key !== "revision").map((field) => (
           <div className={`td-title-field td-title-${field.key}`} key={field.key}>

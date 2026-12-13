@@ -11,19 +11,14 @@ export const TECHNICAL_PAGE_TITLES = {
 
 const FEATURE_LABELS = { hole: "Furo", hinge: "Dobradiça", machining: "Usinagem" };
 
-export type AssemblyInstructions = { start: string; steps: string; notes: string };
-
-export function TechnicalSheet({ page, fields, logo, info, instructions }: {
+export function TechnicalSheet({ page, fields, info }: {
   page: Extract<TechnicalPage, { kind: "panels" | "features" }>;
   fields: TechnicalTitleFields;
-  logo?: string | undefined;
   info: TechnicalSheetInfo;
-  instructions?: AssemblyInstructions | undefined;
 }) {
   const panels = page.module.panels;
   const hingeCount = page.module.features.filter(({ feature }) => feature.kind === "hinge").length;
   const firstPiecePage = page.kind === "panels" && page.rows[0] === panels[0];
-  const steps = instructions?.steps.split("\n").map((line) => line.trim()).filter(Boolean) ?? [];
   const detail = page.kind === "features" ? page.rows.find((row) =>
     row.panelReference && panels.filter((panel) => panel.reference === row.panelReference).length === 1) : undefined;
   const detailPanel = detail && panels.find((panel) => panel.reference === detail.panelReference);
@@ -58,8 +53,6 @@ export function TechnicalSheet({ page, fields, logo, info, instructions }: {
           <div className="td-schedule td-assembly-instructions">
             <div>
               <h3>Montagem · {page.module.code}</h3>
-              <p><strong>Ponto de partida</strong> {instructions?.start.trim() || "A definir pelo projetista."}</p>
-              {instructions?.notes.trim() && <p><strong>Observações</strong> {instructions.notes.trim()}</p>}
               <p>{hingeCount > 0
                 ? `${hingeCount} registro(s) de dobradiça reconhecido(s). Veja a posição na prancha de operações.`
                 : "Dobradiças a conferir com o projeto."}</p>
@@ -67,8 +60,7 @@ export function TechnicalSheet({ page, fields, logo, info, instructions }: {
             </div>
             <div>
               <h3>Sequência de montagem</h3>
-              {steps.length ? <ol>{steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
-                : <p>A definir pelo projetista.</p>}
+              <p>Sem sequência de montagem identificada no arquivo.</p>
             </div>
           </div>
         )}
@@ -103,7 +95,7 @@ export function TechnicalSheet({ page, fields, logo, info, instructions }: {
           </div>
         )}
       </div>
-      <TechnicalTitleBlock fields={fields} logo={logo} info={info} />
+      <TechnicalTitleBlock fields={fields} info={info} />
     </article>
   );
 }
