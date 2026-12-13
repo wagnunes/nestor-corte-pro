@@ -14,7 +14,7 @@ export type PrintCamera = {
   centerX: number; centerY: number; scale: number;
 };
 export type PrintDimension = {
-  start: PrintPoint; end: PrintPoint; witnesses?: [PrintPoint, PrintPoint]; crossing?: number; description?: string; label: string; angle: number;
+  start: PrintPoint; end: PrintPoint; level?: boolean; witnesses?: [PrintPoint, PrintPoint]; crossing?: number; description?: string; label: string; angle: number;
   textAngle: number | null; offset: number; tick: number; extensions: boolean;
 };
 export type PrintLabel = { text: string; position: PreviewVector; height: number };

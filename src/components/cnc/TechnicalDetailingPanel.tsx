@@ -5,16 +5,18 @@ import { ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import { PageHeader } from "@/components/cnc/AppShell";
 import { TechnicalSheet, TECHNICAL_PAGE_TITLES } from "@/components/cnc/TechnicalSheet";
 import { TechnicalInstallationSheet } from "@/components/cnc/TechnicalInstallationSheet";
-import { TechnicalPromobSheet } from "@/components/cnc/TechnicalPromobSheet";
+import { TechnicalElevationSheet, TechnicalPromobSheet } from "@/components/cnc/TechnicalPromobSheet";
 import { EMPTY_TECHNICAL_TITLE } from "@/components/cnc/TechnicalTitleBlock";
 import sheetStyles from "@/components/cnc/technical-sheet.css?inline";
 import { Button } from "@/components/ui/button";
 import { scopeTechnicalPromobModule, type TechnicalPromobSource } from "@/lib/cnc/promob-print";
+import { doorAndFrontIndices } from "@/lib/cnc/shared-scene";
 import type { AssemblyRun } from "@/lib/cnc/technical-assembly";
 import type { TechnicalPage } from "@/lib/cnc/technical-detailing";
 
 type AssemblyPage =
   | { type: "drawing"; run: AssemblyRun }
+  | { type: "elevation"; run: AssemblyRun; interior: boolean }
   | { type: "installation"; run: AssemblyRun; pointOffset: number }
   | { type: "schedule"; run: AssemblyRun; page: Extract<TechnicalPage, { kind: "panels" | "features" }> };
 
@@ -22,7 +24,8 @@ function getPages(runs: AssemblyRun[], bookPages: TechnicalPage[], options: {
   schedules: boolean; installation: boolean; moduleId?: string;
 }): AssemblyPage[] {
   return runs.flatMap((run) => {
-    const drawings: AssemblyPage[] = [{ type: "drawing", run }];
+    const drawings: AssemblyPage[] = [{ type: "drawing", run }, { type: "elevation", run, interior: false }];
+    if (doorAndFrontIndices(run.parts).length) drawings.push({ type: "elevation", run, interior: true });
     if (options.installation) {
       for (let offset = 0; offset < Math.max(1, run.installations?.length ?? 0); offset += 15) {
         drawings.push({ type: "installation", run, pointOffset: offset });
@@ -55,7 +58,7 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
   const fields = {
     ...EMPTY_TECHNICAL_TITLE,
     ...source.clientFields,
-    project: source.book.fileName.replace(/\.promob$/i, ""),
+    project: source.book.fileName.replace(/\.promob$/i, "").replace(/_backup_\d{4}-\d{2}-\d{2}_.*/i, ""),
     environment: source.scene.name,
   };
   const runs = moduleOnly && scopedRun ? [scopedRun] : source.runs;
@@ -74,6 +77,8 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
       number: index + 1, total: pages.length,
     };
     if (page.type === "schedule") return <TechnicalSheet key={index} page={page.page} fields={fields} info={info} />;
+    if (page.type === "elevation") return <TechnicalElevationSheet key={index} run={page.run}
+      fields={fields} info={info} interior={page.interior} />;
     if (page.type === "installation") return <TechnicalInstallationSheet key={index} run={page.run} fields={fields}
       info={info} pointOffset={page.pointOffset} />;
     return <TechnicalPromobSheet key={index} run={page.run} fields={fields} showRoom={showRoom} info={info} />;
@@ -152,7 +157,8 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
             className="min-h-9 w-full min-w-0 rounded-md border border-input bg-background px-2">
             {pages.map((page, i) => <option key={i} value={i}>{i + 1} · {page.type === "drawing"
               ? `Detalhamento · ${page.run.name}`
-              : page.type === "installation" ? `Implantação e corte · ${page.run.name}`
+              : page.type === "elevation" ? `Elevação ${page.interior ? "interna" : "frontal"} cotada · ${page.run.name}`
+                : page.type === "installation" ? `Implantação e corte · ${page.run.name}`
                 : `${TECHNICAL_PAGE_TITLES[page.page.kind]} · ${page.page.module.code}`}</option>)}
           </select>
         </label>

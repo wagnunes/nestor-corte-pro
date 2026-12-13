@@ -57,6 +57,7 @@ export interface Promob3DPart {
   shapeIssue?: string;
   technicalFaces?: PromobTechnicalFace[];
   technicalMeasurementIssue?: string;
+  technicalRole?: "shelf";
 }
 
 export interface SceneTexture {
@@ -224,7 +225,7 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
     unknown.add(id);
     return [190, 194, 197];
   }
-  function add(e: Element, lo: number[], hi: number[], material: string, edgeMaterial: string, kind = "painel") {
+  function add(e: Element, lo: number[], hi: number[], material: string, edgeMaterial: string, parent?: Element, kind = "painel") {
     if (parts.length >= MAX_PARTS) throw new Error("O projeto excede o limite de 15.000 peças.");
     const p = child(e, "POSICAOINSERCAO");
     if (!p) return;
@@ -259,6 +260,8 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
     const dims = child(e, "INSERTDIMENSION");
     const attributes = children(child(e, "ATTRIBUTES"), "ATTRIBUTE");
     const col = color(material), ecol = color(edgeMaterial);
+    const shelf = options?.readTechnicalFaces && [e, parent, parent?.parentElement?.parentElement]
+      .some((node) => /^(?:pra|prateleira)(?:_|$)/i.test(attr(node, "ID")));
     parts.push({
       id: attr(child(e, "ASSOCIATIONREGISTRY"), "UNIQUEID", String(entityCount)),
       name: attr(e, "ID", "Peça"),
@@ -269,6 +272,7 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
       module: currentModule, moduleId: currentModuleId,
       ...(shape ? { shape } : {}),
       ...(technicalFaces ? { technicalFaces } : {}),
+      ...(shelf ? { technicalRole: "shelf" } : {}),
       ...(curved ? { technicalMeasurementIssue: "Contorno curvo discretizado no desenho." } : {}),
       ...(read.issue && !technicalFaces ? { shapeIssue: read.issue } : {}),
     });
@@ -366,7 +370,7 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
       if (options?.readTechnicalFaces && (!child(limits, "MIN") || !child(limits, "MAX") || !child(e, "POSICAOINSERCAO"))) {
         throw new Error(`A peça ${ownId || attr(e, "ID")} está sem limites ou posicionamento no Promob.`);
       }
-      if (limits) add(e, vec(child(limits, "MIN")), vec(child(limits, "MAX")), mat, edge);
+      if (limits) add(e, vec(child(limits, "MIN")), vec(child(limits, "MAX")), mat, edge, parent);
       panelIndex = parts.length > index ? index : undefined;
     }
     for (const c of desc) walk(c, hidden, level + 1, nextModule, e, panelIndex, attachedWall);

@@ -195,7 +195,29 @@ function wallObscuresFurniture(wall: Promob3DPart, samples: Vector[], direction:
   }));
 }
 
-export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView, showRoom = true) {
+/** The SVG drawing units below correspond to millimetres on the A4 elevation sheet. */
+export const ELEVATION_PAPER = { x: 0, y: 0, width: 266, height: 130 };
+const REDUCTION_SCALES = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500];
+
+export function nonOverlappingPrintDimensions(dimensions: PrintDimension[]) {
+  const occupied: { left: number; right: number; top: number; bottom: number }[] = [];
+  return dimensions.filter((dimension) => {
+    const { middle: [x, y], readableAngle } = printDimensionPlacement(dimension);
+    const angle = readableAngle * Math.PI / 180;
+    const w = dimension.label.length * 2.35 + 1.4, h = 5.1;
+    const cx = x + 3.55 * Math.sin(angle), cy = y - 3.55 * Math.cos(angle);
+    const dx = (Math.abs(w * Math.cos(angle)) + Math.abs(h * Math.sin(angle))) / 2 + 0.5;
+    const dy = (Math.abs(w * Math.sin(angle)) + Math.abs(h * Math.cos(angle))) / 2 + 0.5;
+    const label = { left: cx - dx, right: cx + dx, top: cy - dy, bottom: cy + dy };
+    if (occupied.some((other) => label.left < other.right && label.right > other.left &&
+      label.top < other.bottom && label.bottom > other.top)) return false;
+    occupied.push(label);
+    return true;
+  });
+}
+
+export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView, showRoom = true,
+  paperElevation?: "facade" | "interior") {
   const bounds = run.bounds;
   const floor = run.floor ?? bounds.bottom;
   const width = bounds.right - bounds.left;
@@ -219,7 +241,7 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
     return assemblyPoint(run, (left + right) / 2, (back + front) / 2, (bottom + top) / 2);
   })] : [];
   const walls = roomWalls.filter((wall) => !wallObscuresFurniture(wall, wallSamples, direction));
-  const viewport = { x: 10, y: 10, width: 277, height: 156 };
+  const viewport = paperElevation ? ELEVATION_PAPER : { x: 10, y: 10, width: 277, height: 156 };
   const view: PrintView = {
     box: viewport,
     camera: { target, eye, up: [0, 0, 1], centerX: 0, centerY: 0, scale: 1 },
@@ -243,10 +265,20 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
   }
   view.camera.centerX = (xMin + xMax) / 2 - (viewport.x + viewport.width / 2);
   view.camera.centerY = viewport.y + viewport.height / 2 - (yMin + yMax) / 2;
-  const fit = kind === "cover" ? [258, 143] : kind === "front" ? [224, 104] : [231, 114];
-  view.camera.scale = Math.min(fit[0]! / Math.max(xMax - xMin, 1), fit[1]! / Math.max(yMax - yMin, 1));
-  // Make room below the view for the exterior chains, keeping a single scale.
-  if (kind !== "cover") view.camera.centerY -= 3 / view.camera.scale;
+  const fit = paperElevation ? [234, 99] : kind === "cover" ? [258, 143] : kind === "front" ? [224, 104] : [231, 114];
+  const maximumScale = Math.min(fit[0]! / Math.max(xMax - xMin, 1), fit[1]! / Math.max(yMax - yMin, 1));
+  const minimumDenominator = 1 / maximumScale;
+  const denominator = paperElevation
+    ? REDUCTION_SCALES.find((scale) => scale >= minimumDenominator) ?? Math.ceil(minimumDenominator / 500) * 500
+    : undefined;
+  view.camera.scale = denominator ? 1 / denominator : maximumScale;
+  if (paperElevation) {
+    // Leave 6 mm left, 26 mm right, 19 mm above and 12 mm below the model.
+    view.camera.centerX += 10 / view.camera.scale;
+    view.camera.centerY += 3.5 / view.camera.scale;
+  } else if (kind !== "cover") {
+    view.camera.centerY -= 3 / view.camera.scale;
+  }
   const projector = printProjector(view);
   const project = (x: number, y: number, z: number): PrintPoint => {
     const [u, v] = projector(point(x, y, z));
@@ -332,14 +364,14 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
   }
 
   if (kind === "front" && verified) {
-    if (width > 0.1) dimensions.push(dimension(start, right, width, -90, 17));
+    if (width > 0.1) dimensions.push(dimension(start, right, width, -90, paperElevation ? 12 : 17));
     const measuredHeight = bounds.top - floor;
     if (measuredHeight > 0.1) {
-      dimensions.push(dimension(project(bounds.right, bounds.front, floor), right, measuredHeight, 0, 20));
+      dimensions.push(dimension(project(bounds.right, bounds.front, floor), right, measuredHeight, 0, paperElevation ? 14 : 20));
     }
     const tiers = groupCabinetTiers(run.cabinetBounds);
     const shown = tiers.length > 1 ? [tiers[0]!, tiers.at(-1)!] : tiers;
-    for (const [index, tier] of shown.entries()) {
+    for (const [index, tier] of (paperElevation === "interior" ? [] : shown).entries()) {
       const below = shown.length === 2 && index === 0;
       const cabin = tier.slice().sort((a, b) => a.left - b.left);
       const measures = cabin.flatMap(({ left, right }) => [left, right]).sort((a, b) => a - b);
@@ -350,10 +382,10 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
         if ((right - left) * view.camera.scale < 4 ||
           (Math.abs(left - bounds.left) <= 1e-7 && Math.abs(right - bounds.right) <= 1e-7)) continue;
         dimensions.push(dimension(project(left, bounds.front, anchorZ), project(right, bounds.front, anchorZ),
-          right - left, below ? 90 : -90, 8));
+          right - left, below ? 90 : -90, paperElevation ? 5 : 8));
       }
     }
-    for (let i = 1; i < flanks.length; i++) {
+    for (let i = 1; paperElevation !== "facade" && i < flanks.length; i++) {
       const left = flanks[i - 1]!.right;
       const right = flanks[i]!.left;
       if ((right - left) * view.camera.scale < 13) continue;
@@ -384,7 +416,26 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
         extensions: false,
       });
     }
-    if (shown.length === 2) {
+    if (paperElevation === "interior") {
+      // Levels refer to the measured top of a horizontal shelf relative to the bottom of the set.
+      for (const part of run.parts) {
+        if (part.technicalRole !== "shelf") continue;
+        const shelf = assemblyBounds([part], run.facing);
+        const thickness = Math.min(...part.size);
+        if (Math.abs(shelf.top - shelf.bottom - thickness) > 0.01 || shelf.top <= bounds.bottom) continue;
+        const x = (shelf.left + shelf.right) / 2;
+        const base = project(x, shelf.front, bounds.bottom);
+        const top = project(x, shelf.front, shelf.top);
+        if (base[1] - top[1] < 12) continue;
+        const label = `+${formatMillimeters(shelf.top - bounds.bottom, false)}`;
+        dimensions.push({
+          ...dimension(top, top, shelf.top - bounds.bottom, 0, 0),
+          label, level: true, textAngle: 0, description: `Nível superior da prateleira ${part.id} desde a base do conjunto`,
+          extensions: false,
+        });
+      }
+    }
+    if (!paperElevation && shown.length === 2) {
       const [lower, upper] = shown as [AssemblyBounds[], AssemblyBounds[]];
       const bottom = Math.max(...lower.map((item) => item.top));
       const top = Math.min(...upper.map((item) => item.bottom));
@@ -418,12 +469,12 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
       Math.min(...row.map((cabinet) => cabinet.bottom)),
       Math.max(...row.map((cabinet) => cabinet.top)),
     ]), bounds.top].sort((a, b) => a - b);
-    for (let i = 1; i < levels.length; i++) {
+    for (let i = 1; paperElevation !== "facade" && i < levels.length; i++) {
       const low = levels[i - 1]!, high = levels[i]!;
       if ((high - low) * view.camera.scale < 4 ||
         (Math.abs(low - floor) <= 1e-7 && Math.abs(high - bounds.top) <= 1e-7)) continue;
       dimensions.push(dimension(project(bounds.right, bounds.front, low), project(bounds.right, bounds.front, high),
-        high - low, 0, 9));
+        high - low, 0, paperElevation ? 6 : 9));
     }
   }
   if (run.floor !== undefined) {
@@ -432,5 +483,5 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
       end: project(bounds.right + 80, bounds.front, run.floor),
     });
   }
-  return { view, dimensions, guideLines, walls, verified, floorPaths: floorContext.map((ring) => path(ring.map(projector))) };
+  return { view, dimensions: paperElevation ? nonOverlappingPrintDimensions(dimensions) : dimensions, guideLines, walls, verified, denominator, floorPaths: floorContext.map((ring) => path(ring.map(projector))) };
 }

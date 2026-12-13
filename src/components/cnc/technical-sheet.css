@@ -197,3 +197,17 @@
 .td-views-compact { gap: 2mm; grid-template-columns: 1.35fr 1fr; }
 .td-views-compact .td-plan-legend, .td-views-compact .td-cut-measures { display: none; }
 .td-installation-notes { display: grid; gap: 4px; }
+
+.td-elevation-content { padding-block: 3mm; }
+.td-elevation-content .td-sheet-heading { margin-bottom: 1mm; }
+.td-paper-elevation { margin: 0; }
+.td-paper-elevation figcaption {
+  color: #465c70;
+  font-size: 10px;
+  font-weight: 650;
+}
+.td-paper-elevation svg { display: block; max-width: 100%; margin-inline: auto; }
+.td-elevation-content > p { margin: 0; font-size: 10px; }
+@media print {
+  .td-paper-elevation svg { max-width: none; }
+}
