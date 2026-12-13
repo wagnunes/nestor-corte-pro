@@ -1,6 +1,6 @@
 import { formatMillimeters, formatTechnicalPosition, type TechnicalPage } from "@/lib/cnc/technical-detailing";
 import { TechnicalDrawing } from "./TechnicalDrawing";
-import { TechnicalTitleBlock, type TechnicalTitleFields, type TechnicalSheetInfo } from "./TechnicalTitleBlock";
+import { TechnicalSheetHeader, TechnicalTitleBlock, type TechnicalTitleFields, type TechnicalSheetInfo } from "./TechnicalTitleBlock";
 
 export const TECHNICAL_PAGE_TITLES = {
   overview: "Vista geral do mobiliário",
@@ -30,7 +30,7 @@ export function TechnicalSheet({ page, fields, logo, info, instructions }: {
   return (
     <article className="td-sheet">
       <div className="td-sheet-content">
-        <h2 className="td-sheet-label">{TECHNICAL_PAGE_TITLES[page.kind]}</h2>
+        <TechnicalSheetHeader title={TECHNICAL_PAGE_TITLES[page.kind]} info={info} />
         {page.kind === "panels" && (
           <div className="td-schedule">
             <div>
@@ -38,13 +38,13 @@ export function TechnicalSheet({ page, fields, logo, info, instructions }: {
               <p>X/Y/Z são medidos a partir dos extremos mínimos do módulo nos eixos do projeto.</p>
             </div>
             <table>
-              <thead><tr><th scope="col">Código da etiqueta</th><th scope="col">Peça e material</th><th scope="col">Maior × menor × esp.</th><th scope="col">Posição X/Y/Z</th></tr></thead>
+              <thead><tr><th scope="col">Código da etiqueta</th><th scope="col">Peça e material</th><th scope="col">Dimensões (mm)</th><th scope="col">Posição X/Y/Z (mm)</th></tr></thead>
               <tbody>
                 {page.rows.map(({ reference, part, dimensions, min }, index) => (
                   <tr key={index}>
                     <th scope="row">{reference}</th>
                     <td>{part.description || part.name}
-                      <small>{part.materialName || part.material}{part.shapeIssue ? " · Contorno a conferir*" : ""}</small>
+                      <small>{part.materialName || part.material}{part.shapeIssue ? " · Contorno a conferir" : ""}</small>
                     </td>
                     <td className="td-numbers">{dimensions.map(formatMillimeters).join(" × ")}</td>
                     <td className="td-numbers">{formatTechnicalPosition(min, page.module.origin)}</td>
@@ -86,7 +86,7 @@ export function TechnicalSheet({ page, fields, logo, info, instructions }: {
                 callouts={[{ reference: detail.reference, position: detail.feature.position, lines: detail.feature.lines }]} />}
             </div>
             <table>
-              <thead><tr><th scope="col">Ref.</th><th scope="col">Operação</th><th scope="col">Peça</th><th scope="col">Centro X/Y/Z</th></tr></thead>
+              <thead><tr><th scope="col">Ref.</th><th scope="col">Operação</th><th scope="col">Peça</th><th scope="col">Centro X/Y/Z (mm)</th></tr></thead>
               <tbody>
                 {page.rows.map(({ reference, panelReference, feature }) => (
                   <tr key={reference}>

@@ -232,9 +232,9 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
   };
   const point = (x: number, y: number, z: number) => assemblyPoint(run, x, y, z);
   const floorContext = showContext ? printFloorContext(run) : [];
+  // Frame the object being documented. A long wall must not make a narrow panel unreadable.
   const fittingPoints = [...furnitureVertices, ...(run.surfaces ?? []).flatMap((surface) => surface.outline),
-    ...floorContext.flat(), ...walls.flatMap((wall) => wall.prism!.outline.flatMap(([x, y]): Vector[] =>
-      [[x, y, wall.prism!.z0], [x, y, wall.prism!.z1]]))];
+    ...floorContext.flat()];
   if (run.floor !== undefined) {
     for (const x of [bounds.left, bounds.right]) for (const y of [bounds.back, bounds.front]) {
       fittingPoints.push(point(x, y, floor));

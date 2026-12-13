@@ -3,7 +3,7 @@ import { installationPlan, installationSection } from "@/lib/cnc/technical-insta
 import { printProjector, projectPrintFaces } from "@/lib/cnc/promob-print-geometry";
 import { formatMillimeters } from "@/lib/cnc/technical-detailing";
 import type { PrintPoint } from "@/lib/cnc/promob-print";
-import { TechnicalTitleBlock, type TechnicalSheetInfo, type TechnicalTitleFields } from "./TechnicalTitleBlock";
+import { TechnicalSheetHeader, TechnicalTitleBlock, type TechnicalSheetInfo, type TechnicalTitleFields } from "./TechnicalTitleBlock";
 
 const label = formatMillimeters;
 const svgLine = ([x1, y1]: PrintPoint, [x2, y2]: PrintPoint) => `M${x1} ${y1}L${x2} ${y2}`;
@@ -27,7 +27,8 @@ export function TechnicalInstallationSheet({ run, fields, logo, info, pointOffse
     const left = index === 0 ? 8 : markerLabels[index - 1]! + 8;
     markerLabels.push(Math.min(142 - spaceOnRight, Math.max(left, x)));
   }
-  const faces = projectPrintFaces([...(run.walls ?? []), ...run.parts], projection);
+  const walls = projectPrintFaces(run.walls ?? [], projection);
+  const faces = projectPrintFaces(run.parts, projection);
   const section = installationSection(run);
   const b = run.bounds;
   const floor = run.floor ?? b.bottom;
@@ -43,15 +44,18 @@ export function TechnicalInstallationSheet({ run, fields, logo, info, pointOffse
   return (
     <article className="td-sheet">
       <div className="td-sheet-content td-installation">
-        <h2>Instalação · {run.name}</h2>
+        <TechnicalSheetHeader title="Implantação e corte" info={info} />
         <div className="td-views">
           <figure>
             <figcaption><strong>Planta de implantação</strong></figcaption>
-            <svg viewBox="0 0 150 100" role="img" aria-label="Planta de implantação">
-              {faces.map((face, index) => <path key={index} d={face.visiblePath} fill={face.fill} fillRule="evenodd"
-                stroke="#64748b" strokeWidth=".18" />)}
+            <svg viewBox="0 0 150 100" role="img" aria-label="Planta de implantação" overflow="hidden">
+              {walls.map((face, index) => <path key={index} d={face.visiblePath} fill="#e8edf1"
+                fillRule="evenodd" stroke="#8190a1" strokeWidth=".24" />)}
+              {faces.map((face, index) => <path key={index} d={face.visiblePath} fill="#526b81" fillRule="evenodd"
+                stroke="#223448" strokeWidth=".35" />)}
               <path d={svgLine(project(cutLine[0]), project(cutLine[1]))} stroke="#075985" strokeWidth=".5" strokeDasharray="2 1" />
-              <text x={project(cutLine[1])[0]} y={project(cutLine[1])[1] + 5} textAnchor="middle" fontSize="3" fill="#075985">A–A</text>
+              <text x={project(cutLine[0])[0]} y={project(cutLine[0])[1] - 3} textAnchor="middle" fontSize="3" fill="#075985">A</text>
+              <text x={project(cutLine[1])[0]} y={project(cutLine[1])[1] + 5} textAnchor="middle" fontSize="3" fill="#075985">A</text>
               {offsets.map(({ start, end, side }) => <path key={side} aria-label={side}
                 d={svgLine(project(start), project(end))} stroke="#27272a" strokeWidth=".5" />)}
               {markers.map(({ name, number, center: [x, y] }, index) => {
@@ -63,6 +67,7 @@ export function TechnicalInstallationSheet({ run, fields, logo, info, pointOffse
                 </g>;
               })}
             </svg>
+            <div className="td-plan-legend"><span>Parede</span><span>Mobiliário</span><span>Linha de corte</span></div>
           </figure>
           <figure>
             <figcaption><strong>Corte A–A</strong> · {label(section.station - b.left)} mm da extremidade esquerda</figcaption>
@@ -72,6 +77,7 @@ export function TechnicalInstallationSheet({ run, fields, logo, info, pointOffse
               {run.floor !== undefined && <path d={svgLine(sectionPoint([b.back - 100, floor]), sectionPoint([b.front + 100, floor]))}
                 stroke="#94a3b8" strokeWidth=".3" />}
             </svg>
+            <p className="td-cut-measures">Altura do conjunto <strong>{label(b.top - b.bottom)} mm</strong> · Profundidade <strong>{label(b.front - b.back)} mm</strong></p>
           </figure>
         </div>
         {offsets.map(({ side, label: distance }) => <p key={side}><strong>{side}</strong> · Afastamento de {distance} mm</p>)}

@@ -46,7 +46,14 @@ export function installationPlan(run: AssemblyRun, points: InstallationPoint[], 
     y1 = Math.max(y1, y);
   };
   for (const { position } of points) include(position);
-  for (const part of run.walls ?? []) for (const [x, y] of part.prism?.outline ?? []) include([x, y, 0]);
+  // Keep neighboring wall context while the selected furniture determines the scale of the plan.
+  for (const part of run.walls ?? []) for (const [x, y] of part.prism?.outline ?? []) {
+    const u = horizontal([x, y, 0], run.facing), v = depth([x, y, 0], run.facing);
+    x0 = Math.min(x0, Math.max(b.left - 450, u));
+    x1 = Math.max(x1, Math.min(b.right + 450, u));
+    y0 = Math.min(y0, Math.max(b.back - 450, v));
+    y1 = Math.max(y1, Math.min(b.front + 450, v));
+  }
   const [fx, fy] = run.facing;
   const view: PrintView = {
     box,
