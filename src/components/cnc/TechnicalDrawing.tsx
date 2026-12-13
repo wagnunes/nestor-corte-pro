@@ -1,3 +1,4 @@
+import { physicalVertices } from "@/lib/cnc/technical-assembly";
 import type { PreviewVector } from "@/lib/cnc/promob-preview-features";
 import {
   formatMillimeters, projectTechnicalPoint, technicalEdges, TECHNICAL_VIEWS,
@@ -60,7 +61,7 @@ export function TechnicalDrawing({ panels, view, identified = [], callouts = [],
     yMin = y - focus.radius; yMax = y + focus.radius;
   } else {
     for (const panel of panels) {
-      for (const vertex of panel.part.shape ? [...panel.part.shape.bottom, ...panel.part.shape.top] : panel.part.vertices) {
+      for (const vertex of physicalVertices(panel.part)) {
         expand(shifted(panel, vertex));
       }
     }

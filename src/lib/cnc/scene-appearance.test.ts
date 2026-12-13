@@ -36,6 +36,18 @@ describe("referências visuais da cena 3D", () => {
     expect(result.parts[0]?.size).toBe(source.parts[0]?.size);
     expect(result.parts[0]?.textureKey).toBeUndefined();
   });
+  it("resolve o acabamento por face sem trocar o material do painel", async () => {
+    const source = scene();
+    const panel = source.parts[0]!;
+    panel.technicalFaces = [{ material: "Fita Branca", outer: [[0, 0, 0], [1, 0, 0], [0, 1, 0]] }];
+    const result = await resolveSceneAppearance(source, [row, {
+      ...row, id: "fita", name: "Fita Branca", color_hex: "#ffffff", url: "",
+    }], async () => image);
+    const rendered = result.parts[0]!;
+    expect(rendered.color).toEqual([170, 136, 85]);
+    expect(rendered.technicalFaces?.[0]?.appearance?.color).toEqual([255, 255, 255]);
+    expect(rendered.technicalFaces?.[0]?.outer).toBe(panel.technicalFaces[0]?.outer);
+  });
   it("prioriza referências originais e aceita cenas antigas", async () => {
     const source = scene(); const first = source.parts[0];
     if (!first) throw new Error("Fixture sem peça");

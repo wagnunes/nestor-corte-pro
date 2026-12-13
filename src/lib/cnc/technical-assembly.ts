@@ -25,7 +25,7 @@ export type AssemblyRun = {
 };
 
 export const physicalVertices = (part: Promob3DPart): Vector[] =>
-  part.shape ? [...part.shape.top, ...part.shape.bottom] : part.vertices;
+  part.technicalFaces?.flatMap(({ outer }) => outer) ?? (part.shape ? [...part.shape.top, ...part.shape.bottom] : part.vertices);
 
 const unit = ([x, y]: PrintPoint): PrintPoint => {
   const length = Math.hypot(x, y);
