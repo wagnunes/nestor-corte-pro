@@ -32,6 +32,21 @@ describe("geração de pranchas a partir da cena Promob", () => {
     expect(generatedPrintLayout(run!, "detail").walls).toEqual([background]);
   });
 
+  it("enquadra o móvel e aproxima a planta mesmo com uma parede extensa", () => {
+    const module = cabinet("A", 0, 0, 0);
+    const [run] = buildAssemblyRuns([module], new Map([["A", { front: [0, -1], cabinet: true }]]), [], []);
+    const wall: Promob3DPart = {
+      ...module.panels[0]!.part, id: "parede", kind: "parede",
+      prism: { outline: [[-8000, 590], [8000, 590], [8000, 640], [-8000, 640]], z0: 0, z1: 2500 },
+    };
+    run!.walls = [wall];
+    const cover = generatedPrintLayout(run!, "cover");
+    expect(cover.walls).toEqual([wall]);
+    expect(cover.view.camera.scale).toBe(generatedPrintLayout(run!, "cover", false).view.camera.scale);
+    const plan = installationPlan(run!, [], { x: 0, y: 0, width: 150, height: 100 });
+    expect(plan.view.camera.scale).toBeGreaterThan(0.07);
+  });
+
   it("mostra a face larga de um painel isolado com uma única cota de altura total", () => {
     const panel = cabinet("painel", 0, 0, 0);
     const part = panel.panels[0]!.part;

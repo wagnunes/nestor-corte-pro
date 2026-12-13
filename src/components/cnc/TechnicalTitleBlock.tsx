@@ -32,6 +32,18 @@ function printedDate(value: string) {
 
 export type TechnicalSheetInfo = { number: number; total: number; subject: string };
 
+export function TechnicalSheetHeader({ title, info }: { title: string; info: TechnicalSheetInfo }) {
+  return (
+    <header className="td-sheet-heading">
+      <div>
+        <p>{info.subject}</p>
+        <h2>{title}</h2>
+      </div>
+      <span aria-label={`Prancha ${info.number} de ${info.total}`}>{info.number} / {info.total}</span>
+    </header>
+  );
+}
+
 export function TechnicalTitleBlock({ fields, logo, info }: {
   fields: TechnicalTitleFields; logo?: string | undefined; info: TechnicalSheetInfo;
 }) {
