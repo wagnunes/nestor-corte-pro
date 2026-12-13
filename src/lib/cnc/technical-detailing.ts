@@ -40,10 +40,15 @@ export type TechnicalBook = {
   pages: TechnicalPage[];
 };
 
-const millimeterFormatter = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+const millimeterFormatters = [
+  new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4, useGrouping: false }),
+  new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 }),
+] as const;
 
-export function formatMillimeters(value: number) {
-  return millimeterFormatter.format(Math.abs(value) < 0.005 ? 0 : value);
+/** Round for display only. Geometry and calculations keep their original precision. */
+export function formatMillimeters(value: number, grouping = true) {
+  if (!Number.isFinite(value)) return "—";
+  return millimeterFormatters[grouping ? 1 : 0].format(Math.abs(value) < 0.00005 ? 0 : value);
 }
 
 export function formatTechnicalPosition(position: PreviewVector, origin: PreviewVector) {

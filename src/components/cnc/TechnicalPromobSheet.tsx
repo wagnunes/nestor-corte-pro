@@ -1,7 +1,7 @@
 import { useId, useMemo } from "react";
 import { doorAndFrontIndices } from "@/lib/cnc/shared-scene";
 import type { PrintDimension, PrintPoint } from "@/lib/cnc/promob-print";
-import type { AssemblyRun } from "@/lib/cnc/technical-assembly";
+import { hasUnverifiedTechnicalGeometry, type AssemblyRun } from "@/lib/cnc/technical-assembly";
 import { generatedPrintLayout, printDimensionPlacement, printDimensionSegments, printProjector, projectPrintFaces, type GeneratedPrintView } from "@/lib/cnc/promob-print-geometry";
 import { formatMillimeters } from "@/lib/cnc/technical-detailing";
 import { TechnicalInstallationDrawing } from "./TechnicalInstallationSheet";
@@ -81,6 +81,7 @@ export function TechnicalPromobSheet({ run, fields, showRoom, info }: {
   run: AssemblyRun; fields: TechnicalTitleFields; showRoom: boolean; info: TechnicalSheetInfo;
 }) {
   const b = run.bounds;
+  const verified = !hasUnverifiedTechnicalGeometry(run.parts);
   const measurements: [string, number][] = [
     ["Largura total", b.right - b.left],
     ["Altura do conjunto", b.top - b.bottom],
@@ -103,11 +104,11 @@ export function TechnicalPromobSheet({ run, fields, showRoom, info }: {
             <FurnitureView run={run} kind="detail" title="Perspectiva isométrica" showRoom={showRoom} />
           </div>
         </div>
-        <dl className="td-measurements" aria-label="Dimensões externas do conjunto">
+        {verified ? <dl className="td-measurements" aria-label="Dimensões externas do conjunto">
           {measurements.map(([label, value]) => <div key={label}>
             <dt>{label}</dt><dd>{formatMillimeters(value)} <span>mm</span></dd>
           </div>)}
-        </dl>
+        </dl> : <p className="td-measurements">Cotas omitidas. O Promob contém geometria que exige conferência neste conjunto.</p>}
       </div>
       <TechnicalTitleBlock fields={fields} info={info} />
     </article>

@@ -1,3 +1,4 @@
+import { findTechnicalFloor } from "./technical-room-context";
 import { installationName, nearbyInstallationPoints, type InstallationPoint } from "./technical-installation";
 import type { TechnicalSurface } from "./promob-technical-surfaces";
 import { openPromobArchive, readPromobSceneXml } from "./promob-archive";
@@ -47,7 +48,6 @@ export async function readTechnicalPromob(file: File) {
   const features: Parameters<typeof buildTechnicalBook>[2][number][] = [];
   const orientations = new Map<string, ModuleOrientation>();
   const labels: PrintLabel[] = [];
-  const floors: number[] = [];
   const installations: InstallationPoint[] = [];
   const floorOutlines = new Map<number, PrintPoint[][]>();
   const surfaces: TechnicalSurface[] = [];
@@ -63,19 +63,20 @@ export async function readTechnicalPromob(file: File) {
     onTechnicalLabel: (label) => labels.push(label),
     onTechnicalFloor: (height, outline) => {
       if (!Number.isFinite(height)) return;
-      floors.push(height);
       if (outline) floorOutlines.set(height, [...floorOutlines.get(height) ?? [], outline]);
     },
   });
   const book = buildTechnicalBook(scene, file.name, features);
-  const runs = buildAssemblyRuns(book.modules, orientations, labels, floors);
+  const runs = buildAssemblyRuns(book.modules, orientations, labels, []);
   for (const run of runs) {
     const ids = new Set(run.modules.map(({ id }) => id));
     run.surfaces = surfaces.filter(({ moduleId }) => ids.has(moduleId));
     const walls = new Set(run.modules.map(({ id }) => orientations.get(id)?.wallId));
     run.walls = scene.parts.filter((part) => part.kind === "parede" && part.prism && walls.has(part.id));
     run.installations = nearbyInstallationPoints(run, installations);
-    const footprints = run.floor === undefined ? undefined : floorOutlines.get(run.floor);
+    const floor = findTechnicalFloor(run, floorOutlines);
+    if (floor !== undefined) run.floor = floor;
+    const footprints = floor === undefined ? undefined : floorOutlines.get(floor);
     if (footprints) run.floorOutlines = footprints;
     run.structuralParts = run.parts.filter((part) => !orientations.get(part.moduleId)?.cabinet);
   }
@@ -86,9 +87,9 @@ export async function readTechnicalPromob(file: File) {
     try { clientFields = readClientFields(await archive.readText(clientPath, 256 * 1024)); }
     catch { warning = "Os dados do cliente gravados no Promob não puderam ser lidos."; }
   }
-  const approximate = scene.parts.filter((part) => part.shapeIssue).length;
+  const approximate = scene.parts.filter((part) => part.shapeIssue || part.technicalMeasurementIssue).length;
   if (approximate) {
-    const notice = `${approximate} peça(s) com contorno incompatível foram representadas pelo limite externo. Confira essas peças no Promob antes de usar as cotas.`;
+    const notice = `${approximate} peça(s) têm geometria aproximada. As cotas que dependem delas foram omitidas. Confira essas peças no Promob.`;
     warning = [warning, notice].filter(Boolean).join(" ");
   }
   return { book, runs, scene, clientFields, warning };

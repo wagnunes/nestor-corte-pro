@@ -24,6 +24,9 @@ export type AssemblyRun = {
   installations?: InstallationPoint[];
 };
 
+export const hasUnverifiedTechnicalGeometry = (parts: readonly Promob3DPart[]) =>
+  parts.some((part) => part.shapeIssue || part.technicalMeasurementIssue);
+
 export const physicalVertices = (part: Promob3DPart): Vector[] =>
   part.technicalFaces?.flatMap(({ outer }) => outer) ?? (part.shape ? [...part.shape.top, ...part.shape.bottom] : part.vertices);
 

@@ -1,3 +1,4 @@
+import { findTechnicalFloor } from "./technical-room-context";
 import { describe, expect, it } from "vitest";
 import { generatedPrintLayout, printDimensionPlacement, printDimensionSegments, printProjector } from "./promob-print-geometry";
 import { buildAssemblyRuns, type ModuleOrientation } from "./technical-assembly";
@@ -19,6 +20,26 @@ function cabinet(id: string, x: number, y: number, z: number): TechnicalModule {
 }
 
 describe("geração de pranchas a partir da cena Promob", () => {
+  it("preserva frações de milímetro e omite cotas quando a geometria não é verificável", () => {
+    const module = cabinet("precisão", 12000, 0, 0);
+    const part = module.panels[0]!.part;
+    part.vertices = part.vertices.map(([x, y, z]) => [x === 12600 ? x + 0.0007 : x, y, z]);
+    const [run] = buildAssemblyRuns([module], new Map(), [], []);
+    expect(generatedPrintLayout(run!, "front").dimensions[0]?.label).toBe("600,0007");
+    part.technicalMeasurementIssue = "Contorno curvo";
+    expect(generatedPrintLayout(run!, "front").dimensions).toEqual([]);
+    expect(generatedPrintLayout(run!, "detail").verified).toBe(false);
+  });
+
+  it("usa a altura de um piso somente quando sua projeção cobre o conjunto", () => {
+    const [run] = buildAssemblyRuns([cabinet("A", 0, 0, 150)], new Map(), [], []);
+    const rect = (left: number): [number, number][][] => [
+      [[left, -50], [left + 800, -50], [left + 800, 680], [left, 680]],
+    ];
+    expect(findTechnicalFloor(run!, new Map([[0, rect(-50)], [120, rect(3000)]]))).toBe(0);
+    expect(findTechnicalFloor(run!, new Map([[120, rect(3000)]]))).toBeUndefined();
+  });
+
   it("oculta a parede que intercepta a vista e mantém a parede de referência", () => {
     const module = cabinet("A", 0, 0, 0);
     const [run] = buildAssemblyRuns([module], new Map([["A", { front: [0, -1], cabinet: true }]]), [], []);
@@ -63,7 +84,7 @@ describe("geração de pranchas a partir da cena Promob", () => {
     const higher: InstallationPoint = { ...water, position: [200, 570, 550] };
     const outlet: InstallationPoint = { ...water, name: "Tomada" };
     expect(nearbyInstallationPoints(run!, [
-      water, { ...water, position: [200.001, 570, 450] }, higher, outlet, { ...water, position: [1600, 570, 450] },
+      water, { ...water }, higher, outlet, { ...water, position: [1600, 570, 450] },
     ])).toEqual([water, higher, outlet]);
 
     const { station, lines } = installationSection(run!);
@@ -120,6 +141,10 @@ describe("geração de pranchas a partir da cena Promob", () => {
     expect(front.dimensions[0]?.label).toBe("640");
     expect(front.dimensions.find((item) => item.description === "Largura do vão entre laterais")?.label).toBe("600");
     expect(front.dimensions.find((item) => item.description === "Altura do vão")?.label).toBe("790");
+    const shelf = cabinet("prateleira", 20, 0, 1200).panels[0]!.part;
+    shelf.vertices = shelf.vertices.map(([x, y, z]) => [x, y, 1200 + (z - 1200) / 74]);
+    assembly.parts.push(shelf);
+    expect(generatedPrintLayout(assembly, "front").dimensions.find((item) => item.description === "Altura do vão")?.label).toBe("470");
   });
 
   it("recorta o piso original na região do móvel e o mantém opcional", () => {

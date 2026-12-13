@@ -4,6 +4,20 @@ import { assemblyPoint, type AssemblyRun } from "./technical-assembly";
 
 const SCALE = 100;
 
+export function findTechnicalFloor(run: AssemblyRun, outlines: ReadonlyMap<number, [number, number][][]>) {
+  const references = (run.cabinetBounds.length ? run.cabinetBounds : [run.bounds]).map((bounds) =>
+    assemblyPoint(run, (bounds.left + bounds.right) / 2, (bounds.back + bounds.front) / 2, 0));
+  const encode = ([x, y]: readonly number[]) => ({ X: Math.round(x! * 10000), Y: Math.round(y! * 10000) });
+  let selected: number | undefined;
+  for (const [height, rings] of outlines) {
+    if (height - run.bounds.bottom > 1e-7 || run.bounds.bottom - height > 2600) continue;
+    const paths = rings.map((ring) => ring.map(encode));
+    if (!references.every((point) => paths.some((path) => Clipper.Clipper.PointInPolygon(encode(point), path) !== 0))) continue;
+    selected = Math.max(selected ?? height, height);
+  }
+  return selected;
+}
+
 export function printFloorContext(run: AssemblyRun): Vector[][] {
   if (!run.floorOutlines || run.floor === undefined) return [];
   const z = run.floor;
