@@ -5,7 +5,7 @@ import { openPromobArchive, readPromobSceneXml } from "./promob-archive";
 import { parsePromobXml } from "./promob-3d";
 import type { PreviewVector } from "./promob-preview-features";
 import { buildTechnicalBook } from "./technical-detailing";
-import { buildAssemblyRuns, type ModuleOrientation } from "./technical-assembly";
+import { buildAssemblyRuns, type AssemblyRun, type ModuleOrientation } from "./technical-assembly";
 
 export type PrintPoint = [number, number];
 export type PrintBox = { x: number; y: number; width: number; height: number };
@@ -92,5 +92,30 @@ export async function readTechnicalPromob(file: File) {
     const notice = `${approximate} peça(s) têm geometria aproximada. As cotas que dependem delas foram omitidas. Confira essas peças no Promob.`;
     warning = [warning, notice].filter(Boolean).join(" ");
   }
-  return { book, runs, scene, clientFields, warning };
+  return { book, runs, scene, clientFields, warning, orientations, floorOutlines };
+}
+
+export type TechnicalPromobSource = Awaited<ReturnType<typeof readTechnicalPromob>>;
+
+export function scopeTechnicalPromobModule(source: TechnicalPromobSource, moduleId: string | undefined): AssemblyRun | undefined {
+  if (moduleId === undefined) return;
+  const original = source.runs.find((run) => run.modules.some(({ id }) => id === moduleId));
+  const module = original?.modules.find(({ id }) => id === moduleId);
+  if (!original || !module) return;
+  const orientations = new Map(source.orientations);
+  if (!orientations.has(moduleId)) orientations.set(moduleId, { front: original.facing, cabinet: false });
+  const [run] = buildAssemblyRuns([module], orientations, [], []);
+  if (!run) return;
+  run.name = `${module.code} · ${module.label}`;
+  run.labels = [];
+  run.surfaces = original.surfaces?.filter((surface) => surface.moduleId === moduleId) ?? [];
+  run.walls = original.walls ?? [];
+  run.structuralParts = orientations.get(moduleId)?.cabinet ? [] : run.parts;
+  const floor = findTechnicalFloor(run, source.floorOutlines);
+  if (floor !== undefined) {
+    run.floor = floor;
+    run.floorOutlines = source.floorOutlines.get(floor) ?? [];
+  }
+  run.installations = nearbyInstallationPoints(run, original.installations ?? []);
+  return run;
 }
