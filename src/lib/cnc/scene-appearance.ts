@@ -66,7 +66,9 @@ export async function resolveSceneAppearance(
     }
   }
   const appearances = new Map<string, { color: [number, number, number]; textureKey?: string | undefined; source: "original" | "catalog" | "missing" }>();
-  const ids = [...new Set(scene.parts.flatMap((p) => [p.material, p.edgeMaterial]))];
+  const ids = [...new Set(scene.parts.flatMap((part) => [
+    part.material, part.edgeMaterial, ...(part.technicalFaces ?? []).flatMap(({ material }) => material ? [material] : []),
+  ]))];
   for (const id of ids) {
     const original = scene.parts.find((p) => p.material === id && p.appearanceSource === "original");
     if (original) {
@@ -97,7 +99,11 @@ export async function resolveSceneAppearance(
       if (part.kind === "parede") return part;
       const face = appearances.get(part.material);
       const edge = appearances.get(part.edgeMaterial);
-      return { ...part, color: face?.color ?? UNREFERENCED_COLOR, edgeColor: edge?.color ?? UNREFERENCED_COLOR,
+      const technicalFaces = part.technicalFaces?.map((region) => {
+        const appearance = region.material ? appearances.get(region.material) : undefined;
+        return appearance && appearance.source !== "missing" ? { ...region, appearance } : region;
+      });
+      return { ...part, ...(technicalFaces && { technicalFaces }), color: face?.color ?? UNREFERENCED_COLOR, edgeColor: edge?.color ?? UNREFERENCED_COLOR,
         appearanceSource: face?.source ?? "missing", textureKey: face?.textureKey, edgeTextureKey: edge?.textureKey };
     }),
   };

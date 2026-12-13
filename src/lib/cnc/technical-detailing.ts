@@ -1,3 +1,4 @@
+import { physicalVertices } from "./technical-assembly";
 import type { Promob3DPart, Promob3DScene } from "./promob-3d";
 import type { PreviewVector, PromobPreviewFeature } from "./promob-preview-features";
 
@@ -77,7 +78,7 @@ export function buildTechnicalBook(
       reference: part.id,
       min: [Infinity, Infinity, Infinity],
     };
-    for (const vertex of part.shape ? [...part.shape.bottom, ...part.shape.top] : part.vertices) {
+    for (const vertex of physicalVertices(part)) {
       for (const axis of [0, 1, 2] as const) panel.min[axis] = Math.min(panel.min[axis], vertex[axis]);
     }
     for (const axis of [0, 1, 2] as const) module.origin[axis] = Math.min(module.origin[axis], panel.min[axis]);
@@ -134,6 +135,12 @@ const BOX_EDGES = [
 ] as const;
 
 export function* technicalEdges(part: Promob3DPart): Generator<[PreviewVector, PreviewVector]> {
+  if (part.technicalFaces) {
+    for (const { outer } of part.technicalFaces) for (const [index, point] of outer.entries()) {
+      yield [point, outer[(index + 1) % outer.length]!];
+    }
+    return;
+  }
   if (!part.shape) {
     for (const [a, b] of BOX_EDGES) yield [part.vertices[a]!, part.vertices[b]!];
     return;

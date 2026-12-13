@@ -52,6 +52,7 @@ export async function readTechnicalPromob(file: File) {
   const floorOutlines = new Map<number, PrintPoint[][]>();
   const surfaces: TechnicalSurface[] = [];
   const scene = parsePromobXml(await readPromobSceneXml(archive), {
+    readTechnicalFaces: true,
     onTechnicalModule: ({ id, ...orientation }) => orientations.set(id, orientation),
     onPreviewFeature: (feature, panelIndex) => features.push({ feature, panelIndex }),
     onTechnicalInstallation: (id, position, wallId) => {

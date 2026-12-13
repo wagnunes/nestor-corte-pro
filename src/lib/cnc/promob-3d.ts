@@ -5,6 +5,7 @@
  * com material, fita, módulo e ID único. Também converte painéis em peças de corte.
  */
 import { readTechnicalGlazing, type TechnicalSurface } from "./promob-technical-surfaces";
+import { readPromobTechnicalFaces, type PromobTechnicalFace } from "./promob-technical-faces";
 import type { Piece } from "./types";
 import { openPromobArchive, readPromobSceneXml } from "./promob-archive";
 import { classifyShape, needsShape, ringFromVertices, validatePanelShape, type PanelShapeKind } from "./panel-shape";
@@ -12,6 +13,7 @@ import { promobFrame, readPromobPreviewFeature, type PromobPreviewFeature } from
 
 type PromobReadOptions = {
   allowWallOnly?: boolean;
+  readTechnicalFaces?: boolean;
   onPreviewFeature?: (feature: PromobPreviewFeature, panelIndex?: number) => void;
   onTechnicalModule?: (module: { id: string; front: [number, number]; cabinet: boolean; wallId?: string }) => void;
   onTechnicalLabel?: (label: { text: string; position: [number, number, number]; height: number }) => void;
@@ -53,6 +55,7 @@ export interface Promob3DPart {
   };
   /** Aviso quando o contorno do arquivo foi rejeitado e a peça ficou como caixa. */
   shapeIssue?: string;
+  technicalFaces?: PromobTechnicalFace[];
 }
 
 export interface SceneTexture {
@@ -238,6 +241,17 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
     const read = flat ? panelShapeFromXml(e, lo, hi) : {};
     const ringW = (r: [number, number][]) => ({ outline: r, bottom: r.map(([x, y]) => world(x, y, lo[2])), top: r.map(([x, y]) => world(x, y, hi[2])) });
     const shape = read.shape ? { ...ringW(read.shape.outline), holes: read.shape.holes.map(ringW), kind: read.shape.kind, frame: { o: origin, a, b, n, z0: lo[2], z1: hi[2] } } : undefined;
+    // A through-cut needs its inner rings. A closed set of face regions preserves the original 3D profile otherwise.
+    const localFaces = options?.readTechnicalFaces && !shape?.holes?.length ? readPromobTechnicalFaces(e) : undefined;
+    const technicalFaces = localFaces?.map((face) => ({ ...face, outer: face.outer.map(([x, y, z]) => frame.world(x, y, z)) }));
+    const realizedSize = localFaces && [0, 1, 2].map((axis) => {
+      let min = Infinity, max = -Infinity;
+      for (const { outer } of localFaces) for (const point of outer) {
+        min = Math.min(min, point[axis]);
+        max = Math.max(max, point[axis]);
+      }
+      return max - min;
+    });
     const dims = child(e, "INSERTDIMENSION");
     const attributes = children(child(e, "ATTRIBUTES"), "ATTRIBUTE");
     const col = color(material), ecol = color(edgeMaterial);
@@ -246,11 +260,12 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
       name: attr(e, "ID", "Peça"),
       description: cleanDescription(attr(attributes.find((x) => attr(x, "ID") === "DESCRIPTION"), "VALUE")),
       dimensions: { WIDTH: attr(dims, "WIDTH", "0"), HEIGHT: attr(dims, "HEIGHT", "0"), DEPTH: attr(dims, "DEPTH", "0") },
-      size: [Math.abs(hi[0] - lo[0]), Math.abs(hi[1] - lo[1]), Math.abs(hi[2] - lo[2])],
+      size: realizedSize ?? [Math.abs(hi[0] - lo[0]), Math.abs(hi[1] - lo[1]), Math.abs(hi[2] - lo[2])],
       vertices, color: col, edgeColor: ecol, material, edgeMaterial, materialName: names[material], kind, appearanceSource: "missing",
       module: currentModule, moduleId: currentModuleId,
       ...(shape ? { shape } : {}),
-      ...(read.issue ? { shapeIssue: read.issue } : {}),
+      ...(technicalFaces ? { technicalFaces } : {}),
+      ...(read.issue && !technicalFaces ? { shapeIssue: read.issue } : {}),
     });
   }
   function walk(e: Element, hidden = false, level = 0, moduleId = "", parent?: Element, panelIndex?: number, wallId?: string) {

@@ -1,5 +1,6 @@
 import { printFloorContext } from "./technical-room-context";
 import { projectedArea, visiblePrintRegions, type PrintPolygon } from "./promob-print-visibility";
+import type { PromobTechnicalFace } from "./promob-technical-faces";
 import type { TechnicalSurface } from "./promob-technical-surfaces";
 import type { Promob3DPart, SceneTexture } from "./promob-3d";
 import type { PreviewVector as Vector } from "./promob-preview-features";
@@ -35,7 +36,7 @@ export function printProjector({ camera, box }: PrintView) {
 }
 
 type Ring = Vector[];
-type Face = { outer: Ring; holes?: Ring[] };
+type Face = PromobTechnicalFace & { holes?: Ring[] };
 
 function prismFaces(bottom: Ring, top: Ring, holes: { bottom: Ring; top: Ring }[] = []): Face[] {
   const sides: Face[] = [];
@@ -52,6 +53,7 @@ function prismFaces(bottom: Ring, top: Ring, holes: { bottom: Ring; top: Ring }[
 }
 
 export function technicalPartFaces(part: Promob3DPart): Face[] {
+  if (part.technicalFaces) return part.technicalFaces;
   if (part.prism) {
     const { outline, z0, z1 } = part.prism;
     return prismFaces(outline.map(([x, y]) => [x, y, z0]), outline.map(([x, y]) => [x, y, z1]));
@@ -68,7 +70,7 @@ type PrintFaceTexture = { key: string; transform: string };
 
 function faceTexture(
   part: Promob3DPart, vertices: Vector[], normal: Vector, project: ReturnType<typeof printProjector>,
-  textures?: Record<string, SceneTexture>,
+  textures?: Record<string, SceneTexture>, textureKey?: string,
 ): PrintFaceTexture | undefined {
   const origin = part.vertices[0]!;
   const axes = [4, 2, 1].map((i) => unit(subtract(part.vertices[i]!, origin)));
@@ -76,7 +78,7 @@ function faceTexture(
   if (across.length !== 2) return undefined;
   const thinAxis = part.size.indexOf(Math.min(...part.size));
   const broad = !across.includes(thinAxis);
-  const key = broad ? part.textureKey : part.edgeTextureKey;
+  const key = textureKey ?? (broad ? part.textureKey : part.edgeTextureKey);
   const texture = key ? textures?.[key] : undefined;
   if (!key || !texture) return undefined;
   if (broad && texture.grainDirection === "vertical") across.reverse();
@@ -100,22 +102,22 @@ export function projectPrintFaces(
   parts: readonly Promob3DPart[], project: ReturnType<typeof printProjector>, textures?: Record<string, SceneTexture>,
   surfaces: readonly TechnicalSurface[] = [],
 ) {
-  const faces: (PrintPolygon & { fill: string; texture?: PrintFaceTexture | undefined })[] = parts.flatMap((part) => technicalPartFaces(part).flatMap(({ outer, holes }) => {
+  const faces: (PrintPolygon & { fill: string; texture?: PrintFaceTexture | undefined })[] = parts.flatMap((part) => technicalPartFaces(part).flatMap(({ outer, holes, appearance }) => {
     const polygon = outer.map(project);
     if (polygon.some((point) => !point.every(Number.isFinite))) return [];
     const winding = projectedArea(polygon);
-    if (Math.abs(winding) < 1e-6 || (!part.shape && !part.prism && winding > 0)) return [];
+    if (Math.abs(winding) < 1e-6 || (!part.technicalFaces && !part.shape && !part.prism && winding > 0)) return [];
     const normal = unit(cross(subtract(outer[1]!, outer[0]!), subtract(outer[2]!, outer[0]!)));
     const shade = 0.86 + 0.14 * Math.abs(dot(normal, light));
     const thin = [4, 2, 1][part.size.indexOf(Math.min(...part.size))]!;
     const thinAxis = unit(subtract(part.vertices[thin]!, part.vertices[0]!));
-    const rgb = part.kind === "parede" ? [247, 247, 245] : Math.abs(dot(thinAxis, normal)) > 0.95 ? part.color : part.edgeColor;
+    const rgb = appearance?.color ?? (part.kind === "parede" ? [247, 247, 245] : Math.abs(dot(thinAxis, normal)) > 0.95 ? part.color : part.edgeColor);
     const interior = (holes ?? []).map((hole) => hole.map(project)).filter((hole) => hole.every((p) => p.every(Number.isFinite)));
     return [{
       outer: polygon,
       holes: interior,
       fill: `rgb(${rgb.map((value) => Math.round(value * shade)).join(",")})`,
-      texture: faceTexture(part, outer, normal, project, textures),
+      texture: appearance && !appearance.textureKey ? undefined : faceTexture(part, outer, normal, project, textures, appearance?.textureKey),
     }];
   }));
   for (const surface of surfaces) {
