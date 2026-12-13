@@ -1,3 +1,4 @@
+import { hasUnverifiedTechnicalGeometry } from "@/lib/cnc/technical-assembly";
 import { formatMillimeters, formatTechnicalPosition, type TechnicalPage } from "@/lib/cnc/technical-detailing";
 import { TechnicalDrawing } from "./TechnicalDrawing";
 import { TechnicalSheetHeader, TechnicalTitleBlock, type TechnicalTitleFields, type TechnicalSheetInfo } from "./TechnicalTitleBlock";
@@ -17,6 +18,7 @@ export function TechnicalSheet({ page, fields, info }: {
   info: TechnicalSheetInfo;
 }) {
   const panels = page.module.panels;
+  const originVerified = !hasUnverifiedTechnicalGeometry(panels.map(({ part }) => part));
   const hingeCount = page.module.features.filter(({ feature }) => feature.kind === "hinge").length;
   const firstPiecePage = page.kind === "panels" && page.rows[0] === panels[0];
   const detail = page.kind === "features" ? page.rows.find((row) =>
@@ -30,7 +32,7 @@ export function TechnicalSheet({ page, fields, info }: {
           <div className="td-schedule">
             <div>
               <TechnicalDrawing panels={panels} view="iso" identified={page.rows} explode />
-              <p>X/Y/Z são medidos a partir dos extremos mínimos do módulo nos eixos do projeto.</p>
+              <p>{originVerified ? "X/Y/Z são medidos a partir dos extremos mínimos do módulo nos eixos do projeto." : "Posições X/Y/Z omitidas por geometria a conferir no módulo."}</p>
             </div>
             <table>
               <thead><tr><th scope="col">Código da etiqueta</th><th scope="col">Peça e material</th><th scope="col">Dimensões (mm)</th><th scope="col">Posição X/Y/Z (mm)</th></tr></thead>
@@ -39,10 +41,10 @@ export function TechnicalSheet({ page, fields, info }: {
                   <tr key={index}>
                     <th scope="row">{reference}</th>
                     <td>{part.description || part.name}
-                      <small>{part.materialName || part.material}{part.shapeIssue ? " · Contorno a conferir" : ""}</small>
+                      <small>{part.materialName || part.material}{(part.shapeIssue || part.technicalMeasurementIssue) ? " · Contorno a conferir" : ""}</small>
                     </td>
-                    <td className="td-numbers">{dimensions.map(formatMillimeters).join(" × ")}</td>
-                    <td className="td-numbers">{formatTechnicalPosition(min, page.module.origin)}</td>
+                    <td className="td-numbers">{part.shapeIssue || part.technicalMeasurementIssue ? "—" : dimensions.map((value) => formatMillimeters(value)).join(" × ")}</td>
+                    <td className="td-numbers">{originVerified ? formatTechnicalPosition(min, page.module.origin) : "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -72,7 +74,7 @@ export function TechnicalSheet({ page, fields, info }: {
               }))} />
               <h3>Localização das operações</h3>
               <p>Os códigos da coluna Peça correspondem às etiquetas. Operações sem vínculo confirmado estão marcadas com —.</p>
-              <p>Centros medidos a partir da origem do módulo. Modelos e quantidades de ferragens a conferir com o projeto.</p>
+              <p>Posições referidas ao centro da envoltória de cada registro, a partir da origem do módulo.</p>
               {detail && detailPanel && <TechnicalDrawing panels={[detailPanel]} view="iso"
                 focus={{ position: detail.feature.position, radius: Math.max(18, detail.feature.span) }}
                 callouts={[{ reference: detail.reference, position: detail.feature.position, lines: detail.feature.lines }]} />}
@@ -87,7 +89,7 @@ export function TechnicalSheet({ page, fields, info }: {
                       <small>{feature.label}{feature.code ? ` · cód. ${feature.code}` : ""}{feature.depth !== undefined ? ` · prof. ${formatMillimeters(feature.depth)}` : ""}</small>
                     </td>
                     <td className="td-numbers">{panelReference ?? "—"}</td>
-                    <td className="td-numbers">{formatTechnicalPosition(feature.position, page.module.origin)}</td>
+                    <td className="td-numbers">{originVerified ? formatTechnicalPosition(feature.position, page.module.origin) : "—"}</td>
                   </tr>
                 ))}
               </tbody>

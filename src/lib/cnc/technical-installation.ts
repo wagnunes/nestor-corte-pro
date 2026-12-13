@@ -1,4 +1,4 @@
-import { assemblyPoint, physicalVertices, type AssemblyRun } from "./technical-assembly";
+import { assemblyPoint, hasUnverifiedTechnicalGeometry, physicalVertices, type AssemblyRun } from "./technical-assembly";
 import type { PrintPoint, PrintView } from "./promob-print";
 import type { PreviewVector as Vector } from "./promob-preview-features";
 import { technicalPartFaces } from "./promob-print-geometry";
@@ -27,7 +27,7 @@ export function nearbyInstallationPoints(run: AssemblyRun, points: InstallationP
     if (wallId && walls.size && !walls.has(wallId)) return false;
     const x = horizontal(position, run.facing), y = depth(position, run.facing);
     if (x < b.left - 400 || x > b.right + 400 || y < b.back - 400 || y > b.front + 400) return false;
-    const key = [name, ...position.map((value) => Math.round(value * 100))].join("|");
+    const key = [name, ...position].join("|");
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -86,7 +86,7 @@ export function installationPlan(run: AssemblyRun, points: InstallationPoint[], 
       wall = Math.max(wall, Math.min(intersections[index]!, b.back));
     }
   }
-  if (Number.isFinite(wall) && b.back - wall > 0.1) offsets.push({
+  if (Number.isFinite(wall) && b.back - wall > 1e-7 && !hasUnverifiedTechnicalGeometry(run.parts)) offsets.push({
     side: "Parede posterior", start: assemblyPoint(run, mid, wall, 0), end: assemblyPoint(run, mid, b.back, 0),
     label: formatMillimeters(b.back - wall),
   });

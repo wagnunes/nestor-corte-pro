@@ -1,4 +1,4 @@
-import { assemblyPoint, type AssemblyRun } from "@/lib/cnc/technical-assembly";
+import { assemblyPoint, hasUnverifiedTechnicalGeometry, type AssemblyRun } from "@/lib/cnc/technical-assembly";
 import { installationPlan, installationSection } from "@/lib/cnc/technical-installation";
 import { printProjector, projectPrintFaces } from "@/lib/cnc/promob-print-geometry";
 import { formatMillimeters } from "@/lib/cnc/technical-detailing";
@@ -31,6 +31,7 @@ export function TechnicalInstallationDrawing({ run, pointOffset = 0, compact = f
   const faces = projectPrintFaces(run.parts, projection);
   const section = installationSection(run);
   const b = run.bounds;
+  const verified = !hasUnverifiedTechnicalGeometry(run.parts);
   const floor = run.floor ?? b.bottom;
   const cutLine = [
     assemblyPoint(run, section.station, b.back, b.top),
@@ -68,23 +69,23 @@ export function TechnicalInstallationDrawing({ run, pointOffset = 0, compact = f
           <div className="td-plan-legend"><span>Parede</span><span>Mobiliário</span><span>Linha de corte</span></div>
         </figure>
         <figure>
-          <figcaption><strong>Corte A–A</strong> · {label(section.station - b.left)} mm da extremidade esquerda</figcaption>
+          <figcaption><strong>Corte A–A</strong>{verified && <> · {label(section.station - b.left)} mm da extremidade esquerda</>}</figcaption>
           <svg viewBox="0 0 125 100" role="img" aria-label="Corte vertical A–A">
             {section.lines.map(([a, z], i) => <path key={i}
               d={svgLine(sectionPoint(a), sectionPoint(z))} stroke="#334155" strokeWidth=".4" />)}
             {run.floor !== undefined && <path d={svgLine(sectionPoint([b.back - 100, floor]), sectionPoint([b.front + 100, floor]))}
               stroke="#94a3b8" strokeWidth=".3" />}
           </svg>
-          <p className="td-cut-measures">Altura do conjunto <strong>{label(b.top - b.bottom)} mm</strong> · Profundidade <strong>{label(b.front - b.back)} mm</strong></p>
+          <p className="td-cut-measures">{verified ? <>Altura do conjunto <strong>{label(b.top - b.bottom)} mm</strong> · Profundidade <strong>{label(b.front - b.back)} mm</strong></> : "Cotas omitidas por geometria a conferir."}</p>
         </figure>
       </div>
       {!compact && <div className="td-installation-notes">
       {offsets.map(({ side, label: distance }) => <p key={side}><strong>{side}</strong> · Afastamento de {distance} mm</p>)}
-      {positions.length > 0 && <p><strong>Pontos identificados</strong> · lateral desde a esquerda / profundidade desde a face posterior / altura desde o piso, em mm.</p>}
+      {positions.length > 0 && verified && <p><strong>Pontos identificados</strong> · lateral desde a esquerda / profundidade desde a face posterior / altura desde o piso, em mm.</p>}
       {positions.length > 0 && (
         <ol className="td-install-points">
           {positions.map(({ name, position: [x, y, z] }, i) => <li key={i}>
-            I{pointOffset + i + 1} {name} · {label(-fy * x + fx * y - b.left)} / {label(fx * x + fy * y - b.back)} / {run.floor === undefined ? "—" : label(z - floor)}
+            I{pointOffset + i + 1} {name}{verified && <> · {label(-fy * x + fx * y - b.left)} / {label(fx * x + fy * y - b.back)} / {run.floor === undefined ? "—" : label(z - floor)}</>}
           </li>)}
         </ol>
       )}

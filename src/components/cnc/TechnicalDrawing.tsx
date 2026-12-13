@@ -1,4 +1,4 @@
-import { physicalVertices } from "@/lib/cnc/technical-assembly";
+import { hasUnverifiedTechnicalGeometry, physicalVertices } from "@/lib/cnc/technical-assembly";
 import type { PreviewVector } from "@/lib/cnc/promob-preview-features";
 import {
   formatMillimeters, projectTechnicalPoint, technicalEdges, TECHNICAL_VIEWS,
@@ -107,7 +107,7 @@ export function TechnicalDrawing({ panels, view, identified = [], callouts = [],
               stroke={active.has(panel) ? "#075e87" : undefined} strokeWidth={active.has(panel) ? 1.4 : undefined} />
           ))}
         </g>
-        {viewSpec.axes && (
+        {viewSpec.axes && !focus && !explode && !hasUnverifiedTechnicalGeometry(panels.map(({ part }) => part)) && (
           <g stroke="#006589" strokeWidth=".8" fill="none">
             <path d={`M${left} ${top - 14}V${top - 2}M${right} ${top - 14}V${top - 2}M${left} ${top - 10}H${right}M${right + 2} ${top}H${right + 15}M${right + 2} ${bottom}H${right + 15}M${right + 11} ${top}V${bottom}`} />
             <g stroke="none" fill="#004f6b" fontSize="10" fontWeight="600">

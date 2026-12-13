@@ -56,6 +56,7 @@ export interface Promob3DPart {
   /** Aviso quando o contorno do arquivo foi rejeitado e a peça ficou como caixa. */
   shapeIssue?: string;
   technicalFaces?: PromobTechnicalFace[];
+  technicalMeasurementIssue?: string;
 }
 
 export interface SceneTexture {
@@ -231,7 +232,7 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
     if (!frame) throw new Error("Posição ou orientação de peça inválida.");
     const { a, b, n, origin } = frame;
     const world = (x: number, y: number, z: number) =>
-      frame.world(x, y, z).map((coordinate) => Math.round(coordinate * 10000) / 10000) as [number, number, number];
+      options?.readTechnicalFaces ? frame.world(x, y, z) : frame.world(x, y, z).map((coordinate) => Math.round(coordinate * 10000) / 10000) as [number, number, number];
     const vertices: [number, number, number][] = [];
     for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]])
       vertices.push(world(x, y, z));
@@ -252,6 +253,9 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
       }
       return max - min;
     });
+    const curved = options?.readTechnicalFaces && (shape?.kind === "curva" ||
+      children(child(e, "REGIONS"), "REGION").some((region) =>
+        children(child(region, "POINTS"), "POINT").some((point) => Number(point.getAttribute("BULGE") ?? 0) !== 0)));
     const dims = child(e, "INSERTDIMENSION");
     const attributes = children(child(e, "ATTRIBUTES"), "ATTRIBUTE");
     const col = color(material), ecol = color(edgeMaterial);
@@ -265,6 +269,7 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
       module: currentModule, moduleId: currentModuleId,
       ...(shape ? { shape } : {}),
       ...(technicalFaces ? { technicalFaces } : {}),
+      ...(curved ? { technicalMeasurementIssue: "Contorno curvo discretizado no desenho." } : {}),
       ...(read.issue && !technicalFaces ? { shapeIssue: read.issue } : {}),
     });
   }
@@ -358,6 +363,9 @@ export function parsePromobSceneRoot(root: Element, options?: PromobReadOptions)
       mat = mat || "nao_identificado"; edge = edge || mat;
       const limits = child(e, "LIMITS");
       const index = parts.length;
+      if (options?.readTechnicalFaces && (!child(limits, "MIN") || !child(limits, "MAX") || !child(e, "POSICAOINSERCAO"))) {
+        throw new Error(`A peça ${ownId || attr(e, "ID")} está sem limites ou posicionamento no Promob.`);
+      }
       if (limits) add(e, vec(child(limits, "MIN")), vec(child(limits, "MAX")), mat, edge);
       panelIndex = parts.length > index ? index : undefined;
     }
