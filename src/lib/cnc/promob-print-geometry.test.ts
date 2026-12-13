@@ -43,6 +43,23 @@ describe("geração de pranchas a partir da cena Promob", () => {
     expect(scopeTechnicalPromobModule(source, "inexistente")).toBeUndefined();
   });
 
+  it("reserva margens A4 e preserva a escala física entre as duas elevações cotadas", () => {
+    const module = cabinet("A", 0, 0, 150);
+    const part = module.panels[0]!.part;
+    part.vertices = part.vertices.map(([x, y, z]) => [x * 5750.398 / 600, y, 150 + (z - 150) * 2289 / 740]);
+    const [run] = buildAssemblyRuns([module], new Map([["A", { front: [0, -1], cabinet: true }]]), [], [0]);
+    const facade = generatedPrintLayout(run!, "front", false, "facade");
+    const interior = generatedPrintLayout(run!, "front", false, "interior");
+    expect(facade.denominator).toBe(25);
+    expect(interior.view.camera).toEqual(facade.view.camera);
+    const [width, height] = facade.dimensions;
+    expect(width?.label).toBe("5750,398");
+    expect(height?.label).toBe("2439");
+    expect(Math.abs(width!.end[0] - width!.start[0])).toBeCloseTo(5750.398 / 25, 8);
+    expect(printDimensionPlacement(width!).middle[1]).toBeGreaterThan(6.1);
+    expect(printDimensionPlacement(height!).middle[0]).toBeLessThan(facade.view.box.width - 5);
+  });
+
   it("preserva frações de milímetro e omite cotas quando a geometria não é verificável", () => {
     const module = cabinet("precisão", 12000, 0, 0);
     const part = module.panels[0]!.part;

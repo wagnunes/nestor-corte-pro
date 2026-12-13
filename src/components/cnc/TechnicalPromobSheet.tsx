@@ -2,7 +2,7 @@ import { useId, useMemo } from "react";
 import { doorAndFrontIndices } from "@/lib/cnc/shared-scene";
 import type { PrintDimension, PrintPoint } from "@/lib/cnc/promob-print";
 import { hasUnverifiedTechnicalGeometry, type AssemblyRun } from "@/lib/cnc/technical-assembly";
-import { generatedPrintLayout, printDimensionPlacement, printDimensionSegments, printProjector, projectPrintFaces, type GeneratedPrintView } from "@/lib/cnc/promob-print-geometry";
+import { ELEVATION_PAPER, generatedPrintLayout, printDimensionPlacement, printDimensionSegments, printProjector, projectPrintFaces, type GeneratedPrintView } from "@/lib/cnc/promob-print-geometry";
 import { formatMillimeters } from "@/lib/cnc/technical-detailing";
 import { TechnicalInstallationDrawing } from "./TechnicalInstallationSheet";
 import { TechnicalSheetHeader, TechnicalTitleBlock, type TechnicalTitleFields, type TechnicalSheetInfo } from "./TechnicalTitleBlock";
@@ -12,6 +12,13 @@ function SheetDimension({ dimension }: { dimension: PrintDimension }) {
   const line = ([x1, y1]: PrintPoint, [x2, y2]: PrintPoint) => `M${x1} ${y1}L${x2} ${y2}`;
   const tick = ([x, y]: PrintPoint) => line([x - dimension.tick / 2, y + dimension.tick], [x + dimension.tick / 2, y - dimension.tick]);
   const labelWidth = Math.max(3.5, dimension.label.length * 2.35 + 1.4);
+  if (dimension.level) return (
+    <g aria-label={dimension.description}>
+      <path d={`M${middle[0] - 1.6} ${middle[1] + 1.3}l1.6 -1.3 1.6 1.3`} fill="none" stroke="#274b61" strokeWidth=".28" />
+      <rect x={middle[0] - labelWidth / 2} y={middle[1] - 5.8} width={labelWidth} height="4.5" fill="white" />
+      <text x={middle[0]} y={middle[1] - 2.2} textAnchor="middle" fontSize="3.3" fontWeight="650" fill="#274b61">{dimension.label}</text>
+    </g>
+  );
   return (
     <g aria-label={dimension.description ? `${dimension.description} · ${dimension.label} mm` : undefined}>
       <path stroke="#223448" strokeWidth=".24" fill="none" d={
@@ -26,24 +33,32 @@ function SheetDimension({ dimension }: { dimension: PrintDimension }) {
   );
 }
 
-function FurnitureView({ run, kind, title, interior = false, showRoom = false }: {
-  run: AssemblyRun; kind: GeneratedPrintView; title: string; interior?: boolean; showRoom?: boolean;
+function FurnitureView({ run, kind, title, interior = false, showRoom = false, paperLayout }: {
+  run: AssemblyRun; kind: GeneratedPrintView; title: string; interior?: boolean; showRoom?: boolean; paperLayout?: ReturnType<typeof generatedPrintLayout>;
 }) {
-  const { dimensions, guideLines, project, faces, wallPaths, floorPaths, hiddenFronts } = useMemo(() => {
+  const paper = !!paperLayout;
+  const { dimensions, guideLines, project, faces, wallPaths, floorPaths, hiddenFronts, denominator, view } = useMemo(() => {
     // Both elevations keep the same camera, axes and scale from the full set.
-    const layout = generatedPrintLayout(run, kind, showRoom);
+    const layout = paperLayout ?? generatedPrintLayout(run, kind, showRoom);
     const project = printProjector(layout.view);
     const hidden = new Set(interior ? doorAndFrontIndices(run.parts) : []);
     const parts = run.parts.filter((_, index) => !hidden.has(index));
     const wallPaths = projectPrintFaces(layout.walls, project).map(({ visiblePath }) => visiblePath);
     const faces = projectPrintFaces(parts, project, undefined, run.surfaces);
     return { ...layout, project, wallPaths, faces, hiddenFronts: hidden.size };
-  }, [run, kind, interior, showRoom]);
+  }, [run, kind, interior, showRoom, paperLayout]);
   const id = useId();
   return (
-    <figure className="td-furniture-view">
-      <figcaption>{title}{interior && hiddenFronts === 0 && <small> · Frentes não identificadas</small>}</figcaption>
-        <svg viewBox="10 10 277 156" role="img" aria-label={title} overflow="hidden">
+    <figure className={paper ? "td-paper-elevation" : "td-furniture-view"}>
+      <figcaption>
+        {paper ? `Escala de impressão 1:${denominator} · A4 · Tamanho real (100%)` : title}
+        {interior && hiddenFronts === 0 && <small> · Frentes não identificadas</small>}
+        {paper && interior && dimensions.some(({ label }) => label.startsWith("+")) &&
+          <small> · + indica nível acima da base do conjunto</small>}
+      </figcaption>
+        <svg viewBox={`${view.box.x} ${view.box.y} ${view.box.width} ${view.box.height}`}
+          role="img" aria-label={title} overflow="hidden" data-print-scale={denominator}
+          style={paper ? { width: `${ELEVATION_PAPER.width}mm`, height: `${ELEVATION_PAPER.height}mm` } : undefined}>
           {floorPaths.map((d, index) => <path key={index} d={d} fill="#f6f5f3" stroke="#c3c1bc"
             strokeWidth=".1" data-floor-context />)}
           {wallPaths.map((d, index) => <path key={index} d={d} fill="#f2f5f7" fillRule="evenodd"
@@ -57,7 +72,7 @@ function FurnitureView({ run, kind, title, interior = false, showRoom = false }:
           </defs>
           {faces.map((face, index) => (
             <g key={index} opacity={face.opacity}>
-              <path d={face.visiblePath} fill={face.fill} fillRule="evenodd" />
+              <path d={face.visiblePath} fill={paper && !face.opacity ? "#f6f7f8" : face.fill} fillRule="evenodd" />
               <g clipPath={face.clipped ? `url(#${id}-f${index})` : undefined}>
                 <path d={face.path} fill="none" stroke="#344457" strokeWidth={face.opacity ? ".23" : ".29"} />
               </g>
@@ -71,7 +86,7 @@ function FurnitureView({ run, kind, title, interior = false, showRoom = false }:
               textAnchor="middle" dominantBaseline="central" fill="#80341a" stroke="white"
               strokeWidth=".8" paintOrder="stroke">{label.text}</text>;
           })}
-          {dimensions.map((item, index) => <SheetDimension key={index} dimension={item} />)}
+          {paper && dimensions.map((item, index) => <SheetDimension key={index} dimension={item} />)}
         </svg>
     </figure>
   );
@@ -111,6 +126,23 @@ export function TechnicalPromobSheet({ run, fields, showRoom, info }: {
         </dl> : <p className="td-measurements">Cotas omitidas. O Promob contém geometria que exige conferência neste conjunto.</p>}
       </div>
       <TechnicalTitleBlock fields={fields} info={info} />
+    </article>
+  );
+}
+
+export function TechnicalElevationSheet({ run, fields, info, interior }: {
+  run: AssemblyRun; fields: TechnicalTitleFields; info: TechnicalSheetInfo; interior: boolean;
+}) {
+  const title = interior ? "Elevação interna cotada" : "Elevação frontal cotada";
+  const layout = useMemo(() => generatedPrintLayout(run, "front", false, interior ? "interior" : "facade"), [run, interior]);
+  return (
+    <article className="td-sheet">
+      <div className="td-sheet-content td-elevation-content">
+        <TechnicalSheetHeader title={title} info={info} />
+        <FurnitureView run={run} kind="front" title={title} interior={interior} paperLayout={layout} />
+        {hasUnverifiedTechnicalGeometry(run.parts) && <p>Cotas omitidas. Confira os contornos no Promob.</p>}
+      </div>
+      <TechnicalTitleBlock fields={fields} info={info} scale={layout.denominator} />
     </article>
   );
 }

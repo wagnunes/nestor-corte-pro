@@ -44,8 +44,8 @@ export function TechnicalSheetHeader({ title, info }: { title: string; info: Tec
   );
 }
 
-export function TechnicalTitleBlock({ fields, info }: {
-  fields: TechnicalTitleFields; info: TechnicalSheetInfo;
+export function TechnicalTitleBlock({ fields, info, scale }: {
+  fields: TechnicalTitleFields; info: TechnicalSheetInfo; scale?: number | undefined;
 }) {
   return (
     <footer className="td-title-block" aria-label="Carimbo da prancha">
@@ -62,7 +62,7 @@ export function TechnicalTitleBlock({ fields, info }: {
         <span title={fields.project}>Projeto {fields.project.trim() || "—"}</span>
         <span title={info.subject}>{info.subject}</span>
         <span>Rev. {fields.revision.trim() || "—"}</span>
-        <span>mm · Sem escala</span>
+        <span>mm · {scale ? `1:${scale}` : "Sem escala"}</span>
         <span>Prancha {info.number}/{info.total}</span>
       </div>
     </footer>
