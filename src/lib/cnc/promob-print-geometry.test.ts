@@ -2,7 +2,7 @@ import { findTechnicalFloor } from "./technical-room-context";
 import { describe, expect, it } from "vitest";
 import { generatedPrintLayout, printDimensionPlacement, printDimensionSegments, printProjector } from "./promob-print-geometry";
 import { buildAssemblyRuns, type ModuleOrientation } from "./technical-assembly";
-import { technicalEnvironment, type PrintView } from "./promob-print";
+import { scopeTechnicalPromobModule, technicalEnvironment, type PrintView, type TechnicalPromobSource } from "./promob-print";
 import { installationPlan, installationSection, nearbyInstallationPoints, type InstallationPoint } from "./technical-installation";
 import type { Promob3DPart } from "./promob-3d";
 import type { TechnicalModule } from "./technical-detailing";
@@ -20,6 +20,29 @@ function cabinet(id: string, x: number, y: number, z: number): TechnicalModule {
 }
 
 describe("geração de pranchas a partir da cena Promob", () => {
+  it("enquadra somente o módulo do visualizador sem mudar o conjunto original", () => {
+    const modules = [cabinet("A", 0, 0, 150), cabinet("B", 600, 0, 150)];
+    const orientations = new Map<string, ModuleOrientation>([
+      ["A", { front: [0, -1], cabinet: true }],
+      ["B", { front: [0, -1], cabinet: true }],
+    ]);
+    const runs = buildAssemblyRuns(modules, orientations, [], []);
+    const parts = runs.flatMap((run) => run.parts);
+    const source: TechnicalPromobSource = {
+      book: { name: "Projeto", fileName: "Projeto.promob", modules, panels: modules.flatMap((m) => m.panels), pages: [] },
+      scene: { name: "Projeto", parts, entityCount: parts.length, materialNames: {}, unknownMaterials: [] },
+      runs, clientFields: undefined, warning: "", orientations,
+      floorOutlines: new Map([[0, [[[-100, -100], [1300, -100], [1300, 600], [-100, 600]]]]]),
+    };
+    const scoped = scopeTechnicalPromobModule(source, "B");
+    expect(scoped?.modules).toEqual([modules[1]]);
+    expect(scoped?.parts).toEqual([parts[1]]);
+    expect(scoped?.floor).toBe(0);
+    expect(scoped?.bounds.right! - scoped?.bounds.left!).toBe(600);
+    expect(runs[0]?.modules).toHaveLength(2);
+    expect(scopeTechnicalPromobModule(source, "inexistente")).toBeUndefined();
+  });
+
   it("preserva frações de milímetro e omite cotas quando a geometria não é verificável", () => {
     const module = cabinet("precisão", 12000, 0, 0);
     const part = module.panels[0]!.part;

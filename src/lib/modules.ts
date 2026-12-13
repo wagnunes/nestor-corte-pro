@@ -16,7 +16,7 @@ export const MODULES = [
   { key: "budget", label: "Orçamento", routes: ["/orcamento"] },
   { key: "machines", label: "Cadastro de máquinas", routes: ["/maquinas"] },
   { key: "ambient_3d", label: "Ambiente 3D", routes: ["/ambiente-3d"] },
-  { key: "technical_detailing", label: "Detalhamento técnico", routes: ["/detalhamento-tecnico"] },
+  { key: "technical_detailing", label: "Detalhamento técnico", routes: [] },
   { key: "pen_marking", label: "Marcação com caneta", routes: ["/marcacao-caneta"] },
   { key: "settings", label: "Configurações técnicas", routes: ["/configuracoes"] },
   { key: "company", label: "Administração da empresa", routes: ["/empresa"] },

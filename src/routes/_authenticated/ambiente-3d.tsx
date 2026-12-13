@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Box, Copy, Eye, EyeOff, Link2, Maximize2, Send, Upload, X } from "lucide-react";
 import { toast } from "sonner";
@@ -21,10 +21,16 @@ import { fetchNestingTextures } from "@/lib/cnc/material-textures";
 import { resolveSceneAppearance, sanitizeCalibration, sanitizeCalibrations, NEUTRAL_CALIBRATION, type SceneMaterialCalibration } from "@/lib/cnc/scene-appearance";
 import { materialKey, uploadMaterialTexture, imageAverageColor } from "@/lib/cnc/material-textures";
 import { resolveMaterialTexture } from "@/lib/cnc/material-texture-matcher";
+import { useAccount } from "@/lib/use-account";
+import { formatMillimeters } from "@/lib/cnc/technical-detailing";
 import { CalibrationSwatch } from "@/components/cnc/CalibrationSwatch";
+
+const TechnicalDetailingWorkspace = lazy(() => import("@/components/cnc/TechnicalDetailingWorkspace"));
 
 export const Route = createFileRoute("/_authenticated/ambiente-3d")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>): { aba?: "construcao" | "detalhamento" } =>
+    search["aba"] === "construcao" || search["aba"] === "detalhamento" ? { aba: search["aba"] } : {},
   head: () => ({
     meta: [
       { title: "Ambiente 3D — Nestor Corte Pro" },
@@ -39,7 +45,15 @@ export const Route = createFileRoute("/_authenticated/ambiente-3d")({
 });
 
 function Ambiente3DPage() {
-  const [workspace, setWorkspace] = useState<"import" | "build">("import");
+  const { aba } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const account = useAccount();
+  const canDetail = !!account.data && (account.data.isPlatformAdmin || account.data.modules["technical_detailing"] !== false);
+  const workspace = aba === "construcao" ? "build" : aba === "detalhamento" ? "detail" : "import";
+  const setWorkspace = (next?: "construcao" | "detalhamento") => void navigate({
+    search: next ? { aba: next } : {},
+    replace: true,
+  });
   const { pieces, setPieces, project, setProject, currentProjectId, setEnvironmentConstruction } = useCnc();
   const queryClient = useQueryClient();
   const calibrations = useMemo(() => sanitizeCalibrations(project.settings.textureCalibrations), [project.settings.textureCalibrations]);
@@ -64,7 +78,13 @@ function Ambiente3DPage() {
     }).catch(() => { /* preserve current scene if a texture fails to refresh */ });
     return () => { alive = false; };
   }, [liveCatalog]);
-  const [fileName, setFileName] = useState("");
+  const [importedFile, setImportedFile] = useState<File>();
+  const fileName = importedFile?.name ?? "";
+  const importing = useRef(false);
+  const [visitedDetailing, setVisitedDetailing] = useState(workspace === "detail");
+  useEffect(() => {
+    if (workspace === "detail") setVisitedDetailing(true);
+  }, [workspace]);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState(-1);
   const [hidden, setHidden] = useState<Set<number>>(new Set());
@@ -153,7 +173,8 @@ function Ambiente3DPage() {
   }
 
   async function onFile(f: File | undefined) {
-    if (!f) return;
+    if (!f || importing.current) return;
+    importing.current = true;
     setBusy(true);
     try {
       const features: PromobPreviewFeature[] = [];
@@ -165,11 +186,11 @@ function Ambiente3DPage() {
       originalScene.current = imported;
       setPreviewFeatures(features);
       preview.clearFocus();
-      setScene(s); setFileName(f.name); setSelected(-1); setHidden(new Set()); setActiveModule(""); setExplode(0); setShareUrl("");
+      setScene(s); setImportedFile(f); setSelected(-1); setHidden(new Set()); setActiveModule(""); setExplode(0); setShareUrl("");
       toast.success(`${s.parts.filter((x) => x.kind !== "parede").length} peça(s) lidas de ${f.name}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível ler o arquivo.");
-    } finally { setBusy(false); }
+    } finally { importing.current = false; setBusy(false); }
   }
 
   function sendToBatch() {
@@ -212,7 +233,31 @@ function Ambiente3DPage() {
 
   return (
     <div className="environment-page flex h-full flex-col gap-3">
-      <div className="flex flex-wrap gap-2"><Button variant={workspace === "import" ? "default" : "outline"} onClick={() => setWorkspace("import")}>Importar projeto</Button><Button variant={workspace === "build" ? "default" : "outline"} onClick={() => setWorkspace("build")}>Construção de Ambientes</Button></div>
+      <nav aria-label="Áreas de Ambiente 3D" className="flex flex-wrap gap-2">
+        <Button variant={workspace === "import" ? "default" : "outline"} aria-current={workspace === "import" ? "page" : undefined}
+          onClick={() => setWorkspace()}>Importar projeto</Button>
+        <Button variant={workspace === "build" ? "default" : "outline"} aria-current={workspace === "build" ? "page" : undefined}
+          onClick={() => setWorkspace("construcao")}>Construção de Ambientes</Button>
+        <Button variant={workspace === "detail" ? "default" : "outline"} aria-current={workspace === "detail" ? "page" : undefined}
+          onClick={() => setWorkspace("detalhamento")}>Detalhamento Técnico</Button>
+      </nav>
+      <input ref={inputRef} type="file" accept=".promob" className="hidden" onChange={(event) => {
+        void onFile(event.currentTarget.files?.[0]); event.currentTarget.value = "";
+      }} />
+      {workspace === "detail" && !canDetail && <PageHeader title="Detalhamento Técnico"
+        description="O Detalhamento Técnico não está disponível no plano da sua empresa." />}
+      {canDetail && (visitedDetailing || workspace === "detail") && <div hidden={workspace !== "detail"}>
+        <div className="mb-2 flex justify-end">
+          <Button variant="outline" onClick={() => inputRef.current?.click()} disabled={busy}>
+            <Upload />{busy ? "Lendo…" : importedFile ? "Trocar arquivo .promob" : "Importar .promob"}
+          </Button>
+        </div>
+        <Suspense fallback={<p role="status">Carregando detalhamento técnico…</p>}>
+          <TechnicalDetailingWorkspace file={importedFile} active={workspace === "detail"} importing={busy}
+            moduleId={activeModule === "Sem módulo" ? "" : activeModule || (sel?.moduleId ?? preview.focus?.feature.moduleId)}
+            showWalls={showWalls} />
+        </Suspense>
+      </div>}
       <div hidden={workspace !== "build"}>{workspace === "build" && <PageHeader title="Construção de Ambientes" description="Editor paramétrico de paredes em milímetros" />}</div>
       <div hidden={workspace !== "build"}>
         <ParametricWallEditor key={currentProjectId ?? project.id} active={workspace === "build"}
@@ -224,9 +269,9 @@ function Ambiente3DPage() {
         description={scene ? `${scene.name} · ${parts.length - walls.length} peças · ${walls.length ? `${walls.length} parede(s) · ` : ""}${modules.length} módulo(s)` : "Importe um arquivo .promob"}
         actions={
           <div className="flex gap-2">
-            <input ref={inputRef} type="file" accept=".promob" className="hidden" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
             <Button variant="outline" onClick={() => inputRef.current?.click()} disabled={busy}><Upload className="mr-2 h-4 w-4" />{busy ? "Lendo…" : "Importar .promob"}</Button>
             <Button variant="outline" onClick={exportLink} disabled={!scene || sharing}><Link2 className="mr-2 h-4 w-4" />{sharing ? "Gerando…" : "Exportar link HTTPS"}</Button>
+            {canDetail && scene && <Button variant="outline" onClick={() => setWorkspace("detalhamento")}>Gerar pranchas</Button>}
             <Button onClick={sendToBatch} disabled={!scene}><Send className="mr-2 h-4 w-4" />Enviar peças ao lote</Button>
           </div>
         }
@@ -313,7 +358,7 @@ function Ambiente3DPage() {
               <>
                 <div className="text-base font-semibold">{sel.id}</div>
                 {sel.description ? <Info k="Descrição" v={sel.description} /> : null}
-                <Info k="Medidas (mm)" v={[...sel.size].sort((a, b) => b - a).map((x) => Math.round(x * 10) / 10).join(" × ")} />
+                <Info k="Medidas (mm)" v={[...sel.size].sort((a, b) => b - a).map((value) => formatMillimeters(value)).join(" × ")} />
                 <Info k="Formato" v={sel.shape?.kind ?? "Retangular"} />
                 {sel.shape?.holes?.length ? <Info k="Recortes vazados" v={String(sel.shape.holes.length)} /> : null}
                 {sel.shapeIssue ? <p className="text-xs text-destructive">{sel.shapeIssue}</p> : null}
