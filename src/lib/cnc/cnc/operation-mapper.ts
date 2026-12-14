@@ -92,6 +92,7 @@ export function mapSheetOperations(
     toolOverride?: number,
   ) => {
     const ref = { pieceCode: piece.code, operationId: src?.id ?? null };
+    const issueRef = { ...ref, pieceId: piece.id };
     const layer = src ? layerNameForOperation(src, holeMap) : "01_CORTE";
     // Chapa grossa: a fresa configurada para chapa grossa tem prioridade sobre a
     // ferramenta da camada nos cortes (externo e recorte interno) das peças.
@@ -102,11 +103,11 @@ export function mapSheetOperations(
         : undefined;
     const tool = tm.get(toolOverride ?? thick ?? tm.toolNumberForLayer(layer, kind));
     if (!tm.isValid(tool)) {
-      issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem ferramenta configurada válida.`, ...ref });
+      issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem ferramenta configurada válida.`, ...issueRef });
       return;
     }
     if (depth === null || !(depth > 0)) {
-      issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem profundidade definida.`, ...ref });
+      issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem profundidade definida.`, ...issueRef });
       return;
     }
     const zCut = surfaceZ - depth - (through ? cnc.throughOvercut : 0);
@@ -114,12 +115,12 @@ export function mapSheetOperations(
       const diameter = src?.diameter !== null && src?.diameter !== undefined ? ` Ø${src.diameter} mm` : "";
       const requested = src?.depth ?? "não informada";
       issues.push({ level: "ERROR", message:
-        `${piece.code}: ${kind}${diameter} desceria a Z${Number.isFinite(zCut) ? zCut.toFixed(3) : "inválido"} (abaixo da mesa). Profundidade pedida: ${requested} mm; espessura da chapa: ${surfaceZ} mm; profundidade programada: ${depth} mm; margem de passagem: ${through ? cnc.throughOvercut : 0} mm.`, ...ref });
+        `${piece.code}: ${kind}${diameter} desceria a Z${Number.isFinite(zCut) ? zCut.toFixed(3) : "inválido"} (abaixo da mesa). Profundidade pedida: ${requested} mm; espessura da chapa: ${surfaceZ} mm; profundidade programada: ${depth} mm; margem de passagem: ${through ? cnc.throughOvercut : 0} mm.`, ...issueRef });
       return;
     }
     const g = build(tool.diameter);
     if (typeof g === "string") {
-      issues.push({ level: "ERROR", message: `${piece.code}: ${g}`, ...ref });
+      issues.push({ level: "ERROR", message: `${piece.code}: ${g}`, ...issueRef });
       return;
     }
     ops.push({ id: `op${++seq}`, instanceId: placed.instanceId, kind, layer, tool: tool.number, depth, zCut, ...ref, ...g });
@@ -128,7 +129,7 @@ export function mapSheetOperations(
   for (const placed of sheet.items) {
     const piece = byId.get(placed.pieceId);
     if (!piece) {
-      issues.push({ level: "ERROR", message: `Peça ${placed.code} não encontrada no projeto.` });
+      issues.push({ level: "ERROR", message: `Peça ${placed.code} não encontrada no projeto.`, pieceId: placed.pieceId, pieceCode: placed.code });
       continue;
     }
     const map = (x: number, y: number) => toSheet(placed, piece, x, y);
@@ -204,6 +205,7 @@ export function mapSheetOperations(
                 ? `${piece.code}: furo Ø35 (${layer}) no modo "broca" sem broca Ø35 cadastrada. Cadastre/importe uma broca Ø35 ou troque para "interpolado com fresa" em Configurações CNC.`
                 : `${piece.code}: furo Ø35 (${layer}) no modo "interpolado" sem fresa menor que Ø35 cadastrada. Escolha a ferramenta do Ø35 em Configurações CNC.`,
               pieceCode: piece.code,
+              pieceId: piece.id,
               operationId: op.id,
             });
             continue;
@@ -256,7 +258,7 @@ export function mapSheetOperations(
 
 
       if (op.x === null || op.y === null || op.width === null || op.height === null) {
-        issues.push({ level: "ERROR", message: `${piece.code}: operação ${op.type} sem geometria completa (X/Y/largura/altura).`, pieceCode: piece.code, operationId: op.id });
+        issues.push({ level: "ERROR", message: `${piece.code}: operação ${op.type} sem geometria completa (X/Y/largura/altura).`, pieceId: piece.id, pieceCode: piece.code, operationId: op.id });
         continue;
       }
       const a = map(op.x, op.y);

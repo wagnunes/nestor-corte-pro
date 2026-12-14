@@ -124,7 +124,11 @@ export function exportSheetTap(
   }
   const counts = { DRILL: 0, BORE: 0, SLOT: 0, CHANNEL: 0, POCKET: 0, MARK: 0, INNER_CUT: 0, OUTER_CUT: 0 };
   for (const o of ordered) counts[o.kind]++;
-  const issues = [...mapped.issues, ...gate.blockers.map((blocker) => ({ level: "ERROR" as const, message: `[${blocker.code}] ${blocker.message}` }))];
+  const issues = [...mapped.issues, ...gate.blockers.map((blocker) => ({
+    level: "ERROR" as const,
+    message: `[${blocker.code}] ${blocker.message}`,
+    manufacturingBlocker: blocker,
+  }))];
   if(sequentialError)issues.push({level:"ERROR",message:`[NK280B_SEQUENCIAL] ${sequentialError}`});
   if(nk280bSequential?.applied &&
       nk280bSequential.metrics.toolChangesAfter>nk280bSequential.metrics.toolChangesBefore){

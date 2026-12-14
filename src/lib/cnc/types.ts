@@ -247,6 +247,7 @@ export interface Issue {
   pieceId?: string;
   pieceCode?: string;
   operationId?: string;
+  sheetIndex?: number;
 }
 
 export interface PlacedPiece {

@@ -35,8 +35,8 @@ export function validateNestingClearances(
   const issues: Issue[] = [];
   const conflictingInstanceIds = new Set<string>();
   let sequence = 0;
-  const add = (code: string, message: string, instanceIds: string[] = []) => {
-    issues.push({ id: `nesting-clearance-${sequence++}`, severity: "CRITICAL", code, message });
+  const add = (code: string, message: string, instanceIds: string[] = [], sheetIndex?: number) => {
+    issues.push({ id: `nesting-clearance-${sequence++}`, severity: "CRITICAL", code, message, ...(sheetIndex === undefined ? {} : { sheetIndex }) });
     instanceIds.forEach((id) => conflictingInstanceIds.add(id));
   };
 
@@ -55,7 +55,7 @@ export function validateNestingClearances(
       // Verificação usa o GAP efetivo da mesma espessura aplicada ao otimizador.
       const effectiveGap = gapForSheet(sheetSpec, sheet.thickness);
       if (effectiveGap < REQUIRED_GAP_MM - EPS)
-        add("GAP_CONFIG", `${sheetName(sheet)}: GAP efetivo ${effectiveGap} mm abaixo do mínimo de ${REQUIRED_GAP_MM} mm.`);
+        add("GAP_CONFIG", `${sheetName(sheet)}: GAP efetivo ${effectiveGap} mm abaixo do mínimo de ${REQUIRED_GAP_MM} mm.`, [], sheet.index);
       for (const item of sheet.items) {
         const left = item.x;
         const bottom = item.y;
@@ -64,7 +64,7 @@ export function validateNestingClearances(
         const minimum = Math.min(left, bottom, right, top);
         const piece = byId.get(item.pieceId);
         if (piece && !shapeWithinSheet(item, piece, sheet.width, sheet.height, sheetSpec.margin)) {
-          add("SHEET_MARGIN_CONFLICT", `${sheetName(sheet)}: peça ${item.code} ultrapassa a margem configurada de ${sheetSpec.margin} mm.`, [item.instanceId]);
+          add("SHEET_MARGIN_CONFLICT", `${sheetName(sheet)}: peça ${item.code} (${item.copyIndex}) ultrapassa a margem configurada de ${sheetSpec.margin} mm.`, [item.instanceId], sheet.index);
           continue;
         }
         if (piece) continue;
@@ -73,6 +73,7 @@ export function validateNestingClearances(
             "SHEET_MARGIN_CONFLICT",
             `${sheetName(sheet)}: peça ${item.code} (${item.copyIndex}) está a ${Math.max(0, minimum).toFixed(2)} mm da borda; margem configurada ${sheetSpec.margin} mm.`,
             [item.instanceId],
+            sheet.index,
           );
         }
       }
@@ -95,6 +96,7 @@ export function validateNestingClearances(
             "PIECE_GAP_CONFLICT",
             `${sheetName(sheet)}: GAP entre ${a.code} (${a.copyIndex}) e ${b.code} (${b.copyIndex}) é ${measured.toFixed(2)} mm; mínimo ${effectiveGap} mm.`,
             [a.instanceId, b.instanceId],
+            sheet.index,
           );
         }
       }
