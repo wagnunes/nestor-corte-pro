@@ -6,7 +6,7 @@
  *     "Materials": [{ Code, Description, XLength, YLength, Thickness, Texture }],
  *     "Parts": [{
  *        ClientCode, Client, Project, Module, MaterialCode, Description, Quantity,
- *        XLength, YLength, Contour, Borders{Left,Right,Top,Bottom},
+ *        XLength, YLength, Contour ou Contours, Borders{Left,Right,Top,Bottom},
  *        LabelData{ smart_xx: { Description, Value } },
  *        Jobs: [
  *          { Face, ToolDiameter, Depth, Cross, Strategy, CenterX, CenterY, Radius }            // furo
@@ -51,6 +51,8 @@ interface RhexJob {
   YLength?: number;
 }
 
+type RhexOutline = { Vertices?: { X?: number; Y?: number; Curve?: boolean; Bulge?: number }[] };
+
 interface RhexPart {
   ClientCode?: string;
   Client?: string;
@@ -61,7 +63,8 @@ interface RhexPart {
   Quantity?: number;
   XLength?: number;
   YLength?: number;
-  Contour?: { Vertices?: { X?: number; Y?: number; Curve?: boolean; Bulge?: number }[] } | null;
+  Contour?: RhexOutline | null;
+  Contours?: RhexOutline[] | null;
   Borders?: Record<string, unknown>;
   LabelData?: Record<string, { Description?: string; Value?: string }>;
   Jobs?: RhexJob[];
@@ -348,7 +351,7 @@ function jobToOp(job: RhexJob, pieceId: string, thickness: number | null, k: num
 /* ---------------------------------------------------------------------------
  * Usinagem de contorno (.rhex)
  *
- * O SMART/Gabster descreve o contorno real da peça em Contour (Vertices /
+ * O SMART/Gabster descreve o contorno real da peça em Contour ou Contours (Vertices /
  * Points), em coordenadas locais e na mesma unidade das demais medidas, e pode
  * declarar um Job de contorno (Strategy "Contour"/"Contorno"/"Perfil") sem
  * Radius nem X/YLength — antes esse Job era descartado como "sem geometria".
@@ -407,7 +410,10 @@ export function extractRhexContour(
   width: number | null,
   height: number | null,
 ): RhexContour | null {
-  const raw = verticesOf(part.Contour);
+  const legacy = verticesOf(part.Contour);
+  const outlines = Array.isArray(part.Contours) ? part.Contours : [];
+  // A single outer profile maps directly to Piece.contour. Several unlabelled rings are ambiguous.
+  const raw = legacy.length >= 3 ? legacy : outlines.length === 1 ? verticesOf(outlines[0]) : [];
   if (raw.length < 3) return null;
 
   const pts: (ContourVertex & { sourceCurve: boolean })[] = [];
@@ -644,6 +650,10 @@ export function parseRhex(data: unknown, fileName: string, options: RhexOptions 
     environment ||= (part.Project ?? "").trim();
 
     const contour = extractRhexContour(part, k, width, height);
+    const unresolvedOutline = !contour && Array.isArray(part.Contours) && part.Contours.length > 0;
+    if (unresolvedOutline) {
+      warnings.push(`Peça ${code}: campo Contours sem perímetro externo identificável. Confira o perfil antes de usar o plano de corte.`);
+    }
     const contourPoints =
       contour && !contour.rectangular
         ? contour.points
@@ -660,6 +670,7 @@ export function parseRhex(data: unknown, fileName: string, options: RhexOptions 
     let contourJobs = 0;
     for (const [jobIndex, job] of (part.Jobs ?? []).entries()) {
       if (isContourJob(job, k, width, height)) {
+        if (unresolvedOutline) continue;
         if (!contourPoints) {
           warnings.push(`Peça ${code}: usinagem de contorno declarada, mas sem contorno nem dimensões no arquivo.`);
           continue;
@@ -711,7 +722,7 @@ export function parseRhex(data: unknown, fileName: string, options: RhexOptions 
       warnings.push(
         `Peça ${code}: usinagem de contorno com ${contour.points.length} vértices${
           contour.curves ? ` (${contour.curves} com curva)` : ""
-        } — perfil exportado na camada de corte; nesting usa o retângulo envolvente ${contour.bbox.width} × ${
+        } — dimensões envolventes do perfil: ${contour.bbox.width} × ${
           contour.bbox.height
         } mm.`,
       );
