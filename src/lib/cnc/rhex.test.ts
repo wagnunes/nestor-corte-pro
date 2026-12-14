@@ -285,6 +285,33 @@ describe("usinagem de contorno (.rhex)", () => {
     ],
   });
 
+  it("lê Contours do SMART com o mesmo perímetro e as mesmas operações de Contour", () => {
+    const outline = { Vertices: [
+      { X: 0, Y: 0 }, { X: 270, Y: 0 }, { X: 270, Y: 95 },
+      { X: 400, Y: 145, Curve: true }, { X: 620, Y: 95 },
+      { X: 620, Y: 0 }, { X: 800, Y: 0 }, { X: 800, Y: 400 }, { X: 0, Y: 400 },
+    ] };
+    const holes = [{ Face: "Upper", Radius: 7.5, Depth: 12, CenterX: 40, CenterY: 40, Cross: false }];
+    const legacy = parseRhex(part(outline, holes), "singular.rhex").pieces[0]!;
+    const modern = part(null, holes);
+    const plural = parseRhex({ ...modern, Parts: [{ ...modern.Parts[0], Contours: [outline] }] }, "plural.rhex").pieces[0]!;
+    expect(plural.contour!.length).toBeGreaterThan(outline.Vertices.length);
+    expect(plural.contour).toEqual(legacy.contour);
+    expect(plural.operations.map(({ id, pieceId, ...operation }) => operation))
+      .toEqual(legacy.operations.map(({ id, pieceId, ...operation }) => operation));
+    expect(plural.operations.map(({ type }) => type)).toEqual(["BLIND_HOLE", "OUTER_CUT"]);
+  });
+
+  it("avisa sobre vários anéis sem identificação e evita gerar um percurso de contorno retangular", () => {
+    const ring = { Vertices: [{ X: 0, Y: 0 }, { X: 800, Y: 0 }, { X: 800, Y: 400 }, { X: 0, Y: 400 }] };
+    const detail = { Vertices: [{ X: 50, Y: 50 }, { X: 80, Y: 50 }, { X: 80, Y: 80 }, { X: 50, Y: 80 }] };
+    const data = part(null, [{ Strategy: "Contour" }]);
+    const result = parseRhex({ ...data, Parts: [{ ...data.Parts[0], Contours: [ring, detail] }] }, "ambíguo.rhex");
+    expect(result.pieces[0]!.contour).toBeNull();
+    expect(result.pieces[0]!.operations).toHaveLength(0);
+    expect(result.warnings.some((warning) => warning.includes("Contours sem perímetro externo identificável"))).toBe(true);
+  });
+
   it("ignora contorno igual ao retângulo da peça", () => {
     const r = parseRhex(
       part({
