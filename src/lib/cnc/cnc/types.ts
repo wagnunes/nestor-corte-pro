@@ -193,4 +193,6 @@ export interface CncIssue {
   message: string;
   pieceCode?: string;
   operationId?: string | null;
+  pieceId?: string;
+  manufacturingBlocker?: import("../manufacturing-gate").ManufacturingBlocker;
 }

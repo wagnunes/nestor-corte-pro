@@ -38,6 +38,7 @@ import {analyzeNk280bDrillProximity} from "@/lib/cnc/cnc/nk280b-drill-proximity"
 import { cn } from "@/lib/utils";
 import { ToolpathSimulation } from "@/components/cnc/ToolpathSimulation";
 import { SheetExportStatusSelect } from "@/components/cnc/SheetExportStatusSelect";
+import { TapExportBlockers } from "@/components/cnc/TapExportBlockers";
 import { sheetExportStatus } from "@/lib/cnc/cnc/sheet-export-status";
 import { ToolPresetsPanel } from "@/components/cnc/ToolPresetsPanel";
 import raizenLogo from "@/assets/logo-raizen.png.asset.json";
@@ -1541,6 +1542,7 @@ function CncPage() {
       )}
       {tab === "simulacao" && (!nesting || !r ? (
         <div className="technical-viewer flex min-h-0 flex-1 flex-col">
+          {pieces.length > 0 && <TapExportBlockers blockers={manufacturingGate.blockers} results={results} pieces={pieces} onSelectSheet={setIdx} onEditPiece={openPieceEditor} />}
           <div className="flex justify-end border-b border-border bg-card px-4 py-2">{f4gToolbarButton}</div>
           <p className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground">Execute o nesting para gerar os arquivos .TAP.</p>
         </div>
@@ -1551,7 +1553,7 @@ function CncPage() {
               <AlertTriangle className="size-4" /> NESTING DESATUALIZADO — reprocesse o nesting antes de exportar os arquivos .TAP.
             </p>
           )}
-          {!manufacturingGate.canExport && <p role="alert" className="border-b border-critical/40 bg-critical/10 px-4 py-2 text-xs text-critical">EXPORTAÇÃO BLOQUEADA: {manufacturingGate.blockers.length} pendência(s). {manufacturingGate.blockers.slice(0, 3).map((b) => b.message).join(" • ")}</p>}
+          <TapExportBlockers blockers={manufacturingGate.blockers} results={results} pieces={pieces} onSelectSheet={setIdx} onEditPiece={openPieceEditor} />
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
               <span className={cn("size-2.5 shrink-0 rounded-full",

@@ -10,6 +10,10 @@ import type { AuditReport, NestedSheet, NestingResult, Piece, ProjectSettings, T
 export interface ManufacturingBlocker {
   code: string;
   message: string;
+  pieceId?: string;
+  pieceCode?: string;
+  operationId?: string;
+  sheetIndex?: number;
 }
 
 export interface ManufacturingGateInput {
@@ -33,7 +37,9 @@ export interface ManufacturingGate {
 export function evaluateManufacturingGate(input: ManufacturingGateInput): ManufacturingGate {
   const { pieces, settings, nesting } = input;
   const blockers: ManufacturingBlocker[] = [];
-  const add = (code: string, message: string) => { blockers.push({ code, message }); };
+  const add = (code: string, message: string, location?: Omit<ManufacturingBlocker, "code" | "message">) => {
+    blockers.push({ code, message, ...location });
+  };
 
   if (!nesting || nesting.sheets.length === 0) add("NESTING_MISSING", "Execute o nesting antes da exportação de fabricação.");
   if (input.nestingStale) add("NESTING_STALE", "O nesting está desatualizado: reprocesse antes de exportar.");
@@ -42,7 +48,10 @@ export function evaluateManufacturingGate(input: ManufacturingGateInput): Manufa
 
   const validation = validateProject(pieces, settings, input.tools ?? [], nesting);
   for (const issue of validation.issues) {
-    if (issue.severity === "CRITICAL" || issue.severity === "ERROR") add(issue.code, issue.message);
+    if (issue.severity === "CRITICAL" || issue.severity === "ERROR") {
+      const { code, message, id, severity, ...location } = issue;
+      add(code, message, location);
+    }
   }
 
   // A rotina de recorte para furos > Ø35 converte a usinagem em corte passante.
@@ -52,14 +61,15 @@ export function evaluateManufacturingGate(input: ManufacturingGateInput): Manufa
     for (const op of piece.operations) {
       if (isLargeHoleCut(op) && op.depth !== null && full !== null && op.depth < full - 0.01) {
         add("PARTIAL_HOLE_AS_THROUGH_CUT", "Peça " + piece.code + ": furo Ø" + op.diameter +
-          " mm com profundidade " + op.depth + " mm seria convertido em recorte passante.");
+          " mm com profundidade " + op.depth + " mm seria convertido em recorte passante.",
+          { pieceId: piece.id, pieceCode: piece.code, operationId: op.id });
       }
     }
   }
 
   if (nesting) {
-    if (nesting.unplaced.length) {
-      add("UNPLACED_PIECES", String(nesting.unplaced.length) + " peça(s) não posicionada(s) no nesting.");
+    for (const item of nesting.unplaced) {
+      add("UNPLACED_PIECES", `Peça ${item.code} sem posicionamento. ${item.reason}`, { pieceId: item.pieceId, pieceCode: item.code });
     }
     const byId = new Map(pieces.map((p) => [p.id, p]));
     const placed = new Map<string, number>();
@@ -68,12 +78,13 @@ export function evaluateManufacturingGate(input: ManufacturingGateInput): Manufa
     for (const sheet of nesting.sheets) {
       for (const item of sheet.items) {
         actualCount++;
-        if (!byId.has(item.pieceId)) add("PIECE_NOT_FOUND", "Peça " + item.code + " foi posicionada mas não existe no projeto.");
-        if (seenInstances.has(item.instanceId)) add("INSTANCE_DUPLICATED", "Instância duplicada no nesting: " + item.instanceId);
+        const location = { pieceId: item.pieceId, pieceCode: item.code, sheetIndex: sheet.index };
+        if (!byId.has(item.pieceId)) add("PIECE_NOT_FOUND", "Peça " + item.code + " foi posicionada mas não existe no projeto.", location);
+        if (seenInstances.has(item.instanceId)) add("INSTANCE_DUPLICATED", "Instância duplicada no nesting: " + item.instanceId, location);
         seenInstances.add(item.instanceId);
         placed.set(item.pieceId, (placed.get(item.pieceId) ?? 0) + 1);
         if (![item.x, item.y, item.width, item.height].every(Number.isFinite) || item.width <= 0 || item.height <= 0) {
-          add("PLACEMENT_INVALID", "Posição ou dimensões inválidas da peça " + item.code + ".");
+          add("PLACEMENT_INVALID", "Posição ou dimensões inválidas da peça " + item.code + ".", location);
         }
       }
     }
@@ -81,10 +92,10 @@ export function evaluateManufacturingGate(input: ManufacturingGateInput): Manufa
     if (input.verifyQuantities !== false) {
       for (const piece of pieces) {
         if (!Number.isFinite(piece.quantity) || piece.quantity <= 0 || !Number.isInteger(piece.quantity)) {
-          add("QUANTITY_INVALID", "Quantidade inválida na peça " + piece.code + ".");
+          add("QUANTITY_INVALID", "Quantidade inválida na peça " + piece.code + ".", { pieceId: piece.id, pieceCode: piece.code });
         } else if ((placed.get(piece.id) ?? 0) !== piece.quantity) {
           add("QUANTITY_MISMATCH", "Peça " + piece.code + ": esperado " + piece.quantity +
-            " cópia(s), mas " + (placed.get(piece.id) ?? 0) + " foram posicionadas.");
+            " cópia(s), mas " + (placed.get(piece.id) ?? 0) + " foram posicionadas.", { pieceId: piece.id, pieceCode: piece.code });
         }
       }
     }

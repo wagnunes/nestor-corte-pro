@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { TapExportBlockers } from "@/components/cnc/TapExportBlockers";
+import { exportSheetTap } from "./cnc/cnc-exporter";
 import { defaultProject } from "./demo";
 import { evaluateManufacturingGate } from "./manufacturing-gate";
 import type { NestingResult, Piece } from "./types";
@@ -24,6 +28,64 @@ const make = () => {
 describe("manufacturing gate", () => {
   it("permite uma chapa válida", () => {
     expect(evaluateManufacturingGate(make()).canExport).toBe(true);
+  });
+  it("localiza um RECESS fora da peça por ID, mesmo com código repetido em outra chapa", () => {
+    const data = make();
+    const piece = data.pieces[0]!;
+    const first = data.nesting.sheets[0]!;
+    const validTwin = { ...piece, id: "p2", operations: [] };
+    data.pieces.push(validTwin);
+    piece.operations.push({
+      id: "recess", pieceId: piece.id, type: "RECESS", x: 110, y: 20,
+      width: 15, height: 30, diameter: null, depth: 3, angle: null,
+      face: "TOP", tool: null, metadata: {},
+    });
+    data.nesting.sheets.unshift({
+      ...first, index: 8, materialIndex: 2,
+      items: [{ ...first.items[0]!, instanceId: "p2#1", pieceId: validTwin.id }],
+    });
+    data.nesting.totalPieces++;
+    const gate = evaluateManufacturingGate(data);
+    const blockedSheet = exportSheetTap(first, data.pieces, data.settings);
+    expect(gate.canExport).toBe(false);
+    expect(blockedSheet.text).toBeNull();
+    expect(gate.blockers).toEqual([
+      expect.objectContaining({ code: "OP_OUTSIDE", pieceId: "p1", pieceCode: "P1", operationId: "recess" }),
+    ]);
+    const html = renderToStaticMarkup(createElement(TapExportBlockers, {
+      blockers: gate.blockers,
+      results: [{ sheet: data.nesting.sheets[0]!, issues: [] }, blockedSheet],
+      pieces: data.pieces,
+      onSelectSheet: () => {},
+      onEditPiece: () => {},
+    }));
+    expect(html).toContain("Peça P1 — PECA");
+    expect(html).toContain("Chapa MDF 18mm 01");
+    expect(html).not.toContain("Chapa MDF 18mm 02");
+    expect(html).toContain("X 110 mm");
+    expect(html).toContain("Profundidade 3 mm");
+    expect(html.match(/totalmente fora da peça/g)).toHaveLength(1);
+    expect(html).toContain("Exportação bloqueada · 4 pendências");
+    expect(html).toContain("Nenhuma geometria válida para usinar nesta chapa.");
+  });
+
+  it("apresenta bloqueios do pós-processador mesmo com o projeto aprovado", () => {
+    const data = make();
+    const result = exportSheetTap(data.nesting.sheets[0]!, data.pieces, {
+      ...data.settings, cnc: { ...data.settings.cnc!, activePostId: "ausente" },
+    });
+    const gate = evaluateManufacturingGate(data);
+    expect(gate.canExport).toBe(true);
+    expect(result.text).toBeNull();
+    const html = renderToStaticMarkup(createElement(TapExportBlockers, {
+      blockers: gate.blockers,
+      results: [result],
+      pieces: data.pieces,
+      onSelectSheet: () => {},
+      onEditPiece: () => {},
+    }));
+    expect(html).toContain("Chapa MDF 18mm 01");
+    expect(html).toContain("Pós-processador selecionado não encontrado");
   });
   it("bloqueia nesting desatualizado", () => {
     const v = evaluateManufacturingGate({ ...make(), nestingStale: true });
