@@ -166,20 +166,8 @@ ${issues.map((i) => `<tr><td>${i.severity}</td><td>${i.code}</td><td>${i.pieceCo
 </body></html>`;
 }
 
-export async function buildProjectZip(
-  project: Project,
-  pieces: Piece[],
-  nesting: NestingResult | null,
-  issues: Issue[],
-  audit: AuditReport,
-  production: ProjectProductionFiles,
-): Promise<Blob> {
+export async function buildProjectZip(production: ProjectProductionFiles): Promise<Blob> {
   const zip = new JSZip();
-  const dxf = zip.folder("DXF")!;
-  const maps = zip.folder("MAPAS")!;
-  const rep = zip.folder("RELATORIO")!;
-  const csv = zip.folder("CSV")!;
-  const val = zip.folder("VALIDACAO")!;
   const taps = zip.folder("CHAPAS_TAP")!;
   const labels = zip.folder("ETIQUETAS_PDF")!;
   const cutPlan = zip.folder("PLANO_DE_CORTE_PDF")!;
@@ -194,21 +182,6 @@ export async function buildProjectZip(
   }
   labels.file("ETIQUETAS.pdf", production.labelsPdf);
   cutPlan.file("PLANO_DE_CORTE.pdf", production.cutPlanPdf);
-
-  if (nesting) {
-    nesting.sheets.forEach((s) => {
-      const name = sheetFileBase(s);
-      dxf.file(`${name}.dxf`, generateSheetDxf(s, pieces, project.settings));
-      maps.file(`${name}.svg`, sheetSvg(nesting, s.index - 1));
-    });
-    dxf.file("PLANO_CORTE_COMPLETO.dxf", generateFullPlanDxf(nesting.sheets, pieces, project.settings));
-  }
-  rep.file("RELATORIO.html", reportHtml(project, pieces, nesting, issues, audit));
-  csv.file("LISTA_PECAS.csv", piecesCsv(pieces, nesting));
-  csv.file("LISTA_OPERACOES.csv", operationsCsv(pieces));
-  val.file("VALIDACAO.csv", validationCsv(issues));
-  val.file("AUDITORIA.json", JSON.stringify(audit, null, 2));
-  zip.file("PROJETO.json", JSON.stringify({ project, pieces }, null, 2));
   return zip.generateAsync({ type: "blob" });
 }
 

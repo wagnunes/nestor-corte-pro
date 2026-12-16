@@ -101,17 +101,6 @@ const nesting: NestingResult = {
   createdAt: "2026-12-16",
 };
 
-const audit: AuditReport = {
-  piecesReceived: 1,
-  piecesProcessed: 1,
-  operationsReceived: 1,
-  operationsProcessed: 1,
-  lossPieces: 0,
-  lossOperations: 0,
-  critical: false,
-  notes: [],
-};
-
 function projectFixture() {
   const project = defaultProject();
   project.settings.sheet = { ...project.settings.sheet, width: 2740, height: 1840 };
@@ -191,22 +180,23 @@ describe("PDF do plano no pacote completo", () => {
 });
 
 describe("ZIP completo de produção", () => {
-  it("inclui TAP por chapa, etiquetas PDF e plano PDF, além dos arquivos anteriores", async () => {
+  it("inclui somente TAP por chapa, etiquetas PDF e plano PDF", async () => {
     const labelsPdf = await buildLabelsPdf([label], {}, rasterize);
     const cutPlanPdf = await buildCutPlanPdf(projectFixture(), [piece], nesting, rasterize);
-    const blob = await buildProjectZip(projectFixture(), [piece], nesting, [], audit, {
+    const blob = await buildProjectZip({
       tapFiles: [{ filename: "MDF_01.tap", text: "G90\nG1 X0 Y0\nM30" }],
       labelsPdf,
       cutPlanPdf,
     });
     const zip = await JSZip.loadAsync(await blob.arrayBuffer());
-    expect(Object.keys(zip.files)).toEqual(expect.arrayContaining([
+    expect(Object.keys(zip.files).sort()).toEqual([
+      "CHAPAS_TAP/",
       "CHAPAS_TAP/MDF_01.tap",
+      "ETIQUETAS_PDF/",
       "ETIQUETAS_PDF/ETIQUETAS.pdf",
+      "PLANO_DE_CORTE_PDF/",
       "PLANO_DE_CORTE_PDF/PLANO_DE_CORTE.pdf",
-      "DXF/PLANO_CORTE_COMPLETO.dxf",
-      "CSV/LISTA_PECAS.csv",
-    ]));
+    ]);
     expect(await zip.file("CHAPAS_TAP/MDF_01.tap")!.async("string")).toContain("M30");
     for (const path of ["ETIQUETAS_PDF/ETIQUETAS.pdf", "PLANO_DE_CORTE_PDF/PLANO_DE_CORTE.pdf"]) {
       const bytes = await zip.file(path)!.async("uint8array");
@@ -216,7 +206,7 @@ describe("ZIP completo de produção", () => {
   });
 
   it("recusa o pacote quando qualquer TAP está bloqueado", async () => {
-    await expect(buildProjectZip(projectFixture(), [piece], nesting, [], audit, {
+    await expect(buildProjectZip({
       tapFiles: [{ filename: "MDF_01.tap", text: null }],
       labelsPdf: PNG_1X1,
       cutPlanPdf: PNG_1X1,

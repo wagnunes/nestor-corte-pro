@@ -358,7 +358,7 @@ function RelatoriosPage() {
                   readPackageLabelOptions(window.localStorage),
                 );
                 const cutPlanPdf = await buildCutPlanPdf(project, pieces, nesting!);
-                const blob = await buildProjectZip(project, pieces, nesting, validation.issues, audit, {
+                const blob = await buildProjectZip({
                   tapFiles: results.map((result) => ({ filename: result.filename, text: result.text })),
                   labelsPdf,
                   cutPlanPdf,
