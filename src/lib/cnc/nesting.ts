@@ -337,7 +337,10 @@ type OrderedHeuristic = Heuristic | "CP";
  * aresta de contato com bordas/peças vizinhas (blocos contínuos, sem ilhas).
  * Peças que não cabem ficam em `remaining` para a próxima chapa.
  */
-function packSheetOrdered(remaining: Instance[], usable: Rect, gap: number, h: OrderedHeuristic, enhanced = false): MaxRectsSheet {
+function packSheetOrdered(
+  remaining: Instance[], usable: Rect, gap: number, h: OrderedHeuristic,
+  enhanced = false, physicalUsable = usable,
+): MaxRectsSheet {
   const s = new MaxRectsSheet(usable, gap);
   const rest: Instance[] = [];
   for (const inst of remaining) {
@@ -357,7 +360,7 @@ function packSheetOrdered(remaining: Instance[], usable: Rect, gap: number, h: O
         for (const { x, y } of coords) {
           const gravity = sizeGradedGravity(x, y, pw, ph, usable);
           const align = stripAlignment(s, x, y, pw, ph, gap);
-          const risk = smallEdgePenalty(x, y, pw, ph, usable, gap, enhanced && groupedSmall);
+          const risk = smallEdgePenalty(x, y, pw, ph, physicalUsable, gap, enhanced && groupedSmall);
           const key = enhanced
             ? [risk, smallClusterPenalty(x, y, pw, ph, s.placed, gap),
               h === "CP" ? -s.contact(x, y, pw, ph) : fit[0]!, ...fit,
@@ -1418,6 +1421,10 @@ function runNestingGroup(
       : squeezeSheetTowardsOrigin(numbered, byId, settings, isSmallPiece, s.offcutId ? undefined : sizeBlockByInstance);
     return compactCommonLines(compacted, byId, settings, sizeBlockByInstance);
   });
+  if (options.advanced && !hasContours && !hasGrainGroups && !grouped && !settings.cnc?.commonLineEnabled && sheetsOut.length) {
+    const tail = nested.at(-1)!;
+    nested[nested.length - 1] = improveTailOffcut(tail, feasible, usable, byId, settings, origin);
+  }
   onProgress?.(100);
 
   return {
@@ -1427,6 +1434,64 @@ function runNestingGroup(
     averageUtilization: areaWeightedUtilization(nested),
     createdAt: new Date().toISOString(),
   };
+}
+
+/** Reserva uma faixa livre do lado oposto à origem e testa o encaixe das
+ * mesmas peças. A comparação usa as sobras que o estoque de fato aceita. */
+function improveTailOffcut(
+  sheet: NestedSheet, feasible: Instance[], usable: Rect, byId: Map<string, Piece>,
+  settings: ProjectSettings, origin: SheetOrigin,
+): NestedSheet {
+  const count = sheet.items.length;
+  if (count < 2 || count > 48) return sheet;
+
+  const gap = gapForSheet(settings.sheet, sheet.thickness);
+  const ids = new Set(sheet.items.map((item) => item.instanceId));
+  const instances = feasible.filter((item) => ids.has(`${item.pieceId}#${item.copyIndex}`));
+  if (instances.length !== count) return sheet;
+
+  const score = (board: NestedSheet) => {
+    const areas = detectOffcuts([board], settings.sheet).map((r) => r.width * r.height);
+    return [-(areas[0] ?? 0), -areas.reduce((sum, area) => sum + area, 0)];
+  };
+  const edgeRisk = (board: NestedSheet) => board.items.reduce((total, p) =>
+    total + smallEdgePenalty(p.x, p.y, p.width, p.height, usable, gap), 0);
+  const initialRisk = edgeRisk(sheet);
+  let best = sheet;
+  let bestScore = score(sheet);
+  const orders = SORTERS.map((sorter) => [...instances].sort(sorter));
+
+  for (const axis of ["height", "width"] as const) {
+    const cross = axis === "height" ? "width" : "height";
+    const minSide = (item: Instance) => item.allowRotation ? Math.min(item.width, item.height) : item[axis];
+    let low = Math.max(sheet.usedArea / usable[cross], ...instances.map(minSide));
+    // Para que uma faixa de borda inteira melhore a maior sobra atual, a
+    // dimensão ocupada não pode exceder este limite, descontando o 2× GAP.
+    let high = Math.min(usable[axis], sheet[axis] + bestScore[0]! / sheet[cross] - settings.sheet.margin - 2 * gap);
+    for (let attempt = 0; attempt < 7 && high - low >= 1; attempt++) {
+      const size = attempt === 0 ? high : (low + high) / 2;
+      const strip = { ...usable, [axis]: size };
+      let fits = false;
+      for (const order of orders) for (const heuristic of ["CP", "BSSF"] as const) {
+        const remaining = [...order];
+        const trial = packSheetOrdered(remaining, strip, gap, heuristic, true, usable);
+        if (remaining.length || trial.placed.length !== count) continue;
+        const items = orientSheetItems(trial.placed, sheet.width, sheet.height, origin, byId, settings);
+        const candidate = squeezeSheetTowardsOrigin({ ...sheet, items }, byId, settings, isSmallPiece);
+        if (edgeRisk(candidate) > initialRisk) continue;
+        fits = true;
+        const key = score(candidate);
+        if (lex(key, bestScore) < 0) {
+          best = candidate;
+          bestScore = key;
+        }
+      }
+      if (fits) high = size;
+      else if (attempt === 0) break;
+      else low = size;
+    }
+  }
+  return best;
 }
 
 
