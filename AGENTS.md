@@ -40,3 +40,4 @@
 - Format4 all-through study auditing reads detached original Piece snapshots before face decisions, emits CSVs independently of operational gates, and never feeds machining or projects unconfirmed faces — this preserves documentary completeness without inventing CNC semantics.
 - Assembly contact lines use a pure visualization-only oriented-box face intersection module with AABB broad phase and cached display-state results; depth-tested batched lines skip walls/unsupported shapes, preserving imported contours and manufacturing exports.
 - SCM iCut reference filename validation is shared by the upload UI and pure tests; the pilot serializer remains separate from CNC exporters so validation cannot authorize machine execution.
+- Complete project ZIP uses production-documents.ts for real label/plan PDFs from existing SVGs; package plans force no banding and null TAPs block the archive, preserving standalone views and production data.

@@ -8,6 +8,12 @@ import type { AuditReport, Issue, NestingResult, Piece, Project } from "./types"
 import { PRINT_TECHNICAL_PALETTE as PALETTE } from "./visual-palette";
 import { sheetFileBase, sheetName } from "./sheet-naming";
 
+export interface ProjectProductionFiles {
+  tapFiles: readonly { filename: string; text: string | null }[];
+  labelsPdf: Uint8Array;
+  cutPlanPdf: Uint8Array;
+}
+
 function csvEscape(v: string | number | null): string {
   const s = v === null ? "" : String(v);
   return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -166,6 +172,7 @@ export async function buildProjectZip(
   nesting: NestingResult | null,
   issues: Issue[],
   audit: AuditReport,
+  production: ProjectProductionFiles,
 ): Promise<Blob> {
   const zip = new JSZip();
   const dxf = zip.folder("DXF")!;
@@ -173,6 +180,20 @@ export async function buildProjectZip(
   const rep = zip.folder("RELATORIO")!;
   const csv = zip.folder("CSV")!;
   const val = zip.folder("VALIDACAO")!;
+  const taps = zip.folder("CHAPAS_TAP")!;
+  const labels = zip.folder("ETIQUETAS_PDF")!;
+  const cutPlan = zip.folder("PLANO_DE_CORTE_PDF")!;
+
+  if (!production.tapFiles.length) throw new Error("Nenhum arquivo TAP disponível para o pacote.");
+  const tapNames = new Set<string>();
+  for (const tap of production.tapFiles) {
+    if (tap.text === null) throw new Error(`Arquivo TAP bloqueado: ${tap.filename}. Revise as pendências na tela CNC.`);
+    if (tapNames.has(tap.filename)) throw new Error(`Nome de arquivo TAP duplicado: ${tap.filename}.`);
+    tapNames.add(tap.filename);
+    taps.file(tap.filename, tap.text);
+  }
+  labels.file("ETIQUETAS.pdf", production.labelsPdf);
+  cutPlan.file("PLANO_DE_CORTE.pdf", production.cutPlanPdf);
 
   if (nesting) {
     nesting.sheets.forEach((s) => {
@@ -197,6 +218,8 @@ export function downloadBlob(content: Blob | string, filename: string, mime = "t
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }

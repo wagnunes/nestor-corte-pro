@@ -7,6 +7,9 @@ import { useCnc } from "@/lib/cnc/store";
 import { analyzeFullPlanDxfDepth, generateFullPlanDxf } from "@/lib/cnc/dxf";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { evaluateManufacturingGate } from "@/lib/cnc/manufacturing-gate";
+import { exportSheetTap } from "@/lib/cnc/cnc/cnc-exporter";
+import { buildLabels } from "@/lib/cnc/labels";
+import { buildCutPlanPdf, buildLabelsPdf, readPackageLabelOptions } from "@/lib/cnc/production-documents";
 import {
   buildProjectZip,
   downloadBlob,
@@ -23,10 +26,10 @@ export const Route = createFileRoute("/_authenticated/relatorios")({
       {
         name: "description",
         content:
-          "Exportação de DXF por chapa, plano completo, listas CSV de peças e operações, relatório PDF e pacote ZIP do projeto.",
+          "Exportação de DXF, TAP, etiquetas e plano de corte em PDF, listas CSV e pacote ZIP completo do projeto.",
       },
       { property: "og:title", content: "Relatórios e exportação — CNC NEST PRO" },
-      { property: "og:description", content: "Gere DXF, CSV, relatório e ZIP do plano de corte." },
+      { property: "og:description", content: "Gere DXF, TAP, PDFs, CSV e o ZIP completo do plano de corte." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -39,6 +42,19 @@ function RelatoriosPage() {
     useCnc();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [readyPackage, setReadyPackage] = useState<{
+    blob: Blob;
+    filename: string;
+    sourceProject: object;
+    sourcePieces: object;
+    sourceNesting: object;
+  } | null>(null);
+  const packageReady = readyPackage &&
+    readyPackage.sourceProject === project &&
+    readyPackage.sourcePieces === pieces &&
+    readyPackage.sourceNesting === nesting
+    ? readyPackage
+    : null;
   const ocrBlocked = ocrReport?.blocking ?? false;
   const manufacturingGate = evaluateManufacturingGate({ pieces, settings: project.settings, nesting, nestingStale, audit, ocrBlocked, requireDxfDepths: true });
   const clearanceValidation = validateNestingClearances(nesting, project.settings.sheet, pieces, project.settings);
@@ -315,22 +331,53 @@ function RelatoriosPage() {
           onClick={() => guard(openReport)}
         />
         <Card
-          title="Pacote ZIP do projeto"
-          desc="DXF/ MAPAS/ RELATORIO/ CSV/ VALIDACAO/ em um único arquivo."
+          title="Pacote ZIP completo"
+          desc={packageReady
+            ? "Pacote pronto. Clique para baixar o ZIP."
+            : "CHAPAS_TAP/ ETIQUETAS_PDF/ PLANO_DE_CORTE_PDF/ e os demais relatórios. O plano não exibe fitas de borda."}
           icon={<FileArchive className="size-4" />}
           busy={busy}
-          onClick={() =>
+          onClick={() => {
+            if (packageReady) {
+              downloadBlob(packageReady.blob, packageReady.filename, "application/zip");
+              toast.success("Download do pacote ZIP iniciado.");
+              return;
+            }
             guard(async () => {
+              setReadyPackage(null);
               setBusy(true);
               try {
-                const blob = await buildProjectZip(project, pieces, nesting, validation.issues, audit);
-                downloadBlob(blob, `PLANO_CORTE_${project.projectRef || "PROJETO"}.zip`);
-                toast.success("Pacote ZIP gerado.");
+                const results = nesting!.sheets.map((sheet) => exportSheetTap(sheet, pieces, project.settings));
+                const failedTap = results.find((result) => result.text === null);
+                if (failedTap) {
+                  const detail = failedTap.issues.find((issue) => issue.level === "ERROR")?.message;
+                  throw new Error(`TAP bloqueado: ${failedTap.filename}.${detail ? ` ${detail}` : ""}`);
+                }
+                const labelsPdf = await buildLabelsPdf(
+                  buildLabels(project, pieces, nesting),
+                  readPackageLabelOptions(window.localStorage),
+                );
+                const cutPlanPdf = await buildCutPlanPdf(project, pieces, nesting!);
+                const blob = await buildProjectZip(project, pieces, nesting, validation.issues, audit, {
+                  tapFiles: results.map((result) => ({ filename: result.filename, text: result.text })),
+                  labelsPdf,
+                  cutPlanPdf,
+                });
+                setReadyPackage({
+                  blob,
+                  filename: `PLANO_CORTE_${project.projectRef || "PROJETO"}.zip`,
+                  sourceProject: project,
+                  sourcePieces: pieces,
+                  sourceNesting: nesting!,
+                });
+                toast.success("Pacote ZIP pronto. Clique novamente no cartão para baixar.");
+              } catch (error) {
+                toast.error(error instanceof Error ? error.message : "Não foi possível gerar o pacote ZIP.");
               } finally {
                 setBusy(false);
               }
-            }, true)
-          }
+            }, true);
+          }}
         />
       </div>
 
