@@ -334,7 +334,7 @@ function RelatoriosPage() {
           title="Pacote ZIP completo"
           desc={packageReady
             ? "Pacote pronto. Clique para baixar o ZIP."
-            : "CHAPAS_TAP/ ETIQUETAS_PDF/ PLANO_DE_CORTE_PDF/ e os demais relatórios. O plano não exibe fitas de borda."}
+            : "Somente CHAPAS_TAP/, ETIQUETAS_PDF/ e PLANO_DE_CORTE_PDF/. O plano não exibe fitas de borda."}
           icon={<FileArchive className="size-4" />}
           busy={busy}
           onClick={() => {

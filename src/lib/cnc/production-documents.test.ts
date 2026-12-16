@@ -11,7 +11,7 @@ import {
   LABEL_CONFIG_STORAGE_KEY,
   readPackageLabelOptions,
 } from "./production-documents";
-import type { AuditReport, NestedSheet, NestingResult, Piece } from "./types";
+import type { NestedSheet, NestingResult, Piece } from "./types";
 
 const PNG_1X1 = Uint8Array.from(
   atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="),

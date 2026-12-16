@@ -2,11 +2,10 @@
  * Exportadores: CSV de peças, CSV de operações, relatório HTML/PDF e ZIP completo.
  */
 import JSZip from "jszip";
-import { generateFullPlanDxf, generateSheetDxf } from "./dxf";
 import { round } from "./geometry";
 import type { AuditReport, Issue, NestingResult, Piece, Project } from "./types";
 import { PRINT_TECHNICAL_PALETTE as PALETTE } from "./visual-palette";
-import { sheetFileBase, sheetName } from "./sheet-naming";
+import { sheetName } from "./sheet-naming";
 
 export interface ProjectProductionFiles {
   tapFiles: readonly { filename: string; text: string | null }[];
