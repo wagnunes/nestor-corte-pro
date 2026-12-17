@@ -82,6 +82,17 @@ describe("visualização fullscreen do editor de peça", () => {
     expect(html).toContain("stroke-dasharray");
   });
 
+  it("desenha o RECESS retangular com suas dimensões, sem prolongar as pontas", () => {
+    const recess: CNCOperation = {
+      ...operation, id: "recess-1", type: "RECESS", x: 0, y: 50,
+      width: 2339, height: 300, depth: 3,
+    };
+    const panel: Piece = { ...piece, width: 2339, height: 432, thickness: 6, contour: null, operations: [recess] };
+    const html = renderToStaticMarkup(createElement(PieceViewer, { piece: panel, highlightId: recess.id }));
+    expect(html).toMatch(/data-selected-operation="recess-1"><title>RECESS [^<]*<\/title><rect x="0" y="[\d.]+" width="[\d.]+" height="[\d.]+"/);
+    expect(html).not.toContain('stroke-linecap="round"');
+  });
+
   it("um furo selecionado recebe halo e operações não selecionadas são atenuadas", () => {
     const hole: CNCOperation = {
       ...operation, id: "hole-1", type: "HOLE", x: 100, y: 100,
