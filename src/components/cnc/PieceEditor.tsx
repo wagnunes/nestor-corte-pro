@@ -331,6 +331,29 @@ export function PieceViewer({
                   <title>Recorte DXF</title>
                 </path>
               );
+              if (op.type === "RECESS") {
+                if (!showGrooves) return null;
+                const points = decodePoints(op.metadata?.["points"]);
+                const { x, y, width, height, diameter } = op;
+                let shape: React.ReactNode = null;
+                if (points.length >= 3) {
+                  shape = <path d={toPath(points)} />;
+                } else if (x !== null && y !== null) {
+                  if (diameter !== null && diameter > 0) {
+                    shape = <circle cx={x * u} cy={sy(y)} r={diameter * u / 2} />;
+                  } else if (width !== null && height !== null && width > 0 && height > 0) {
+                    shape = <rect x={x * u} y={sy(y + height)} width={width * u} height={height * u} />;
+                  }
+                }
+                if (!shape) return null;
+                return (
+                  <g key={op.id} fill={hot ? "var(--color-info)" : "var(--color-op-slot)"}
+                    opacity={dimmed ? 0.3 : 1} data-selected-operation={hot ? op.id : undefined}>
+                    <title>{`RECESS ${fmt(width)}×${fmt(height)} @ X${fmt(x)} Y${fmt(y)}`}</title>
+                    {shape}
+                  </g>
+                );
+              }
               if (op.x === null || op.y === null) return null;
               if (isHole(op.type)) {
                 if (!showHoles) return null;
