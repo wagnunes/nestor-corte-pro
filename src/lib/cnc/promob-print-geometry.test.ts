@@ -31,7 +31,7 @@ describe("geração de pranchas a partir da cena Promob", () => {
     const source: TechnicalPromobSource = {
       book: { name: "Projeto", fileName: "Projeto.promob", modules, panels: modules.flatMap((m) => m.panels), pages: [] },
       scene: { name: "Projeto", parts, entityCount: parts.length, materialNames: {}, unknownMaterials: [] },
-      runs, clientFields: undefined, warning: "", orientations,
+      runs, clientFields: undefined, warning: "", orientations, originalPrints: [],
       floorOutlines: new Map([[0, [[[-100, -100], [1300, -100], [1300, 600], [-100, 600]]]]]),
     };
     const scoped = scopeTechnicalPromobModule(source, "B");

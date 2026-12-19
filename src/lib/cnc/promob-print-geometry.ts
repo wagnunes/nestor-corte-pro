@@ -1,4 +1,5 @@
 import { formatMillimeters } from "./technical-detailing";
+import { originalDimensionsForElevation } from "./promob-original-print";
 import { printFloorContext } from "./technical-room-context";
 import { projectedArea, visiblePrintRegions, type PrintPolygon } from "./promob-print-visibility";
 import type { PromobTechnicalFace } from "./promob-technical-faces";
@@ -400,7 +401,7 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
       }
       const opening = openings.reduce<[number, number] | undefined>((best, current) =>
         !best || current[1] - current[0] > best[1] - best[0] ? current : best, undefined);
-      if (!opening || (opening[1] - opening[0]) * view.camera.scale < 13) continue;
+      if (!opening || (opening[1] - opening[0]) * view.camera.scale < 5) continue;
       const [bottom, top] = opening;
       const z = bottom + (top - bottom) * 0.78;
       const heightPosition = 0.28;
@@ -410,11 +411,15 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
         description: "Largura do vão entre laterais",
         crossing: heightPosition,
         extensions: false,
-      }, {
-        ...dimension(project(x, bounds.front, bottom), project(x, bounds.front, top), top - bottom, 0, 0),
-        description: "Altura do vão",
-        extensions: false,
       });
+      // Internal elevations document every clear shelf interval, not only the largest one.
+      for (const [low, high] of paperElevation === "interior" ? openings : [opening]) {
+        if ((high - low) * view.camera.scale < 5) continue;
+        dimensions.push({
+          ...dimension(project(x, bounds.front, low), project(x, bounds.front, high), high - low, 0, 0),
+          description: "Altura do vão", extensions: false,
+        });
+      }
     }
     if (paperElevation === "interior") {
       // Levels refer to the measured top of a horizontal shelf relative to the bottom of the set.
@@ -483,5 +488,13 @@ export function generatedPrintLayout(run: AssemblyRun, kind: GeneratedPrintView,
       end: project(bounds.right + 80, bounds.front, run.floor),
     });
   }
-  return { view, dimensions: paperElevation ? nonOverlappingPrintDimensions(dimensions) : dimensions, guideLines, walls, verified, denominator, floorPaths: floorContext.map((ring) => path(ring.map(projector))) };
+  const originals = kind === "front" && verified
+    ? originalDimensionsForElevation(run, run.originalDimensions ?? [], projector) : [];
+  // Original text takes precedence only for the same geometric span; retain other computed dimensions.
+  const paperDistance = (a: PrintPoint, b: PrintPoint) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const generated = dimensions.filter((candidate) => !originals.some((original) =>
+    (paperDistance(candidate.start, original.start) < 0.05 && paperDistance(candidate.end, original.end) < 0.05) ||
+    (paperDistance(candidate.start, original.end) < 0.05 && paperDistance(candidate.end, original.start) < 0.05)));
+  const combined = [...originals, ...generated];
+  return { view, dimensions: paperElevation ? nonOverlappingPrintDimensions(combined) : combined, guideLines, walls, verified, denominator, floorPaths: floorContext.map((ring) => path(ring.map(projector))) };
 }

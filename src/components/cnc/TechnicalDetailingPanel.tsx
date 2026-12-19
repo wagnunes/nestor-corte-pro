@@ -6,6 +6,8 @@ import { PageHeader } from "@/components/cnc/AppShell";
 import { TechnicalSheet, TECHNICAL_PAGE_TITLES } from "@/components/cnc/TechnicalSheet";
 import { TechnicalInstallationSheet } from "@/components/cnc/TechnicalInstallationSheet";
 import { TechnicalElevationSheet, TechnicalPromobSheet } from "@/components/cnc/TechnicalPromobSheet";
+import { TechnicalOriginalPrintSheet } from "./TechnicalOriginalPrintSheet";
+import type { OriginalPrint } from "@/lib/cnc/promob-original-print";
 import { EMPTY_TECHNICAL_TITLE } from "@/components/cnc/TechnicalTitleBlock";
 import sheetStyles from "@/components/cnc/technical-sheet.css?inline";
 import { Button } from "@/components/ui/button";
@@ -15,6 +17,7 @@ import type { AssemblyRun } from "@/lib/cnc/technical-assembly";
 import type { TechnicalPage } from "@/lib/cnc/technical-detailing";
 
 type AssemblyPage =
+  | { type: "original"; original: OriginalPrint }
   | { type: "drawing"; run: AssemblyRun }
   | { type: "elevation"; run: AssemblyRun; interior: boolean }
   | { type: "installation"; run: AssemblyRun; pointOffset: number }
@@ -52,6 +55,7 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
   const [showRoom, setShowRoom] = useState(initialShowRoom);
   const [includeSchedules, setIncludeSchedules] = useState(!!scopedRun);
   const [includeInstallation, setIncludeInstallation] = useState(false);
+  const [includeOriginals, setIncludeOriginals] = useState(true);
   const [assemblyModuleIndex, setAssemblyModuleIndex] = useState(-1);
   const [error, setError] = useState("");
 
@@ -64,18 +68,21 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
   const runs = moduleOnly && scopedRun ? [scopedRun] : source.runs;
   const selectedRun = runs[runIndex];
   const selectedModule = source.book.modules[assemblyModuleIndex];
-  const pages = getPages(selectedRun ? [selectedRun] : runs, source.book.pages, {
+  const pages: AssemblyPage[] = [
+    ...(includeOriginals && !moduleOnly && !selectedRun ? source.originalPrints.map((original): AssemblyPage => ({ type: "original", original })) : []),
+    ...getPages(selectedRun ? [selectedRun] : runs, source.book.pages, {
     schedules: includeSchedules,
     installation: includeInstallation,
     ...(selectedModule && { moduleId: selectedModule.id }),
-  });
+  })];
   const activePage = pages[pageIndex];
 
   function renderPage(page: AssemblyPage, index: number) {
     const info = {
-      subject: page.type === "schedule" ? `${page.page.module.code} · ${page.page.module.label}` : page.run.name,
+      subject: page.type === "original" ? page.original.name : page.type === "schedule" ? `${page.page.module.code} · ${page.page.module.label}` : page.run.name,
       number: index + 1, total: pages.length,
     };
+    if (page.type === "original") return <TechnicalOriginalPrintSheet key={index} original={page.original} fields={fields} info={info} />;
     if (page.type === "schedule") return <TechnicalSheet key={index} page={page.page} fields={fields} info={info} />;
     if (page.type === "elevation") return <TechnicalElevationSheet key={index} run={page.run}
       fields={fields} info={info} interior={page.interior} />;
@@ -155,13 +162,19 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
           Ir para prancha
           <select value={pageIndex} onChange={(event) => setPageIndex(Number(event.target.value))}
             className="min-h-9 w-full min-w-0 rounded-md border border-input bg-background px-2">
-            {pages.map((page, i) => <option key={i} value={i}>{i + 1} · {page.type === "drawing"
+            {pages.map((page, i) => <option key={i} value={i}>{i + 1} · {page.type === "original" ? `Prancha original · ${page.original.name}` : page.type === "drawing"
               ? `Detalhamento · ${page.run.name}`
               : page.type === "elevation" ? `Elevação ${page.interior ? "interna" : "frontal"} cotada · ${page.run.name}`
                 : page.type === "installation" ? `Implantação e corte · ${page.run.name}`
                 : `${TECHNICAL_PAGE_TITLES[page.page.kind]} · ${page.page.module.code}`}</option>)}
           </select>
         </label>
+        {source.originalPrints.length > 0 && !moduleOnly && !selectedRun && <label className="flex w-full items-center gap-2 text-sm">
+          <input type="checkbox" checked={includeOriginals} onChange={(event) => {
+            setIncludeOriginals(event.target.checked); setPageIndex(0);
+          }} />
+          Incluir pranchas e cotas originais do Promob ({source.originalPrints.length})
+        </label>}
         {runs.some((run) => run.walls?.length || run.floorOutlines?.length) && (
           <label className="flex w-full items-center gap-2 text-sm">
             <input type="checkbox" checked={showRoom} onChange={(event) => setShowRoom(event.target.checked)} />

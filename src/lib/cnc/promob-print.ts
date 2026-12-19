@@ -6,6 +6,7 @@ import { parsePromobXml } from "./promob-3d";
 import type { PreviewVector } from "./promob-preview-features";
 import { buildTechnicalBook } from "./technical-detailing";
 import { buildAssemblyRuns, type AssemblyRun, type ModuleOrientation } from "./technical-assembly";
+import { parseOriginalPrint, type OriginalPrint } from "./promob-original-print";
 
 export type PrintPoint = [number, number];
 export type PrintBox = { x: number; y: number; width: number; height: number };
@@ -67,8 +68,29 @@ export async function readTechnicalPromob(file: File) {
     },
   });
   const book = buildTechnicalBook(scene, file.name, features);
+  const originalPrints: OriginalPrint[] = [];
+  const printWarnings: string[] = [];
+  for (const path of archive.names.filter((name) => /\.print$/i.test(name))) {
+    try {
+      const original = parseOriginalPrint(await archive.readText(path, 4 * 1024 * 1024), path);
+      const imagePath = path.replace(/\.print$/i, ".jpg");
+      if (archive.names.includes(imagePath)) {
+        try {
+          const bytes = await archive.read(imagePath, 8 * 1024 * 1024);
+          let binary = "";
+          for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+          original.image = `data:image/jpeg;base64,${btoa(binary)}`;
+        } catch { original.warnings.push("A prévia original da prancha não pôde ser lida. As cotas foram preservadas."); }
+      }
+      originalPrints.push(original);
+      printWarnings.push(...original.warnings.map((notice) => `${original.name}: ${notice}`));
+    } catch {
+      printWarnings.push(`A prancha ${path} não pôde ser lida. Nenhuma cota original foi inferida.`);
+    }
+  }
   const runs = buildAssemblyRuns(book.modules, orientations, labels, []);
   for (const run of runs) {
+    run.originalDimensions = originalPrints.flatMap((original) => original.dimensions);
     const ids = new Set(run.modules.map(({ id }) => id));
     run.surfaces = surfaces.filter(({ moduleId }) => ids.has(moduleId));
     const walls = new Set(run.modules.map(({ id }) => orientations.get(id)?.wallId));
@@ -82,17 +104,17 @@ export async function readTechnicalPromob(file: File) {
   }
   const clientPath = archive.names.find((name) => /\.dataclient$/i.test(name));
   let clientFields;
-  let warning = "";
+  let warning = printWarnings.join(" ");
   if (clientPath) {
     try { clientFields = readClientFields(await archive.readText(clientPath, 256 * 1024)); }
-    catch { warning = "Os dados do cliente gravados no Promob não puderam ser lidos."; }
+    catch { warning = [warning, "Os dados do cliente gravados no Promob não puderam ser lidos."].filter(Boolean).join(" "); }
   }
   const approximate = scene.parts.filter((part) => part.shapeIssue || part.technicalMeasurementIssue).length;
   if (approximate) {
     const notice = `${approximate} peça(s) têm geometria aproximada. As cotas que dependem delas foram omitidas. Confira essas peças no Promob.`;
     warning = [warning, notice].filter(Boolean).join(" ");
   }
-  return { book, runs, scene, clientFields, warning, orientations, floorOutlines };
+  return { book, runs, scene, clientFields, warning, orientations, floorOutlines, originalPrints };
 }
 
 export type TechnicalPromobSource = Awaited<ReturnType<typeof readTechnicalPromob>>;
@@ -108,6 +130,7 @@ export function scopeTechnicalPromobModule(source: TechnicalPromobSource, module
   if (!run) return;
   run.name = `${module.code} · ${module.label}`;
   run.labels = [];
+  run.originalDimensions = original.originalDimensions ?? [];
   run.surfaces = original.surfaces?.filter((surface) => surface.moduleId === moduleId) ?? [];
   run.walls = original.walls ?? [];
   run.structuralParts = orientations.get(moduleId)?.cabinet ? [] : run.parts;

@@ -71,11 +71,37 @@ export function TechnicalInstallationDrawing({ run, pointOffset = 0, compact = f
         <figure>
           <figcaption><strong>Corte A–A</strong>{verified && <> · {label(section.station - b.left)} mm da extremidade esquerda</>}</figcaption>
           <svg viewBox="0 0 125 100" role="img" aria-label="Corte vertical A–A">
+            {section.sections.map((part, index) => <path key={`section-${index}`}
+              aria-label={`${part.name || part.id} · espessura importada ${label(part.thickness)} mm`}
+              d={part.contours.map((ring) => ring.map((point, i) => {
+                const [x, y] = sectionPoint(point); return `${i ? "L" : "M"}${x} ${y}`;
+              }).join("") + "Z").join("")} fill="#c8d1da" fillRule="evenodd" />)}
             {section.lines.map(([a, z], i) => <path key={i}
               d={svgLine(sectionPoint(a), sectionPoint(z))} stroke="#334155" strokeWidth=".4" />)}
             {run.floor !== undefined && <path d={svgLine(sectionPoint([b.back - 100, floor]), sectionPoint([b.front + 100, floor]))}
               stroke="#94a3b8" strokeWidth=".3" />}
+            {section.depthSpan && (() => {
+              const [a, c] = section.depthSpan;
+              const start = sectionPoint([a, floor]), end = sectionPoint([c, floor]);
+              return <g aria-label={`Profundidade real no corte · ${label(c - a)} mm`}>
+                <path d={svgLine([start[0], 94], [end[0], 94]) + svgLine([start[0], 92], [start[0], 96]) +
+                  svgLine([end[0], 92], [end[0], 96])} stroke="#223448" strokeWidth=".25" fill="none" />
+                <text x={(start[0] + end[0]) / 2} y="92" fontSize="3" textAnchor="middle">{label(c - a)}</text>
+              </g>;
+            })()}
+            {section.clearHeights.map(([low, high], index) => {
+              const a = sectionPoint([b.front, low]), c = sectionPoint([b.front, high]);
+              if (Math.abs(a[1] - c[1]) < 6) return null;
+              const x = 106;
+              return <g key={`gap-${index}`} aria-label={`Vão livre no corte · ${label(high - low)} mm`}>
+                <path d={svgLine([x, a[1]], [x, c[1]]) + svgLine([x - 1, a[1]], [x + 1, a[1]]) +
+                  svgLine([x - 1, c[1]], [x + 1, c[1]])} stroke="#223448" strokeWidth=".25" fill="none" />
+                <text x={x + 2} y={(a[1] + c[1]) / 2} fontSize="3">{label(high - low)}</text>
+              </g>;
+            })}
           </svg>
+          {section.omitted.length > 0 && <p>Peças omitidas do corte por geometria não verificável: {section.omitted.join(", ")}.</p>}
+          <p className="td-cut-measures">Espessuras das peças interceptadas: {[...new Set(section.sections.map(({ thickness }) => label(thickness)))].join(" / ") || "NÃO INFORMADO"} mm. Seção pela geometria real; não inclui fixações ausentes do arquivo.</p>
           <p className="td-cut-measures">{verified ? <>Altura do conjunto <strong>{label(b.top - b.bottom)} mm</strong> · Profundidade <strong>{label(b.front - b.back)} mm</strong></> : "Cotas omitidas por geometria a conferir."}</p>
         </figure>
       </div>

@@ -4,6 +4,7 @@ import type { Promob3DPart } from "./promob-3d";
 import type { PreviewVector as Vector } from "./promob-preview-features";
 import type { PrintLabel, PrintPoint } from "./promob-print";
 import type { TechnicalModule } from "./technical-detailing";
+import type { OriginalDimension } from "./promob-original-print";
 
 export type ModuleOrientation = { front: PrintPoint; cabinet: boolean; wallId?: string };
 
@@ -22,6 +23,7 @@ export type AssemblyRun = {
   structuralParts?: Promob3DPart[];
   walls?: Promob3DPart[];
   installations?: InstallationPoint[];
+  originalDimensions?: OriginalDimension[];
 };
 
 export const hasUnverifiedTechnicalGeometry = (parts: readonly Promob3DPart[]) =>
@@ -60,7 +62,8 @@ export function assemblyBounds(parts: Promob3DPart[], facing: PrintPoint): Assem
 const gap = (a: number, b: number, c: number, d: number) => Math.max(0, a - d, c - b);
 const xGap = (a: AssemblyBounds, b: AssemblyBounds) => gap(a.left, a.right, b.left, b.right);
 const depthGap = (a: AssemblyBounds, b: AssemblyBounds) => gap(a.back, a.front, b.back, b.front);
-const facingSameWay = (a: PrintPoint, b: PrintPoint) => toward(a, b) >= Math.cos(12 * Math.PI / 180);
+// Keep independent elevations for nonparallel fronts (0.001° numerical tolerance only).
+const facingSameWay = (a: PrintPoint, b: PrintPoint) => toward(a, b) >= Math.cos(0.001 * Math.PI / 180);
 const partsOf = (module: TechnicalModule) => module.panels.map(({ part }) => part);
 
 function mergeBounds(a: AssemblyBounds, b: AssemblyBounds): AssemblyBounds {
@@ -145,6 +148,11 @@ export function buildAssemblyRuns(
     const bounds = assemblyBounds(parts, front);
     const compatible = (run: AssemblyRun) => {
       if (!facingSameWay(run.facing, front)) return false;
+      const wallId = orientations.get(module.id)?.wallId;
+      if (wallId && run.modules.some((member) => {
+        const existing = orientations.get(member.id)?.wallId;
+        return existing && existing !== wallId;
+      })) return false;
       const candidate = assemblyBounds(parts, run.facing);
       return xGap(candidate, run.bounds) <= 135 && Math.abs(candidate.back - run.bounds.back) <= 135;
     };

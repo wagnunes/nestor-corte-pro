@@ -52,6 +52,8 @@ function FurnitureView({ run, kind, title, interior = false, showRoom = false, p
     <figure className={paper ? "td-paper-elevation" : "td-furniture-view"}>
       <figcaption>
         {paper ? `Escala de impressão 1:${denominator} · A4 · Tamanho real (100%)` : title}
+        {paper && dimensions.some(({ description }) => description?.startsWith("Cota original")) &&
+          <small> · Inclui cotas originais do Promob</small>}
         {interior && hiddenFronts === 0 && <small> · Frentes não identificadas</small>}
         {paper && interior && dimensions.some(({ label }) => label.startsWith("+")) &&
           <small> · + indica nível acima da base do conjunto</small>}
