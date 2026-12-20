@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { readTechnicalPromob, type TechnicalPromobSource } from "@/lib/cnc/promob-print";
+import { useEffect, useState } from "react";
+import type { ExecutiveSource } from "@/lib/promob/entities";
+import { readExecutivePromob } from "@/lib/promob/reader";
 import { PageHeader } from "./AppShell";
 import { TechnicalDetailingPanel } from "./TechnicalDetailingPanel";
 
@@ -10,20 +11,19 @@ export default function TechnicalDetailingWorkspace({ file, active, importing, m
   moduleId: string | undefined;
   showWalls: boolean;
 }) {
-  const request = useRef<{ file: File; result: Promise<TechnicalPromobSource> } | undefined>(undefined);
-  const [loaded, setLoaded] = useState<{ file: File; source: TechnicalPromobSource } | { file: File; error: string }>();
+  const [loaded, setLoaded] = useState<{ file: File; source: ExecutiveSource } | { file: File; error: string }>();
 
   useEffect(() => {
     if (!active || !file || importing) return;
-    if (request.current?.file !== file) request.current = { file, result: readTechnicalPromob(file) };
+    const controller = new AbortController();
     let current = true;
-    void request.current.result.then(
+    void readExecutivePromob(file, controller.signal).then(
       (source) => { if (current) setLoaded({ file, source }); },
       (error: unknown) => {
         if (current) setLoaded({ file, error: error instanceof Error ? error.message : "Não foi possível gerar as pranchas." });
       },
     );
-    return () => { current = false; };
+    return () => { current = false; controller.abort(); };
   }, [active, file, importing]);
 
   if (!file || importing || loaded?.file !== file) {

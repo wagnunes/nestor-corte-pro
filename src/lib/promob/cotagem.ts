@@ -1,0 +1,194 @@
+import { entityBounds, type ExecutiveRun } from "./entities";
+import { assemblyBounds, assemblyPoint, hasUnverifiedTechnicalGeometry, physicalVertices, type AssemblyRun } from "../cnc/technical-assembly";
+import { originalDimensionsForElevation } from "../cnc/promob-original-print";
+import { printProjector } from "../cnc/promob-print-geometry";
+import { formatMillimeters } from "../cnc/technical-detailing";
+import type { PrintPoint, PrintView } from "../cnc/promob-print";
+import type { ExecutiveDimension, ExecutiveLayout, ExecutiveView } from "./model";
+
+type Span = { axis: "h" | "v"; a: number; b: number; feature: number; side: 1 | -1; offset?: number };
+type Rule = { id: string; name: string; description: string; views: ExecutiveView[]; spans(run: ExecutiveRun, kind: ExecutiveView): Span[] };
+const both: ExecutiveView[] = ["facade", "interior"];
+const all: ExecutiveView[] = ["upper", "lower", ...both];
+const horizontal = (a: number, b: number, feature: number, side: 1 | -1 = -1): Span => ({ axis: "h", a, b, feature, side });
+const vertical = (a: number, b: number, feature: number, side: 1 | -1 = 1): Span => ({ axis: "v", a, b, feature, side });
+const levels = (values: number[]) => values.sort((a, b) => a - b).filter((v, i, list) => !i || v - list[i - 1]! > 0.01);
+const chain = (values: number[], feature: number, axis: "h" | "v", side: 1 | -1): Span[] =>
+  levels(values).slice(1).map((b, i, list) => ({ a: i ? list[i - 1]! : Math.min(...values), b, feature, axis, side }));
+const plan = (kind: ExecutiveView) => kind === "upper" || kind === "lower";
+const top = (run: ExecutiveRun, kind: ExecutiveView) => plan(kind) ? run.bounds.back : run.bounds.top;
+function openings(run: ExecutiveRun): Span[] {
+  const results: Span[] = [];
+  for (const cabinet of run.cabinetBounds) {
+    const nominal = (run.executiveEntities ?? []).filter((e) => e.kind === "panel").map((e) => entityBounds(e, run.facing));
+    const parts = (nominal.length ? nominal : run.parts.map((part) => assemblyBounds([part], run.facing))).filter((b) =>
+      b.left < cabinet.right - 0.01 && b.right > cabinet.left + 0.01 && b.bottom >= cabinet.bottom - 1 && b.top <= cabinet.top + 1);
+    const sides = parts.filter((b) => b.right - b.left <= 50 && b.top - b.bottom > (cabinet.top - cabinet.bottom) * 0.7)
+      .sort((a, b) => a.left - b.left);
+    for (let i = 1; i < sides.length; i++) {
+      const left = sides[i - 1]!.right, right = sides[i]!.left;
+      if (right - left < 1) continue;
+      const x = (left + right) / 2;
+      // Back panels do not obstruct shelf openings; only real horizontal panels crossing this column do.
+      const shelves = parts.filter((b) => b.top - b.bottom <= 50 && b.left <= x && b.right >= x && b.front - b.back >= (cabinet.front - cabinet.back) * 0.45)
+        .sort((a, b) => a.bottom - b.bottom);
+      for (let j = 1; j < shelves.length; j++) {
+        const low = shelves[j - 1]!.top, high = shelves[j]!.bottom;
+        if (high - low >= 1) results.push({ ...vertical(low, high, x), offset: 0 });
+      }
+      results.push({ ...horizontal(left, right, cabinet.bottom + (cabinet.top - cabinet.bottom) * 0.8, 1), offset: 0 });
+    }
+  }
+  return results;
+}
+function declaredBounds(run: ExecutiveRun) {
+  const bounds = (run.executiveEntities ?? []).filter((e) => ["module", "group", "trim"].includes(e.kind)).map((e) => entityBounds(e, run.facing));
+  return bounds.length ? { ...run.bounds, left: Math.min(...bounds.map((b) => b.left)), right: Math.max(...bounds.map((b) => b.right)) } : run.bounds;
+}
+function declaredGroups(run: ExecutiveRun) {
+  return (run.executiveEntities ?? []).filter((e) => e.kind === "group").map((e) => entityBounds(e, run.facing));
+}
+export const EXECUTIVE_RULES: Rule[] = [
+  { id: "largura_total_topo", name: "Largura total", description: "Extremos reais do conjunto no eixo horizontal da vista.", views: all,
+    spans: (r, k) => [horizontal(declaredBounds(r).left, declaredBounds(r).right, top(r, k))] },
+  { id: "cadeia_larguras", name: "Larguras dos módulos", description: "Limites de cada módulo e tamponamento, sem distribuir folgas artificiais.", views: all,
+    spans: (r, k) => {
+      const cabinets = !plan(k) && r.floor !== undefined && r.cabinetBounds.some((b) => b.bottom - r.floor! > 1000)
+        ? r.cabinetBounds.filter((b) => b.bottom - r.floor! > 1000) : r.cabinetBounds;
+      const b = declaredBounds(r);
+      return chain([b.left, b.right, ...cabinets.flatMap((b) => [b.left, b.right])], top(r, k), "h", -1);
+    } },
+  { id: "profundidade_pontas", name: "Profundidades nas pontas", description: "Envelope físico do conjunto, incluindo as frentes importadas.", views: ["upper", "lower"],
+    spans: (r, kind) => {
+      const trims = (r.executiveEntities ?? []).filter((e) => e.kind === "trim").map((e) => entityBounds(e, r.facing))
+        .filter((b) => b.right - b.left <= 50).sort((a, b) => a.left - b.left);
+      if (kind === "upper" && trims.length > 1) return [vertical(trims[0]!.back, trims[0]!.front, trims[0]!.left, -1),
+        vertical(trims.at(-1)!.back, trims.at(-1)!.front, trims.at(-1)!.right)];
+      const groups = declaredGroups(r);
+      const b = groups[0] ?? r.bounds;
+      return [vertical(b.back, b.front, b.left, -1), vertical(b.back, b.front, b.right)];
+    } },
+  { id: "largura_modulo_grupo", name: "Dimensões de cada módulo", description: "Largura e profundidade dos envelopes dos módulos importados.", views: ["lower"],
+    spans: (r) => [...r.cabinetBounds, ...declaredGroups(r)].flatMap((b) => [horizontal(b.left, b.right, b.front, 1), vertical(b.back, b.front, b.left, -1)]) },
+  { id: "faces_parede", name: "Faces da parede", description: "Arestas ortogonais reais entre 20 e 3000 mm; não substitui a face interna pelo envelope.", views: ["lower"],
+    spans: (r) => (r.walls ?? []).flatMap((wall) => (wall.prism?.outline ?? []).flatMap(([x, y], i, ring) => {
+      const end = ring[(i + 1) % ring.length]!;
+      const local = ([a, b]: PrintPoint): PrintPoint => [-r.facing[1] * a + r.facing[0] * b, r.facing[0] * a + r.facing[1] * b];
+      const a = local([x, y]), b = local(end);
+      const length = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (length < 20 || length > 3000) return [];
+      if (Math.abs(a[1] - b[1]) < 0.01) {
+        if (r.cabinetBounds.some((m) => Math.abs(m.right - m.left - length) <= 2)) return [];
+        return [horizontal(a[0], b[0], a[1])];
+      }
+      return Math.abs(a[0] - b[0]) < 0.01 ? [vertical(a[1], b[1], a[0])] : [];
+    })) },
+  { id: "recuo_parede", name: "Recuos da parede", description: "Arestas reais da parede no eixo de profundidade atrás dos aéreos.", views: ["upper"],
+    spans: (r) => EXECUTIVE_RULES.find((rule) => rule.id === "faces_parede")!.spans(r, "lower")
+      .filter((span) => span.axis === "v" && span.feature >= r.bounds.left - 1 && span.feature <= r.bounds.right + 1)
+      .map((span) => ({ ...span, offset: 9 * 25.4 / 72 })) },
+  { id: "cadeia_alturas", name: "Cadeia de alturas", description: "Cadeia entre limites verticais dos módulos e fechamento.", views: both,
+    spans: (r, k) => chain([r.bounds.bottom, r.bounds.top, ...(k === "interior" && r.floor !== undefined ? [r.floor] : []),
+      ...(declaredGroups(r).length ? declaredGroups(r) : r.cabinetBounds).flatMap((b) => [b.bottom, b.top])], r.bounds.right, "v", 1) },
+  { id: "largura_base", name: "Largura dos módulos inferiores", description: "Largura individual dos módulos até 1000 mm do piso comprovado.", views: both,
+    spans: (r) => r.floor === undefined ? [] : r.cabinetBounds.filter((b) => b.bottom - r.floor! <= 1000).map((b) => horizontal(b.left, b.right, b.bottom, 1)) },
+  { id: "altura_total_parede", name: "Altura da parede", description: "Altura real da parede de apoio, lida no prisma importado.", views: ["interior"],
+    spans: (r) => (r.walls ?? []).flatMap((w) => w.prism ? [vertical(w.prism.z0, w.prism.z1, r.bounds.left, -1)] : []) },
+  { id: "piso_ate_modulo_alto", name: "Piso até os aéreos", description: "Altura da base dos aéreos em relação ao piso comprovado.", views: ["interior"],
+    spans: (r) => r.floor === undefined ? [] : (declaredGroups(r).length ? declaredGroups(r) : r.cabinetBounds).filter((b) => b.bottom - r.floor! > 1000).map((b) => vertical(r.floor!, b.bottom, r.bounds.left, -1)) },
+  { id: "deslocamento_entre_grupos", name: "Deslocamento entre níveis", description: "Distância entre laterais esquerdas dos módulos em níveis diferentes.", views: ["interior"],
+    spans: (r) => (declaredGroups(r).length ? declaredGroups(r) : r.cabinetBounds).flatMap((a, i, all) => all.slice(i + 1).filter((b) => Math.abs(a.bottom - b.bottom) > 120)
+      .map((b) => horizontal(a.left, b.left, Math.min(a.bottom, b.bottom), 1))) },
+  { id: "largura_modulo_interna", name: "Larguras internas", description: "Larguras dos módulos posicionadas dentro da elevação.", views: ["interior"],
+    spans: (r) => r.cabinetBounds.map((b) => ({ ...horizontal(b.left, b.right, b.bottom + (b.top - b.bottom) * 0.6, 1), offset: 0 })) },
+  { id: "vaos_internos", name: "Vãos livres", description: "Faces internas de laterais e prateleiras; fundos não contam como obstáculos horizontais.", views: ["interior"], spans: openings },
+  { id: "espessura_tamponamento", name: "Espessuras dos tamponamentos", description: "Espessura física dos painéis estruturais verticais importados.", views: ["interior"],
+    spans: (r) => {
+      const trims = (r.executiveEntities ?? []).filter((e) => e.kind === "trim").map((e) => entityBounds(e, r.facing))
+        .filter((b) => b.right - b.left <= 50);
+      if (!trims.length) return (r.structuralParts ?? []).flatMap((p) => {
+        const b = assemblyBounds([p], r.facing);
+        return b.right - b.left <= 50 ? [{ ...horizontal(b.left, b.right, b.top), offset: 0 }] : [];
+      });
+      return trims.flatMap((a, i) => [{ ...horizontal(a.left, a.right, a.top), offset: 0 },
+        ...trims.slice(i + 1).filter((b) => Math.abs(a.right - b.left) < .01 && Math.abs(a.top - b.top) < .01)
+          .map((b) => ({ ...horizontal(a.left, b.right, a.top), offset: 0 }))]);
+    } },
+  { id: "original_promob", name: "Cotas originais do Promob", description: "Texto original somente quando suas testemunhas correspondem à geometria e ao eixo da vista.", views: both, spans: () => [] },
+];
+
+/** Assign short intervals first to the first non-overlapping tier, without dropping valid dimensions. */
+export function stackExecutiveDimensions(dimensions: readonly ExecutiveDimension[]): ExecutiveDimension[] {
+  const groups = new Map<string, { intervals: [number, number][][] }>();
+  const result = new Map<ExecutiveDimension, ExecutiveDimension>();
+  for (const dimension of [...dimensions].sort((a, b) => a.valueMm - b.valueMm)) {
+    if (dimension.offset === 0) { result.set(dimension, { ...dimension }); continue; }
+    const horizontal = Math.abs(dimension.start[1] - dimension.end[1]) < 0.01;
+    const axis = horizontal ? 0 : 1;
+    const low = Math.min(dimension.start[axis], dimension.end[axis]), high = Math.max(dimension.start[axis], dimension.end[axis]);
+    const feature = dimension.start[horizontal ? 1 : 0];
+    const key = `${horizontal}:${dimension.angle}:${Math.round(feature / 5)}`;
+    const group = groups.get(key) ?? { intervals: [] };
+    groups.set(key, group);
+    let tier = 0;
+    while (group.intervals[tier]?.some(([a, b]) => low < b - 0.05 && high > a + 0.05)) tier++;
+    (group.intervals[tier] ??= []).push([low, high]);
+    result.set(dimension, { ...dimension, offset: dimension.offset + tier * 16 * 25.4 / 72 });
+  }
+  return dimensions.map((d) => result.get(d)!);
+}
+export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView, disabled: readonly string[] = []): ExecutiveLayout {
+  const b = run.bounds, isPlan = plan(kind), box = { x: 0, y: 0, width: 277, height: 139 };
+  const target = assemblyPoint(run, (b.left + b.right) / 2, (b.back + b.front) / 2, (b.bottom + b.top) / 2);
+  const distance = Math.max(1000, Math.hypot(b.right - b.left, b.top - b.bottom));
+  const view: PrintView = { box, camera: { target, eye: isPlan ? [target[0], target[1], target[2] + distance] :
+    [target[0] + run.facing[0] * distance, target[1] + run.facing[1] * distance, target[2]],
+    up: isPlan ? [-run.facing[0], -run.facing[1], 0] : [0, 0, 1], centerX: 0, centerY: 0, scale: 1 } };
+  const vertices = [...run.parts.flatMap(physicalVertices)];
+  if (isPlan) vertices.push(...(run.walls ?? []).flatMap(physicalVertices));
+  else {
+    if (run.floor !== undefined) vertices.push(assemblyPoint(run, b.left, b.front, run.floor));
+    for (const wall of run.walls ?? []) if (wall.prism) {
+      vertices.push(assemblyPoint(run, b.left, b.front, wall.prism.z0), assemblyPoint(run, b.left, b.front, wall.prism.z1));
+    }
+  }
+  const bounds = vertices.map(printProjector(view));
+  const x0 = Math.min(...bounds.map(([x]) => x)), x1 = Math.max(...bounds.map(([x]) => x));
+  const y0 = Math.min(...bounds.map(([, y]) => y)), y1 = Math.max(...bounds.map(([, y]) => y));
+  view.camera.centerX = (x0 + x1) / 2 - box.width / 2;
+  view.camera.centerY = box.height / 2 - (y0 + y1) / 2;
+  const min = Math.max((x1 - x0) / 219, (y1 - y0) / (isPlan ? 95 : 111));
+  const denominator = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find((n) => n >= min) ?? Math.ceil(min / 500) * 500;
+  view.camera.scale = 1 / denominator;
+  if (!isPlan) view.camera.centerY += 6 / view.camera.scale;
+  const projector = printProjector(view);
+  const project = (u: number, v: number): PrintPoint => {
+    const point = isPlan ? assemblyPoint(run, u, v, b.top) : assemblyPoint(run, u, b.front, v);
+    const [x, y] = projector(point); return [x, y];
+  };
+  const dimensions: ExecutiveDimension[] = [];
+  if (!hasUnverifiedTechnicalGeometry(run.parts)) {
+    for (const rule of EXECUTIVE_RULES) {
+      if (!rule.views.includes(kind) || disabled.includes(rule.id)) continue;
+      for (const span of rule.spans(run, kind)) {
+        const valueMm = Math.abs(span.b - span.a);
+        if (valueMm < 1) continue;
+        const start = span.axis === "h" ? project(span.a, span.feature) : project(span.feature, span.a);
+        const end = span.axis === "h" ? project(span.b, span.feature) : project(span.feature, span.b);
+        dimensions.push({ start, end, label: formatMillimeters(valueMm, false), valueMm, rule: rule.id, origin: run.executiveEntities?.length && rule.id !== "vaos_internos" && rule.id !== "espessura_tamponamento" ? "declared" : "geometry",
+          description: rule.name, angle: span.axis === "h" ? span.side * 90 : span.side === 1 ? 0 : 180,
+          offset: span.offset ?? 22 * 25.4 / 72, tick: 0.7, extensions: span.offset !== 0, textAngle: null });
+      }
+    }
+    if (!isPlan && !disabled.includes("original_promob")) {
+      const original = originalDimensionsForElevation(run, run.originalDimensions ?? [], projector);
+      dimensions.unshift(...original.map((d): ExecutiveDimension => ({ ...d, rule: "original_promob", origin: "original",
+        valueMm: Math.hypot(d.start[0] - d.end[0], d.start[1] - d.end[1]) * denominator,
+        offset: 22 * 25.4 / 72, tick: 0.7 })));
+    }
+  }
+  const samePoint = (a: PrintPoint, b: PrintPoint) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01;
+  const unique = dimensions.filter((d, i, all) => !all.slice(0, i).some((other) =>
+    (samePoint(d.start, other.start) && samePoint(d.end, other.end)) || (samePoint(d.end, other.start) && samePoint(d.start, other.end))));
+  return { view, run, denominator, dimensions: stackExecutiveDimensions(unique) };
+}

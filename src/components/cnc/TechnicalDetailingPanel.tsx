@@ -8,6 +8,12 @@ import { TechnicalInstallationSheet } from "@/components/cnc/TechnicalInstallati
 import { TechnicalElevationSheet, TechnicalPromobSheet } from "@/components/cnc/TechnicalPromobSheet";
 import { TechnicalOriginalPrintSheet } from "./TechnicalOriginalPrintSheet";
 import type { OriginalPrint } from "@/lib/cnc/promob-original-print";
+import { TechnicalExecutiveSheet } from "./TechnicalExecutiveSheet";
+import { executiveEnvironment, executivePages, EXECUTIVE_TITLES, parseGroovedDoors, type ExecutivePage } from "@/lib/promob/model";
+import { buildExecutiveLayout, EXECUTIVE_RULES } from "@/lib/promob/cotagem";
+import { executivePdf, deliverExecutivePdf } from "@/lib/promob/render";
+import type { ExecutiveSource } from "@/lib/promob/entities";
+import { Input } from "@/components/ui/input";
 import { EMPTY_TECHNICAL_TITLE } from "@/components/cnc/TechnicalTitleBlock";
 import sheetStyles from "@/components/cnc/technical-sheet.css?inline";
 import { Button } from "@/components/ui/button";
@@ -17,6 +23,7 @@ import type { AssemblyRun } from "@/lib/cnc/technical-assembly";
 import type { TechnicalPage } from "@/lib/cnc/technical-detailing";
 
 type AssemblyPage =
+  | { type: "executive"; page: ExecutivePage }
   | { type: "original"; original: OriginalPrint }
   | { type: "drawing"; run: AssemblyRun }
   | { type: "elevation"; run: AssemblyRun; interior: boolean }
@@ -44,7 +51,7 @@ function getPages(runs: AssemblyRun[], bookPages: TechnicalPage[], options: {
 }
 
 export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
-  source: TechnicalPromobSource;
+  source: ExecutiveSource;
   moduleId: string | undefined;
   initialShowRoom: boolean;
 }) {
@@ -59,29 +66,45 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
   const [assemblyModuleIndex, setAssemblyModuleIndex] = useState(-1);
   const [error, setError] = useState("");
 
-  const fields = {
+  const [executive, setExecutive] = useState(true);
+  const [disabledRules, setDisabledRules] = useState<string[]>([]);
+  const [groovedText, setGroovedText] = useState("");
+  const [preparing, setPreparing] = useState(false);
+  const [prepared, setPrepared] = useState<{ blob: Blob; signature: string; all: boolean }>();
+  const [fields, setFields] = useState(() => ({
     ...EMPTY_TECHNICAL_TITLE,
     ...source.clientFields,
     project: source.book.fileName.replace(/\.promob$/i, "").replace(/_backup_\d{4}-\d{2}-\d{2}_.*/i, ""),
-    environment: source.scene.name,
-  };
+    environment: executiveEnvironment(source.book.fileName),
+    brand: "DIVINIZE",
+    notes: source.clientFields?.notes.trim() || "Não Informado",
+    responsible: source.clientFields?.responsible.trim() || "Não Informado",
+  }));
+  let groovedDoors: number[] = [];
+  let grooveError = "";
+  try { groovedDoors = parseGroovedDoors(groovedText); } catch (e) { grooveError = e instanceof Error ? e.message : "Portas inválidas."; }
   const runs = moduleOnly && scopedRun ? [scopedRun] : source.runs;
   const selectedRun = runs[runIndex];
   const selectedModule = source.book.modules[assemblyModuleIndex];
   const pages: AssemblyPage[] = [
     ...(includeOriginals && !moduleOnly && !selectedRun ? source.originalPrints.map((original): AssemblyPage => ({ type: "original", original })) : []),
-    ...getPages(selectedRun ? [selectedRun] : runs, source.book.pages, {
+    ...(executive ? executivePages(selectedRun ? [selectedRun] : runs, source.executiveEntities).map((page): AssemblyPage => ({ type: "executive", page })) : getPages(selectedRun ? [selectedRun] : runs, source.book.pages, {
     schedules: includeSchedules,
     installation: includeInstallation,
     ...(selectedModule && { moduleId: selectedModule.id }),
-  })];
+  }))];
   const activePage = pages[pageIndex];
+  const activeLayout = activePage?.type === "executive" ? buildExecutiveLayout(activePage.page.run, activePage.page.kind, disabledRules) : undefined;
+  const signature = JSON.stringify([fields, groovedText, disabledRules, pageIndex, pages.map((p) => p.type === "executive" ? [p.page.kind, p.page.run.name] : p.type)]);
+  const hasWall = source.scene.parts.some((part) => part.kind === "parede");
 
   function renderPage(page: AssemblyPage, index: number) {
     const info = {
-      subject: page.type === "original" ? page.original.name : page.type === "schedule" ? `${page.page.module.code} · ${page.page.module.label}` : page.run.name,
+      subject: page.type === "executive" ? page.page.run.name : page.type === "original" ? page.original.name : page.type === "schedule" ? `${page.page.module.code} · ${page.page.module.label}` : page.run.name,
       number: index + 1, total: pages.length,
     };
+    if (page.type === "executive") return <TechnicalExecutiveSheet key={index} layout={buildExecutiveLayout(page.page.run, page.page.kind, disabledRules)}
+      kind={page.page.kind} fields={fields} info={info} groovedDoors={groovedDoors} />;
     if (page.type === "original") return <TechnicalOriginalPrintSheet key={index} original={page.original} fields={fields} info={info} />;
     if (page.type === "schedule") return <TechnicalSheet key={index} page={page.page} fields={fields} info={info} />;
     if (page.type === "elevation") return <TechnicalElevationSheet key={index} run={page.run}
@@ -89,6 +112,24 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
     if (page.type === "installation") return <TechnicalInstallationSheet key={index} run={page.run} fields={fields}
       info={info} pointOffset={page.pointOffset} />;
     return <TechnicalPromobSheet key={index} run={page.run} fields={fields} showRoom={showRoom} info={info} />;
+  }
+
+  async function preparePdf(all: boolean) {
+    if (grooveError || !hasWall) return;
+    setError(""); setPreparing(true); setPrepared(undefined);
+    const container = document.createElement("div");
+    container.style.cssText = "position:fixed;left:-20000px;top:0;width:1123px";
+    container.setAttribute("aria-hidden", "true");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+      const chosen = all ? pages.map((page, index) => ({ page, index })).filter(({ page }) => page.type === "executive") :
+        activePage?.type === "executive" ? [{ page: activePage, index: pageIndex }] : [];
+      flushSync(() => root.render(<>{chosen.map(({ page, index }) => renderPage(page, index))}</>));
+      const blob = await executivePdf(Array.from(container.querySelectorAll<SVGSVGElement>("[data-executive-sheet] > svg")));
+      setPrepared({ blob, signature, all });
+    } catch (e) { setError(e instanceof Error ? e.message : "Não foi possível gerar o PDF."); }
+    finally { root.unmount(); container.remove(); setPreparing(false); }
   }
 
   function print() {
@@ -129,10 +170,32 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
     <div className="min-w-0 space-y-4">
       <PageHeader title="Detalhamento técnico"
         description={source.book.fileName}
-        actions={<Button disabled={!pages.length} onClick={print}><Printer />Imprimir / PDF</Button>}
+        actions={<>
+          <Button variant="outline" disabled={!pages.length} onClick={print}><Printer />Imprimir / PDF</Button>
+          <Button variant="outline" disabled={preparing || !hasWall || !!grooveError || activePage?.type !== "executive"} onClick={() => void preparePdf(false)}>Preparar PDF da prancha</Button>
+          <Button disabled={preparing || !hasWall || !!grooveError || !pages.some((p) => p.type === "executive")} onClick={() => void preparePdf(true)}>Preparar PDF completo</Button>
+          {prepared?.signature === signature && <Button onClick={() => deliverExecutivePdf(prepared.blob, `DETALHAMENTO_${prepared.all ? "COMPLETO" : String(pageIndex + 1).padStart(2, "0")}.pdf`)}>
+            {prepared.all ? "Baixar todas" : "Baixar PDF"}</Button>}
+        </>}
       />
+      {preparing && <p role="status">Preparando PDF vetorial…</p>}
+      {executive && !hasWall && <p role="alert" className="rounded border border-warning p-3">O arquivo não contém parede compatível. As pranchas executivas exigem parede de apoio; o detalhamento anterior permanece disponível.</p>}
+      <fieldset className="grid gap-3 rounded border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-3">
+        <legend className="px-1 font-semibold">Carimbo das pranchas</legend>
+        {([ ["client", "Cliente"], ["environment", "Ambiente"], ["responsible", "Responsável"], ["notes", "Observação"],
+          ["projectDate", "Data do projeto"], ["approvalDate", "Data de aprovação"] ] as const).map(([key, label]) => <label key={key} className="grid gap-1 text-sm">
+          {label}<Input type={key.endsWith("Date") ? "date" : "text"} value={fields[key]} onChange={(event) => setFields({ ...fields, [key]: event.target.value })} />
+        </label>)}
+        <label className="grid gap-1 text-sm">Portas com ranhuras<Input value={groovedText} placeholder="1,2" onChange={(event) => setGroovedText(event.target.value)} /></label>
+        <p className="text-xs text-muted-foreground sm:col-span-2">Portas dos aéreos, da esquerda para a direita. Ranhuras são indicação visual, sem alterar peças ou CNC. PDF completo inclui somente as pranchas executivas.</p>
+      </fieldset>
+      {grooveError && <p role="alert" className="text-sm text-destructive">{grooveError}</p>}
       {error && <p className="rounded border border-destructive/50 p-3 text-sm" role="alert">{error}</p>}
       {source.warning && <p className="rounded border border-warning/50 p-3 text-sm" role="status">{source.warning}</p>}
+      <label className="flex items-center gap-2 rounded border border-border bg-card p-3 text-sm">
+        <input type="checkbox" checked={executive} onChange={(event) => { setExecutive(event.target.checked); setPageIndex(0); }} />
+        Pranchas executivas A4 paisagem (plantas e elevações)
+      </label>
       {scopedRun && <label className="flex items-center gap-2 rounded border border-border bg-card p-3 text-sm">
         <input type="checkbox" checked={moduleOnly} onChange={(event) => {
           setModuleOnly(event.target.checked);
@@ -162,7 +225,7 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
           Ir para prancha
           <select value={pageIndex} onChange={(event) => setPageIndex(Number(event.target.value))}
             className="min-h-9 w-full min-w-0 rounded-md border border-input bg-background px-2">
-            {pages.map((page, i) => <option key={i} value={i}>{i + 1} · {page.type === "original" ? `Prancha original · ${page.original.name}` : page.type === "drawing"
+            {pages.map((page, i) => <option key={i} value={i}>{i + 1} · {page.type === "executive" ? `${EXECUTIVE_TITLES[page.page.kind]} · ${page.page.run.name}` : page.type === "original" ? `Prancha original · ${page.original.name}` : page.type === "drawing"
               ? `Detalhamento · ${page.run.name}`
               : page.type === "elevation" ? `Elevação ${page.interior ? "interna" : "frontal"} cotada · ${page.run.name}`
                 : page.type === "installation" ? `Implantação e corte · ${page.run.name}`
@@ -181,21 +244,21 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
             Mostrar paredes e piso nas perspectivas
           </label>
         )}
-        <label className="flex w-full items-center gap-2 text-sm">
+        {!executive && <label className="flex w-full items-center gap-2 text-sm">
           <input type="checkbox" checked={includeSchedules} onChange={(event) => {
             setIncludeSchedules(event.target.checked);
             setPageIndex(0);
           }} />
           Incluir pranchas de montagem por módulo
-        </label>
-        <label className="flex w-full items-center gap-2 text-sm">
+        </label>}
+        {!executive && <label className="flex w-full items-center gap-2 text-sm">
           <input type="checkbox" checked={includeInstallation} onChange={(event) => {
             setIncludeInstallation(event.target.checked); setPageIndex(0);
           }} />
           Incluir pranchas de instalação
-        </label>
+        </label>}
       </div>
-      {includeSchedules && !moduleOnly && <label className="grid gap-1 rounded border border-border bg-card p-3 text-sm">
+      {!executive && includeSchedules && !moduleOnly && <label className="grid gap-1 rounded border border-border bg-card p-3 text-sm">
         Módulo para detalhar
         <select className="min-h-9 rounded border border-input bg-background px-2" value={assemblyModuleIndex}
           onChange={(event) => { setAssemblyModuleIndex(Number(event.target.value)); setPageIndex(0); }}>
@@ -206,8 +269,22 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
         </select>
       </label>}
       <style>{sheetStyles}</style>
-      <div className="overflow-x-auto rounded border border-border">
-        <div className="min-w-[760px]">{activePage && renderPage(activePage, pageIndex)}</div>
+      <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="overflow-x-auto rounded border border-border">
+          <div className="min-w-[760px]">{activePage && renderPage(activePage, pageIndex)}</div>
+        </div>
+        {activeLayout && activePage?.type === "executive" && <aside className="space-y-3 rounded border border-border bg-card p-3" aria-label="Cotas da prancha">
+          <h2 className="font-display font-semibold">Cotas</h2>
+          <p className="text-xs text-muted-foreground">Desative uma regra para regenerar a prancha. Valores em mm, sem arredondamento forçado.</p>
+          {EXECUTIVE_RULES.filter((rule) => rule.views.includes(activePage.page.kind)).map((rule) => <label key={rule.id} className="flex items-start gap-2 text-xs" title={rule.description}>
+            <input type="checkbox" checked={!disabledRules.includes(rule.id)} onChange={(event) => setDisabledRules(event.target.checked ? disabledRules.filter((id) => id !== rule.id) : [...disabledRules, rule.id])} />
+            <span>{rule.name}<small className="block text-muted-foreground">{rule.description}</small></span>
+          </label>)}
+          <div className="max-h-80 space-y-2 overflow-y-auto border-t border-border pt-2" aria-label="Valores das cotas">
+            {activeLayout.dimensions.map((d, i) => <p key={i} className="text-xs"><strong>{d.label} mm</strong> · {d.origin === "original" ? "Original Promob" : d.origin === "declared" ? "Dimensão declarada no XML" : "Geometria importada"}<span className="block text-muted-foreground">{d.rule}</span></p>)}
+            {!activeLayout.dimensions.length && <p className="text-xs">Nenhuma cota ativa e verificável nesta prancha.</p>}
+          </div>
+        </aside>}
       </div>
     </div>
   );
