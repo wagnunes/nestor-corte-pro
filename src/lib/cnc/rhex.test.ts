@@ -5,10 +5,44 @@ import { applyImportedSheet } from "./import-sheet";
 import { defaultProject } from "./demo";
 import { runNesting } from "./nesting";
 import { generateFullPlanDxf } from "./dxf";
+import { evaluateManufacturingGate } from "./manufacturing-gate";
+import { exportSheetTap } from "./cnc/cnc-exporter";
 
 const res = () => parseRhex(fixture, "1_SANDRO_1_GOURMET_SMART.rhex");
 
 describe("importação de arquivo .rhex (SMART)", () => {
+  it("mantém o chanfro 45GINF pendente sem converter a linha de referência em corte externo", () => {
+    const result = parseRhex({
+      Materials: [{ Code: "7002", Description: "BRANCO_TX_15MM", XLength: 2750, YLength: 1840, Thickness: 15.5 }],
+      Parts: [{
+        ClientCode: "1394", MaterialCode: "7002", Description: "PNL", Quantity: 1,
+        XLength: 1000, YLength: 70, Contours: null,
+        LabelData: {
+          smart_04: { Description: "Roteiro", Value: "Lam4L-45GINF(0)" },
+          smart_14: { Description: "ID_Unico", Value: "1394" },
+        },
+        Jobs: [{
+          Face: "Upper", Depth: 0, ToolDiameter: 0, Cross: true, Strategy: "Center",
+          Vertices: [{ X: 0, Y: 0 }, { X: 1000, Y: 0 }],
+        }],
+      }],
+    }, "mao-amiga.rhex");
+    const piece = result.pieces[0]!;
+    expect(piece.contour).toBeNull();
+    expect(piece.operations).toEqual([expect.objectContaining({
+      type: "CUSTOM", depth: null, tool: null,
+      metadata: expect.objectContaining({ rhexMachining: "45GINF", bevelAngle: 45, rhexBevelReference: expect.any(String) }),
+    })]);
+    const settings = defaultProject().settings;
+    const nesting = runNesting(result.pieces, settings);
+    const gate = evaluateManufacturingGate({ pieces: result.pieces, settings, nesting });
+    expect(gate.blockers).toContainEqual(expect.objectContaining({
+      code: "VBIT_BEVEL_PENDING", pieceCode: "1394", operationId: piece.operations[0]!.id,
+    }));
+    const tap = exportSheetTap(nesting.sheets[0]!, result.pieces, settings);
+    expect(tap.text).toBeNull();
+    expect(tap.ops.some((operation) => operation.operationId === piece.operations[0]!.id)).toBe(false);
+  });
   it("reconhece o formato", () => {
     expect(isRhexData(fixture)).toBe(true);
     expect(isRhexData([{ ID_UNICO: "1" }])).toBe(false);

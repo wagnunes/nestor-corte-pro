@@ -8,6 +8,7 @@ import { DxfContourImport } from "@/components/cnc/DxfContourImport";
 import { dxfContourBounds, editDxfContourOperation, importedDxfContourPoints } from "@/lib/cnc/dxf-piece-contours";
 import { decodePoints, fmt, type Point } from "@/lib/cnc/geometry";
 import type { CNCOperation, Face, GrainDirection, OperationType, Piece } from "@/lib/cnc/types";
+import { isRhexVBitBevel, RHEX_VBIT_BEVEL_LABEL, RHEX_VBIT_BEVEL_PENDING } from "@/lib/cnc/rhex-vbit-bevel";
 import { buildTapeRegistry, distinctTapes, pieceTapes, EDGE_LABEL, DEFAULT_TAPE_COLOR } from "@/lib/cnc/tapes";
 import { matchingPieces, previewOperationApplication, type OperationApplyScope } from "@/lib/cnc/apply-operation-equal-pieces";
 
@@ -194,7 +195,7 @@ export function PieceViewer({
             <span>{holes.length} furos</span>
             <span>{grooves.length} rasgos</span>
             {selectedOperation && <span className="font-semibold text-info" role="status">
-              Em destaque: {selectedOperation.type}
+              Em destaque: {isRhexVBitBevel(selectedOperation) ? RHEX_VBIT_BEVEL_LABEL : selectedOperation.type}
             </span>}
           </div>
         </div>
@@ -1049,7 +1050,14 @@ export function OperationsPanel({
       )}
 
       <div className="space-y-2">
-        {piece.operations.map((op) => (
+        {piece.operations.map((op) => isRhexVBitBevel(op) ? (
+          <div key={op.id} className="rounded border border-warning/40 bg-warning/10 p-2 text-xs"
+            data-active-operation={selectedOperationId === op.id ? op.id : undefined}>
+            <p className="font-semibold">{RHEX_VBIT_BEVEL_LABEL}</p>
+            <p className="mt-1 text-muted-foreground">{RHEX_VBIT_BEVEL_PENDING}</p>
+            <p className="mt-1 num">{op.metadata["rhexRoute"]}</p>
+          </div>
+        ) : (
           <div key={op.id}
             className={`rounded border p-2 transition-colors ${selectedOperationId === op.id
               ? "border-info bg-info/10 ring-2 ring-info/30"
