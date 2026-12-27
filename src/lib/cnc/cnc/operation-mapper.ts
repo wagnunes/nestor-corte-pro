@@ -4,6 +4,7 @@ import { fitF4gInnerArcs } from "./f4g-arc-fit";
 import { detectOffcuts } from "../offcuts";
 import { filterGeneratedOffcuts } from "../offcut-generation";
 import { decodePoints } from "../geometry";
+import { isRhexVBitBevel } from "../rhex-vbit-bevel";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
 import { sheetName } from "../sheet-naming";
 import { sheetCommonLines } from "../common-line";
@@ -153,6 +154,7 @@ export function mapSheetOperations(
     };
 
     for (const op of piece.operations) {
+      if (isRhexVBitBevel(op)) continue;
       if (op.type === "OUTER_CUT" && op.metadata?.["contour"] === true) continue;
       if (op.face === "BOTTOM") {
         issues.push({ level: "WARNING", message: `${piece.code}: operação ${op.type} na face inferior não entra no TAP (exige virar a chapa).`, pieceCode: piece.code, operationId: op.id });

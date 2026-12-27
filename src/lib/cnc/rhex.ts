@@ -28,6 +28,7 @@ import { NOT_INFORMED } from "./types";
 import type { CNCOperation, EdgeBanding, Face, OperationType, Piece } from "./types";
 import { buildTapeRegistry, hasMixedTapes, normalizeTapeName, type EdgeTapes } from "./tapes";
 import type { PromobResult } from "./promob";
+import { RHEX_VBIT_BEVEL_PENDING } from "./rhex-vbit-bevel";
 
 interface RhexMaterial {
   Code?: string;
@@ -49,6 +50,7 @@ interface RhexJob {
   Radius?: number;
   XLength?: number;
   YLength?: number;
+  Vertices?: RhexOutline["Vertices"];
 }
 
 type RhexOutline = { Vertices?: { X?: number; Y?: number; Curve?: boolean; Bulge?: number }[] };
@@ -667,8 +669,33 @@ export function parseRhex(data: unknown, fileName: string, options: RhexOptions 
           : null;
 
     const operations: CNCOperation[] = [];
+    const route = Object.values(part.LabelData ?? {}).find((field) =>
+      typeof field?.Description === "string" && normName(field.Description) === "roteiro",
+    )?.Value ?? part.LabelData?.["smart_04"]?.Value;
+    const bevel: CNCOperation | null = typeof route === "string" && /(?:^|[^A-Z0-9])45GINF(?=$|[^A-Z0-9])/i.test(route)
+      ? {
+          id: uid("op"), pieceId, type: "CUSTOM", face: "unknown", tool: null,
+          x: null, y: null, width: null, height: null, diameter: null, depth: null, angle: null,
+          metadata: { source: "rhex", rhexMachining: "45GINF", rhexRoute: route, bevelAngle: 45 },
+        }
+      : null;
+    if (bevel) {
+      operations.push(bevel);
+      warnings.push(`Peça ${code}: ${RHEX_VBIT_BEVEL_PENDING}`);
+    }
     let contourJobs = 0;
     for (const [jobIndex, job] of (part.Jobs ?? []).entries()) {
+      // O marcador observado no SMART é uma linha sem profundidade nem
+      // ferramenta. Preserve-o como referência, sem promovê-lo a perímetro.
+      const vertices = job.Vertices;
+      if (bevel && job.Strategy === "Center" && job.Depth === 0 && job.ToolDiameter === 0 &&
+          job.Cross === true && job.Face === "Upper" && job.Radius == null &&
+          job.XLength == null && job.YLength == null && vertices?.length === 2 &&
+          vertices.every((v) => v?.Y === 0 && !v.Curve && !v.Bulge) &&
+          vertices.some((v) => v.X === 0) && vertices.some((v) => v.X === part.XLength)) {
+        bevel.metadata["rhexBevelReference"] = JSON.stringify(job);
+        continue;
+      }
       if (isContourJob(job, k, width, height)) {
         if (unresolvedOutline) continue;
         if (!contourPoints) {
