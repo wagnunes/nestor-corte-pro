@@ -7,6 +7,7 @@ import { useCnc } from "@/lib/cnc/store";
 import { analyzeFullPlanDxfDepth, generateFullPlanDxf } from "@/lib/cnc/dxf";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { evaluateManufacturingGate } from "@/lib/cnc/manufacturing-gate";
+import { isRhexVBitBevel } from "@/lib/cnc/rhex-vbit-bevel";
 import { exportSheetTap } from "@/lib/cnc/cnc/cnc-exporter";
 import { buildLabels } from "@/lib/cnc/labels";
 import { buildCutPlanPdf, buildLabelsPdf, readPackageLabelOptions } from "@/lib/cnc/production-documents";
@@ -294,7 +295,11 @@ function RelatoriosPage() {
           title="DXF — plano completo"
           desc="Todas as chapas em um único arquivo, escala 1:1, layers padronizadas."
           icon={<FileDown className="size-4" />}
-          onClick={() =>
+          onClick={() => {
+            if (pieces.some((piece) => piece.operations.some(isRhexVBitBevel))) {
+              toast.error("O plano tem chanfro V-bit. Exporte os arquivos pela aba CNC .TAP.");
+              return;
+            }
             guard(
               () =>
               downloadBlob(
@@ -303,8 +308,8 @@ function RelatoriosPage() {
                 "application/dxf",
               ),
               true,
-            )
-          }
+            );
+          }}
         />
         <Card
           title="Lista de peças (CSV)"

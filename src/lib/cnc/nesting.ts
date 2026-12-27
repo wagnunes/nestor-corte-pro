@@ -15,6 +15,7 @@ import { permittedGrainRotations } from "./material-grain";
 import { grainGroupsOf, grainGroupErrors } from "./grain-groups";
 import { calculateNestingAreaBounds } from "./nesting-lower-bound";
 import { smallPieceEdgeSetback, squeezeSheetTowardsOrigin } from "./nesting-squeeze";
+import { isRhexVBitBevel, VBIT_EDGE_CLEARANCE } from "./rhex-vbit-bevel";
 
 interface Instance {
   pieceId: string;
@@ -932,6 +933,11 @@ function runNestingGroup(
   const first = pieces[0];
   const groupThickness = first ? (first.thickness ?? settings.sheet.thickness) : settings.sheet.thickness;
   settings = { ...settings, sheet: specForThickness(settings.sheet, groupThickness) };
+  if (pieces.some((piece) => piece.operations.some((op) => isRhexVBitBevel(op) && (op.depth ?? 0) > 0))) {
+    const gap = Math.max(settings.sheet.gap, VBIT_EDGE_CLEARANCE);
+    const margin = Math.max(settings.sheet.margin, VBIT_EDGE_CLEARANCE);
+    settings = { ...settings, sheet: { ...settings.sheet, gap, thickGap: gap, margin } };
+  }
   const { sheet } = settings;
   const groupMaterial = first ? first.material || sheet.material || null : sheet.material || null;
   const usable: Rect = {

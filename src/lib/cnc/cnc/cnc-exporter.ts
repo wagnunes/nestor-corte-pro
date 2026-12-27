@@ -25,7 +25,7 @@ export interface SheetTapResult {
   ops: CncOperation[];
   moves: CncMove[];
   issues: CncIssue[];
-  counts: Record<CncOpKind, number>;
+  counts: Record<Exclude<CncOpKind, "BEVEL">, number> & Partial<Record<"BEVEL", number>>;
   smallPieces: number;
   /** Distância em vazio (G00, mm) e de corte (G1/G2/G3, mm). */
   travel: { rapid: number; cut: number };
@@ -122,13 +122,16 @@ export function exportSheetTap(
         sequentialError=error instanceof Error?error.message:"Configuração inválida de proximidade NK280B.";
     }
   }
-  const counts = { DRILL: 0, BORE: 0, SLOT: 0, CHANNEL: 0, POCKET: 0, MARK: 0, INNER_CUT: 0, OUTER_CUT: 0 };
+  const counts = { DRILL: 0, BORE: 0, SLOT: 0, CHANNEL: 0, POCKET: 0, MARK: 0, BEVEL: 0, INNER_CUT: 0, OUTER_CUT: 0 };
   for (const o of ordered) counts[o.kind]++;
   const issues = [...mapped.issues, ...gate.blockers.map((blocker) => ({
     level: "ERROR" as const,
     message: `[${blocker.code}] ${blocker.message}`,
     manufacturingBlocker: blocker,
   }))];
+  if (!("error" in resolved) && !resolved.isRaizen && ordered.some((op) => op.kind === "BEVEL")) {
+    issues.push({ level: "ERROR", message: "O chanfro V-bit de referência requer o pós Raizen embutido." });
+  }
   if(sequentialError)issues.push({level:"ERROR",message:`[NK280B_SEQUENCIAL] ${sequentialError}`});
   if(nk280bSequential?.applied &&
       nk280bSequential.metrics.toolChangesAfter>nk280bSequential.metrics.toolChangesBefore){

@@ -5,7 +5,7 @@ import type { PostProcessor } from "./raizen-post";
 import { ToolManager } from "./tool-manager";
 
 const PRIORITY: Record<CncOpKind, number> = {
-  DRILL: 1, BORE: 2, SLOT: 3, CHANNEL: 3, POCKET: 4, MARK: 5, INNER_CUT: 6, OUTER_CUT: 7,
+  DRILL: 1, BORE: 2, SLOT: 3, CHANNEL: 3, POCKET: 4, MARK: 5, BEVEL: 6, INNER_CUT: 6, OUTER_CUT: 7,
 };
 
 function entry(op: CncOperation): Pt {
@@ -13,6 +13,7 @@ function entry(op: CncOperation): Pt {
 }
 
 function exitOf(o: CncOperation): Pt {
+  if (o.kind === "BEVEL" && o.levels && o.levels.length % 2 === 0) return entry(o);
   const last = o.paths[o.paths.length - 1];
   const lastSeg = last?.segs[last.segs.length - 1];
   return lastSeg ? { x: lastSeg.x, y: lastSeg.y } : entry(o);
@@ -239,6 +240,18 @@ export function generateTap(
     }
     rapid(s.x, s.y, cnc.safeZ);
 
+    if (op.kind === "BEVEL") {
+      const end = op.paths[0]!.segs[0]!;
+      let start = s, finish: Pt = end;
+      for (const [index, z] of levels.entries()) {
+        currentPass = index + 1;
+        feed(start.x, start.y, z, t.plungeFeed);
+        feed(finish.x, finish.y, z, t.feed);
+        [start, finish] = [finish, start];
+      }
+      rapid(pos.x, pos.y, cnc.safeZ);
+      continue;
+    }
     if (op.kind === "DRILL" && op.point) {
       for (const z of levels) feed(op.point.x, op.point.y, z, t.plungeFeed);
       rapid(op.point.x, op.point.y, cnc.safeZ);

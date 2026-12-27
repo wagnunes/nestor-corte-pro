@@ -8,7 +8,7 @@ import type { Issue, NestingResult, Piece, ProjectSettings, Severity, Tool, Vali
 import { uid } from "./parser";
 import { validateNestingClearances } from "./nesting-validation";
 import {formatF4gCustomPendingMessage,isUnresolvedF4gCustom} from "./format4-custom-resolution";
-import { isRhexVBitBevel, RHEX_VBIT_BEVEL_PENDING } from "./rhex-vbit-bevel";
+import { isRhexVBitBevel, rhexVBitBevelError } from "./rhex-vbit-bevel";
 
 export interface ValidationResult {
   issues: Issue[];
@@ -84,7 +84,8 @@ export function validateProject(
     const outer = { x: 0, y: 0, width: p.width, height: p.height };
     for (const op of p.operations) {
       if (isRhexVBitBevel(op)) {
-        add("ERROR", "VBIT_BEVEL_PENDING", RHEX_VBIT_BEVEL_PENDING, p, op.id);
+        const message = rhexVBitBevelError(p, op, settings.cnc);
+        if (message) add("ERROR", "VBIT_BEVEL_PENDING", message, p, op.id);
         continue;
       }
       // CUSTOM importada de F4G nunca fica fabricável por mero preenchimento

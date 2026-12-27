@@ -76,7 +76,7 @@ export class ToolManager {
   constructor(private readonly settings: CncSettings) {}
 
   toolNumberFor(kind: CncOpKind): number | null {
-    return this.settings.toolFor[kind] ?? null;
+    return kind === "BEVEL" ? null : this.settings.toolFor[kind] ?? null;
   }
 
   /** Ferramenta da camada (ex.: "02_FUROS_D15_P13"); cai no padrão por tipo quando não definida. */

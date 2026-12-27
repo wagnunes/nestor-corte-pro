@@ -12,6 +12,8 @@ export interface CncTool {
   plungeFeed: number;
   /** profundidade máxima por passada (mm); 0 = passada única */
   passDepth: number;
+  /** Ângulo incluído de uma fresa V-bit explicitamente cadastrada. */
+  vBitAngle?: number;
 }
 
 export type CncOpKind =
@@ -21,10 +23,11 @@ export type CncOpKind =
   | "CHANNEL"
   | "POCKET"
   | "MARK"
+  | "BEVEL"
   | "INNER_CUT"
   | "OUTER_CUT";
 
-export const CNC_OP_KINDS: CncOpKind[] = ["DRILL", "BORE", "SLOT", "CHANNEL", "POCKET", "MARK", "INNER_CUT", "OUTER_CUT"];
+export const CNC_OP_KINDS = ["DRILL", "BORE", "SLOT", "CHANNEL", "POCKET", "MARK", "INNER_CUT", "OUTER_CUT"] as const;
 
 export const CNC_OP_LABELS: Record<CncOpKind, string> = {
   DRILL: "Furo (broca)",
@@ -33,6 +36,7 @@ export const CNC_OP_LABELS: Record<CncOpKind, string> = {
   CHANNEL: "Canal",
   POCKET: "Pocket / rebaixo",
   MARK: "Marcação",
+  BEVEL: "Chanfro 45° (V-bit)",
   INNER_CUT: "Recorte interno",
   OUTER_CUT: "Corte externo",
 };
@@ -87,7 +91,7 @@ export interface CncSettings {
   smallPieceTwoPass?: boolean;
 
   tools: CncTool[];
-  toolFor: Record<CncOpKind, number | null>;
+  toolFor: Record<Exclude<CncOpKind, "BEVEL">, number | null>;
   /** Ferramenta por camada da chapa (ex.: "02_FUROS_D15_P13" → 606). Tem prioridade sobre toolFor. */
   toolByLayer: Record<string, number | null>;
   /** Furo Ø35: "BORE" = interpolado com fresa; "DRILL" = broca caneco Ø35. */

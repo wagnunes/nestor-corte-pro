@@ -25,6 +25,7 @@ import { format4NestorChannelPreflight } from "@/lib/cnc/format4-channel-preflig
 import { estimateMachining, formatDuration, preflightChecks, preflightStatus } from "@/lib/cnc/cnc/preflight";
 import { validateNestingClearances } from "@/lib/cnc/nesting-validation";
 import { evaluateManufacturingGate } from "@/lib/cnc/manufacturing-gate";
+import { isRaizenVBit, isRhexVBitBevel, RAIZEN_VBIT } from "@/lib/cnc/rhex-vbit-bevel";
 import { buildAllTapsZip, cncSettingsOf, exportSheetTap, postUsesNegativeCoords, type SheetTapResult } from "@/lib/cnc/cnc/cnc-exporter";
 import { CNC_OP_KINDS, CNC_OP_LABELS, type CncSettings, type CncTool } from "@/lib/cnc/cnc/types";
 import { SHEET_ORIGIN_LABELS, type SheetOrigin } from "@/lib/cnc/coordinates";
@@ -1098,6 +1099,27 @@ function CncPage() {
 
         <SectionCard icon={<Wrench className="size-4" />} title="Ferramentas">
            <ToolPresetsPanel tools={cnc.tools} onApply={(tools) => { save({ tools, hole35Tool: null }); setToolsVersion((v) => v + 1); }} />
+          {!cnc.activePostId && pieces.some((piece) => piece.operations.some(isRhexVBitBevel)) && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button type="button" className="rounded border border-border px-2 py-1 hover:bg-secondary"
+                disabled={cnc.tools.filter((tool) => tool.number === RAIZEN_VBIT.number).length === 1 && cnc.tools.some(isRaizenVBit)}
+                onClick={() => {
+                  const existing = cnc.tools.filter((tool) => tool.number === RAIZEN_VBIT.number);
+                  if (existing.length > 1 || existing.some((tool) =>
+                    tool.diameter !== RAIZEN_VBIT.diameter || tool.passDepth !== RAIZEN_VBIT.passDepth ||
+                    tool.feed !== RAIZEN_VBIT.feed || tool.plungeFeed !== RAIZEN_VBIT.plungeFeed ||
+                    tool.spindle !== RAIZEN_VBIT.spindle || (tool.vBitAngle !== undefined && tool.vBitAngle !== 90))) {
+                    toast.error("A T9 está cadastrada com outros parâmetros. Confira o cadastro da ferramenta antes de confirmar a V-bit.");
+                    return;
+                  }
+                  save({ tools: [...cnc.tools.filter((tool) => tool.number !== RAIZEN_VBIT.number), { ...RAIZEN_VBIT }] });
+                  setToolsVersion((version) => version + 1);
+                }}>
+                Confirmar T9 V-bit 90° · Ø32 mm
+              </button>
+              <span className="text-muted-foreground">20.000 rpm · 4.000 mm/min · mergulho 2.000 mm/min · 8 mm por passada</span>
+            </div>
+          )}
           <ul key={`${activeProfileId ?? "project"}-${toolsVersion}`} className="grid gap-2">
             {cnc.tools.map((t, i) => (
               <li key={i} className="flex flex-wrap items-end gap-2 rounded border border-border bg-secondary/40 p-2">
@@ -1624,6 +1646,7 @@ function CncPage() {
                       ["Canais", r.counts.CHANNEL],
                       ["Recortes", r.counts.INNER_CUT],
                       ["Pockets", r.counts.POCKET],
+                      ...(r.counts.BEVEL ? [["Chanfros 45°", r.counts.BEVEL] as const] : []),
                       ["Externos", r.counts.OUTER_CUT],
                       ["Recortes de sobras CNC", r.ops.filter(o=>o.layer===OFFCUT_LAYER).length],
                       ["Peças pequenas (2 passagens)", r.smallPieces],

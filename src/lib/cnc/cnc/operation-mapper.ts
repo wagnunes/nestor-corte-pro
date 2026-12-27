@@ -4,7 +4,7 @@ import { fitF4gInnerArcs } from "./f4g-arc-fit";
 import { detectOffcuts } from "../offcuts";
 import { filterGeneratedOffcuts } from "../offcut-generation";
 import { decodePoints } from "../geometry";
-import { isRhexVBitBevel } from "../rhex-vbit-bevel";
+import { isRhexVBitBevel, RAIZEN_VBIT, rhexVBitBevelError, VBIT_EDGE_CLEARANCE } from "../rhex-vbit-bevel";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
 import { sheetName } from "../sheet-naming";
 import { sheetCommonLines } from "../common-line";
@@ -103,7 +103,7 @@ export function mapSheetOperations(
         ? cnc.thickCutTool
         : undefined;
     const tool = tm.get(toolOverride ?? thick ?? tm.toolNumberForLayer(layer, kind));
-    if (!tm.isValid(tool)) {
+    if (!tm.isValid(tool) || (tool.vBitAngle !== undefined && kind !== "MARK")) {
       issues.push({ level: "ERROR", message: `${piece.code}: operação ${kind} (${layer}) sem ferramenta configurada válida.`, ...issueRef });
       return;
     }
@@ -154,7 +154,44 @@ export function mapSheetOperations(
     };
 
     for (const op of piece.operations) {
-      if (isRhexVBitBevel(op)) continue;
+      if (isRhexVBitBevel(op)) {
+        if (rhexVBitBevelError(piece, op, cnc)) continue; // O gate informa a pendência com a peça.
+        const error = (message: string) => issues.push({
+          level: "ERROR", message, pieceId: piece.id, pieceCode: piece.code, operationId: op.id,
+        });
+        if (Math.abs(surfaceZ - piece.thickness!) > 0.001) {
+          error("O chanfro exige que a espessura da peça corresponda à espessura da chapa.");
+          continue;
+        }
+        if (piece.operations.some((other) => other !== op && other.type !== "OUTER_CUT")) {
+          error("Revise a peça: o chanfro deste perfil requer uma peça sem outras usinagens além do corte externo.");
+          continue;
+        }
+        const a = map(0, 0);
+        const b = map(piece.width!, 0);
+        const left = Math.min(a.x, b.x) - VBIT_EDGE_CLEARANCE;
+        const right = Math.max(a.x, b.x) + VBIT_EDGE_CLEARANCE;
+        const bottom = Math.min(a.y, b.y) - VBIT_EDGE_CLEARANCE;
+        const top = Math.max(a.y, b.y) + VBIT_EDGE_CLEARANCE;
+        const neighbor = sheet.items.find((item) => item.instanceId !== placed.instanceId &&
+          item.x < right && item.x + item.width > left && item.y < top && item.y + item.height > bottom);
+        if (neighbor || left < -1e-6 || bottom < -1e-6 || right > sheet.width + 1e-6 || top > sheet.height + 1e-6) {
+          error(neighbor
+            ? `A área percorrida pela T9 invade a peça ${neighbor.code}. Recalcule o Nesting ou afaste as peças.`
+            : "A área percorrida pela T9 ultrapassa a borda da chapa. Recalcule o Nesting ou afaste a peça.");
+          continue;
+        }
+        const tool = tm.get(RAIZEN_VBIT.number)!;
+        const depth = op.depth!;
+        const passes = Math.ceil(depth / tool.passDepth);
+        const levels = Array.from({ length: passes }, (_, i) => surfaceZ - depth * (i + 1) / passes);
+        ops.push({
+          id: `op${++seq}`, instanceId: placed.instanceId, kind: "BEVEL", layer: "CHANFRO_45_VBIT",
+          pieceCode: piece.code, operationId: op.id, tool: tool.number, diameter: tool.diameter,
+          depth, zCut: surfaceZ - depth, levels, paths: [lineMarkPath(a, b)],
+        });
+        continue;
+      }
       if (op.type === "OUTER_CUT" && op.metadata?.["contour"] === true) continue;
       if (op.face === "BOTTOM") {
         issues.push({ level: "WARNING", message: `${piece.code}: operação ${op.type} na face inferior não entra no TAP (exige virar a chapa).`, pieceCode: piece.code, operationId: op.id });
@@ -346,7 +383,7 @@ export function mapSheetOperations(
     const thickOffcut =
       cnc.thickCutTool != null && surfaceZ >= (cnc.thickCutMinThickness ?? 25) - 1e-6 ? cnc.thickCutTool : undefined;
     const tool = tm.get(cnc.toolByLayer[OFFCUT_LAYER] ?? thickOffcut ?? autoToolForLayer(OFFCUT_LAYER, cnc)?.number ?? tm.toolNumberForLayer("01_CORTE", "OUTER_CUT"));
-    if (!tm.isValid(tool)) {
+    if (!tm.isValid(tool) || tool.vBitAngle !== undefined) {
       issues.push({ level: "ERROR", message: `${code}: camada ${OFFCUT_LAYER} sem ferramenta válida.`, pieceCode: code });
       return;
     }
