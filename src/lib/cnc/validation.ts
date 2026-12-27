@@ -9,6 +9,7 @@ import { uid } from "./parser";
 import { validateNestingClearances } from "./nesting-validation";
 import {formatF4gCustomPendingMessage,isUnresolvedF4gCustom} from "./format4-custom-resolution";
 import { isRhexVBitBevel, rhexVBitBevelError } from "./rhex-vbit-bevel";
+import { rhexOperationEdge, RHEX_EDGE_LABELS } from "./rhex-machining-face";
 
 export interface ValidationResult {
   issues: Issue[];
@@ -83,6 +84,13 @@ export function validateProject(
 
     const outer = { x: 0, y: 0, width: p.width, height: p.height };
     for (const op of p.operations) {
+      const edge = rhexOperationEdge(op);
+      if ((edge === "FRONT" || edge === "BACK") && (op.face !== "unknown" || op.diameter !== null)) {
+        add("ERROR", "RHEX_EDGE_REIMPORT",
+          `A usinagem na borda ${RHEX_EDGE_LABELS[edge]} foi salva como face. Reimporte o arquivo SMART para corrigir o plano.`,
+          p, op.id);
+        continue;
+      }
       if (isRhexVBitBevel(op)) {
         const message = rhexVBitBevelError(p, op, settings.cnc);
         if (message) add("ERROR", "VBIT_BEVEL_PENDING", message, p, op.id);
