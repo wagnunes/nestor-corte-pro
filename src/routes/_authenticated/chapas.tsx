@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/cnc/AppShell";
 import { round } from "@/lib/cnc/geometry";
 import { useCnc } from "@/lib/cnc/store";
 import { generateSheetDxf } from "@/lib/cnc/dxf";
+import { isRhexVBitBevel } from "@/lib/cnc/rhex-vbit-bevel";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { sheetFileBase, sheetName } from "@/lib/cnc/sheet-naming";
 
@@ -75,6 +76,11 @@ function ChapasPage() {
                     <td className="border-b border-border p-2">
                       <button
                         onClick={() => {
+                          if (pieces.some((piece) => piece.operations.some(isRhexVBitBevel) &&
+                              s.items.some((item) => item.pieceId === piece.id))) {
+                            toast.error("Esta chapa tem chanfro V-bit. Exporte o arquivo pela aba CNC .TAP.");
+                            return;
+                          }
                           if (nestingStale) toast.warning("Plano desatualizado — DXF baixado com o plano atual da chapa.");
                           downloadBlob(
                             generateSheetDxf(s, pieces, project.settings),

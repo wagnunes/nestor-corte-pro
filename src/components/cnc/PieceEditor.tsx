@@ -1054,8 +1054,21 @@ export function OperationsPanel({
           <div key={op.id} className="rounded border border-warning/40 bg-warning/10 p-2 text-xs"
             data-active-operation={selectedOperationId === op.id ? op.id : undefined}>
             <p className="font-semibold">{RHEX_VBIT_BEVEL_LABEL}</p>
-            <p className="mt-1 text-muted-foreground">{RHEX_VBIT_BEVEL_PENDING}</p>
             <p className="mt-1 num">{op.metadata["rhexRoute"]}</p>
+            <label className="mt-2 block">
+              <span className="tech-label">Profundidade do chanfro (mm a partir da face superior)</span>
+              <input key={op.depth ?? "pending"} type="number" step="0.001" min="0.001"
+                max={Math.min(16, (piece.thickness ?? 0) + 0.1)}
+                defaultValue={op.depth ?? ""}
+                className="num mt-1 w-full rounded border border-input bg-card p-1.5"
+                onBlur={(event) => {
+                  const depth = event.target.value === "" ? null : event.target.valueAsNumber;
+                  if (depth !== null && !Number.isFinite(depth)) return;
+                  if (depth !== op.depth) onUpdate(op.id, { depth });
+                }} />
+            </label>
+            <p className="mt-1 text-muted-foreground">{op.depth === null ? RHEX_VBIT_BEVEL_PENDING
+              : "Recalcule o Nesting para reservar a folga da T9. Use o pós Raizen embutido."}</p>
           </div>
         ) : (
           <div key={op.id}

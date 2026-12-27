@@ -4,6 +4,7 @@
  */
 import { gapForSheet } from "./import-sheet";
 import { contourStripCover, outerContour } from "./nesting-shapes";
+import { isRhexVBitBevel, VBIT_EDGE_CLEARANCE } from "./rhex-vbit-bevel";
 import type { NestedSheet, Piece, ProjectSettings, SheetSpec } from "./types";
 
 /** Área mínima padrão de sobra (mm²) = 500 × 500. */
@@ -120,7 +121,9 @@ function freeRects(sheet: NestedSheet, spec: SheetSpec, geometry?: OffcutGeometr
     // espaço quando o corte do perímetro é a única usinagem da peça.
     const strips = piece?.contour?.length && !piece.operations.length
       ? contourStripCover(outerContour(piece, p)) : null;
-    const clearance = strips?.length ? Math.max(g, 2 * diameter) + 0.001 : g;
+    const vBit = piece?.operations.some((op) => isRhexVBitBevel(op) && (op.depth ?? 0) > 0);
+    const clearance = vBit ? Math.max(g, VBIT_EDGE_CLEARANCE + diameter)
+      : strips?.length ? Math.max(g, 2 * diameter) + 0.001 : g;
     for (const r of strips?.length ? strips : [p]) {
       free = subtractRect(free, {
         x: r.x - clearance, y: r.y - clearance,
