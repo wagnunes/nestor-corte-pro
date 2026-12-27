@@ -11,6 +11,8 @@ import { planHtml, sheetPlanSvg } from "@/lib/cnc/plan-sheet";
 import { downloadBlob } from "@/lib/cnc/exporters";
 import { round } from "@/lib/cnc/geometry";
 import { sheetFileBase, sheetName } from "@/lib/cnc/sheet-naming";
+import { PlanPrintControls } from "@/components/cnc/PlanPrintControls";
+import type { NestedSheet } from "@/lib/cnc/types";
 
 export const Route = createFileRoute("/_authenticated/plano-corte")({
   head: () => ({
@@ -51,10 +53,10 @@ function PlanoCortePage() {
   const svgDimensions = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
   const planAspect = svgDimensions ? `${svgDimensions[1]} / ${svgDimensions[2]}` : "1 / 1.5";
 
-  const openPdf = () => {
+  const openPdf = (printSheets: NestedSheet[] = nesting?.sheets ?? []) => {
     if (nestingStale) { toast.error("Plano desatualizado. Reprocesse o Nesting antes de exportar."); return; }
-    if (!nesting) return;
-    const html = planHtml(project, pieces, nesting, { showOperations: showOps, showBanding });
+    if (!nesting || printSheets.length === 0) return;
+    const html = planHtml(project, pieces, nesting, { showOperations: showOps, showBanding }, printSheets);
     const w = window.open("", "_blank");
     if (!w) {
       downloadBlob(html, "PLANO_DE_CORTE.html", "text/html;charset=utf-8");
@@ -110,9 +112,10 @@ function PlanoCortePage() {
             <label className="flex items-center gap-2 py-2 text-sm"><input type="checkbox" checked={showOps} onChange={(e) => setShowOps(e.target.checked)} /> Furos e rasgos</label>
             <label className="flex items-center gap-2 py-2 text-sm"><input type="checkbox" checked={showBanding} onChange={(e) => setShowBanding(e.target.checked)} /> Fitas de borda</label>
           </section>
+          <PlanPrintControls key={project.id} sheets={nesting.sheets} disabled={nestingStale} onPrint={openPdf} />
           <section className="space-y-2"><h2 className="tech-label mb-3">Exportar</h2>
             {!isOperator && <Button asChild variant="outline" className="w-full"><Link to="/marcacao-caneta">Gerar marcação com caneta</Link></Button>}
-            <Button className="w-full" onClick={openPdf} disabled={nestingStale}><Printer className="size-4" /> Baixar / visualizar PDF</Button>
+            <Button className="w-full" onClick={() => openPdf()} disabled={nestingStale}><Printer className="size-4" /> Baixar / visualizar PDF</Button>
             {!isOperator && <Button variant="outline" className="w-full" disabled={nestingStale} onClick={() => downloadBlob(svg, `${sheetFileBase(sheet)}.svg`, "image/svg+xml;charset=utf-8")}><Download className="size-4" /> SVG desta chapa</Button>}
           </section>
         </aside>

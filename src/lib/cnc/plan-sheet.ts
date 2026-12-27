@@ -419,8 +419,9 @@ export function planHtml(
   pieces: Piece[],
   nesting: NestingResult,
   options: PlanOptions = {},
+  printSheets: readonly NestedSheet[] = nesting.sheets,
 ): string {
-  const pages = nesting.sheets
+  const pages = printSheets
     .map(
       (s) => `<section class="page">${sheetPlanSvg(project, pieces, s, nesting.sheets.length, options)}</section>`,
     )
