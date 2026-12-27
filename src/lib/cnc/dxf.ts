@@ -7,6 +7,7 @@ import { createSlot, decodePoints, type Geometry } from "./geometry";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings, Rotation } from "./types";
 import { detectOffcuts } from "./offcuts";
 import { filterGeneratedOffcuts } from "./offcut-generation";
+import { rhexOperationEdge } from "./rhex-machining-face";
 
 export const DXF_LAYERS = [
   "00_CHAPA",
@@ -432,6 +433,7 @@ function machiningZ(layer: string, op: CNCOperation): number {
 }
 
 function emitOperation(b: DxfBuilder, op: CNCOperation, placed: PlacedPiece, piece: Piece) {
+  if (rhexOperationEdge(op)) return;
   const layer = layerNameForOperation(op, b.holeMap);
   const map = (x: number, y: number) => toSheet(placed, piece, x, y);
   const faceLayer: DxfLayer | null = op.face === "BOTTOM" ? "12_FACE_BOTTOM" : null;

@@ -962,6 +962,7 @@ export function mergeSources(csv: Piece[], json: Piece[]): Piece[] {
       ...c,
       face: c.face === "unknown" ? j.face : c.face,
       operations: j.operations.map((o) => ({ ...o, pieceId: c.id })),
+      ...(j.rhexEdgeHoles ? { rhexEdgeHoles: j.rhexEdgeHoles } : {}),
       origin: { ...c.origin, jsonPath: j.origin.jsonPath },
     };
   });

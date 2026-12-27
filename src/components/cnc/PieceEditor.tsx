@@ -9,6 +9,7 @@ import { dxfContourBounds, editDxfContourOperation, importedDxfContourPoints } f
 import { decodePoints, fmt, type Point } from "@/lib/cnc/geometry";
 import type { CNCOperation, Face, GrainDirection, OperationType, Piece } from "@/lib/cnc/types";
 import { isRhexVBitBevel, RHEX_VBIT_BEVEL_LABEL, RHEX_VBIT_BEVEL_PENDING } from "@/lib/cnc/rhex-vbit-bevel";
+import { rhexOperationEdge, RHEX_EDGE_LABELS } from "@/lib/cnc/rhex-machining-face";
 import { buildTapeRegistry, distinctTapes, pieceTapes, EDGE_LABEL, DEFAULT_TAPE_COLOR } from "@/lib/cnc/tapes";
 import { matchingPieces, previewOperationApplication, type OperationApplyScope } from "@/lib/cnc/apply-operation-equal-pieces";
 
@@ -144,8 +145,9 @@ export function PieceViewer({
   const gridLinesX = Array.from({ length: Math.floor(w / gridStep) }, (_, i) => (i + 1) * gridStep);
   const gridLinesY = Array.from({ length: Math.floor(h / gridStep) }, (_, i) => (i + 1) * gridStep);
 
-  const holes = piece.operations.filter((o) => isHole(o.type));
-  const grooves = piece.operations.filter((o) => isGroove(o.type));
+  const faceOperations = piece.operations.filter((op) => !rhexOperationEdge(op));
+  const holes = faceOperations.filter((o) => isHole(o.type));
+  const grooves = faceOperations.filter((o) => isGroove(o.type));
   const selectedOperation = piece.operations.find((op) => op.id === highlightId) ?? null;
 
   const outer = localOuterContour(piece);
@@ -320,7 +322,7 @@ export function PieceViewer({
             )}
 
             {/* operações */}
-            {piece.operations.map((op) => {
+            {faceOperations.map((op) => {
               const hot = selectedOperation?.id === op.id;
               const dimmed = !!selectedOperation && !hot;
               const contour = importedDxfContourPoints(op);
@@ -440,7 +442,7 @@ export function PieceViewer({
               </g>
             )}
             {graphic && graphic.mode !== "pan" && (
-              <PieceGraphicLayer piece={piece} scale={u} height={ch} graphic={graphic} />
+              <PieceGraphicLayer piece={{ ...piece, operations: faceOperations }} scale={u} height={ch} graphic={graphic} />
             )}
           </svg>
           </div>
@@ -1049,8 +1051,23 @@ export function OperationsPanel({
         </div>
       )}
 
+      {!!piece.rhexEdgeHoles?.length && (
+        <details className="mb-3 rounded border border-border bg-secondary/25 p-2 text-xs">
+          <summary className="cursor-pointer font-semibold">Furos de borda SMART ({piece.rhexEdgeHoles.length})</summary>
+          <p className="my-2 text-muted-foreground">As coordenadas são da borda no SMART. A furação horizontal requer uma operação separada do plano de face.</p>
+          <ul className="num space-y-1">
+            {piece.rhexEdgeHoles.map((hole) => (
+              <li key={hole.jobIndex}>
+                {RHEX_EDGE_LABELS[hole.edge]} · X {fmt(hole.x)} · Y {fmt(hole.y)} · Ø{fmt(hole.diameter)} mm · P {fmt(hole.depth)} mm
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <div className="space-y-2">
-        {piece.operations.map((op) => isRhexVBitBevel(op) ? (
+        {piece.operations.map((op) => {
+          const edge = rhexOperationEdge(op);
+          return isRhexVBitBevel(op) ? (
           <div key={op.id} className="rounded border border-warning/40 bg-warning/10 p-2 text-xs"
             data-active-operation={selectedOperationId === op.id ? op.id : undefined}>
             <p className="font-semibold">{RHEX_VBIT_BEVEL_LABEL}</p>
@@ -1086,7 +1103,7 @@ export function OperationsPanel({
                 {isHole(op.type) ? "⌀ " : "▬ "}{op.type}
               </button>
               <div className="flex items-center gap-2">
-                <span className="tech-label">{op.face}</span>
+                <span className="tech-label">{edge ? `Borda ${RHEX_EDGE_LABELS[edge]}` : op.face}</span>
                 {!isUnresolvedF4gCustom(op)&&<button
                   onClick={() => setDup(dup?.id === op.id ? null : { id: op.id, dx: 0, dy: 0, count: 1 })}
                   className="rounded border border-info/50 px-1.5 py-0.5 text-[10px] text-info hover:bg-info/10"
@@ -1168,7 +1185,8 @@ export function OperationsPanel({
               ))}
             </div>}
           </div>
-        ))}
+          );
+        })}
         {!!piece.f4gManualResolutionHistory?.length&&(
           <details className="rounded border border-border bg-card p-2 text-xs">
             <summary className="cursor-pointer font-semibold">
@@ -1190,7 +1208,7 @@ export function OperationsPanel({
         )}
         {piece.operations.length === 0 && (
           <p className="text-xs text-muted-foreground">
-            Nenhuma operação associada — use “+ Furo” ou “+ Rasgo” para adicionar manualmente.
+            Nenhuma operação no plano de face. Use “+ Furo” ou “+ Rasgo” para adicionar manualmente.
           </p>
         )}
       </div>

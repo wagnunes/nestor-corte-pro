@@ -140,6 +140,8 @@ export interface Piece {
   felderSheetLabels?: Record<string, string | null>;
   face: Face;
   operations: CNCOperation[];
+  /** Furos horizontais para conferência, nas coordenadas originais de cada borda SMART. */
+  rhexEdgeHoles?: import("./rhex-machining-face").RhexEdgeHole[];
   /** Histórico persistente de decisões manuais sobre operações F4G CUSTOM. */
   f4gManualResolutionHistory?: F4gManualResolutionHistory[];
   /**

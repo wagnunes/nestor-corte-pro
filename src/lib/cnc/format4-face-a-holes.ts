@@ -4,6 +4,7 @@
  * Apenas cópias superficiais são retornadas; não existe mutação do projeto.
  */
 import type { CNCOperation, Piece } from "./types";
+import { rhexOperationEdge } from "./rhex-machining-face";
 
 const drills = new Set<CNCOperation["type"]>([
   "HOLE","DRILLING","BLIND_HOLE","THROUGH_HOLE",
@@ -45,7 +46,7 @@ function selectHole(op:CNCOperation):{
   eligible:boolean;reason:Format4IgnoredHoleReason
 } {
   const raw=rawFace(op);
-  const declaredLateral=isLateral(raw)
+  const declaredLateral=!!rhexOperationEdge(op) || isLateral(raw)
     || isLateral(String(op.metadata["rhexLateralFace"]??"").toUpperCase())
     || op.metadata["f4gRhexAmbiguousLateral"]===true;
   if(declaredLateral)return {eligible:false,reason:"FACE_LATERAL"};

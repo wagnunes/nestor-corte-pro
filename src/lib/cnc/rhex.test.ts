@@ -4,7 +4,9 @@ import { detectRhexScale, isRhexData, parseRhex, parseRhexBatch } from "./rhex";
 import { applyImportedSheet } from "./import-sheet";
 import { defaultProject } from "./demo";
 import { runNesting } from "./nesting";
-import { generateFullPlanDxf } from "./dxf";
+import { generateFullPlanDxf, generatePieceDxf } from "./dxf";
+import { parseDxf } from "./dxf-parse";
+import { selectFormat4FaceAHoles } from "./format4-face-a-holes";
 import { evaluateManufacturingGate } from "./manufacturing-gate";
 import { exportSheetTap } from "./cnc/cnc-exporter";
 
@@ -124,6 +126,30 @@ describe("face do Job SMART e rastreabilidade para F4Integrate", () => {
     expect(res.pieces[0]?.operations.map(o=>o.face)).toEqual(["TOP","TOP","BOTTOM","BOTTOM"]);
     expect(res.pieces[0]?.operations.map(o=>o.metadata["rhexRawFace"])).toEqual(["Upper","Superior","Inferior","Lower"]);
     expect(res.pieces[0]?.operations.map(o=>o.metadata["rhexJobIndex"])).toEqual([0,1,2,3]);
+  });
+  it("preserva Top e Bottom como bordas e mantém Upper e Under no plano de face", () => {
+    const { pieces } = parseRhex(data(["Top", "Bottom", "Upper", "Under"]), "travessas.rhex");
+    const piece = pieces[0]!;
+    expect(piece.rhexEdgeHoles).toEqual([
+      { edge: "FRONT", jobIndex: 0, x: 50, y: 70, diameter: 3, depth: 7 },
+      { edge: "BACK", jobIndex: 1, x: 75, y: 70, diameter: 3, depth: 7 },
+    ]);
+    expect(piece.operations.map((op) => op.face)).toEqual(["TOP", "BOTTOM"]);
+    expect(piece.operations.map((op) => op.metadata["rhexJobIndex"])).toEqual([2, 3]);
+  });
+  it("protege a exportação de projetos antigos que gravaram Top como face", () => {
+    const { pieces } = parseRhex(data(["Upper"]), "travessas.rhex");
+    const piece = pieces[0]!;
+    piece.operations[0]!.metadata["rhexRawFace"] = "Top";
+    const settings = defaultProject().settings;
+    const nesting = runNesting(pieces, settings);
+    const gate = evaluateManufacturingGate({ pieces, settings, nesting });
+    expect(gate.blockers).toContainEqual(expect.objectContaining({ code: "RHEX_EDGE_REIMPORT" }));
+    expect(parseDxf(generatePieceDxf(piece)).entities.some((e) => e.type === "CIRCLE")).toBe(false);
+    expect(selectFormat4FaceAHoles(pieces).selectedDrillCount).toBe(0);
+    const tap = exportSheetTap(nesting.sheets[0]!, pieces, settings);
+    expect(tap.text).toBeNull();
+    expect(tap.ops.some((o) => o.kind === "DRILL")).toBe(false);
   });
   it("ignora furos Left e Right na IMPORTAÇÃO, preservando somente Upper",()=>{
     const result=parseRhex(data(["Left","Right","Upper"]), "cozinha.rhex");

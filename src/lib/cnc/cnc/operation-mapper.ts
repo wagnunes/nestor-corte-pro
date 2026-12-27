@@ -5,6 +5,7 @@ import { detectOffcuts } from "../offcuts";
 import { filterGeneratedOffcuts } from "../offcut-generation";
 import { decodePoints } from "../geometry";
 import { isRhexVBitBevel, RAIZEN_VBIT, rhexVBitBevelError, VBIT_EDGE_CLEARANCE } from "../rhex-vbit-bevel";
+import { rhexOperationEdge, RHEX_EDGE_LABELS } from "../rhex-machining-face";
 import type { CNCOperation, NestedSheet, Piece, PlacedPiece, ProjectSettings } from "../types";
 import { sheetName } from "../sheet-naming";
 import { sheetCommonLines } from "../common-line";
@@ -193,19 +194,19 @@ export function mapSheetOperations(
         continue;
       }
       if (op.type === "OUTER_CUT" && op.metadata?.["contour"] === true) continue;
-      if (op.face === "BOTTOM") {
-        issues.push({ level: "WARNING", message: `${piece.code}: operação ${op.type} na face inferior não entra no TAP (exige virar a chapa).`, pieceCode: piece.code, operationId: op.id });
-        continue;
-      }
-      const lateralFace = op.metadata?.["rhexLateralFace"];
-      if (lateralFace === "LEFT" || lateralFace === "RIGHT") {
-        const side = lateralFace === "LEFT" ? "ESQUERDA" : "DIREITA";
+      const lateralFace = rhexOperationEdge(op);
+      if (lateralFace) {
+        const side = RHEX_EDGE_LABELS[lateralFace];
         const origin = op.diameter !== null
           ? `furo na lateral ${side} não entra no TAP (precisa de furação horizontal); Ø${op.diameter} mm`
           : `usinagem ${op.type} na lateral ${side} não entra no TAP (precisa de usinagem lateral)`;
         issues.push({ level: "WARNING", message:
           `${piece.code}: ${origin}, profundidade pedida ${op.depth ?? "não informada"} mm, espessura da chapa ${surfaceZ} mm.`,
           pieceCode: piece.code, operationId: op.id });
+        continue;
+      }
+      if (op.face === "BOTTOM") {
+        issues.push({ level: "WARNING", message: `${piece.code}: operação ${op.type} na face inferior não entra no TAP (exige virar a chapa).`, pieceCode: piece.code, operationId: op.id });
         continue;
       }
       let kind = kindOf(op);
