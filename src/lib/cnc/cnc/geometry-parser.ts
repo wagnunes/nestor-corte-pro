@@ -82,7 +82,7 @@ export function circlePath(cx: number, cy: number, radius: number): CncPath {
  * Esvaziamento de retângulo (rasgo, canal, pocket): passadas paralelas ao eixo maior,
  * a ferramenta fica sempre dentro do retângulo. Retorna null se a ferramenta não cabe.
  */
-export function rectClearPaths(x0: number, y0: number, x1: number, y1: number, toolD: number): CncPath[] | null {
+export function rectClearPaths(x0: number, y0: number, x1: number, y1: number, toolD: number, centerEntry = false): CncPath[] | null {
   const w = x1 - x0;
   const h = y1 - y0;
   const r = toolD / 2;
@@ -97,6 +97,12 @@ export function rectClearPaths(x0: number, y0: number, x1: number, y1: number, t
   const passes = span < tol ? 1 : Math.ceil(span / (toolD * 0.8)) + 1;
   const step = passes > 1 ? span / (passes - 1) : 0;
   const pts: Pt[] = [];
+  if (centerEntry && long1 > long0) {
+    // Entrada pelo eixo central até a primeira ponta compensada, antes da varredura.
+    const mid = (c0 + c1) / 2;
+    pts.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 });
+    if (passes > 1) pts.push(alongX ? { x: long0, y: mid } : { x: mid, y: long0 });
+  }
   for (let i = 0; i < passes; i++) {
     const c = passes === 1 ? (c0 + c1) / 2 : c0 + step * i;
     const a = i % 2 === 0 ? long0 : long1;

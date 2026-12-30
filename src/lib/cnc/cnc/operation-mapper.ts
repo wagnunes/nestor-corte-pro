@@ -327,7 +327,7 @@ export function mapSheetOperations(
         const offset = kind === "POCKET" && (cnc.pocketStrategy ?? "OFFSET") === "OFFSET";
         const paths = offset
           ? offsetClearPaths([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], toolD, cnc.pocketClimb ?? true)
-          : rectClearPaths(x0, y0, x1, y1, toolD);
+          : rectClearPaths(x0, y0, x1, y1, toolD, kind === "CHANNEL");
         return paths ? { diameter: null, paths } : `${op.type} de ${(x1 - x0).toFixed(1)}×${(y1 - y0).toFixed(1)} mm mais estreito que a ferramenta Ø${toolD}.`;
       });
     }
