@@ -157,6 +157,7 @@ export type Seg =
   | { kind: "arc"; x: number; y: number; cx: number; cy: number; cw: boolean };
 
 export interface CncPath {
+  channelCenterEntry?: boolean;
   start: Pt;
   segs: Seg[];
   closed: boolean;

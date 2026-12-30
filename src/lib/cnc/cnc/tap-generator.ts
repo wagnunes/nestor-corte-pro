@@ -268,10 +268,12 @@ export function generateTap(
       const isDrillTool = /broca/i.test(t.description);
       const useRamp = (cnc.rampEnabled ?? true) && !isDrillTool && (rampTools.includes(t.number) || rampKind) && rampL > 0
         && path.segs[0]?.kind === "line";
+      const centerEntry = op.kind === "CHANNEL" && path.channelCenterEntry;
       for (let li = 0; li < levels.length; li++) {
         currentPass = op.kind === "OUTER_CUT" && op.levels?.length === 2 ? li + 1 : undefined;
         const z = levels[li]!;
-        if (li > 0 && !path.closed) rapid(path.start.x, path.start.y, cnc.safeZ);
+        if (li > 0 && centerEntry && useRamp) rapid(pos.x, pos.y, cnc.safeZ);
+        if (li > 0 && (!path.closed || centerEntry)) rapid(path.start.x, path.start.y, cnc.safeZ);
         if (useRamp && !path.closed) {
           // Caminho aberto: desce em rampa no início, volta ao ponto inicial na profundidade e segue o percurso.
           const zFrom = li > 0 ? levels[li - 1]! : top;
@@ -303,7 +305,8 @@ export function generateTap(
         if (useRamp) {
           // Rampa suave: desce do nível anterior (ou topo) até z ao longo dos primeiros segmentos retos.
           const zFrom = li > 0 ? levels[li - 1]! : top;
-          if (li === 0) feed(path.start.x, path.start.y, zFrom, t.plungeFeed);
+          if (li === 0 || centerEntry) feed(path.start.x, path.start.y, zFrom, t.plungeFeed);
+          const rampFeed = centerEntry ? t.plungeFeed : t.feed;
           let total = 0;
           {
             let q = { ...path.start };
@@ -320,12 +323,12 @@ export function generateTap(
             const d = Math.hypot(sg.x - p.x, sg.y - p.y);
             if (acc + d >= L - 1e-9) {
               const k = (L - acc) / d;
-              feed(p.x + (sg.x - p.x) * k, p.y + (sg.y - p.y) * k, z, t.feed);
+              feed(p.x + (sg.x - p.x) * k, p.y + (sg.y - p.y) * k, z, rampFeed);
               done = true;
               break;
             }
             acc += d;
-            feed(sg.x, sg.y, zFrom + (z - zFrom) * (acc / L), t.feed);
+            feed(sg.x, sg.y, zFrom + (z - zFrom) * (acc / L), rampFeed);
             p = { x: sg.x, y: sg.y };
           }
           if (!done) feed(pos.x, pos.y, z, t.plungeFeed);

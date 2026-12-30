@@ -98,22 +98,23 @@ export function rectClearPaths(x0: number, y0: number, x1: number, y1: number, t
   const step = passes > 1 ? span / (passes - 1) : 0;
   const pts: Pt[] = [];
   const centered = centerEntry && long1 > long0;
+  const first = passes === 1 ? (c0 + c1) / 2 : c0;
+  const point = (l: number, c: number) => alongX ? { x: l, y: c } : { x: c, y: l };
+  // Com número par de trilhas, percorre a primeira lateral apenas no fechamento.
+  const deferFirst = centered && passes % 2 === 0;
+  if (centered) pts.push(point((long0 + long1) / 2, first));
+  if (deferFirst) pts.push(point(long0, first));
+  const begin = deferFirst ? 1 : 0;
+  for (let i = begin; i < passes; i++) {
+    const c = first + step * i;
+    const forward = (i - begin) % 2 === 0;
+    pts.push(point(forward ? long0 : long1, c), point(forward ? long1 : long0, c));
+  }
   if (centered) {
-    // Entrada pelo eixo central até a primeira ponta compensada, antes da varredura.
-    const mid = (c0 + c1) / 2;
-    pts.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 });
-    if (passes > 1) pts.push(alongX ? { x: long0, y: mid } : { x: mid, y: long0 });
+    if (passes > 1) pts.push(point(long1, first));
+    pts.push(pts[0]!);
   }
-  for (let i = 0; i < passes; i++) {
-    const c = passes === 1 ? (c0 + c1) / 2 : c0 + step * i;
-    const a = i % 2 === 0 ? long0 : long1;
-    const b = i % 2 === 0 ? long1 : long0;
-    pts.push(alongX ? { x: a, y: c } : { x: c, y: a });
-    pts.push(alongX ? { x: b, y: c } : { x: c, y: b });
-  }
-  // Retorna em avanço ao centro. Mantém a estratégia aberta para a rampa de cada nível.
-  if (centered) pts.push(pts[0]!);
-  return [{ start: pts[0]!, segs: pts.slice(1).map((p) => ({ kind: "line" as const, x: p.x, y: p.y })), closed: false }];
+  return [{ start: pts[0]!, segs: pts.slice(1).map((p) => ({ kind: "line" as const, x: p.x, y: p.y })), closed: centered, ...(centered ? { channelCenterEntry: true } : {}) }];
 }
 
 /**
