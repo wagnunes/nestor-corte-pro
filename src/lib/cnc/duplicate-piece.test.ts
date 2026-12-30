@@ -1,4 +1,4 @@
-import { exportPieceFile, importPieceFile } from "./piece-file";
+import { exportPieceFile, importPieceFile, importPieceFiles } from "./piece-file";
 import { describe, expect, it } from "vitest";
 import { duplicatePiece, nextDuplicatedPieceCode } from "./duplicate-piece";
 import type { Piece } from "./types";
@@ -128,4 +128,21 @@ describe("Transferência de peças Nestor entre projetos", () => {
     data.piece.operations[0].x = "abc";
     expect(() => importPieceFile(JSON.stringify(data), [])).toThrow(/operations.0.x/);
   });
+});
+
+it("reserva códigos no projeto e no lote na ordem dos arquivos", async () => {
+  const file = new File([exportPieceFile(original)], "lateral.ncppeca");
+  const other = new File([exportPieceFile({ ...original, code: "B" })], "B.ncppeca");
+  const batch = await importPieceFiles([file, other, file], [original]);
+  expect(batch.map(p => p.code)).toEqual(["ARM-01-COPIA", "B", "ARM-01-COPIA-2"]);
+  expect(new Set(batch.map(p => p.id)).size).toBe(3);
+  expect(new Set(batch.map(p => p.operations[0]!.id)).size).toBe(3);
+});
+
+it("rejeita o lote inteiro e identifica os arquivos inválidos", async () => {
+  const project = [original];
+  const files = [new File([exportPieceFile(original)], "ok.ncppeca"),
+    new File(["{"], "a.ncppeca"), new File(["{}"], "b.ncppeca")];
+  await expect(importPieceFiles(files, project)).rejects.toThrow(/a.ncppeca.*\nb.ncppeca/);
+  expect(project).toEqual([original]);
 });

@@ -108,7 +108,7 @@ interface Ctx extends State {
   addOperationToMatchingPieces: (pieceId: string, op: CNCOperation, scope: OperationApplyScope) => void;
   addOperationsToMatchingPieces: (pieceId: string, ops: CNCOperation[], scope: OperationApplyScope) => void;
   removeOperation: (pieceId: string, opId: string) => void;
-  addPiece: (piece: Piece) => void;
+  addPiece: (piece: Piece | Piece[]) => void;
   removePiece: (id: string) => void;
   
   setTools: (t: Tool[]) => void;
@@ -671,7 +671,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
     addPiece: (piece) =>
       setState((s) => {
         pushUndo(s);
-        return { ...s, pieces: [...s.pieces, piece], nestingStale: s.nesting !== null };
+        return { ...s, pieces: s.pieces.concat(piece), nestingStale: s.nesting !== null };
       }),
     removePiece: (id) =>
       setState((s) => {

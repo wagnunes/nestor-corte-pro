@@ -1,4 +1,4 @@
-import { importPieceFile, pieceFileLimit } from "@/lib/cnc/piece-file";
+import { importPieceFiles } from "@/lib/cnc/piece-file";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -68,6 +68,7 @@ function PecasPage() {
     else toast.message("Ordem do grupo atualizada. Reprocesse o nesting.");
   };
   const {pieceId:requestedPieceId,operationId:requestedOperationId}=Route.useSearch();
+  const [importing, setImporting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState(false);
@@ -93,30 +94,37 @@ function PecasPage() {
         title="Peças"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <input hidden ref={fileInput} type="file" accept=".ncppeca" aria-label="Arquivo de peça Nestor"
+            <input hidden ref={fileInput} type="file" multiple accept=".ncppeca" aria-label="Arquivos de peças Nestor"
+              disabled={importing}
               onChange={async (event) => {
                 const input = event.currentTarget;
-                const file = input.files?.[0];
+                const files = Array.from(input.files ?? []);
                 input.value = "";
-                if (!file) return;
+                if (!files.length) return;
+                setImporting(true);
                 try {
-                  if (file.size > pieceFileLimit) throw new Error("O arquivo excede o limite de 10 MB.");
-                  const content = await file.text();
+                  const batch = await importPieceFiles(files, pieces);
                   if (fileInput.current !== input) return;
-                  const piece = importPieceFile(content, pieces);
-                  addPiece(piece);
-                  setFilter(piece.code);
-                  toast.success(`Peça ${piece.code} importada. Reprocesse o nesting.`);
+                  addPiece(batch);
+                  setFilter(batch.length === 1 ? batch[0]!.code : "");
+                  const message = batch.length === 1
+                    ? `Peça ${batch[0]!.code} importada.`
+                    : `${batch.length} peças importadas.`;
+                  toast.success(`${message} Reprocesse o nesting.`);
                 } catch (error) {
-                  toast.error(error instanceof Error ? error.message : "Falha ao importar a peça.");
+                  if (fileInput.current === input) toast.error("Nenhuma peça foi importada.", {
+                    description: error instanceof Error ? error.message : "Falha na leitura dos arquivos.",
+                  });
+                } finally {
+                  setImporting(false);
                 }
               }}
               key={currentProjectId ?? project.id}
             />
-            <button type="button" onClick={() => fileInput.current?.click()}
-              title="Adicionar uma peça de outro projeto (.ncppeca)"
-              className="rounded border border-accent bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/20">
-              Importar peça Nestor
+            <button type="button" disabled={importing} onClick={() => fileInput.current?.click()}
+              title="Adicionar uma ou várias peças de outros projetos (.ncppeca)"
+              className="rounded border border-accent bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/20 disabled:opacity-50">
+              {importing ? "Importando…" : "Importar peças Nestor"}
             </button>
             <ReplacementCutDialog key={currentProjectId ?? project.id} />
             <input

@@ -72,3 +72,19 @@ export function importPieceFile(content: string, pieces: readonly Piece[]): Piec
   if (!pieces.some(p => p.code.trim().toUpperCase() === source.code.toUpperCase())) copy.code = source.code;
   return copy;
 }
+
+// Valida o lote antes de alterar o projeto e reserva os códigos na ordem da seleção.
+export async function importPieceFiles(files: readonly File[], pieces: readonly Piece[]): Promise<Piece[]> {
+  const reserved = [...pieces];
+  const errors: string[] = [];
+  for (const file of files) {
+    try {
+      if (file.size > pieceFileLimit) throw new Error("O arquivo excede o limite de 10 MB.");
+      reserved.push(importPieceFile(await file.text(), reserved));
+    } catch (error) {
+      errors.push(`${file.name}: ${error instanceof Error ? error.message : "Falha na leitura."}`);
+    }
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+  return reserved.slice(pieces.length);
+}
