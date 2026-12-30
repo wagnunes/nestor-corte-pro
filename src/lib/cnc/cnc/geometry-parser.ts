@@ -97,7 +97,8 @@ export function rectClearPaths(x0: number, y0: number, x1: number, y1: number, t
   const passes = span < tol ? 1 : Math.ceil(span / (toolD * 0.8)) + 1;
   const step = passes > 1 ? span / (passes - 1) : 0;
   const pts: Pt[] = [];
-  if (centerEntry && long1 > long0) {
+  const centered = centerEntry && long1 > long0;
+  if (centered) {
     // Entrada pelo eixo central até a primeira ponta compensada, antes da varredura.
     const mid = (c0 + c1) / 2;
     pts.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 });
@@ -110,6 +111,8 @@ export function rectClearPaths(x0: number, y0: number, x1: number, y1: number, t
     pts.push(alongX ? { x: a, y: c } : { x: c, y: a });
     pts.push(alongX ? { x: b, y: c } : { x: c, y: b });
   }
+  // Retorna em avanço ao centro. Mantém a estratégia aberta para a rampa de cada nível.
+  if (centered) pts.push(pts[0]!);
   return [{ start: pts[0]!, segs: pts.slice(1).map((p) => ({ kind: "line" as const, x: p.x, y: p.y })), closed: false }];
 }
 
