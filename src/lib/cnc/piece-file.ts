@@ -14,7 +14,7 @@ const size = number.positive().nullable();
 const edges = <T extends z.ZodTypeAny>(value: T) =>
   z.object({ top: value, bottom: value, left: value, right: value });
 
-const schema = z.object({
+export const pieceSchema = z.object({
   id: text.min(1), code: text.trim().min(1), name: text, material: text,
   thickness: size, width: size, height: size, quantity: number.int().positive().safe(),
   grainDirection: z.enum(["vertical", "horizontal", "none", "unknown"]),
@@ -45,7 +45,7 @@ const schema = z.object({
 
 function checkedPiece(input: unknown): Piece {
   // A lista explícita de campos exclui vínculos do projeto, como o grupo de veio.
-  const result = schema.safeParse(input);
+  const result = pieceSchema.safeParse(input);
   if (!result.success) throw new Error("Dados inválidos na peça: " + result.error.issues[0]?.path.join("."));
   const piece = result.data;
   if (new Set(piece.operations.map(op => op.id)).size !== piece.operations.length)

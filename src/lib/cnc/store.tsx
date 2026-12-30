@@ -94,7 +94,10 @@ interface State {
   grainYAxisVersion: number;
 }
 
+export type ProjectFileData = Omit<State, "exportUnlocked" | "exportUnlockReason">;
+
 interface Ctx extends State {
+  openLocal: (data: ProjectFileData) => void;
   validation: ValidationResult;
   audit: AuditReport;
   setProject: (p: Project) => void;
@@ -328,6 +331,7 @@ export function CncProvider({ children }: { children: ReactNode }) {
         const incomingProject = msg.state.project;
         // A reposição mantém os IDs das peças, mas pertence a outro projeto.
         if (openProject.id !== incomingProject.id && (openProject.replacementOf || incomingProject.replacementOf)) return;
+        if (incomingProject.id !== openProject.id && incomingProject.id.startsWith("local_")) setCurrentProjectId(null);
         gotRemoteState.current = true;
         fromRemote.current = true;
         setState(msg.state);
@@ -539,6 +543,15 @@ export function CncProvider({ children }: { children: ReactNode }) {
     ...state,
     currentProjectId,
     dirty,
+    openLocal: (data) => {
+      if (stateRef.current !== state) throw new Error("O projeto mudou durante a leitura. Abra o arquivo novamente.");
+      undoStack.current = [];
+      redoStack.current = [];
+      skipDirty.current = true;
+      setState({ ...data, exportUnlocked: false, exportUnlockReason: "" });
+      setCurrentProjectId(null);
+      setDirty(false);
+    },
     saveToCloud,
     loadFromCloud,
     createReplacement,

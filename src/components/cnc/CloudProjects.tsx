@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CloudUpload, FolderOpen, LogOut, FilePlus2, Trash2, UserCircle, Search, X } from "lucide-react";
+import { Download, FileUp, CloudUpload, FolderOpen, LogOut, FilePlus2, Trash2, UserCircle, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { encodeProject, decodeProject } from "@/lib/cnc/project-file";
+import { downloadBlob } from "@/lib/cnc/exporters";
 import { useCnc } from "@/lib/cnc/store";
 import { deleteProject, listProjects } from "@/lib/projects.functions";
 import { filterProjectsBySearch } from "@/lib/project-search";
@@ -17,7 +19,10 @@ import { OPERATOR_PLAN_CODE } from "@/lib/operator-plan";
 import { supabase } from "@/integrations/supabase/client";
 
 export function CloudProjects() {
-  const { dirty, currentProjectId, saveToCloud, loadFromCloud, newProject } = useCnc();
+  const cnc = useCnc();
+  const { dirty, currentProjectId, saveToCloud, loadFromCloud, newProject } = cnc;
+  const localInput = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
@@ -32,6 +37,32 @@ export function CloudProjects() {
   const canWrite=!!account.data&&!isOperator;
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => list(), enabled: open });
   const visible = filterProjectsBySearch(projects.data ?? [], query);
+
+  function saveLocal() {
+    try {
+      const name = cnc.project.name.trim().replace(/[^\p{L}\p{N} _.-]+/gu, "_") || "Projeto";
+      downloadBlob(encodeProject(cnc), name + ".ncpprojeto", "application/octet-stream");
+      toast.success("Download iniciado. A versão na nuvem permanece inalterada.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Falha ao salvar localmente.");
+    }
+  }
+
+  async function openLocal(file: File) {
+    setReading(true);
+    try {
+      const data = decodeProject(await file.text());
+      if (!localInput.current) return;
+      if (dirty && !confirm("Substituir as alterações não salvas pelo projeto do arquivo?")) return;
+      cnc.openLocal(data);
+      setOpen(false);
+      toast.success(data.nestingStale ? "Cópia local aberta. Reprocesse o nesting." : "Cópia local aberta.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Falha ao abrir o projeto local.");
+    } finally {
+      setReading(false);
+    }
+  }
 
   async function save() {
     setSaving(true);
@@ -81,10 +112,10 @@ export function CloudProjects() {
   return (
     <>
       <span className={dirty ? "rounded border border-warning/40 bg-warning/10 px-2 py-1 font-medium text-warning" : "rounded border border-border px-2 py-1 text-muted-foreground"}>
-        {dirty ? "NÃO SALVO" : currentProjectId ? "SALVO" : "LOCAL"}
+        {dirty ? "NÃO SALVO NA NUVEM" : currentProjectId ? "SALVO" : "LOCAL"}
       </span>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}><FolderOpen /> Projetos</Button>
-      {canWrite&&<Button size="sm" onClick={save} disabled={saving}><CloudUpload /> {saving ? "Salvando…" : "Salvar"}</Button>}
+      {canWrite&&<Button size="sm" onClick={save} disabled={saving || reading} title="Salvar na nuvem"><CloudUpload /> {saving ? "Salvando…" : "Salvar"}</Button>}
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="outline" size="sm" aria-label="Conta" className="size-8 px-0"><UserCircle /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -97,9 +128,28 @@ export function CloudProjects() {
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (next) setQuery(""); }}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
           <DialogHeader><DialogTitle>Projetos salvos</DialogTitle></DialogHeader>
           {canWrite&&<Button variant="outline" size="sm" className="self-start" onClick={() => { if (!dirty || confirm("Descartar alterações não salvas?")) { newProject(); setOpen(false); } }}><FilePlus2 /> Novo projeto</Button>}
+          {canWrite && <section className="space-y-2 rounded border border-border bg-muted/30 p-3">
+            <h3 className="text-sm font-medium">Neste computador</h3>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={saveLocal} disabled={reading}>
+                <Download /> Salvar localmente
+              </Button>
+              <input hidden ref={localInput} type="file" accept=".ncpprojeto" aria-label="Projeto Nestor"
+                onChange={event => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (file) void openLocal(file);
+                }} />
+              <Button size="sm" variant="outline" disabled={reading || saving} onClick={() => localInput.current?.click()}>
+                <FileUp /> {reading ? "Abrindo…" : "Abrir arquivo local"}
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">O arquivo .ncpprojeto abre como uma cópia independente. Salvar na nuvem criará um novo projeto.</p>
+          </section>}
+          <h3 className="text-sm font-medium">Na nuvem</h3>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
