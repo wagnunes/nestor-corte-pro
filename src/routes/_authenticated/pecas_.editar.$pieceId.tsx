@@ -1,3 +1,4 @@
+import { exportPieceFile } from "@/lib/cnc/piece-file";
 import { createFileRoute } from "@tanstack/react-router";
 import { Copy } from "lucide-react";
 import type { GraphicArrangeMode } from "@/lib/cnc/piece-graphic-editor";
@@ -189,6 +190,20 @@ function PieceEditorPage() {
           <button type="button" disabled={!canUndo} onClick={undo}
             className="rounded border border-border bg-card px-3 py-1.5 text-xs hover:bg-secondary disabled:opacity-40">
             Desfazer última edição
+          </button>
+          <button type="button"
+            title="Salvar esta peça para importar em outro projeto do Nestor Corte Pro"
+            onClick={() => {
+              try {
+                const code = piece.code.replace(/[^a-zA-Z0-9._-]+/g, "_");
+                downloadBlob(exportPieceFile(piece), `PECA_${code}.ncppeca`, "application/octet-stream");
+              } catch (error) {
+                toast.error(error instanceof Error ? error.message : "Falha ao exportar a peça.");
+              }
+            }}
+            className="rounded border border-border bg-card px-3 py-1.5 text-xs hover:bg-secondary"
+          >
+            Exportar peça Nestor
           </button>
           <button
             onClick={() => downloadBlob(generatePieceDxf(piece), `PECA_${piece.code}.dxf`, "application/dxf")}

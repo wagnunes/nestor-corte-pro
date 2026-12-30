@@ -13,7 +13,7 @@ it.each([true, false])("CHANNEL vertical repete a entrada por nível (rampa %s)"
   }], { ...TEST_CNC_SETTINGS, rampEnabled, rampDistance: 40 }, RaizenPostProcessor);
   const cuts = moves.filter(m => m.g === "G1");
   expect(cuts[0]).toMatchObject({ x: 53, y: 175.2 });
-  expect(cuts.filter(m => m.x === 53 && m.y === 297.45).map(m => m.z)).toEqual([9, 0.1]);
+  expect(cuts.filter(m => m.x === 53 && m.y === 297.45).map(m => "z" in m ? m.z : undefined)).toEqual([9, 0.1]);
   expect(moves.filter(m => m.g === "G00" && m.x === 53 && m.y === 175.2 &&
     m.z === TEST_CNC_SETTINGS.safeZ)).toHaveLength(rampEnabled ? 2 : 3);
   const exits = moves.filter((m, i) => m.g === "G1" && moves[i + 1]?.g === "G00");

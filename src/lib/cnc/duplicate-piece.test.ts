@@ -1,3 +1,4 @@
+import { exportPieceFile, importPieceFile } from "./piece-file";
 import { describe, expect, it } from "vitest";
 import { duplicatePiece, nextDuplicatedPieceCode } from "./duplicate-piece";
 import type { Piece } from "./types";
@@ -95,5 +96,36 @@ describe("duplicar peça no editor", () => {
     expect(second.code).toBe("ARM-01-COPIA-2");
     expect(first.id).not.toBe(second.id);
     expect(first.operations[0]!.id).not.toBe(second.operations[0]!.id);
+  });
+});
+
+describe("Transferência de peças Nestor entre projetos", () => {
+  it("preserva a geometria, as fitas e o histórico com novos identificadores", () => {
+    const file = exportPieceFile({ ...original, grainGroup: { id: "grupo", order: 1 } });
+    const imported = importPieceFile(file, []);
+    expect(imported.id).not.toBe(original.id);
+    expect(imported.grainGroup).toBeUndefined();
+    const opId = imported.operations[0]!.id;
+    expect(opId).not.toBe(original.operations[0]!.id);
+    expect(imported).toEqual({
+      ...original, id: imported.id,
+      operations: [{ ...original.operations[0], id: opId, pieceId: imported.id }],
+      f4gManualResolutionHistory: [{ ...original.f4gManualResolutionHistory![0], operationId: opId }],
+    });
+  });
+
+  it("não substitui códigos existentes ao importar novamente", () => {
+    const file = exportPieceFile(original);
+    const first = importPieceFile(file, [{ ...original, code: "arm-01" }]);
+    expect(first.code).toBe("ARM-01-COPIA");
+    expect(importPieceFile(file, [first, original]).code).toBe("ARM-01-COPIA-2");
+  });
+
+  it("rejeita arquivos incompletos, formatos desconhecidos e operações inválidas", () => {
+    const data = JSON.parse(exportPieceFile(original));
+    for (const file of ["{", "{}", JSON.stringify({ ...data, version: 2 })])
+      expect(() => importPieceFile(file, [])).toThrow();
+    data.piece.operations[0].x = "abc";
+    expect(() => importPieceFile(JSON.stringify(data), [])).toThrow(/operations.0.x/);
   });
 });
