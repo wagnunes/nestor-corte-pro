@@ -1,8 +1,8 @@
 import { useId, useMemo } from "react";
 import type { ExecutiveLayout, ExecutiveView } from "@/lib/promob/model";
 import { EXECUTIVE_TITLES } from "@/lib/promob/model";
-import { executiveDimensionLabelWidth } from "@/lib/promob/cotagem";
-import { printDimensionPlacement, printDimensionSegments, printProjector, projectPrintFaces } from "@/lib/cnc/promob-print-geometry";
+import { executiveDimensionLabelWidth, executiveDimensionPlacement } from "@/lib/promob/cotagem";
+import { printDimensionSegments, printProjector, projectPrintFaces } from "@/lib/cnc/promob-print-geometry";
 import { doorAndFrontIndices } from "@/lib/cnc/shared-scene";
 import { assemblyBounds, assemblyPoint } from "@/lib/cnc/technical-assembly";
 import type { PrintPoint } from "@/lib/cnc/promob-print";
@@ -88,21 +88,26 @@ export function TechnicalExecutiveSheet({ layout, kind, fields, info, groovedDoo
           </g>;
         })}
         {dimensions.map((dimension, index) => {
-          const { start, end, middle, readableAngle } = printDimensionPlacement(dimension);
+          const { start, end, middle, label, readableAngle } = executiveDimensionPlacement(dimension);
           const tick = ([x, y]: PrintPoint) => path([x - .6, y + .6], [x + .6, y - .6]);
           const width = executiveDimensionLabelWidth(dimension.label);
           return <g key={index} data-dimension-rule={dimension.rule} aria-label={`${dimension.label} mm · ${dimension.description}`}>
             <path d={printDimensionSegments(dimension, start, end).map(([a, b]) => path(a, b)).join("") + tick(start) + tick(end) +
               (dimension.extensions ? path(dimension.witnesses?.[0] ?? dimension.start, start) + path(dimension.witnesses?.[1] ?? dimension.end, end) : "")}
               fill="none" stroke="#223448" strokeWidth=".18" />
-            <g transform={`translate(${middle[0]} ${middle[1]}) rotate(${readableAngle})`}>
+            {dimension.labelOffset && Math.abs((end[0] - start[0]) * dimension.labelOffset[1] -
+              (end[1] - start[1]) * dimension.labelOffset[0]) > 0.01 &&
+              <path d={path(middle, label)} fill="none" stroke="#223448" strokeWidth=".18" />}
+            <g transform={`translate(${label[0]} ${label[1]}) rotate(${readableAngle})`}>
               <rect x={-width / 2} y="-3.8" width={width} height="3.7" fill="white" />
               <text y="-1" fontSize="2.822" fontFamily="Courier" textAnchor="middle" fill="#14283a">{dimension.label}</text>
             </g>
           </g>;
         })}
       </g>
-      <text x="10" y="168" fontSize="2.4" fontFamily="Helvetica" fill="#465c70">Cotas: geometria importada / referências originais identificadas no painel. Não medir na tela.</text>
+      <text x="10" y="168" fontSize="2.4" fontFamily="Helvetica" fill="#465c70">
+        Cotas em mm.{layout.hiddenInternalDimensions > 0 && ` Cotas internas omitidas por falta de espaço: ${layout.hiddenInternalDimensions}.`}
+      </text>
       {groovedDoors.length > 0 && <text x="10" y="172" fontSize="2.4" fontFamily="Helvetica">Ranhuras: indicação visual, não representa usinagem.</text>}
       <rect x="5" y="175" width="287" height="30" fill="white" stroke="#14283a" strokeWidth=".25" />
       <text x="10" y="190" fontSize="5" fontWeight="bold" fontFamily="Helvetica">DIVINIZE</text>
