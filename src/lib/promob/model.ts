@@ -6,7 +6,7 @@ export const EXECUTIVE_TITLES: Record<ExecutiveView, string> = {
   upper: "Planta dos aéreos", lower: "Planta do balcão", facade: "Elevação frontal", interior: "Elevação interna",
 };
 export type ExecutiveDimension = PrintDimension & { rule: string; valueMm: number; origin: "original" | "geometry" | "declared" };
-export type ExecutiveLayout = { view: PrintView; dimensions: ExecutiveDimension[]; denominator: number; run: ExecutiveRun };
+export type ExecutiveLayout = { view: PrintView; dimensions: ExecutiveDimension[]; denominator: number; run: ExecutiveRun; fitsPaper: boolean };
 export type ExecutivePage = { kind: ExecutiveView; run: ExecutiveRun };
 export function executiveEnvironment(fileName: string): string {
   return fileName.replace(/\.promob$/i, "").split(/[\s_]+/)[0]?.toLocaleUpperCase("pt-BR") ?? "";

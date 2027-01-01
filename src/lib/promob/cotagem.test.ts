@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildExecutiveLayout, stackExecutiveDimensions } from "./cotagem";
+import { buildExecutiveLayout, executiveDrawingBounds, stackExecutiveDimensions } from "./cotagem";
 import { executiveEnvironment, executivePages, executiveRuns, parseGroovedDoors, type ExecutiveDimension } from "./model";
 import { assemblyBounds, type AssemblyRun } from "../cnc/technical-assembly";
+import { printProjector } from "../cnc/promob-print-geometry";
 import type { Promob3DPart } from "../cnc/promob-3d";
 
 const panel = (id: string, x: number, z: number, width = 600, height = 740): Promob3DPart => ({
@@ -23,6 +24,22 @@ describe("pranchas executivas locais", () => {
   it("não inventa referência de piso para plantas", () => {
     const r = run(); delete r.floor;
     expect(executivePages([r]).map((p) => p.kind)).toEqual(["facade", "interior"]);
+  });
+  it("enquadra o móvel, as testemunhas e os textos dentro da prancha, mesmo sem parede", () => {
+    const r = run(Array.from({ length: 9 }, (_, i) => panel(String(i), i * 550, i * 180, 550, 900)));
+    delete r.walls;
+    delete r.floor;
+    for (const { kind, run } of executivePages([r])) {
+      const layout = buildExecutiveLayout(run, kind);
+      const bounds = executiveDrawingBounds(run.parts.flatMap((part) => part.vertices.map(printProjector(layout.view))), layout.dimensions);
+      expect(layout.fitsPaper).toBe(true);
+      expect(bounds.left).toBeGreaterThanOrEqual(1.99);
+      expect(bounds.top).toBeGreaterThanOrEqual(1.99);
+      expect(bounds.right).toBeLessThanOrEqual(275.01);
+      expect(bounds.bottom).toBeLessThanOrEqual(137.01);
+      expect(layout.dimensions.find((d) => d.rule === "largura_total_topo")?.valueMm).toBe(4950);
+      expect(layout.dimensions.some((d) => d.rule === "altura_total_parede" || d.rule === "piso_ate_modulo_alto")).toBe(false);
+    }
   });
   it("preserva 710, 1018, 1592 e 2710 mm da geometria e permite desligar a regra", () => {
     const r = run(), snapshot = structuredClone(r);
