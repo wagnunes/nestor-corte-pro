@@ -10,7 +10,7 @@ import { TechnicalOriginalPrintSheet } from "./TechnicalOriginalPrintSheet";
 import type { OriginalPrint } from "@/lib/cnc/promob-original-print";
 import { TechnicalExecutiveSheet } from "./TechnicalExecutiveSheet";
 import { executiveEnvironment, executivePages, EXECUTIVE_TITLES, parseGroovedDoors, type ExecutivePage } from "@/lib/promob/model";
-import { buildExecutiveLayout, EXECUTIVE_RULES } from "@/lib/promob/cotagem";
+import { buildExecutiveLayout, DEFAULT_DISABLED_EXECUTIVE_RULES, EXECUTIVE_RULES } from "@/lib/promob/cotagem";
 import { executivePdf, deliverExecutivePdf } from "@/lib/promob/render";
 import type { ExecutiveSource } from "@/lib/promob/entities";
 import { Input } from "@/components/ui/input";
@@ -67,7 +67,7 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
   const [error, setError] = useState("");
 
   const [executive, setExecutive] = useState(true);
-  const [disabledRules, setDisabledRules] = useState<string[]>([]);
+  const [disabledRules, setDisabledRules] = useState<string[]>(DEFAULT_DISABLED_EXECUTIVE_RULES);
   const [groovedText, setGroovedText] = useState("");
   const [preparing, setPreparing] = useState(false);
   const [prepared, setPrepared] = useState<{ blob: Blob; signature: string; all: boolean }>();
@@ -279,6 +279,9 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
         {activeLayout && activePage?.type === "executive" && <aside className="space-y-3 rounded border border-border bg-card p-3" aria-label="Cotas da prancha">
           <h2 className="font-display font-semibold">Cotas</h2>
           <p className="text-xs text-muted-foreground">Desative uma regra para regenerar a prancha. Valores em mm, sem arredondamento forçado.</p>
+          {activeLayout.hiddenInternalDimensions > 0 && <p className="text-xs text-muted-foreground">
+            Cotas internas ocultas por falta de espaço na prancha: {activeLayout.hiddenInternalDimensions}. Desative outras regras para liberar espaço.
+          </p>}
           {EXECUTIVE_RULES.filter((rule) => rule.views.includes(activePage.page.kind)).map((rule) => <label key={rule.id} className="flex items-start gap-2 text-xs" title={rule.description}>
             <input type="checkbox" checked={!disabledRules.includes(rule.id)} onChange={(event) => setDisabledRules(event.target.checked ? disabledRules.filter((id) => id !== rule.id) : [...disabledRules, rule.id])} />
             <span>{rule.name}<small className="block text-muted-foreground">{rule.description}</small></span>

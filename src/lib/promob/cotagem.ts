@@ -7,7 +7,7 @@ import type { PrintPoint, PrintView } from "../cnc/promob-print";
 import type { ExecutiveDimension, ExecutiveLayout, ExecutiveView } from "./model";
 
 type Span = { axis: "h" | "v"; a: number; b: number; feature: number; side: 1 | -1; offset?: number };
-type Rule = { id: string; name: string; description: string; views: ExecutiveView[]; spans(run: ExecutiveRun, kind: ExecutiveView): Span[] };
+type Rule = { id: string; name: string; description: string; views: ExecutiveView[]; optional?: boolean; spans(run: ExecutiveRun, kind: ExecutiveView): Span[] };
 const both: ExecutiveView[] = ["facade", "interior"];
 const all: ExecutiveView[] = ["upper", "lower", ...both];
 const horizontal = (a: number, b: number, feature: number, side: 1 | -1 = -1): Span => ({ axis: "h", a, b, feature, side });
@@ -48,11 +48,15 @@ function declaredBounds(run: ExecutiveRun) {
 function declaredGroups(run: ExecutiveRun) {
   return (run.executiveEntities ?? []).filter((e) => e.kind === "group").map((e) => entityBounds(e, run.facing));
 }
+const sameSpan = (a: number, b: number, c: number, d: number) =>
+  Math.abs(Math.min(a, b) - Math.min(c, d)) < 0.01 && Math.abs(Math.max(a, b) - Math.max(c, d)) < 0.01;
+
 export const EXECUTIVE_RULES: Rule[] = [
   { id: "largura_total_topo", name: "Largura total", description: "Extremos reais do conjunto no eixo horizontal da vista.", views: all,
     spans: (r, k) => [horizontal(declaredBounds(r).left, declaredBounds(r).right, top(r, k))] },
   { id: "cadeia_larguras", name: "Larguras dos módulos", description: "Limites de cada módulo e tamponamento, sem distribuir folgas artificiais.", views: all,
     spans: (r, k) => {
+      if (k === "lower") return r.cabinetBounds.map((b) => horizontal(b.left, b.right, r.bounds.back));
       const cabinets = !plan(k) && r.floor !== undefined && r.cabinetBounds.some((b) => b.bottom - r.floor! > 1000)
         ? r.cabinetBounds.filter((b) => b.bottom - r.floor! > 1000) : r.cabinetBounds;
       const b = declaredBounds(r);
@@ -64,13 +68,21 @@ export const EXECUTIVE_RULES: Rule[] = [
         .filter((b) => b.right - b.left <= 50).sort((a, b) => a.left - b.left);
       if (kind === "upper" && trims.length > 1) return [vertical(trims[0]!.back, trims[0]!.front, trims[0]!.left, -1),
         vertical(trims.at(-1)!.back, trims.at(-1)!.front, trims.at(-1)!.right)];
+      if (kind === "lower") return [vertical(r.bounds.back, r.bounds.front, r.bounds.right)];
       const groups = declaredGroups(r);
       const b = groups[0] ?? r.bounds;
       return [vertical(b.back, b.front, b.left, -1), vertical(b.back, b.front, b.right)];
     } },
-  { id: "largura_modulo_grupo", name: "Dimensões de cada módulo", description: "Largura e profundidade dos envelopes dos módulos importados.", views: ["lower"],
-    spans: (r) => [...r.cabinetBounds, ...declaredGroups(r)].flatMap((b) => [horizontal(b.left, b.right, b.front, 1), vertical(b.back, b.front, b.left, -1)]) },
-  { id: "faces_parede", name: "Faces da parede", description: "Arestas ortogonais reais entre 20 e 3000 mm; não substitui a face interna pelo envelope.", views: ["lower"],
+  { id: "largura_modulo_grupo", name: "Profundidades específicas", description: "Frentes e fundos de módulos que diferem da profundidade geral do balcão.", views: ["lower"],
+    spans: (r) => {
+      const distinct = [r.bounds];
+      return r.cabinetBounds.flatMap((b) => {
+        if (distinct.some((other) => sameSpan(b.back, b.front, other.back, other.front))) return [];
+        distinct.push(b);
+        return [vertical(b.back, b.front, (b.left + b.right) / 2, -1)];
+      });
+    } },
+  { id: "faces_parede", name: "Faces da parede", description: "Cotas de contexto para conferência das arestas importadas.", views: ["lower"], optional: true,
     spans: (r) => (r.walls ?? []).flatMap((wall) => (wall.prism?.outline ?? []).flatMap(([x, y], i, ring) => {
       const end = ring[(i + 1) % ring.length]!;
       const local = ([a, b]: PrintPoint): PrintPoint => [-r.facing[1] * a + r.facing[0] * b, r.facing[0] * a + r.facing[1] * b];
@@ -96,7 +108,7 @@ export const EXECUTIVE_RULES: Rule[] = [
     spans: (r) => (r.walls ?? []).flatMap((w) => w.prism ? [vertical(w.prism.z0, w.prism.z1, r.bounds.left, -1)] : []) },
   { id: "piso_ate_modulo_alto", name: "Piso até os aéreos", description: "Altura da base dos aéreos em relação ao piso comprovado.", views: ["interior"],
     spans: (r) => r.floor === undefined ? [] : (declaredGroups(r).length ? declaredGroups(r) : r.cabinetBounds).filter((b) => b.bottom - r.floor! > 1000).map((b) => vertical(r.floor!, b.bottom, r.bounds.left, -1)) },
-  { id: "deslocamento_entre_grupos", name: "Deslocamento entre níveis", description: "Distância entre laterais esquerdas dos módulos em níveis diferentes.", views: ["interior"],
+  { id: "deslocamento_entre_grupos", name: "Deslocamento entre níveis", description: "Distância entre laterais esquerdas dos módulos em níveis diferentes.", views: ["interior"], optional: true,
     spans: (r) => (declaredGroups(r).length ? declaredGroups(r) : r.cabinetBounds).flatMap((a, i, all) => all.slice(i + 1).filter((b) => Math.abs(a.bottom - b.bottom) > 120)
       .map((b) => horizontal(a.left, b.left, Math.min(a.bottom, b.bottom), 1))) },
   { id: "largura_modulo_interna", name: "Larguras internas", description: "Larguras dos módulos posicionadas dentro da elevação.", views: ["interior"],
@@ -117,28 +129,119 @@ export const EXECUTIVE_RULES: Rule[] = [
   { id: "original_promob", name: "Cotas originais do Promob", description: "Texto original somente quando suas testemunhas correspondem à geometria e ao eixo da vista.", views: both, spans: () => [] },
 ];
 
-/** Assign short intervals first to the first non-overlapping tier, without dropping valid dimensions. */
-export function stackExecutiveDimensions(dimensions: readonly ExecutiveDimension[]): ExecutiveDimension[] {
-  const groups = new Map<string, { intervals: [number, number][][] }>();
-  const result = new Map<ExecutiveDimension, ExecutiveDimension>();
-  for (const dimension of [...dimensions].sort((a, b) => a.valueMm - b.valueMm)) {
-    if (dimension.offset === 0) { result.set(dimension, { ...dimension }); continue; }
-    const horizontal = Math.abs(dimension.start[1] - dimension.end[1]) < 0.01;
-    const axis = horizontal ? 0 : 1;
-    const low = Math.min(dimension.start[axis], dimension.end[axis]), high = Math.max(dimension.start[axis], dimension.end[axis]);
-    const feature = dimension.start[horizontal ? 1 : 0];
-    const key = `${horizontal}:${dimension.angle}:${Math.round(feature / 5)}`;
-    const group = groups.get(key) ?? { intervals: [] };
-    groups.set(key, group);
-    let tier = 0;
-    while (group.intervals[tier]?.some(([a, b]) => low < b - 0.05 && high > a + 0.05)) tier++;
-    (group.intervals[tier] ??= []).push([low, high]);
-    result.set(dimension, { ...dimension, offset: dimension.offset + tier * 16 * 25.4 / 72 });
-  }
-  return dimensions.map((d) => result.get(d)!);
-}
+export const DEFAULT_DISABLED_EXECUTIVE_RULES = EXECUTIVE_RULES.filter((rule) => rule.optional).map((rule) => rule.id);
 
 export const executiveDimensionLabelWidth = (label: string) => label.length * 1.7 + 1.5;
+
+export function executiveDimensionPlacement(dimension: ExecutiveDimension) {
+  const placement = printDimensionPlacement(dimension);
+  const [x, y] = dimension.labelOffset ?? [0, 0];
+  const label: PrintPoint = [placement.middle[0] + x, placement.middle[1] + y];
+  return { ...placement, label };
+}
+
+type PaperRect = { left: number; top: number; right: number; bottom: number };
+const overlaps = (a: PaperRect, b: PaperRect) =>
+  a.left < b.right - 0.05 && b.left < a.right - 0.05 && a.top < b.bottom - 0.05 && b.top < a.bottom - 0.05;
+
+export function executiveDimensionLabelBounds(dimension: ExecutiveDimension): PaperRect {
+  const { label: [x, y], readableAngle } = executiveDimensionPlacement(dimension);
+  const angle = readableAngle * Math.PI / 180;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const halfWidth = executiveDimensionLabelWidth(dimension.label) / 2;
+  const center = [x + 2 * sin, y - 2 * cos];
+  const width = Math.abs(cos) * halfWidth + 2 * Math.abs(sin);
+  const height = Math.abs(sin) * halfWidth + 2 * Math.abs(cos);
+  return { left: center[0]! - width, top: center[1]! - height, right: center[0]! + width, bottom: center[1]! + height };
+}
+
+function dimensionLineBounds(dimension: ExecutiveDimension): PaperRect {
+  const { start, end } = printDimensionPlacement(dimension);
+  return {
+    left: Math.min(start[0], end[0]) - 0.2, right: Math.max(start[0], end[0]) + 0.2,
+    top: Math.min(start[1], end[1]) - 0.2, bottom: Math.max(start[1], end[1]) + 0.2,
+  };
+}
+
+const totalRule = (rule: string) => ["largura_total_topo", "altura_total_parede"].includes(rule);
+function outwardAxis(dimension: ExecutiveDimension) {
+  const angle = dimension.angle * Math.PI / 180;
+  const axis = Math.abs(Math.cos(angle)) > Math.abs(Math.sin(angle)) ? 0 : 1;
+  const sign = Math.sign(axis === 0 ? Math.cos(angle) : Math.sin(angle));
+  return { axis, sign, coordinate: dimension.start[axis] * sign, key: `${axis}:${sign}` };
+}
+
+/** Cotas internas mantêm suas testemunhas. As externas compartilham faixas no
+ * papel e reservam espaço também para o texto; totais ficam na última faixa. */
+export function stackExecutiveDimensions(dimensions: readonly ExecutiveDimension[]): ExecutiveDimension[] {
+  const boundary = new Map<string, number>();
+  for (const dimension of dimensions) {
+    if (dimension.offset === 0) continue;
+    const { key, coordinate } = outwardAxis(dimension);
+    boundary.set(key, Math.max(coordinate, boundary.get(key) ?? -Infinity));
+  }
+  const usedLanes = new Map<string, number>();
+  const result = new Map<ExecutiveDimension, ExecutiveDimension>();
+  const labels: PaperRect[] = [];
+  const internalLines = new Map(dimensions.filter((dimension) => dimension.offset === 0)
+    .map((dimension) => [dimension, dimensionLineBounds(dimension)]));
+  const lines = [...internalLines.values()];
+  const ordered = [...dimensions].sort((a, b) =>
+    Number(a.offset !== 0) - Number(b.offset !== 0) ||
+    Number(totalRule(a.rule)) - Number(totalRule(b.rule)) || a.valueMm - b.valueMm);
+  for (const dimension of ordered) {
+    let selected = dimension;
+    if (dimension.offset === 0) {
+      const { start, end } = dimension;
+      const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+      const unit: PrintPoint = length ? [(end[0] - start[0]) / length, (end[1] - start[1]) / length] : [1, 0];
+      const shifts: PrintPoint[] = [[0, 0]];
+      const maxShift = Math.max(0, (length - executiveDimensionLabelWidth(dimension.label)) / 2);
+      for (let t = 4; t <= maxShift; t += 4) {
+        shifts.push([unit[0] * t, unit[1] * t], [-unit[0] * t, -unit[1] * t]);
+      }
+      for (const distance of [5, -5, 10, -10, 15, -15]) shifts.push([-unit[1] * distance, unit[0] * distance]);
+      for (const labelOffset of shifts) {
+        const candidate = { ...dimension, labelOffset };
+        const label = executiveDimensionLabelBounds(candidate);
+        if (!labels.some((other) => overlaps(label, other)) &&
+            !lines.some((other) => other !== internalLines.get(dimension) && overlaps(label, other))) {
+          selected = candidate;
+          break;
+        }
+      }
+      // Uma cota interna sem posição legível fica fora desta vista; o
+      // operador pode liberar espaço desligando outra regra.
+      if (selected === dimension) continue;
+    } else {
+      const { key, coordinate, axis } = outwardAxis(dimension);
+      const firstLane = totalRule(dimension.rule) ? (usedLanes.get(key) ?? -1) + 1 : 0;
+      const base = boundary.get(key)! - coordinate + 6;
+      for (let lane = firstLane; lane < firstLane + 64; lane++) {
+        const candidate = { ...dimension, offset: base + lane * 6 };
+        const line = dimensionLineBounds(candidate);
+        const label = executiveDimensionLabelBounds(candidate);
+        selected = candidate;
+        if (labels.some((other) => overlaps(label, other) || overlaps(line, other)) ||
+            lines.some((other) => overlaps(label, other))) continue;
+        // Segmentos adjacentes podem compartilhar a marca da testemunha.
+        const overlapsLane = lines.some((other) => axis === 0
+          ? Math.abs(line.left - other.left) < 0.05 && Math.min(line.bottom, other.bottom) - Math.max(line.top, other.top) > 0.45
+          : Math.abs(line.top - other.top) < 0.05 && Math.min(line.right, other.right) - Math.max(line.left, other.left) > 0.45);
+        if (overlapsLane) continue;
+        usedLanes.set(key, Math.max(lane, usedLanes.get(key) ?? -1));
+        break;
+      }
+      lines.push(dimensionLineBounds(selected));
+    }
+    labels.push(executiveDimensionLabelBounds(selected));
+    result.set(dimension, selected);
+  }
+  return dimensions.flatMap((dimension) => {
+    const placed = result.get(dimension);
+    return placed ? [placed] : [];
+  });
+}
 
 /** Enquadramento em mm de papel, incluindo traços, testemunhas e texto rotacionado. */
 export function executiveDrawingBounds(vertices: readonly (readonly [number, number, ...number[]])[], dimensions: readonly ExecutiveDimension[]) {
@@ -151,23 +254,20 @@ export function executiveDrawingBounds(vertices: readonly (readonly [number, num
   }
   for (const [x, y] of vertices) include(x, y, 0.2);
   for (const dimension of dimensions) {
-    const { start, end, middle, readableAngle } = printDimensionPlacement(dimension);
+    const { start, end } = printDimensionPlacement(dimension);
     include(...start, 0.8);
     include(...end, 0.8);
     if (dimension.extensions) {
       for (const [x, y] of dimension.witnesses ?? [dimension.start, dimension.end]) include(x, y, 0.2);
     }
-    const radians = readableAngle * Math.PI / 180;
-    const halfWidth = executiveDimensionLabelWidth(dimension.label) / 2;
-    for (const x of [-halfWidth, halfWidth]) for (const y of [-4, 0]) {
-      include(middle[0] + x * Math.cos(radians) - y * Math.sin(radians),
-        middle[1] + x * Math.sin(radians) + y * Math.cos(radians));
-    }
+    const label = executiveDimensionLabelBounds(dimension);
+    include(label.left, label.top);
+    include(label.right, label.bottom);
   }
   return bounds;
 }
 
-export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView, disabled: readonly string[] = []): ExecutiveLayout {
+export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView, disabled: readonly string[] = DEFAULT_DISABLED_EXECUTIVE_RULES): ExecutiveLayout {
   const b = run.bounds, isPlan = plan(kind), box = { x: 0, y: 0, width: 277, height: 139 };
   const target = assemblyPoint(run, (b.left + b.right) / 2, (b.back + b.front) / 2, (b.bottom + b.top) / 2);
   const distance = Math.max(1000, Math.hypot(b.right - b.left, b.top - b.bottom));
@@ -184,7 +284,7 @@ export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView, dis
     vertices.push(assemblyPoint(run, b.left - 80, b.front, run.floor), assemblyPoint(run, b.right + 80, b.front, run.floor));
   }
 
-  const buildDimensions = (view: PrintView, kind: ExecutiveView, denominator: number): ExecutiveDimension[] => {
+  const buildDimensions = (view: PrintView, kind: ExecutiveView, denominator: number) => {
     const projector = printProjector(view);
     const project = (u: number, v: number): PrintPoint => {
       const point = isPlan ? assemblyPoint(run, u, v, b.top) : assemblyPoint(run, u, b.front, v);
@@ -212,13 +312,22 @@ export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView, dis
       }
     }
     const samePoint = (a: PrintPoint, b: PrintPoint) => Math.hypot(a[0] - b[0], a[1] - b[1]) * denominator < 0.01;
-    const unique = dimensions.filter((d, i, all) => !all.slice(0, i).some((other) =>
-      (samePoint(d.start, other.start) && samePoint(d.end, other.end)) || (samePoint(d.end, other.start) && samePoint(d.start, other.end))));
-    return stackExecutiveDimensions(unique);
+    const unique = dimensions.filter((d, i, all) => !all.slice(0, i).some((other) => {
+      if ((samePoint(d.start, other.start) && samePoint(d.end, other.end)) ||
+          (samePoint(d.end, other.start) && samePoint(d.start, other.end))) return true;
+      if (kind !== "lower" || d.rule !== "faces_parede") return false;
+      const axis = Math.abs(d.start[0] - d.end[0]) > Math.abs(d.start[1] - d.end[1]) ? 0 : 1;
+      return Math.abs(other.start[1 - axis]! - other.end[1 - axis]!) * denominator < 0.01 &&
+        sameSpan(d.start[axis] * denominator, d.end[axis] * denominator,
+          other.start[axis] * denominator, other.end[axis] * denominator);
+    }));
+    const dimensionsOnPaper = stackExecutiveDimensions(unique);
+    return { dimensionsOnPaper, hiddenInternalDimensions: unique.length - dimensionsOnPaper.length };
   };
 
   const scales = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000, 5000];
   let dimensions: ExecutiveDimension[] = [];
+  let hiddenInternalDimensions = 0;
   let denominator = scales.at(-1)!;
   let fitsPaper = false;
   let dx = 0, dy = 0;
@@ -232,9 +341,10 @@ export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView, dis
     const drawing = executiveDrawingBounds(projected, []);
     if (scale !== scales.at(-1) && (drawing.right - drawing.left > box.width - 4 ||
         drawing.bottom - drawing.top > box.height - 4)) continue;
-    dimensions = buildDimensions(view, kind, scale);
+    ({ dimensionsOnPaper: dimensions, hiddenInternalDimensions } = buildDimensions(view, kind, scale));
     // As duas elevações usam a mesma escala e posição para facilitar a comparação.
-    const fittingDimensions = isPlan ? dimensions : [...dimensions, ...buildDimensions(view, kind === "facade" ? "interior" : "facade", scale)];
+    const fittingDimensions = isPlan ? dimensions : [...dimensions,
+      ...buildDimensions(view, kind === "facade" ? "interior" : "facade", scale).dimensionsOnPaper];
     const envelope = executiveDrawingBounds(projected, fittingDimensions);
     dx = box.width / 2 - (envelope.left + envelope.right) / 2;
     dy = box.height / 2 - (envelope.top + envelope.bottom) / 2;
@@ -245,7 +355,7 @@ export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView, dis
   view.camera.centerX = -dx * denominator;
   view.camera.centerY = dy * denominator;
   const move = ([x, y]: PrintPoint): PrintPoint => [x + dx, y + dy];
-  return { view, run, denominator, fitsPaper, dimensions: dimensions.map((d) => ({
+  return { view, run, denominator, fitsPaper, hiddenInternalDimensions, dimensions: dimensions.map((d) => ({
     ...d, start: move(d.start), end: move(d.end),
     ...(d.witnesses ? { witnesses: [move(d.witnesses[0]), move(d.witnesses[1])] } : {}),
   })) };

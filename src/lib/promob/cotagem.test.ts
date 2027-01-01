@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildExecutiveLayout, executiveDrawingBounds, stackExecutiveDimensions } from "./cotagem";
+import { buildExecutiveLayout, executiveDimensionLabelBounds, executiveDimensionPlacement, executiveDrawingBounds, stackExecutiveDimensions } from "./cotagem";
 import { executiveEnvironment, executivePages, executiveRuns, parseGroovedDoors, type ExecutiveDimension } from "./model";
 import { assemblyBounds, type AssemblyRun } from "../cnc/technical-assembly";
 import { printProjector } from "../cnc/promob-print-geometry";
@@ -75,6 +75,28 @@ describe("pranchas executivas locais", () => {
     const snapshot = structuredClone(list), stacked = stackExecutiveDimensions(list);
     expect(stacked).toHaveLength(3); expect(stacked[0]!.offset).toBeGreaterThan(stacked[1]!.offset);
     expect(stacked[1]!.offset).toBe(stacked[2]!.offset); expect(list).toEqual(snapshot);
+  });
+  it("separa os textos das cotas curtas e posiciona a largura total na faixa externa", () => {
+    const a: ExecutiveDimension = { start: [30, 40], end: [32, 40], label: "18", rule: "espessura_tamponamento",
+      origin: "geometry", valueMm: 18, angle: -90, offset: 6, textAngle: null, tick: .7, extensions: true };
+    const b: ExecutiveDimension = { ...a, start: [32, 39], end: [34, 39] };
+    const total: ExecutiveDimension = { ...a, start: [30, 42], end: [90, 42], label: "600", valueMm: 600, rule: "largura_total_topo" };
+    const [first, second, overall] = stackExecutiveDimensions([a, b, total]);
+    const y = (d: ExecutiveDimension) => executiveDimensionPlacement(d).start[1];
+    expect(y(first!)).not.toBe(y(second!));
+    expect(y(overall!)).toBeLessThan(Math.min(y(first!), y(second!)));
+    const firstLabel = executiveDimensionLabelBounds(first!), secondLabel = executiveDimensionLabelBounds(second!);
+    expect(firstLabel.top >= secondLabel.bottom || secondLabel.top >= firstLabel.bottom).toBe(true);
+    expect([first!.valueMm, second!.valueMm, overall!.valueMm]).toEqual([18, 18, 600]);
+  });
+
+  it("cota a largura de cada módulo e uma única profundidade quando o balcão é uniforme", () => {
+    const r = run([panel("a", 0, 150), panel("b", 600, 150)]);
+    const page = executivePages([r]).find((page) => page.kind === "lower")!;
+    const layout = buildExecutiveLayout(page.run, page.kind);
+    expect(layout.dimensions.map(({ valueMm }) => valueMm).sort((a, b) => a - b)).toEqual([570, 600, 600, 1200]);
+    expect(layout.dimensions.some(({ rule }) => rule === "faces_parede")).toBe(false);
+    expect(buildExecutiveLayout(page.run, page.kind, []).dimensions.some(({ rule }) => rule === "faces_parede")).toBe(true);
   });
   it("ambiente usa a primeira palavra do arquivo e ranhuras exigem números positivos", () => {
     expect(executiveEnvironment("WC_SOCIAL_PEREQUE.promob")).toBe("WC");

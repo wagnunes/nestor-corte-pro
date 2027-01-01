@@ -1,12 +1,18 @@
 import { entityBounds, type ExecutiveEntity, type ExecutiveRun } from "./entities";
 import { assemblyBounds, type AssemblyRun } from "../cnc/technical-assembly";
-import type { PrintDimension, PrintView } from "../cnc/promob-print";
+import type { PrintDimension, PrintPoint, PrintView } from "../cnc/promob-print";
 export type ExecutiveView = "upper" | "lower" | "facade" | "interior";
 export const EXECUTIVE_TITLES: Record<ExecutiveView, string> = {
   upper: "Planta dos aéreos", lower: "Planta do balcão", facade: "Elevação frontal", interior: "Elevação interna",
 };
-export type ExecutiveDimension = PrintDimension & { rule: string; valueMm: number; origin: "original" | "geometry" | "declared" };
-export type ExecutiveLayout = { view: PrintView; dimensions: ExecutiveDimension[]; denominator: number; run: ExecutiveRun; fitsPaper: boolean };
+export type ExecutiveDimension = PrintDimension & {
+  rule: string;
+  valueMm: number;
+  origin: "original" | "geometry" | "declared";
+  /** Deslocamento do texto em mm de papel, relativo ao meio da cota. */
+  labelOffset?: PrintPoint;
+};
+export type ExecutiveLayout = { view: PrintView; dimensions: ExecutiveDimension[]; denominator: number; run: ExecutiveRun; fitsPaper: boolean; hiddenInternalDimensions: number };
 export type ExecutivePage = { kind: ExecutiveView; run: ExecutiveRun };
 export function executiveEnvironment(fileName: string): string {
   return fileName.replace(/\.promob$/i, "").split(/[\s_]+/)[0]?.toLocaleUpperCase("pt-BR") ?? "";
