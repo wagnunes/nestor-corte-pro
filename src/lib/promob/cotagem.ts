@@ -1,7 +1,7 @@
 import { entityBounds, type ExecutiveRun } from "./entities";
 import { assemblyBounds, assemblyPoint, hasUnverifiedTechnicalGeometry, physicalVertices, type AssemblyRun } from "../cnc/technical-assembly";
 import { originalDimensionsForElevation } from "../cnc/promob-original-print";
-import { printProjector } from "../cnc/promob-print-geometry";
+import { printDimensionPlacement, printProjector } from "../cnc/promob-print-geometry";
 import { formatMillimeters } from "../cnc/technical-detailing";
 import type { PrintPoint, PrintView } from "../cnc/promob-print";
 import type { ExecutiveDimension, ExecutiveLayout, ExecutiveView } from "./model";
@@ -137,6 +137,36 @@ export function stackExecutiveDimensions(dimensions: readonly ExecutiveDimension
   }
   return dimensions.map((d) => result.get(d)!);
 }
+
+export const executiveDimensionLabelWidth = (label: string) => label.length * 1.7 + 1.5;
+
+/** Enquadramento em mm de papel, incluindo traços, testemunhas e texto rotacionado. */
+export function executiveDrawingBounds(vertices: readonly (readonly [number, number, ...number[]])[], dimensions: readonly ExecutiveDimension[]) {
+  const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  function include(x: number, y: number, pad = 0) {
+    bounds.left = Math.min(bounds.left, x - pad);
+    bounds.right = Math.max(bounds.right, x + pad);
+    bounds.top = Math.min(bounds.top, y - pad);
+    bounds.bottom = Math.max(bounds.bottom, y + pad);
+  }
+  for (const [x, y] of vertices) include(x, y, 0.2);
+  for (const dimension of dimensions) {
+    const { start, end, middle, readableAngle } = printDimensionPlacement(dimension);
+    include(...start, 0.8);
+    include(...end, 0.8);
+    if (dimension.extensions) {
+      for (const [x, y] of dimension.witnesses ?? [dimension.start, dimension.end]) include(x, y, 0.2);
+    }
+    const radians = readableAngle * Math.PI / 180;
+    const halfWidth = executiveDimensionLabelWidth(dimension.label) / 2;
+    for (const x of [-halfWidth, halfWidth]) for (const y of [-4, 0]) {
+      include(middle[0] + x * Math.cos(radians) - y * Math.sin(radians),
+        middle[1] + x * Math.sin(radians) + y * Math.cos(radians));
+    }
+  }
+  return bounds;
+}
+
 export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView, disabled: readonly string[] = []): ExecutiveLayout {
   const b = run.bounds, isPlan = plan(kind), box = { x: 0, y: 0, width: 277, height: 139 };
   const target = assemblyPoint(run, (b.left + b.right) / 2, (b.back + b.front) / 2, (b.bottom + b.top) / 2);
@@ -144,51 +174,79 @@ export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView, dis
   const view: PrintView = { box, camera: { target, eye: isPlan ? [target[0], target[1], target[2] + distance] :
     [target[0] + run.facing[0] * distance, target[1] + run.facing[1] * distance, target[2]],
     up: isPlan ? [-run.facing[0], -run.facing[1], 0] : [0, 0, 1], centerX: 0, centerY: 0, scale: 1 } };
-  const vertices = [...run.parts.flatMap(physicalVertices)];
+  const vertices = [
+    ...run.parts.flatMap(physicalVertices),
+    ...(run.surfaces ?? []).flatMap(({ outline }) => outline),
+    ...(run.executiveEntities ?? []).filter(({ kind: entityKind }) => entityKind === "context").flatMap(({ vertices }) => vertices),
+  ];
   if (isPlan) vertices.push(...(run.walls ?? []).flatMap(physicalVertices));
-  else {
-    if (run.floor !== undefined) vertices.push(assemblyPoint(run, b.left, b.front, run.floor));
-    for (const wall of run.walls ?? []) if (wall.prism) {
-      vertices.push(assemblyPoint(run, b.left, b.front, wall.prism.z0), assemblyPoint(run, b.left, b.front, wall.prism.z1));
-    }
+  else if (run.floor !== undefined) {
+    vertices.push(assemblyPoint(run, b.left - 80, b.front, run.floor), assemblyPoint(run, b.right + 80, b.front, run.floor));
   }
-  const bounds = vertices.map(printProjector(view));
-  const x0 = Math.min(...bounds.map(([x]) => x)), x1 = Math.max(...bounds.map(([x]) => x));
-  const y0 = Math.min(...bounds.map(([, y]) => y)), y1 = Math.max(...bounds.map(([, y]) => y));
-  view.camera.centerX = (x0 + x1) / 2 - box.width / 2;
-  view.camera.centerY = box.height / 2 - (y0 + y1) / 2;
-  const min = Math.max((x1 - x0) / 219, (y1 - y0) / (isPlan ? 95 : 111));
-  const denominator = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find((n) => n >= min) ?? Math.ceil(min / 500) * 500;
-  view.camera.scale = 1 / denominator;
-  if (!isPlan) view.camera.centerY += 6 / view.camera.scale;
-  const projector = printProjector(view);
-  const project = (u: number, v: number): PrintPoint => {
-    const point = isPlan ? assemblyPoint(run, u, v, b.top) : assemblyPoint(run, u, b.front, v);
-    const [x, y] = projector(point); return [x, y];
-  };
-  const dimensions: ExecutiveDimension[] = [];
-  if (!hasUnverifiedTechnicalGeometry(run.parts)) {
-    for (const rule of EXECUTIVE_RULES) {
-      if (!rule.views.includes(kind) || disabled.includes(rule.id)) continue;
-      for (const span of rule.spans(run, kind)) {
-        const valueMm = Math.abs(span.b - span.a);
-        if (valueMm < 1) continue;
-        const start = span.axis === "h" ? project(span.a, span.feature) : project(span.feature, span.a);
-        const end = span.axis === "h" ? project(span.b, span.feature) : project(span.feature, span.b);
-        dimensions.push({ start, end, label: formatMillimeters(valueMm, false), valueMm, rule: rule.id, origin: run.executiveEntities?.length && rule.id !== "vaos_internos" && rule.id !== "espessura_tamponamento" ? "declared" : "geometry",
-          description: rule.name, angle: span.axis === "h" ? span.side * 90 : span.side === 1 ? 0 : 180,
-          offset: span.offset ?? 22 * 25.4 / 72, tick: 0.7, extensions: span.offset !== 0, textAngle: null });
+
+  const buildDimensions = (view: PrintView, kind: ExecutiveView, denominator: number): ExecutiveDimension[] => {
+    const projector = printProjector(view);
+    const project = (u: number, v: number): PrintPoint => {
+      const point = isPlan ? assemblyPoint(run, u, v, b.top) : assemblyPoint(run, u, b.front, v);
+      const [x, y] = projector(point); return [x, y];
+    };
+    const dimensions: ExecutiveDimension[] = [];
+    if (!hasUnverifiedTechnicalGeometry(run.parts)) {
+      for (const rule of EXECUTIVE_RULES) {
+        if (!rule.views.includes(kind) || disabled.includes(rule.id)) continue;
+        for (const span of rule.spans(run, kind)) {
+          const valueMm = Math.abs(span.b - span.a);
+          if (valueMm < 1) continue;
+          const start = span.axis === "h" ? project(span.a, span.feature) : project(span.feature, span.a);
+          const end = span.axis === "h" ? project(span.b, span.feature) : project(span.feature, span.b);
+          dimensions.push({ start, end, label: formatMillimeters(valueMm, false), valueMm, rule: rule.id, origin: run.executiveEntities?.length && rule.id !== "vaos_internos" && rule.id !== "espessura_tamponamento" ? "declared" : "geometry",
+            description: rule.name, angle: span.axis === "h" ? span.side * 90 : span.side === 1 ? 0 : 180,
+            offset: span.offset ?? 22 * 25.4 / 72, tick: 0.7, extensions: span.offset !== 0, textAngle: null });
+        }
+      }
+      if (!isPlan && !disabled.includes("original_promob")) {
+        const original = originalDimensionsForElevation(run, run.originalDimensions ?? [], projector);
+        dimensions.unshift(...original.map((d): ExecutiveDimension => ({ ...d, rule: "original_promob", origin: "original",
+          valueMm: Math.hypot(d.start[0] - d.end[0], d.start[1] - d.end[1]) * denominator,
+          offset: 22 * 25.4 / 72, tick: 0.7 })));
       }
     }
-    if (!isPlan && !disabled.includes("original_promob")) {
-      const original = originalDimensionsForElevation(run, run.originalDimensions ?? [], projector);
-      dimensions.unshift(...original.map((d): ExecutiveDimension => ({ ...d, rule: "original_promob", origin: "original",
-        valueMm: Math.hypot(d.start[0] - d.end[0], d.start[1] - d.end[1]) * denominator,
-        offset: 22 * 25.4 / 72, tick: 0.7 })));
-    }
+    const samePoint = (a: PrintPoint, b: PrintPoint) => Math.hypot(a[0] - b[0], a[1] - b[1]) * denominator < 0.01;
+    const unique = dimensions.filter((d, i, all) => !all.slice(0, i).some((other) =>
+      (samePoint(d.start, other.start) && samePoint(d.end, other.end)) || (samePoint(d.end, other.start) && samePoint(d.start, other.end))));
+    return stackExecutiveDimensions(unique);
+  };
+
+  const scales = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000, 5000];
+  let dimensions: ExecutiveDimension[] = [];
+  let denominator = scales.at(-1)!;
+  let fitsPaper = false;
+  let dx = 0, dy = 0;
+  for (const scale of scales) {
+    denominator = scale;
+    view.camera.scale = 1 / scale;
+    view.camera.centerX = 0;
+    view.camera.centerY = 0;
+    const projector = printProjector(view);
+    const projected = vertices.map(projector);
+    const drawing = executiveDrawingBounds(projected, []);
+    if (scale !== scales.at(-1) && (drawing.right - drawing.left > box.width - 4 ||
+        drawing.bottom - drawing.top > box.height - 4)) continue;
+    dimensions = buildDimensions(view, kind, scale);
+    // As duas elevações usam a mesma escala e posição para facilitar a comparação.
+    const fittingDimensions = isPlan ? dimensions : [...dimensions, ...buildDimensions(view, kind === "facade" ? "interior" : "facade", scale)];
+    const envelope = executiveDrawingBounds(projected, fittingDimensions);
+    dx = box.width / 2 - (envelope.left + envelope.right) / 2;
+    dy = box.height / 2 - (envelope.top + envelope.bottom) / 2;
+    fitsPaper = envelope.right - envelope.left <= box.width - 4 &&
+      envelope.bottom - envelope.top <= box.height - 4;
+    if (fitsPaper) break;
   }
-  const samePoint = (a: PrintPoint, b: PrintPoint) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01;
-  const unique = dimensions.filter((d, i, all) => !all.slice(0, i).some((other) =>
-    (samePoint(d.start, other.start) && samePoint(d.end, other.end)) || (samePoint(d.end, other.start) && samePoint(d.start, other.end))));
-  return { view, run, denominator, dimensions: stackExecutiveDimensions(unique) };
+  view.camera.centerX = -dx * denominator;
+  view.camera.centerY = dy * denominator;
+  const move = ([x, y]: PrintPoint): PrintPoint => [x + dx, y + dy];
+  return { view, run, denominator, fitsPaper, dimensions: dimensions.map((d) => ({
+    ...d, start: move(d.start), end: move(d.end),
+    ...(d.witnesses ? { witnesses: [move(d.witnesses[0]), move(d.witnesses[1])] } : {}),
+  })) };
 }

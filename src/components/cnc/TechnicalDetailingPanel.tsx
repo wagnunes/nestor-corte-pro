@@ -23,7 +23,7 @@ import type { AssemblyRun } from "@/lib/cnc/technical-assembly";
 import type { TechnicalPage } from "@/lib/cnc/technical-detailing";
 
 type AssemblyPage =
-  | { type: "executive"; page: ExecutivePage }
+  | { type: "executive"; page: ExecutivePage; layout: ReturnType<typeof buildExecutiveLayout> }
   | { type: "original"; original: OriginalPrint }
   | { type: "drawing"; run: AssemblyRun }
   | { type: "elevation"; run: AssemblyRun; interior: boolean }
@@ -83,27 +83,30 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
   let groovedDoors: number[] = [];
   let grooveError = "";
   try { groovedDoors = parseGroovedDoors(groovedText); } catch (e) { grooveError = e instanceof Error ? e.message : "Portas inválidas."; }
-  const runs = moduleOnly && scopedRun ? [scopedRun] : source.runs;
+  const runs = useMemo(() => moduleOnly && scopedRun ? [scopedRun] : source.runs, [moduleOnly, scopedRun, source.runs]);
   const selectedRun = runs[runIndex];
   const selectedModule = source.book.modules[assemblyModuleIndex];
-  const pages: AssemblyPage[] = [
+  const pages = useMemo<AssemblyPage[]>(() => [
     ...(includeOriginals && !moduleOnly && !selectedRun ? source.originalPrints.map((original): AssemblyPage => ({ type: "original", original })) : []),
-    ...(executive ? executivePages(selectedRun ? [selectedRun] : runs, source.executiveEntities).map((page): AssemblyPage => ({ type: "executive", page })) : getPages(selectedRun ? [selectedRun] : runs, source.book.pages, {
+    ...(executive ? executivePages(selectedRun ? [selectedRun] : runs, source.executiveEntities).map((page): AssemblyPage => ({
+      type: "executive", page, layout: buildExecutiveLayout(page.run, page.kind, disabledRules),
+    })) : getPages(selectedRun ? [selectedRun] : runs, source.book.pages, {
     schedules: includeSchedules,
     installation: includeInstallation,
     ...(selectedModule && { moduleId: selectedModule.id }),
-  }))];
+  }))], [includeOriginals, moduleOnly, selectedRun, source, executive, runs, disabledRules, includeSchedules, includeInstallation, selectedModule]);
   const activePage = pages[pageIndex];
-  const activeLayout = activePage?.type === "executive" ? buildExecutiveLayout(activePage.page.run, activePage.page.kind, disabledRules) : undefined;
-  const signature = JSON.stringify([fields, groovedText, disabledRules, pageIndex, pages.map((p) => p.type === "executive" ? [p.page.kind, p.page.run.name] : p.type)]);
-  const hasWall = source.scene.parts.some((part) => part.kind === "parede");
+  const activeLayout = activePage?.type === "executive" ? activePage.layout : undefined;
+  const signature = JSON.stringify([fields, groovedText, disabledRules, pageIndex, moduleOnly, runIndex, includeOriginals, executive]);
+  const executiveSheets = pages.filter((page) => page.type === "executive");
+  const hasOverflow = executiveSheets.some(({ layout }) => !layout.fitsPaper);
 
   function renderPage(page: AssemblyPage, index: number) {
     const info = {
       subject: page.type === "executive" ? page.page.run.name : page.type === "original" ? page.original.name : page.type === "schedule" ? `${page.page.module.code} · ${page.page.module.label}` : page.run.name,
       number: index + 1, total: pages.length,
     };
-    if (page.type === "executive") return <TechnicalExecutiveSheet key={index} layout={buildExecutiveLayout(page.page.run, page.page.kind, disabledRules)}
+    if (page.type === "executive") return <TechnicalExecutiveSheet key={index} layout={page.layout}
       kind={page.page.kind} fields={fields} info={info} groovedDoors={groovedDoors} />;
     if (page.type === "original") return <TechnicalOriginalPrintSheet key={index} original={page.original} fields={fields} info={info} />;
     if (page.type === "schedule") return <TechnicalSheet key={index} page={page.page} fields={fields} info={info} />;
@@ -115,7 +118,7 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
   }
 
   async function preparePdf(all: boolean) {
-    if (grooveError || !hasWall) return;
+    if (grooveError || (all ? !executiveSheets.length || hasOverflow : !activeLayout?.fitsPaper)) return;
     setError(""); setPreparing(true); setPrepared(undefined);
     const container = document.createElement("div");
     container.style.cssText = "position:fixed;left:-20000px;top:0;width:1123px";
@@ -133,7 +136,7 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
   }
 
   function print() {
-    if (!pages.length) return;
+    if (!pages.length || hasOverflow) return;
     setError("");
     const popup = window.open("", "_blank");
     if (!popup) {
@@ -171,15 +174,15 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
       <PageHeader title="Detalhamento técnico"
         description={source.book.fileName}
         actions={<>
-          <Button variant="outline" disabled={!pages.length} onClick={print}><Printer />Imprimir / PDF</Button>
-          <Button variant="outline" disabled={preparing || !hasWall || !!grooveError || activePage?.type !== "executive"} onClick={() => void preparePdf(false)}>Preparar PDF da prancha</Button>
-          <Button disabled={preparing || !hasWall || !!grooveError || !pages.some((p) => p.type === "executive")} onClick={() => void preparePdf(true)}>Preparar PDF completo</Button>
+          <Button variant="outline" disabled={!pages.length || hasOverflow} onClick={print}><Printer />Imprimir / PDF</Button>
+          <Button variant="outline" disabled={preparing || !!grooveError || !activeLayout?.fitsPaper} onClick={() => void preparePdf(false)}>Preparar PDF da prancha</Button>
+          <Button disabled={preparing || !!grooveError || !executiveSheets.length || hasOverflow} onClick={() => void preparePdf(true)}>Preparar PDF completo</Button>
           {prepared?.signature === signature && <Button onClick={() => deliverExecutivePdf(prepared.blob, `DETALHAMENTO_${prepared.all ? "COMPLETO" : String(pageIndex + 1).padStart(2, "0")}.pdf`)}>
             {prepared.all ? "Baixar todas" : "Baixar PDF"}</Button>}
         </>}
       />
       {preparing && <p role="status">Preparando PDF vetorial…</p>}
-      {executive && !hasWall && <p role="alert" className="rounded border border-warning p-3">O arquivo não contém parede compatível. As pranchas executivas exigem parede de apoio; o detalhamento anterior permanece disponível.</p>}
+      {hasOverflow && <p role="alert" className="rounded border border-warning p-3">Há pranchas cujas cotas excedem a área de desenho A4. Selecione um conjunto menor ou desative regras de cota no painel antes de exportar.</p>}
       <fieldset className="grid gap-3 rounded border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-3">
         <legend className="px-1 font-semibold">Carimbo das pranchas</legend>
         {([ ["client", "Cliente"], ["environment", "Ambiente"], ["responsible", "Responsável"], ["notes", "Observação"],

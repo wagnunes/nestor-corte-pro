@@ -1,6 +1,7 @@
 import { useId, useMemo } from "react";
 import type { ExecutiveLayout, ExecutiveView } from "@/lib/promob/model";
 import { EXECUTIVE_TITLES } from "@/lib/promob/model";
+import { executiveDimensionLabelWidth } from "@/lib/promob/cotagem";
 import { printDimensionPlacement, printDimensionSegments, printProjector, projectPrintFaces } from "@/lib/cnc/promob-print-geometry";
 import { doorAndFrontIndices } from "@/lib/cnc/shared-scene";
 import { assemblyBounds, assemblyPoint } from "@/lib/cnc/technical-assembly";
@@ -89,7 +90,7 @@ export function TechnicalExecutiveSheet({ layout, kind, fields, info, groovedDoo
         {dimensions.map((dimension, index) => {
           const { start, end, middle, readableAngle } = printDimensionPlacement(dimension);
           const tick = ([x, y]: PrintPoint) => path([x - .6, y + .6], [x + .6, y - .6]);
-          const width = dimension.label.length * 1.7 + 1.5;
+          const width = executiveDimensionLabelWidth(dimension.label);
           return <g key={index} data-dimension-rule={dimension.rule} aria-label={`${dimension.label} mm · ${dimension.description}`}>
             <path d={printDimensionSegments(dimension, start, end).map(([a, b]) => path(a, b)).join("") + tick(start) + tick(end) +
               (dimension.extensions ? path(dimension.witnesses?.[0] ?? dimension.start, start) + path(dimension.witnesses?.[1] ?? dimension.end, end) : "")}
