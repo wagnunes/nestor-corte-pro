@@ -6,7 +6,7 @@ import { triangulatePolygon } from "@/lib/cnc/promob-3d";
 import { safeSceneTexture, MAX_SCENE_TEXTURES, MAX_SCENE_TEXTURE_CHARS, NEUTRAL_CALIBRATION, hexRgb, type SceneMaterialCalibration } from "@/lib/cnc/scene-appearance";
 import { materialKey } from "@/lib/cnc/material-textures";
 import { panelContactLines } from "@/lib/cnc/panel-contact-lines";
-import { PROMOB_PREVIEW_LAYERS, type PromobPreviewFeature } from "@/lib/cnc/promob-preview-features";
+import { PROMOB_PREVIEW_LAYERS, type PreviewVector, type PromobPreviewFeature } from "@/lib/cnc/promob-preview-features";
 import { sharedLinkFaceGrainUvAxes, sharedLinkGrainUvSwap } from "./shared-link-grain";
 
 export type ColorMode = "material" | "piece";
@@ -37,6 +37,7 @@ interface Props {
   /** muda para centralizar a câmera na peça selecionada */
   focusKey?: number;
   previewFeatures?: readonly PromobPreviewFeature[];
+  dimensionWitnesses?: [PreviewVector, PreviewVector];
   previewFocus?: { key: number; feature: PromobPreviewFeature } | null;
   /** comando externo para aproximar, afastar ou reenquadrar */
   viewAction?: { key: number; type: "zoom-in" | "zoom-out" | "fit" };
@@ -153,6 +154,26 @@ export function Ambiente3DViewer(props: Props) {
   }, [props.previewFeatures]);
   const previewRef = useRef(preview);
   previewRef.current = preview;
+
+  const witnessLines = useMemo(() => {
+    const points = props.dimensionWitnesses;
+    if (!points) return [];
+    const data: number[] = [];
+    const length = Math.hypot(...points[1].map((value, i) => value - points[0][i]));
+    const size = Math.max(5, Math.min(35, length * .05));
+    const add = (point, color) => data.push(...point, 0, 0, 1, ...color, 1, 0, 0);
+    for (const point of points) add(point, [.03, .57, .71]);
+    points.forEach((point, i) => {
+      const color = i ? [1, .42, .06] : [0, .73, .87];
+      for (const axis of [0, 1, 2]) {
+        add(point.map((v, j) => j === axis ? v - size : v), color);
+        add(point.map((v, j) => j === axis ? v + size : v), color);
+      }
+    });
+    return data;
+  }, [props.dimensionWitnesses]);
+  const witnessLinesRef = useRef(witnessLines);
+  witnessLinesRef.current = witnessLines;
 
   useEffect(() => {
     cam.current = { yaw: -0.6, pitch: 0.45, dist: bounds.radius * 2.6, target: [...bounds.center], panX: 0, panY: 0 };
@@ -555,6 +576,11 @@ export function Ambiente3DViewer(props: Props) {
           draw(previewRef.current, gl!.LINES);
           gl!.depthFunc(gl!.LESS);
         }
+        if (witnessLinesRef.current.length) {
+          gl!.disable(gl!.DEPTH_TEST);
+          draw(witnessLinesRef.current, gl!.LINES);
+          gl!.enable(gl!.DEPTH_TEST);
+        }
         gl!.uniform1f(uF, 0);
         gl!.depthMask(true);
       }
@@ -673,6 +699,17 @@ export function Ambiente3DViewer(props: Props) {
     cam.current.dist = Math.max(110, feature.span * 2.8);
     renderRef.current();
   }, [props.previewFocus?.key]);
+
+  useEffect(() => {
+    const points = props.dimensionWitnesses;
+    if (!points) return;
+    const [a, b] = points;
+    cam.current.target = a.map((value, i) => (value + b[i]) / 2);
+    cam.current.dist = Math.max(110, Math.hypot(...a.map((value, i) => value - b[i])) * 2.6);
+    cam.current.panX = 0;
+    cam.current.panY = 0;
+    renderRef.current();
+  }, [props.dimensionWitnesses]);
 
   useEffect(() => {
     const action = props.viewAction;

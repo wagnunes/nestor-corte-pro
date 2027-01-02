@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ExecutiveSource } from "@/lib/promob/entities";
 import { readExecutivePromob } from "@/lib/promob/reader";
 import { PageHeader } from "./AppShell";
@@ -11,14 +11,25 @@ export default function TechnicalDetailingWorkspace({ file, active, importing, m
   moduleId: string | undefined;
   showWalls: boolean;
 }) {
-  const [loaded, setLoaded] = useState<{ file: File; source: ExecutiveSource } | { file: File; error: string }>();
+  const cached = useRef(new WeakMap<File, ExecutiveSource>());
+  const revision = useRef(0);
+  const [loaded, setLoaded] = useState<{ file: File; source: ExecutiveSource; revision: number } | { file: File; error: string }>();
 
   useEffect(() => {
     if (!active || !file || importing) return;
+    const ready = cached.current.get(file);
+    if (ready) {
+      setLoaded((previous) => previous?.file === file ? previous : { file, source: ready, revision: ++revision.current });
+      return;
+    }
     const controller = new AbortController();
     let current = true;
     void readExecutivePromob(file, controller.signal).then(
-      (source) => { if (current) setLoaded({ file, source }); },
+      (source) => {
+        if (!current) return;
+        cached.current.set(file, source);
+        setLoaded({ file, source, revision: ++revision.current });
+      },
       (error: unknown) => {
         if (current) setLoaded({ file, error: error instanceof Error ? error.message : "Não foi possível gerar as pranchas." });
       },
@@ -31,6 +42,6 @@ export default function TechnicalDetailingWorkspace({ file, active, importing, m
       description={file || importing ? "Preparando as pranchas a partir do arquivo original…" : "Importe um projeto .promob para gerar as pranchas."} />;
   }
   if ("error" in loaded) return <p role="alert" className="rounded border border-destructive/50 p-3 text-sm">{loaded.error}</p>;
-  return <TechnicalDetailingPanel key={JSON.stringify([moduleId, showWalls, file.name, file.lastModified, file.size])}
+  return <TechnicalDetailingPanel key={loaded.revision}
     source={loaded.source} moduleId={moduleId} initialShowRoom={showWalls} />;
 }

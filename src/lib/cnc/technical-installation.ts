@@ -93,13 +93,13 @@ export function installationPlan(run: AssemblyRun, points: InstallationPoint[], 
   return { view, offsets };
 }
 
-export function installationSection(run: AssemblyRun) {
+export function installationSection(run: AssemblyRun, stationHint?: number) {
   const b = run.bounds;
   const middle = (b.left + b.right) / 2;
   const representative = [...run.cabinetBounds].sort((a, c) =>
     Math.abs((a.left + a.right) / 2 - middle) - Math.abs((c.left + c.right) / 2 - middle),
   )[0];
-  const preferred = representative ? (representative.left + representative.right) / 2 : middle;
+  const preferred = stationHint ?? (representative ? (representative.left + representative.right) / 2 : middle);
   // Move the nominal section off vertices only when necessary. Report its actual station.
   const crossesVertex = run.parts.some((part) => physicalVertices(part).some((point) =>
     Math.abs(horizontal(point, run.facing) - preferred) < 0.01));

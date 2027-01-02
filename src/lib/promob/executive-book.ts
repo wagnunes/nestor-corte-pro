@@ -1,0 +1,139 @@
+import { installationSection } from "../cnc/technical-installation";
+import { assemblyBounds, assemblyPoint, physicalVertices, type AssemblyRun } from "../cnc/technical-assembly";
+import { printProjector } from "../cnc/promob-print-geometry";
+import { doorAndFrontIndices } from "../cnc/shared-scene";
+import type { PrintBox, PrintView } from "../cnc/promob-print";
+import type { PreviewVector } from "../cnc/promob-preview-features";
+import { buildExecutiveLayout } from "./cotagem";
+import { EXECUTIVE_TITLES, executiveRuns, executiveViews, type ExecutiveDimension, type ExecutiveLayout, type ExecutiveView } from "./model";
+import type { ExecutiveEntity, ExecutiveRun } from "./entities";
+
+type PageBase = { id: string; run: ExecutiveRun; title: string; links: { label: string; target: string }[] };
+export type DoorNote = { partId: string; title: string; point: PreviewVector };
+export type ExecutiveDocumentPage = PageBase & (
+  | { type: "overview"; kind: ExecutiveView; layout: ExecutiveLayout; section?: { station: number; label: string } }
+  | { type: "detail"; kind: ExecutiveView; dimensions: ExecutiveDimension[]; from: string }
+  | { type: "section"; section: ReturnType<typeof installationSection>; by: string }
+  | { type: "iso"; notes: DoorNote[] }
+);
+
+export function numberedExecutivePages<T extends { id: string }>(pages: readonly T[]) {
+  return pages.map((page, i) => ({ page, number: i + 1, total: pages.length }));
+}
+
+export function doorNotes(run: ExecutiveRun): DoorNote[] {
+  return doorAndFrontIndices(run.parts).flatMap((index) => {
+    const part = run.parts[index]!;
+    if (part.shapeIssue || part.technicalMeasurementIssue) return [];
+    const label = [part.name, part.description].join(" ").replace(/[_-]/g, " ");
+    const actions = run.modules.find(({ id }) => id === part.moduleId)?.features.filter(({ panelReference, feature }) =>
+      panelReference === part.id && feature.kind === "machining" && /ranhur/i.test(feature.label)) ?? [];
+    const b = assemblyBounds([part], run.facing);
+    const point = assemblyPoint(run, (b.left + b.right) / 2, b.front, (b.bottom + b.top) / 2);
+    const notes: DoorNote[] = [];
+    if (/\bportas?\b.*\bpassantes?\b/i.test(label)) notes.push({ partId: part.id, title: "Porta passante", point });
+    if (/\bportas?\b.*\branhur/i.test(label) || actions.length) {
+      notes.push({ partId: part.id, title: "Porta com ranhuras", point: actions[0]?.feature.position ?? point });
+    }
+    return notes;
+  });
+}
+
+export function buildExecutiveBook(runs: readonly AssemblyRun[], entities: readonly ExecutiveEntity[], disabled: readonly string[]): ExecutiveDocumentPage[] {
+  return executiveRuns(runs, entities).flatMap((run, index) => {
+    const group = executiveViews(run);
+    const prefix = `C${index + 1}`;
+    const views = group.some(({ kind }) => kind === "upper" || kind === "lower")
+      ? group : [{ kind: "top" as const, run }, ...group];
+    const overview = views.map((view) => ({
+      ...view, type: "overview" as const, id: `${prefix}-${view.kind}`, title: EXECUTIVE_TITLES[view.kind],
+      layout: buildExecutiveLayout(view.run, view.kind, disabled), links: [] as PageBase["links"],
+    }));
+    const pages: ExecutiveDocumentPage[] = [...overview];
+    const cuts = overview.filter(({ kind }) => kind === "upper" || kind === "lower" || kind === "top");
+    cuts.forEach((page, i) => {
+      const verified = page.run.parts.filter((part) => !part.shapeIssue && !part.technicalMeasurementIssue)
+        .map((part) => assemblyBounds([part], run.facing));
+      const center = (page.run.bounds.left + page.run.bounds.right) / 2;
+      const cabinets = [...page.run.cabinetBounds].sort((a, b) =>
+        Math.abs((a.left + a.right) / 2 - center) - Math.abs((b.left + b.right) / 2 - center));
+      const cabinet = cabinets.find(({ left, right }) => {
+        const x = (left + right) / 2;
+        return verified.some((bounds) => bounds.left < x && bounds.right > x);
+      });
+      const station = cabinet ? (cabinet.left + cabinet.right) / 2 : undefined;
+      const section = installationSection(run, station);
+      if (!section.lines.length) return;
+      const letter = cuts.length > 1 && i === 1 ? "B" : "A";
+      const label = `${letter}–${letter}`, id = `${prefix}-cut-${letter}`;
+      const origin = pages.find((item) => item.id === page.id);
+      if (origin?.type === "overview") origin.section = { station: section.station, label: letter };
+      page.links.push({ label: `Corte ${label}`, target: id });
+      pages.push({ id, title: `Corte ${label}`, run, type: "section", by: page.id, section, links: [{ label: page.title, target: page.id }] });
+    });
+    const notes = doorNotes(run);
+    const isoId = `${prefix}-iso`;
+    const iso: ExecutiveDocumentPage = { id: isoId, type: "iso", title: "Vista isométrica", run, notes: notes.slice(0, 8), links: [] };
+    pages.push(iso);
+    overview.find(({ kind }) => kind === "facade")!.links.push({ label: "Vista isométrica", target: isoId });
+    for (let i = 8; i < notes.length; i += 8) {
+      const id = `${isoId}-${i / 8 + 1}`;
+      iso.links.push({ target: id, label: "Detalhe 3D das portas" });
+      pages.push({ id, type: "iso", title: "Detalhe 3D das portas", run, notes: notes.slice(i, i + 8),
+        links: [{ label: "Vista isométrica", target: isoId }] });
+    }
+
+    for (const page of overview) {
+      const modules = new Map<string, ExecutiveDimension[]>();
+      for (const dimension of page.layout.overflow) {
+        const [a, b] = dimension.evidence!.witnesses;
+        const id = a.moduleId !== undefined && a.moduleId === b.moduleId ? a.moduleId : "";
+        const list = modules.get(id) ?? [];
+        list.push(dimension);
+        modules.set(id, list);
+      }
+      for (const [moduleId, dimensions] of modules) {
+        const module = page.run.modules.find(({ id }) => id === moduleId);
+        const parts = module ? page.run.parts.filter((part) => part.moduleId === module.id) : page.run.parts;
+        const subject = module ? { ...page.run, name: module.label, parts,
+          bounds: assemblyBounds(parts, page.run.facing) } : page.run;
+        for (let i = 0; i < dimensions.length; i += 8) {
+          const id = `${page.id}-detail-${pages.length}`;
+          const label = module ? `Detalhe ${module.code}` : "Detalhe de cotas";
+          page.links.push({ label, target: id });
+          pages.push({ id, type: "detail", title: label, kind: page.kind, dimensions: dimensions.slice(i, i + 8), from: page.id,
+            run: subject, links: [{ label: page.title, target: page.id }] });
+        }
+      }
+    }
+    return pages;
+  });
+}
+
+export function fitExecutiveDrawing(run: ExecutiveRun, box: PrintBox, kind: ExecutiveView | "iso",
+  points: readonly PreviewVector[] = [], showRoom = false): { view: PrintView; scale: number } {
+  const b = run.bounds, isPlan = kind === "upper" || kind === "lower" || kind === "top";
+  const target = assemblyPoint(run, (b.left + b.right) / 2, (b.front + b.back) / 2, (b.top + b.bottom) / 2);
+  const [fx, fy] = run.facing;
+  const eye: PreviewVector = isPlan ? [target[0], target[1], target[2] + 1000] : kind === "iso"
+    ? [target[0] + (fx - fy) * 1000, target[1] + (fy + fx) * 1000, target[2] + 1000]
+    : [target[0] + fx * 1000, target[1] + fy * 1000, target[2]];
+  const view: PrintView = { box, camera: { target, eye, up: isPlan ? [-fx, -fy, 0] : [0, 0, 1], scale: 1, centerX: 0, centerY: 0 } };
+  const project = printProjector({ ...view, box: { x: 0, y: 0, width: 0, height: 0 } });
+  const vertices = [...run.parts.flatMap(physicalVertices), ...points,
+    ...(showRoom ? (run.walls ?? []).flatMap(physicalVertices) : []),
+    ...(run.surfaces ?? []).filter(({ moduleId }) => run.parts.some((part) => part.moduleId === moduleId)).flatMap(({ outline }) => outline)];
+  let loX = Infinity, hiX = -Infinity, loY = Infinity, hiY = -Infinity;
+  for (const vertex of vertices) {
+    const [x, y] = project(vertex);
+    loX = Math.min(loX, x); hiX = Math.max(hiX, x);
+    loY = Math.min(loY, y); hiY = Math.max(hiY, y);
+  }
+  const scale = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000, 5000, 10000]
+    .find((n) => (hiX - loX) / n <= box.width - 12 && (hiY - loY) / n <= box.height - 12) ??
+    Math.ceil(Math.max((hiX - loX) / (box.width - 12), (hiY - loY) / (box.height - 12)));
+  view.camera.scale = 1 / scale;
+  view.camera.centerX = (loX + hiX) / 2;
+  view.camera.centerY = -(loY + hiY) / 2;
+  return { view, scale };
+}

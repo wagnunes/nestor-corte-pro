@@ -104,7 +104,8 @@ export function parseOriginalPrint(xml: string, path: string): OriginalPrint {
 
 /** Reuse only axis-aligned, fully contained dimensions. Never flatten a depth dimension into a front view. */
 export function originalDimensionsForElevation(run: AssemblyRun, originals: readonly OriginalDimension[],
-  project: (point: PreviewVector) => readonly number[]): PrintDimension[] {
+  project: (point: PreviewVector) => readonly number[], strict = false):
+  (PrintDimension & { source: OriginalDimension; partIds: [string, string] })[] {
   const [fx, fy] = run.facing, b = run.bounds;
   const inside = ([x, y, z]: PreviewVector) => {
     const u = -fy * x + fx * y, v = fx * x + fy * y;
@@ -112,20 +113,22 @@ export function originalDimensionsForElevation(run: AssemblyRun, originals: read
       z >= (run.floor ?? b.bottom) - 0.5 && z <= b.top + 0.5;
   };
   // A bounding box can contain unrelated furniture. Each witness must touch a real imported face.
-  const onFurniture = (point: PreviewVector) => run.parts.some((part) =>
+  const onFurniture = (point: PreviewVector) => run.parts.find((part) =>
     !part.shapeIssue && !part.technicalMeasurementIssue && technicalPartFaces(part).some((face) =>
       pointOnTechnicalFace(point, face.outer, face.holes ?? [])));
   return originals.flatMap((original) => {
     if (!inside(original.start3d) || !inside(original.end3d) || original.declared === null ||
-      Math.abs(original.declared - original.measured) > 0.5 || !onFurniture(original.start3d) || !onFurniture(original.end3d)) return [];
+      Math.abs(original.declared - original.measured) > (strict ? 1e-7 : 0.5)) return [];
+    const aPart = onFurniture(original.start3d), bPart = onFurniture(original.end3d);
+    if (!aPart || !bPart) return [];
     if (original.axis === "X" && Math.abs(fx) > 1e-6 || original.axis === "Y" && Math.abs(fy) > 1e-6) return [];
     const aligned: PreviewVector = [...original.start3d];
     const index = original.axis === "X" ? 0 : original.axis === "Y" ? 1 : 2;
     aligned[index] = original.end3d[index];
     const a = project(original.start3d), c = project(aligned);
     const start: PrintPoint = [a[0]!, a[1]!], end: PrintPoint = [c[0]!, c[1]!];
-    if (Math.hypot(end[0] - start[0], end[1] - start[1]) < 4) return [];
-    return [{ start, end, label: original.drawing.label, description: `Cota original do Promob · eixo ${original.axis}`,
+    if (!strict && Math.hypot(end[0] - start[0], end[1] - start[1]) < 4) return [];
+    return [{ start, end, source: original, partIds: [aPart.id, bPart.id], label: original.drawing.label, description: `Cota original do Promob · eixo ${original.axis}`,
       angle: original.axis === "Z" ? 0 : -90, textAngle: original.axis === "Z" ? -90 : 0,
       offset: original.axis === "Z" ? 23 : 19, tick: 1.15, extensions: true }];
   });

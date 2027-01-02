@@ -2,7 +2,7 @@ import { findTechnicalFloor } from "./technical-room-context";
 import { installationName, nearbyInstallationPoints, type InstallationPoint } from "./technical-installation";
 import type { TechnicalSurface } from "./promob-technical-surfaces";
 import { openPromobArchive, readPromobSceneXml } from "./promob-archive";
-import { parsePromobXml } from "./promob-3d";
+import { parsePromobXml, type Promob3DScene } from "./promob-3d";
 import type { PreviewVector } from "./promob-preview-features";
 import { buildTechnicalBook } from "./technical-detailing";
 import { buildAssemblyRuns, type AssemblyRun, type ModuleOrientation } from "./technical-assembly";
@@ -42,7 +42,7 @@ function readClientFields(xml: string) {
   };
 }
 
-export async function readTechnicalPromob(file: File) {
+export async function readTechnicalPromob(file: File, onScene?: (xml: string, scene: Promob3DScene) => void) {
   if (!/\.promob$/i.test(file.name)) throw new Error("Selecione um arquivo no formato .promob.");
   if (file.size > 150 * 1024 * 1024) throw new Error("O limite de importação é 150 MB.");
   const archive = openPromobArchive(await file.arrayBuffer());
@@ -52,7 +52,8 @@ export async function readTechnicalPromob(file: File) {
   const installations: InstallationPoint[] = [];
   const floorOutlines = new Map<number, PrintPoint[][]>();
   const surfaces: TechnicalSurface[] = [];
-  const scene = parsePromobXml(await readPromobSceneXml(archive), {
+  const xml = await readPromobSceneXml(archive);
+  const scene = parsePromobXml(xml, {
     readTechnicalFaces: true,
     onTechnicalModule: ({ id, ...orientation }) => orientations.set(id, orientation),
     onPreviewFeature: (feature, panelIndex) => features.push({ feature, panelIndex }),
@@ -67,6 +68,7 @@ export async function readTechnicalPromob(file: File) {
       if (outline) floorOutlines.set(height, [...floorOutlines.get(height) ?? [], outline]);
     },
   });
+  onScene?.(xml, scene);
   const book = buildTechnicalBook(scene, file.name, features);
   const originalPrints: OriginalPrint[] = [];
   const printWarnings: string[] = [];
@@ -104,14 +106,14 @@ export async function readTechnicalPromob(file: File) {
   }
   const clientPath = archive.names.find((name) => /\.dataclient$/i.test(name));
   let clientFields;
-  let warning = printWarnings.join(" ");
+  let warning = [...new Set(printWarnings)].join(" ");
   if (clientPath) {
     try { clientFields = readClientFields(await archive.readText(clientPath, 256 * 1024)); }
     catch { warning = [warning, "Os dados do cliente gravados no Promob não puderam ser lidos."].filter(Boolean).join(" "); }
   }
   const approximate = scene.parts.filter((part) => part.shapeIssue || part.technicalMeasurementIssue).length;
   if (approximate) {
-    const notice = `${approximate} peça(s) têm geometria aproximada. As cotas que dependem delas foram omitidas. Confira essas peças no Promob.`;
+    const notice = `${approximate} peça(s) têm geometria aproximada. Confira as pendências das pranchas executivas no Promob.`;
     warning = [warning, notice].filter(Boolean).join(" ");
   }
   return { book, runs, scene, clientFields, warning, orientations, floorOutlines, originalPrints };

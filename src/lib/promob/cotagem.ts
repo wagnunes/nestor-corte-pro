@@ -1,132 +1,239 @@
-import { entityBounds, type ExecutiveRun } from "./entities";
-import { assemblyBounds, assemblyPoint, hasUnverifiedTechnicalGeometry, physicalVertices, type AssemblyRun } from "../cnc/technical-assembly";
-import { originalDimensionsForElevation } from "../cnc/promob-original-print";
-import { printDimensionPlacement, printProjector } from "../cnc/promob-print-geometry";
+import type { ExecutiveRun } from "./entities";
+import { assemblyPoint, physicalVertices } from "../cnc/technical-assembly";
+import { originalDimensionsForElevation, pointOnTechnicalFace } from "../cnc/promob-original-print";
+import { printDimensionPlacement, printProjector, technicalPartFaces } from "../cnc/promob-print-geometry";
+import { doorAndFrontIndices } from "../cnc/shared-scene";
 import { formatMillimeters } from "../cnc/technical-detailing";
 import type { PrintPoint, PrintView } from "../cnc/promob-print";
+import type { PreviewVector } from "../cnc/promob-preview-features";
 import type { ExecutiveDimension, ExecutiveLayout, ExecutiveView } from "./model";
+import {
+  boundWitness, combinedBounds, floorWitness, GEOMETRY_EPSILON, localCoordinates,
+  partBounds, sideThickness, xmlBounds, type BoundSource, type DimensionWitness,
+} from "./dimension-evidence";
 
-type Span = { axis: "h" | "v"; a: number; b: number; feature: number; side: 1 | -1; offset?: number };
-type Rule = { id: string; name: string; description: string; views: ExecutiveView[]; optional?: boolean; spans(run: ExecutiveRun, kind: ExecutiveView): Span[] };
+type Axis = 0 | 1 | 2;
+type Span = {
+  axis: Axis;
+  witnesses: [DimensionWitness, DimensionWitness];
+  feature: number;
+  side: 1 | -1;
+  offset?: number | undefined;
+  description?: string;
+  nominalMm?: number;
+};
+type Rule = {
+  id: string;
+  name: string;
+  description: string;
+  views: ExecutiveView[];
+  optional?: boolean;
+  spans(context: DimensionContext, kind: ExecutiveView): Span[];
+};
 const both: ExecutiveView[] = ["facade", "interior"];
-const all: ExecutiveView[] = ["upper", "lower", ...both];
-const horizontal = (a: number, b: number, feature: number, side: 1 | -1 = -1): Span => ({ axis: "h", a, b, feature, side });
-const vertical = (a: number, b: number, feature: number, side: 1 | -1 = 1): Span => ({ axis: "v", a, b, feature, side });
-const levels = (values: number[]) => values.sort((a, b) => a - b).filter((v, i, list) => !i || v - list[i - 1]! > 0.01);
-const chain = (values: number[], feature: number, axis: "h" | "v", side: 1 | -1): Span[] =>
-  levels(values).slice(1).map((b, i, list) => ({ a: i ? list[i - 1]! : Math.min(...values), b, feature, axis, side }));
-const plan = (kind: ExecutiveView) => kind === "upper" || kind === "lower";
-const top = (run: ExecutiveRun, kind: ExecutiveView) => plan(kind) ? run.bounds.back : run.bounds.top;
-function openings(run: ExecutiveRun): Span[] {
-  const results: Span[] = [];
-  for (const cabinet of run.cabinetBounds) {
-    const nominal = (run.executiveEntities ?? []).filter((e) => e.kind === "panel").map((e) => entityBounds(e, run.facing));
-    const parts = (nominal.length ? nominal : run.parts.map((part) => assemblyBounds([part], run.facing))).filter((b) =>
-      b.left < cabinet.right - 0.01 && b.right > cabinet.left + 0.01 && b.bottom >= cabinet.bottom - 1 && b.top <= cabinet.top + 1);
-    const sides = parts.filter((b) => b.right - b.left <= 50 && b.top - b.bottom > (cabinet.top - cabinet.bottom) * 0.7)
-      .sort((a, b) => a.left - b.left);
-    for (let i = 1; i < sides.length; i++) {
-      const left = sides[i - 1]!.right, right = sides[i]!.left;
-      if (right - left < 1) continue;
-      const x = (left + right) / 2;
-      // Back panels do not obstruct shelf openings; only real horizontal panels crossing this column do.
-      const shelves = parts.filter((b) => b.top - b.bottom <= 50 && b.left <= x && b.right >= x && b.front - b.back >= (cabinet.front - cabinet.back) * 0.45)
-        .sort((a, b) => a.bottom - b.bottom);
-      for (let j = 1; j < shelves.length; j++) {
-        const low = shelves[j - 1]!.top, high = shelves[j]!.bottom;
-        if (high - low >= 1) results.push({ ...vertical(low, high, x), offset: 0 });
+const all: ExecutiveView[] = ["upper", "lower", "top", ...both];
+const plan = (kind: ExecutiveView) => kind === "upper" || kind === "lower" || kind === "top";
+const span = (axis: Axis, a: DimensionWitness, b: DimensionWitness, feature: number, side: 1 | -1, offset?: number): Span =>
+  ({ axis, witnesses: [a, b], feature, side, offset });
+
+function dimensionContext(run: ExecutiveRun) {
+  const parts = run.parts.map((part) => ({ part, source: partBounds(part, run) }));
+  const overall = combinedBounds(parts.map(({ source }) => source));
+  const entities = run.executiveEntities ?? [];
+  const cabinetIds = new Set(entities.filter(({ kind }) => kind === "module").map(({ id }) => id));
+  const includes = (outer: BoundSource["bounds"], inner: BoundSource["bounds"]) =>
+    inner.left >= outer.left - 1 && inner.right <= outer.right + 1 &&
+    inner.bottom >= outer.bottom - 1 && inner.top <= outer.top + 1 &&
+    inner.back >= outer.back - 1 && inner.front <= outer.front + 1;
+  const declared = entities.filter(({ kind }) => kind === "module").map((entity) => ({
+    source: xmlBounds(entity, run), parts: parts.filter(({ part }) => part.moduleId === entity.id),
+  }));
+  const physical = run.cabinetBounds.flatMap((bounds) => {
+    const candidates = parts.filter(({ source, part }) => !cabinetIds.has(part.moduleId) && includes(bounds, source.bounds));
+    if (!candidates.length) return [];
+    const source = combinedBounds(candidates.map(({ source }) => source));
+    // The cabinet may already be represented by a declaration, even when some trim overlaps it.
+    return Object.keys(bounds).every((key) => Math.abs(bounds[key as keyof typeof bounds] - source.bounds[key as keyof typeof bounds]) <= GEOMETRY_EPSILON)
+      ? [{ source, parts: candidates }] : [];
+  });
+  const cabinets = [...declared, ...physical];
+  const nominal = entities.filter(({ kind }) => kind === "module" || kind === "group" || kind === "trim").map((entity) => xmlBounds(entity, run));
+  const groups = entities.filter(({ kind }) => kind === "group").map((entity) => xmlBounds(entity, run));
+  const sidePanels = parts.flatMap(({ part, source }) => {
+    const thickness = sideThickness(part, source, run);
+    return thickness ? [{ part, source, thickness }] : [];
+  });
+  const pick = (source: BoundSource, edge: keyof BoundSource["bounds"], near: PreviewVector) => boundWitness(source, edge, run, near);
+  return { run, overall, parts, cabinets, declaredBounds: nominal.length ? combinedBounds(nominal) : overall, groups, sidePanels, pick };
+}
+type DimensionContext = ReturnType<typeof dimensionContext>;
+
+function chain(context: DimensionContext, values: DimensionWitness[], axis: Axis, feature: number, side: 1 | -1) {
+  const at = ({ point }: DimensionWitness) => localCoordinates(point, context.run.facing)[axis];
+  const sorted = [...values].sort((a, b) => at(a) - at(b) || Number(!!a.issue) - Number(!!b.issue));
+  const unique = sorted.filter((witness, i) => !i || at(witness) - at(sorted[i - 1]!) > GEOMETRY_EPSILON);
+  return unique.slice(1).map((witness, i) => span(axis, unique[i]!, witness, feature, side));
+}
+
+const near = ({ bounds: b }: BoundSource): PreviewVector => [(b.left + b.right) / 2, b.front, b.top];
+
+function widths(context: DimensionContext, sources: BoundSource[], feature: number, side: 1 | -1) {
+  return sources.map((source) => span(0, context.pick(source, "left", near(source)), context.pick(source, "right", near(source)), feature, side));
+}
+
+function depth(context: DimensionContext, source: BoundSource, side: 1 | -1, feature = side === 1 ? source.bounds.right : source.bounds.left) {
+  const target: PreviewVector = [feature, 0, source.bounds.top];
+  return span(1, context.pick(source, "back", target), context.pick(source, "front", target), feature, side);
+}
+
+function wallSpans(context: DimensionContext) {
+  const { run } = context;
+  return (run.walls ?? []).flatMap((wall) => {
+    const ring = wall.prism?.outline ?? [];
+    return ring.flatMap(([x, y], i): Span[] => {
+      const z = wall.prism!.z1, [nx, ny] = ring[(i + 1) % ring.length]!;
+      const point: PreviewVector = [x, y, z], end: PreviewVector = [nx, ny, z];
+      const a = localCoordinates(point, run.facing), b = localCoordinates(end, run.facing);
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (length < 20 || length > 3000) return [];
+      const ref: DimensionWitness = { point, source: "wall", id: wall.id, label: wall.description || wall.name };
+      if (Math.abs(a[1] - b[1]) <= GEOMETRY_EPSILON) {
+        if (context.cabinets.some(({ source: { bounds } }) => Math.abs(bounds.right - bounds.left - length) <= 2)) return [];
+        return [span(0, ref, { ...ref, point: end }, a[1], -1)];
       }
-      results.push({ ...horizontal(left, right, cabinet.bottom + (cabinet.top - cabinet.bottom) * 0.8, 1), offset: 0 });
-    }
-  }
-  return results;
+      return Math.abs(a[0] - b[0]) <= GEOMETRY_EPSILON ? [span(1, ref, { ...ref, point: end }, a[0], 1)] : [];
+    });
+  });
 }
-function declaredBounds(run: ExecutiveRun) {
-  const bounds = (run.executiveEntities ?? []).filter((e) => ["module", "group", "trim"].includes(e.kind)).map((e) => entityBounds(e, run.facing));
-  return bounds.length ? { ...run.bounds, left: Math.min(...bounds.map((b) => b.left)), right: Math.max(...bounds.map((b) => b.right)) } : run.bounds;
+
+function openings(context: DimensionContext): Span[] {
+  const { run } = context;
+  return context.cabinets.flatMap(({ source: { bounds }, parts }) => {
+    const fronts = new Set(doorAndFrontIndices(parts.map(({ part }) => part)));
+    const members = parts.filter((_, i) => !fronts.has(i));
+    const sides = members.filter(({ part, source: { bounds: b } }) =>
+      context.sidePanels.some((side) => side.part === part) && b.top - b.bottom > (bounds.top - bounds.bottom) * .7)
+      .sort((a, b) => a.source.bounds.left - b.source.bounds.left);
+    const witness = ({ part, source }: (typeof parts)[number], x: number, d: number, z: number) => {
+      const point = assemblyPoint(run, x, d, z);
+      return technicalPartFaces(part).some((face) => pointOnTechnicalFace(point, face.outer, face.holes ?? []))
+        ? { ...source.points[0]!, point } : undefined;
+    };
+    return sides.slice(1).flatMap((rightSide, i) => {
+      const leftSide = sides[i]!;
+      const l = leftSide.source.bounds, r = rightSide.source.bounds;
+      const x = (l.right + r.left) / 2, back = Math.max(l.back, r.back), front = Math.min(l.front, r.front);
+      const bottom = Math.max(l.bottom, r.bottom), top = Math.min(l.top, r.top);
+      if (r.left - l.right < 1 || front <= back || top <= bottom) return [];
+      const height = bottom + (top - bottom) * .8, depth = (front + back) / 2;
+      const a = witness(leftSide, l.right, depth, height), b = witness(rightSide, r.left, depth, height);
+      const shelves = members.filter(({ source: { bounds: b } }) =>
+        b.top - b.bottom <= 50 && b.left <= x && b.right >= x && b.front - b.back >= (bounds.front - bounds.back) * .45)
+        .sort((a, b) => a.source.bounds.bottom - b.source.bounds.bottom);
+      return [
+        ...(a && b ? [span(0, a, b, height, 1, 0)] : []),
+        ...shelves.slice(1).flatMap((upper, j) => {
+          const lower = shelves[j]!;
+          const low = lower.source.bounds, high = upper.source.bounds;
+          const rear = Math.max(back, low.back, high.back), face = Math.min(front, low.front, high.front);
+          if (high.bottom - low.top < 1 || face <= rear) return [];
+          const d = (rear + face) / 2;
+          const a = witness(lower, x, d, low.top), b = witness(upper, x, d, high.bottom);
+          return a && b ? [span(2, a, b, x, 1, 0)] : [];
+        }),
+      ];
+    });
+  });
 }
-function declaredGroups(run: ExecutiveRun) {
-  return (run.executiveEntities ?? []).filter((e) => e.kind === "group").map((e) => entityBounds(e, run.facing));
-}
-const sameSpan = (a: number, b: number, c: number, d: number) =>
-  Math.abs(Math.min(a, b) - Math.min(c, d)) < 0.01 && Math.abs(Math.max(a, b) - Math.max(c, d)) < 0.01;
 
 export const EXECUTIVE_RULES: Rule[] = [
-  { id: "largura_total_topo", name: "Largura total", description: "Extremos reais do conjunto no eixo horizontal da vista.", views: all,
-    spans: (r, k) => [horizontal(declaredBounds(r).left, declaredBounds(r).right, top(r, k))] },
-  { id: "cadeia_larguras", name: "Larguras dos módulos", description: "Limites de cada módulo e tamponamento, sem distribuir folgas artificiais.", views: all,
-    spans: (r, k) => {
-      if (k === "lower") return r.cabinetBounds.map((b) => horizontal(b.left, b.right, r.bounds.back));
-      const cabinets = !plan(k) && r.floor !== undefined && r.cabinetBounds.some((b) => b.bottom - r.floor! > 1000)
-        ? r.cabinetBounds.filter((b) => b.bottom - r.floor! > 1000) : r.cabinetBounds;
-      const b = declaredBounds(r);
-      return chain([b.left, b.right, ...cabinets.flatMap((b) => [b.left, b.right])], top(r, k), "h", -1);
+  { id: "largura_total_topo", name: "Largura total", description: "Limites do conjunto no eixo horizontal.", views: all,
+    spans: (c, k) => widths(c, [c.declaredBounds], plan(k) ? c.overall.bounds.back : c.overall.bounds.top, -1) },
+  { id: "cadeia_larguras", name: "Larguras dos módulos", description: "Limites de cada módulo importado.", views: all,
+    spans: (c, k) => {
+      const feature = plan(k) ? c.overall.bounds.back : c.overall.bounds.top;
+      const cabinets = c.cabinets.map(({ source }) => source);
+      if (k === "lower") return widths(c, cabinets, feature, -1);
+      const aerials = c.run.floor === undefined ? [] : cabinets.filter(({ bounds }) => bounds.bottom - c.run.floor! > 1000);
+      const sources = [c.declaredBounds, ...(!plan(k) && aerials.length ? aerials : cabinets)];
+      return chain(c, sources.flatMap((source) => [c.pick(source, "left", near(source)), c.pick(source, "right", near(source))]), 0, feature, -1);
     } },
-  { id: "profundidade_pontas", name: "Profundidades nas pontas", description: "Envelope físico do conjunto, incluindo as frentes importadas.", views: ["upper", "lower"],
-    spans: (r, kind) => {
-      const trims = (r.executiveEntities ?? []).filter((e) => e.kind === "trim").map((e) => entityBounds(e, r.facing))
-        .filter((b) => b.right - b.left <= 50).sort((a, b) => a.left - b.left);
-      if (kind === "upper" && trims.length > 1) return [vertical(trims[0]!.back, trims[0]!.front, trims[0]!.left, -1),
-        vertical(trims.at(-1)!.back, trims.at(-1)!.front, trims.at(-1)!.right)];
-      if (kind === "lower") return [vertical(r.bounds.back, r.bounds.front, r.bounds.right)];
-      const groups = declaredGroups(r);
-      const b = groups[0] ?? r.bounds;
-      return [vertical(b.back, b.front, b.left, -1), vertical(b.back, b.front, b.right)];
-    } },
-  { id: "largura_modulo_grupo", name: "Profundidades específicas", description: "Frentes e fundos de módulos que diferem da profundidade geral do balcão.", views: ["lower"],
-    spans: (r) => {
-      const distinct = [r.bounds];
-      return r.cabinetBounds.flatMap((b) => {
-        if (distinct.some((other) => sameSpan(b.back, b.front, other.back, other.front))) return [];
-        distinct.push(b);
-        return [vertical(b.back, b.front, (b.left + b.right) / 2, -1)];
+  { id: "profundidade_pontas", name: "Profundidade geral", description: "Frente e fundo físicos do conjunto.", views: ["upper", "lower", "top"],
+    spans: (c) => [depth(c, c.overall, 1)] },
+  { id: "largura_modulo_grupo", name: "Profundidades específicas", description: "Profundidades distintas na planta.", views: ["lower"],
+    spans: (c) => {
+      const distinct = [c.overall.bounds.front - c.overall.bounds.back];
+      return c.cabinets.flatMap(({ source }) => {
+        const b = source.bounds, value = b.front - b.back;
+        if (distinct.some((other) => Math.abs(value - other) <= GEOMETRY_EPSILON)) return [];
+        distinct.push(value);
+        return [depth(c, source, -1, (b.left + b.right) / 2)];
       });
     } },
-  { id: "faces_parede", name: "Faces da parede", description: "Cotas de contexto para conferência das arestas importadas.", views: ["lower"], optional: true,
-    spans: (r) => (r.walls ?? []).flatMap((wall) => (wall.prism?.outline ?? []).flatMap(([x, y], i, ring) => {
-      const end = ring[(i + 1) % ring.length]!;
-      const local = ([a, b]: PrintPoint): PrintPoint => [-r.facing[1] * a + r.facing[0] * b, r.facing[0] * a + r.facing[1] * b];
-      const a = local([x, y]), b = local(end);
-      const length = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (length < 20 || length > 3000) return [];
-      if (Math.abs(a[1] - b[1]) < 0.01) {
-        if (r.cabinetBounds.some((m) => Math.abs(m.right - m.left - length) <= 2)) return [];
-        return [horizontal(a[0], b[0], a[1])];
+  { id: "faces_parede", name: "Faces da parede", description: "Arestas horizontal e vertical da planta da parede importada.", views: ["lower"], optional: true, spans: wallSpans },
+  { id: "recuo_parede", name: "Arestas da parede", description: "Arestas da parede no eixo de profundidade atrás dos aéreos.", views: ["upper"],
+    spans: (c) => wallSpans(c).filter((s) => s.axis === 1 && s.feature >= c.overall.bounds.left - 1 && s.feature <= c.overall.bounds.right + 1) },
+  { id: "cadeia_alturas", name: "Níveis de montagem", description: "Piso e limites de módulos, tampos, nichos e rodapés encontrados no arquivo.", views: both,
+    spans: (c) => {
+      const sources = [c.overall, ...(c.groups.length ? c.groups : c.cabinets.map(({ source }) => source))];
+      const witnesses = sources.flatMap((source) => [c.pick(source, "bottom", near(source)), c.pick(source, "top", near(source))]);
+      const floor = floorWitness(c.run, near(c.overall));
+      if (floor) witnesses.push(floor);
+      for (const { part, source } of c.parts) {
+        if (/^(?:rodap[eé]|tampo|nicho)(?:[ _-]|$)/i.test(part.description.trim() || part.name)) {
+          witnesses.push(c.pick(source, "top", near(source)));
+          if (/nicho/i.test(part.description || part.name)) witnesses.push(c.pick(source, "bottom", near(source)));
+        }
       }
-      return Math.abs(a[0] - b[0]) < 0.01 ? [vertical(a[1], b[1], a[0])] : [];
-    })) },
-  { id: "recuo_parede", name: "Recuos da parede", description: "Arestas reais da parede no eixo de profundidade atrás dos aéreos.", views: ["upper"],
-    spans: (r) => EXECUTIVE_RULES.find((rule) => rule.id === "faces_parede")!.spans(r, "lower")
-      .filter((span) => span.axis === "v" && span.feature >= r.bounds.left - 1 && span.feature <= r.bounds.right + 1)
-      .map((span) => ({ ...span, offset: 9 * 25.4 / 72 })) },
-  { id: "cadeia_alturas", name: "Cadeia de alturas", description: "Cadeia entre limites verticais dos módulos e fechamento.", views: both,
-    spans: (r, k) => chain([r.bounds.bottom, r.bounds.top, ...(k === "interior" && r.floor !== undefined ? [r.floor] : []),
-      ...(declaredGroups(r).length ? declaredGroups(r) : r.cabinetBounds).flatMap((b) => [b.bottom, b.top])], r.bounds.right, "v", 1) },
-  { id: "largura_base", name: "Largura dos módulos inferiores", description: "Largura individual dos módulos até 1000 mm do piso comprovado.", views: both,
-    spans: (r) => r.floor === undefined ? [] : r.cabinetBounds.filter((b) => b.bottom - r.floor! <= 1000).map((b) => horizontal(b.left, b.right, b.bottom, 1)) },
-  { id: "altura_total_parede", name: "Altura da parede", description: "Altura real da parede de apoio, lida no prisma importado.", views: ["interior"],
-    spans: (r) => (r.walls ?? []).flatMap((w) => w.prism ? [vertical(w.prism.z0, w.prism.z1, r.bounds.left, -1)] : []) },
-  { id: "piso_ate_modulo_alto", name: "Piso até os aéreos", description: "Altura da base dos aéreos em relação ao piso comprovado.", views: ["interior"],
-    spans: (r) => r.floor === undefined ? [] : (declaredGroups(r).length ? declaredGroups(r) : r.cabinetBounds).filter((b) => b.bottom - r.floor! > 1000).map((b) => vertical(r.floor!, b.bottom, r.bounds.left, -1)) },
-  { id: "deslocamento_entre_grupos", name: "Deslocamento entre níveis", description: "Distância entre laterais esquerdas dos módulos em níveis diferentes.", views: ["interior"], optional: true,
-    spans: (r) => (declaredGroups(r).length ? declaredGroups(r) : r.cabinetBounds).flatMap((a, i, all) => all.slice(i + 1).filter((b) => Math.abs(a.bottom - b.bottom) > 120)
-      .map((b) => horizontal(a.left, b.left, Math.min(a.bottom, b.bottom), 1))) },
-  { id: "largura_modulo_interna", name: "Larguras internas", description: "Larguras dos módulos posicionadas dentro da elevação.", views: ["interior"],
-    spans: (r) => r.cabinetBounds.map((b) => ({ ...horizontal(b.left, b.right, b.bottom + (b.top - b.bottom) * 0.6, 1), offset: 0 })) },
-  { id: "vaos_internos", name: "Vãos livres", description: "Faces internas de laterais e prateleiras; fundos não contam como obstáculos horizontais.", views: ["interior"], spans: openings },
-  { id: "espessura_tamponamento", name: "Espessuras dos tamponamentos", description: "Espessura física dos painéis estruturais verticais importados.", views: ["interior"],
-    spans: (r) => {
-      const trims = (r.executiveEntities ?? []).filter((e) => e.kind === "trim").map((e) => entityBounds(e, r.facing))
-        .filter((b) => b.right - b.left <= 50);
-      if (!trims.length) return (r.structuralParts ?? []).flatMap((p) => {
-        const b = assemblyBounds([p], r.facing);
-        return b.right - b.left <= 50 ? [{ ...horizontal(b.left, b.right, b.top), offset: 0 }] : [];
-      });
-      return trims.flatMap((a, i) => [{ ...horizontal(a.left, a.right, a.top), offset: 0 },
-        ...trims.slice(i + 1).filter((b) => Math.abs(a.right - b.left) < .01 && Math.abs(a.top - b.top) < .01)
-          .map((b) => ({ ...horizontal(a.left, b.right, a.top), offset: 0 }))]);
+      return chain(c, witnesses, 2, c.overall.bounds.right, 1);
     } },
-  { id: "original_promob", name: "Cotas originais do Promob", description: "Texto original somente quando suas testemunhas correspondem à geometria e ao eixo da vista.", views: both, spans: () => [] },
+  { id: "largura_base", name: "Largura dos módulos inferiores", description: "Largura individual dos módulos inferiores.", views: both,
+    spans: (c) => c.run.floor === undefined ? [] : c.cabinets.flatMap(({ source }) =>
+      source.bounds.bottom - c.run.floor! <= 1000 ? widths(c, [source], source.bounds.bottom, 1) : []) },
+  { id: "altura_total_parede", name: "Altura da parede", description: "Altura real do prisma da parede de apoio.", views: ["interior"],
+    spans: (c) => (c.run.walls ?? []).flatMap((wall) => {
+      if (!wall.prism?.outline.length) return [];
+      const [x, y] = wall.prism.outline[0]!, { z0, z1 } = wall.prism;
+      const witness: DimensionWitness = { point: [x, y, z0], source: "wall", id: wall.id, label: wall.description || wall.name };
+      return [span(2, witness, { ...witness, point: [x, y, z1] }, c.overall.bounds.left, -1)];
+    }) },
+  { id: "piso_ate_modulo_alto", name: "Piso até os aéreos", description: "Base dos aéreos em relação ao piso importado.", views: ["interior"],
+    spans: (c) => {
+      const floor = floorWitness(c.run, near(c.overall));
+      if (!floor) return [];
+      const sources = c.groups.length ? c.groups : c.cabinets.map(({ source }) => source);
+      const aerials = sources.filter(({ bounds }) => bounds.bottom - floor.point[2] > 1000).sort((a, b) => a.bounds.bottom - b.bounds.bottom);
+      return aerials.length ? [span(2, floor, c.pick(aerials[0]!, "bottom", near(c.overall)), c.overall.bounds.left, -1)] : [];
+    } },
+  { id: "deslocamento_entre_grupos", name: "Deslocamento entre níveis", description: "Faces esquerdas dos módulos em níveis diferentes.", views: ["interior"], optional: true,
+    spans: (c) => {
+      const sources = c.groups.length ? c.groups : c.cabinets.map(({ source }) => source);
+      return sources.flatMap((a, i) => sources.slice(i + 1).filter((b) => Math.abs(a.bounds.bottom - b.bounds.bottom) > 120)
+        .map((b) => span(0, c.pick(a, "left", near(a)), c.pick(b, "left", near(b)), Math.min(a.bounds.bottom, b.bounds.bottom), 1)));
+    } },
+  { id: "largura_modulo_interna", name: "Larguras internas", description: "Larguras dos módulos na elevação interna.", views: ["interior"], optional: true,
+    spans: (c) => c.cabinets.flatMap(({ source }) => widths(c, [source], (source.bounds.bottom + source.bounds.top) / 2, 1).map((s) => ({ ...s, offset: 0 }))) },
+  { id: "vaos_internos", name: "Vãos livres", description: "Faces internas de laterais e prateleiras do mesmo módulo.", views: ["interior"], spans: openings },
+  { id: "espessura_tamponamento", name: "Espessuras das laterais", description: "Distância perpendicular entre faces opostas do mesmo painel.", views: all,
+    spans: (c, k) => {
+      const panels = [...c.sidePanels].sort((a, b) => Number(!!a.thickness[0].issue) - Number(!!b.thickness[0].issue) || a.source.bounds.left - b.source.bounds.left);
+      const seen = new Map<string, number[]>();
+      return panels.flatMap(({ part, source, thickness }) => {
+        const b = source.bounds, width = b.right - b.left;
+        const bucket = k === "interior" ? part.moduleId || part.id : "";
+        const distinct = seen.get(bucket) ?? [];
+        if (distinct.some((value) => Math.abs(width - value) <= GEOMETRY_EPSILON)) return [];
+        distinct.push(width);
+        seen.set(bucket, distinct);
+        const code = /(?:^|[_-])(\d+(?:[.,]\d+)?)mm(?=[_-]|$)/i.exec(part.name);
+        const nominal = code ? Number(code[1]!.replace(",", ".")) : NaN;
+        const nominalMm = nominal > 0 && Math.abs(width - nominal) <= 1 ? nominal : undefined;
+        const feature = plan(k) ? b.back : b.top;
+        return [{ ...span(0, thickness[0], thickness[1], feature, -1, k === "interior" ? 0 : undefined),
+          description: `Espessura lateral · ${thickness[0].label}`, ...(nominalMm !== undefined && { nominalMm }) }];
+      });
+    } },
+  { id: "original_promob", name: "Cotas originais do Promob", description: "Cotas salvas no projeto com testemunhas conferidas.", views: both, spans: () => [] },
 ];
 
 export const DEFAULT_DISABLED_EXECUTIVE_RULES = EXECUTIVE_RULES.filter((rule) => rule.optional).map((rule) => rule.id);
@@ -190,7 +297,7 @@ export function stackExecutiveDimensions(dimensions: readonly ExecutiveDimension
     Number(a.offset !== 0) - Number(b.offset !== 0) ||
     Number(totalRule(a.rule)) - Number(totalRule(b.rule)) || a.valueMm - b.valueMm);
   for (const dimension of ordered) {
-    let selected = dimension;
+    let selected: ExecutiveDimension | undefined;
     if (dimension.offset === 0) {
       const { start, end } = dimension;
       const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
@@ -212,7 +319,7 @@ export function stackExecutiveDimensions(dimensions: readonly ExecutiveDimension
       }
       // Uma cota interna sem posição legível fica fora desta vista; o
       // operador pode liberar espaço desligando outra regra.
-      if (selected === dimension) continue;
+      if (!selected) continue;
     } else {
       const { key, coordinate, axis } = outwardAxis(dimension);
       const firstLane = totalRule(dimension.rule) ? (usedLanes.get(key) ?? -1) + 1 : 0;
@@ -221,7 +328,6 @@ export function stackExecutiveDimensions(dimensions: readonly ExecutiveDimension
         const candidate = { ...dimension, offset: base + lane * 6 };
         const line = dimensionLineBounds(candidate);
         const label = executiveDimensionLabelBounds(candidate);
-        selected = candidate;
         if (labels.some((other) => overlaps(label, other) || overlaps(line, other)) ||
             lines.some((other) => overlaps(label, other))) continue;
         // Segmentos adjacentes podem compartilhar a marca da testemunha.
@@ -229,9 +335,11 @@ export function stackExecutiveDimensions(dimensions: readonly ExecutiveDimension
           ? Math.abs(line.left - other.left) < 0.05 && Math.min(line.bottom, other.bottom) - Math.max(line.top, other.top) > 0.45
           : Math.abs(line.top - other.top) < 0.05 && Math.min(line.right, other.right) - Math.max(line.left, other.left) > 0.45);
         if (overlapsLane) continue;
+        selected = candidate;
         usedLanes.set(key, Math.max(lane, usedLanes.get(key) ?? -1));
         break;
       }
+      if (!selected) continue;
       lines.push(dimensionLineBounds(selected));
     }
     labels.push(executiveDimensionLabelBounds(selected));
@@ -267,7 +375,16 @@ export function executiveDrawingBounds(vertices: readonly (readonly [number, num
   return bounds;
 }
 
-export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView, disabled: readonly string[] = DEFAULT_DISABLED_EXECUTIVE_RULES): ExecutiveLayout {
+export function sameExecutiveDimension(a: ExecutiveDimension, b: ExecutiveDimension): boolean {
+  return a.rule === b.rule && !!a.evidence && !!b.evidence && a.evidence.axis === b.evidence.axis &&
+    a.evidence.witnesses.every((w, i) => {
+      const other = b.evidence!.witnesses[i]!;
+      return w.id === other.id && w.point.every((value, axis) => Math.abs(value - other.point[axis]!) <= GEOMETRY_EPSILON);
+    });
+}
+
+export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView,
+  disabled: readonly string[] = DEFAULT_DISABLED_EXECUTIVE_RULES, omit?: readonly ExecutiveDimension[]): ExecutiveLayout {
   const b = run.bounds, isPlan = plan(kind), box = { x: 0, y: 0, width: 277, height: 139 };
   const target = assemblyPoint(run, (b.left + b.right) / 2, (b.back + b.front) / 2, (b.bottom + b.top) / 2);
   const distance = Math.max(1000, Math.hypot(b.right - b.left, b.top - b.bottom));
@@ -284,50 +401,77 @@ export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView, dis
     vertices.push(assemblyPoint(run, b.left - 80, b.front, run.floor), assemblyPoint(run, b.right + 80, b.front, run.floor));
   }
 
-  const buildDimensions = (view: PrintView, kind: ExecutiveView, denominator: number) => {
+  const context = dimensionContext(run);
+  const spansFor = (viewKind: ExecutiveView) => EXECUTIVE_RULES.flatMap((rule) =>
+    rule.views.includes(viewKind) && !disabled.includes(rule.id)
+      ? rule.spans(context, viewKind).map((span) => ({ ...span, rule })) : []);
+  const activeSpans = spansFor(kind);
+  const pairedSpans = isPlan ? [] : spansFor(kind === "facade" ? "interior" : "facade");
+  const buildDimensions = (view: PrintView, spans: typeof activeSpans, omit?: readonly ExecutiveDimension[]) => {
     const projector = printProjector(view);
-    const project = (u: number, v: number): PrintPoint => {
-      const point = isPlan ? assemblyPoint(run, u, v, b.top) : assemblyPoint(run, u, b.front, v);
-      const [x, y] = projector(point); return [x, y];
+    const projectPoint = (point: PreviewVector): PrintPoint => {
+      const [x, y] = projector(point);
+      return [x, y];
     };
     const dimensions: ExecutiveDimension[] = [];
-    if (!hasUnverifiedTechnicalGeometry(run.parts)) {
-      for (const rule of EXECUTIVE_RULES) {
-        if (!rule.views.includes(kind) || disabled.includes(rule.id)) continue;
-        for (const span of rule.spans(run, kind)) {
-          const valueMm = Math.abs(span.b - span.a);
-          if (valueMm < 1) continue;
-          const start = span.axis === "h" ? project(span.a, span.feature) : project(span.feature, span.a);
-          const end = span.axis === "h" ? project(span.b, span.feature) : project(span.feature, span.b);
-          dimensions.push({ start, end, label: formatMillimeters(valueMm, false), valueMm, rule: rule.id, origin: run.executiveEntities?.length && rule.id !== "vaos_internos" && rule.id !== "espessura_tamponamento" ? "declared" : "geometry",
-            description: rule.name, angle: span.axis === "h" ? span.side * 90 : span.side === 1 ? 0 : 180,
-            offset: span.offset ?? 22 * 25.4 / 72, tick: 0.7, extensions: span.offset !== 0, textAngle: null });
-        }
-      }
-      if (!isPlan && !disabled.includes("original_promob")) {
-        const original = originalDimensionsForElevation(run, run.originalDimensions ?? [], projector);
-        dimensions.unshift(...original.map((d): ExecutiveDimension => ({ ...d, rule: "original_promob", origin: "original",
-          valueMm: Math.hypot(d.start[0] - d.end[0], d.start[1] - d.end[1]) * denominator,
-          offset: 22 * 25.4 / 72, tick: 0.7 })));
+    for (const { rule, witnesses, axis, feature, side, offset, description, nominalMm } of spans) {
+      if (witnesses.some(({ issue }) => issue)) continue;
+      const [a, b] = witnesses.map(({ point }) => localCoordinates(point, run.facing)[axis]);
+      const valueMm = Math.abs(b! - a!);
+      if (valueMm < 1) continue;
+      const linePoint = (value: number) => projectPoint(axis === 0
+        ? assemblyPoint(run, value, isPlan ? feature : run.bounds.front, isPlan ? run.bounds.top : feature)
+        : assemblyPoint(run, feature, isPlan ? value : run.bounds.front, isPlan ? run.bounds.top : value));
+      dimensions.push({ start: linePoint(a!), end: linePoint(b!), label: formatMillimeters(valueMm, false), valueMm,
+        rule: rule.id, origin: witnesses.some(({ source }) => source === "xml") ? "declared" : "geometry",
+        evidence: { witnesses, axis: (["largura", "profundidade", "altura"] as const)[axis], ...(nominalMm !== undefined && { nominalMm }) }, witnesses: witnesses.map(({ point }) => projectPoint(point)) as [PrintPoint, PrintPoint],
+        description: description ?? rule.name, angle: axis === 0 ? side * 90 : side === 1 ? 0 : 180,
+        offset: offset ?? 22 * 25.4 / 72, tick: 0.7, extensions: offset !== 0, textAngle: null });
+    }
+    if (!isPlan && !disabled.includes("original_promob")) {
+      const original = originalDimensionsForElevation(run, run.originalDimensions ?? [], projector, true);
+      dimensions.unshift(...original.map(({ source, partIds, ...d }): ExecutiveDimension => ({
+        ...d, rule: "original_promob", origin: "original", valueMm: source.measured,
+        evidence: { originalId: source.id, axis: source.axis === "Z" ? "altura" : "largura", witnesses: [source.start3d, source.end3d].map((point, i) => {
+          const part = run.parts.find(({ id }) => id === partIds[i])!;
+          return { point, source: "part", id: part.id, label: part.description || part.name, moduleId: part.moduleId };
+        }) as [DimensionWitness, DimensionWitness] },
+        witnesses: [projectPoint(source.start3d), projectPoint(source.end3d)], offset: 22 * 25.4 / 72, tick: 0.7,
+      })));
+    }
+    if (omit?.length) {
+      for (let i = dimensions.length - 1; i >= 0; i--) {
+        if (omit.some((other) => sameExecutiveDimension(dimensions[i]!, other))) dimensions.splice(i, 1);
       }
     }
-    const samePoint = (a: PrintPoint, b: PrintPoint) => Math.hypot(a[0] - b[0], a[1] - b[1]) * denominator < 0.01;
+    const samePoint = (a: PrintPoint, b: PrintPoint) => Math.hypot(a[0] - b[0], a[1] - b[1]) / view.camera.scale < GEOMETRY_EPSILON;
+    dimensions.sort((a, b) => Number(b.rule === "espessura_tamponamento") - Number(a.rule === "espessura_tamponamento"));
     const unique = dimensions.filter((d, i, all) => !all.slice(0, i).some((other) => {
+      if (sameExecutiveDimension(d, other)) return true;
       if ((samePoint(d.start, other.start) && samePoint(d.end, other.end)) ||
           (samePoint(d.end, other.start) && samePoint(d.start, other.end))) return true;
-      if (kind !== "lower" || d.rule !== "faces_parede") return false;
-      const axis = Math.abs(d.start[0] - d.end[0]) > Math.abs(d.start[1] - d.end[1]) ? 0 : 1;
-      return Math.abs(other.start[1 - axis]! - other.end[1 - axis]!) * denominator < 0.01 &&
-        sameSpan(d.start[axis] * denominator, d.end[axis] * denominator,
-          other.start[axis] * denominator, other.end[axis] * denominator);
+      return false;
     }));
-    const dimensionsOnPaper = stackExecutiveDimensions(unique);
-    return { dimensionsOnPaper, hiddenInternalDimensions: unique.length - dimensionsOnPaper.length };
+    const counts = new Map<string, number>();
+    let visibleInside = 0;
+    const room = run.modules.length > 1 ? unique.filter((dimension) => {
+      if (dimension.offset !== 0) return true;
+      const [a, b] = dimension.evidence!.witnesses;
+      const key = a.moduleId && a.moduleId === b.moduleId ? a.moduleId : "";
+      const current = counts.get(key) ?? 0;
+      if (current >= 2 || visibleInside >= 12) return false;
+      counts.set(key, current + 1);
+      visibleInside++;
+      return true;
+    }) : unique;
+    const dimensionsOnPaper = stackExecutiveDimensions(room);
+    const overflow = unique.filter((d) => !dimensionsOnPaper.some((placed) => placed.evidence === d.evidence));
+    return { dimensionsOnPaper, overflow };
   };
 
   const scales = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000, 5000];
   let dimensions: ExecutiveDimension[] = [];
-  let hiddenInternalDimensions = 0;
+  let overflow: ExecutiveDimension[] = [];
   let denominator = scales.at(-1)!;
   let fitsPaper = false;
   let dx = 0, dy = 0;
@@ -341,10 +485,10 @@ export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView, dis
     const drawing = executiveDrawingBounds(projected, []);
     if (scale !== scales.at(-1) && (drawing.right - drawing.left > box.width - 4 ||
         drawing.bottom - drawing.top > box.height - 4)) continue;
-    ({ dimensionsOnPaper: dimensions, hiddenInternalDimensions } = buildDimensions(view, kind, scale));
+    ({ dimensionsOnPaper: dimensions, overflow } = buildDimensions(view, activeSpans, omit));
     // As duas elevações usam a mesma escala e posição para facilitar a comparação.
     const fittingDimensions = isPlan ? dimensions : [...dimensions,
-      ...buildDimensions(view, kind === "facade" ? "interior" : "facade", scale).dimensionsOnPaper];
+      ...buildDimensions(view, pairedSpans).dimensionsOnPaper];
     const envelope = executiveDrawingBounds(projected, fittingDimensions);
     dx = box.width / 2 - (envelope.left + envelope.right) / 2;
     dy = box.height / 2 - (envelope.top + envelope.bottom) / 2;
@@ -355,7 +499,9 @@ export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView, dis
   view.camera.centerX = -dx * denominator;
   view.camera.centerY = dy * denominator;
   const move = ([x, y]: PrintPoint): PrintPoint => [x + dx, y + dy];
-  return { view, run, denominator, fitsPaper, hiddenInternalDimensions, dimensions: dimensions.map((d) => ({
+  const pending = [...new Map(context.parts.flatMap(({ source }) => source.points[0]?.issue
+    ? [[source.points[0].id, source.points[0]] as const] : [])).values()];
+  return { view, run, denominator, fitsPaper, pending, overflow, hiddenInternalDimensions: overflow.length, dimensions: dimensions.map((d) => ({
     ...d, start: move(d.start), end: move(d.end),
     ...(d.witnesses ? { witnesses: [move(d.witnesses[0]), move(d.witnesses[1])] } : {}),
   })) };
