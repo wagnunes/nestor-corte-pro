@@ -2,7 +2,7 @@ import type { Promob3DPart } from "../cnc/promob-3d";
 import type { AssemblyBounds, AssemblyRun } from "../cnc/technical-assembly";
 import type { PreviewVector } from "../cnc/promob-preview-features";
 import type { TechnicalPromobSource } from "../cnc/promob-print";
-export type ExecutiveEntity = { id: string; sourceId: string; wallId: string | null; groupId: string | null;
+export type ExecutiveEntity = { id: string; sourceId: string; wallId: string | null; groupId: string | null; moduleId?: string | undefined;
   kind: "module" | "group" | "trim" | "panel" | "context"; name: string; vertices: PreviewVector[]; };
 export type ExecutiveRun = AssemblyRun & { executiveEntities?: ExecutiveEntity[] };
 export type ExecutiveSource = TechnicalPromobSource & { executiveEntities?: ExecutiveEntity[] };
@@ -25,7 +25,7 @@ export function readExecutiveEntities(xml: string, walls: readonly Promob3DPart[
   if (doc.getElementsByTagName("parsererror").length || doc.documentElement.localName !== "AMBIENT3D") throw new Error("XML Promob inválido.");
   const result: ExecutiveEntity[] = [];
   let serial = 0;
-  function visit(node: Element, groupId: string | null, wallId: string | null, parent: ExecutiveEntity | undefined, hidden: boolean, level: number): void {
+  function visit(node: Element, groupId: string | null, wallId: string | null, parent: ExecutiveEntity | undefined, hidden: boolean, level: number, moduleId?: string): void {
     if (level > 100) throw new Error("Hierarquia do projeto muito profunda.");
     hidden ||= node.getAttribute("VISIBLE") === "N";
     const sourceId = node.getAttribute("ID") ?? "", type = node.getAttribute("TYPE");
@@ -72,13 +72,13 @@ export function readExecutiveEntities(xml: string, walls: readonly Promob3DPart[
       }
       const description = Array.from(child(node, "ATTRIBUTES")?.children ?? []).find((a) => a.getAttribute("ID") === "DESCRIPTION")?.getAttribute("VALUE") ?? sourceId;
       if (vertices.length && !(width === 1 && depth === 1 && height === 1)) {
-        entity = { id, sourceId, wallId, groupId, kind, vertices, name: description.replace(/\$[^$]*\$/g, "").trim() };
+        entity = { id, sourceId, wallId, groupId, moduleId: kind === "module" ? id : moduleId, kind, vertices, name: description.replace(/\$[^$]*\$/g, "").trim() };
         result.push(entity);
       }
     }
     const nextGroup = type === "GROUPENTITY" ? id : groupId;
     for (const item of Array.from(child(node, "INFORMACOESCOLECAO")?.children ?? [])) if (item.localName === "INFORMACOES")
-      visit(item, nextGroup, wallId, entity?.kind === "group" || entity?.kind === "module" ? entity : parent, hidden, level + 1);
+      visit(item, nextGroup, wallId, entity?.kind === "group" || entity?.kind === "module" ? entity : parent, hidden, level + 1, kind === "module" ? id : moduleId);
   }
   for (const node of Array.from(doc.documentElement.children)) if (node.localName === "INFORMACOES") visit(node, null, null, undefined, false, 0);
   return result;

@@ -215,3 +215,12 @@
 @media print {
   .td-paper-elevation svg { max-width: none; }
 }
+
+@media print {
+  .td-print-body .td-sheet[data-executive-sheet] {
+    width: 297mm;
+    height: 210mm;
+    border: 0;
+    transform: none;
+  }
+}
