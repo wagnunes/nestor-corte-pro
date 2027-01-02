@@ -476,7 +476,7 @@ export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView,
     return { dimensionsOnPaper, overflow };
   };
 
-  const scales = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000, 5000];
+  const scales = [1, 2, 5, 10, 20, 25, 30, 40, 50, 100, 200, 500, 1000, 2000, 5000];
   let dimensions: ExecutiveDimension[] = [];
   let overflow: ExecutiveDimension[] = [];
   let denominator = scales.at(-1)!;
