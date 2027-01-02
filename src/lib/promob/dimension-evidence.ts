@@ -1,5 +1,6 @@
 import { entityBounds, type ExecutiveEntity, type ExecutiveRun } from "./entities";
 import { assemblyBounds, assemblyPoint, physicalVertices, type AssemblyBounds } from "../cnc/technical-assembly";
+import { pointOnTechnicalFace } from "../cnc/promob-original-print";
 import { technicalPartFaces } from "../cnc/promob-print-geometry";
 import type { Promob3DPart } from "../cnc/promob-3d";
 import type { PreviewVector } from "../cnc/promob-preview-features";
@@ -79,11 +80,26 @@ export function boundWitness(source: BoundSource, edge: Edge, run: ExecutiveRun,
 
 export function floorWitness(run: ExecutiveRun, near: PreviewVector): DimensionWitness | undefined {
   if (run.floor === undefined) return;
-  const outlines = run.floorOutlines?.flat();
-  const projected = assemblyPoint(run, near[0], near[1], run.floor);
-  const point: PreviewVector = outlines?.length ? [...outlines.reduce((best, vertex) =>
-    Math.hypot(vertex[0] - projected[0], vertex[1] - projected[1]) <
-    Math.hypot(best[0] - projected[0], best[1] - projected[1]) ? vertex : best), run.floor] : projected;
+  const z = run.floor;
+  const projected = assemblyPoint(run, near[0], near[1], z);
+  const outlines = run.floorOutlines ?? [];
+  let point = projected;
+  if (outlines.length && !outlines.some((ring) => pointOnTechnicalFace(projected, ring.map(([x, y]) => [x, y, z])))) {
+    let distance = Infinity;
+    for (const ring of outlines) for (const [i, [x, y]] of ring.entries()) {
+      const [u, v] = ring[(i + 1) % ring.length]!;
+      const dx = u - x, dy = v - y;
+      const lengthSquared = dx * dx + dy * dy;
+      if (!lengthSquared) continue;
+      const t = Math.max(0, Math.min(1, ((projected[0] - x) * dx + (projected[1] - y) * dy) / lengthSquared));
+      const candidate: PreviewVector = [x + t * dx, y + t * dy, z];
+      const gap = Math.hypot(candidate[0] - projected[0], candidate[1] - projected[1]);
+      if (gap < distance) {
+        point = candidate;
+        distance = gap;
+      }
+    }
+  }
   return { point, source: "floor", id: "piso", label: "Nível do piso importado" };
 }
 

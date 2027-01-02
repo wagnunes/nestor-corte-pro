@@ -147,8 +147,8 @@ function openings(context: DimensionContext): Span[] {
 }
 
 export const EXECUTIVE_RULES: Rule[] = [
-  { id: "largura_total_topo", name: "Largura total", description: "Limites do conjunto no eixo horizontal.", views: all,
-    spans: (c, k) => widths(c, [c.declaredBounds], plan(k) ? c.overall.bounds.back : c.overall.bounds.top, -1) },
+  { id: "largura_total_topo", name: "Largura total", description: "Distância entre os extremos físicos do móvel na vista.", views: all,
+    spans: (c, k) => widths(c, [c.overall], plan(k) ? c.overall.bounds.back : c.overall.bounds.top, -1) },
   { id: "cadeia_larguras", name: "Larguras dos módulos", description: "Limites de cada módulo importado.", views: all,
     spans: (c, k) => {
       const feature = plan(k) ? c.overall.bounds.back : c.overall.bounds.top;
@@ -186,6 +186,12 @@ export const EXECUTIVE_RULES: Rule[] = [
         }
       }
       return chain(c, witnesses, 2, c.overall.bounds.right, 1);
+    } },
+  { id: "altura_total_conjunto", name: "Altura total do móvel", description: "Do piso importado ou da base física até o topo da montagem.", views: ["facade"],
+    spans: (c) => {
+      const b = c.overall;
+      const base = floorWitness(c.run, near(b)) ?? c.pick(b, "bottom", near(b));
+      return [span(2, base, c.pick(b, "top", near(b)), b.bounds.right, 1)];
     } },
   { id: "largura_base", name: "Largura dos módulos inferiores", description: "Largura individual dos módulos inferiores.", views: both,
     spans: (c) => c.run.floor === undefined ? [] : c.cabinets.flatMap(({ source }) =>
@@ -270,7 +276,7 @@ function dimensionLineBounds(dimension: ExecutiveDimension): PaperRect {
   };
 }
 
-const totalRule = (rule: string) => ["largura_total_topo", "altura_total_parede"].includes(rule);
+const totalRule = (rule: string) => ["largura_total_topo", "altura_total_conjunto", "altura_total_parede"].includes(rule);
 function outwardAxis(dimension: ExecutiveDimension) {
   const angle = dimension.angle * Math.PI / 180;
   const axis = Math.abs(Math.cos(angle)) > Math.abs(Math.sin(angle)) ? 0 : 1;
@@ -445,7 +451,8 @@ export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView,
       }
     }
     const samePoint = (a: PrintPoint, b: PrintPoint) => Math.hypot(a[0] - b[0], a[1] - b[1]) / view.camera.scale < GEOMETRY_EPSILON;
-    dimensions.sort((a, b) => Number(b.rule === "espessura_tamponamento") - Number(a.rule === "espessura_tamponamento"));
+    const priority = (rule: string) => totalRule(rule) ? 2 : rule === "espessura_tamponamento" ? 1 : 0;
+    dimensions.sort((a, b) => priority(b.rule) - priority(a.rule));
     const unique = dimensions.filter((d, i, all) => !all.slice(0, i).some((other) => {
       if (sameExecutiveDimension(d, other)) return true;
       if ((samePoint(d.start, other.start) && samePoint(d.end, other.end)) ||
@@ -469,7 +476,7 @@ export function buildExecutiveLayout(run: ExecutiveRun, kind: ExecutiveView,
     return { dimensionsOnPaper, overflow };
   };
 
-  const scales = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000, 5000];
+  const scales = [1, 2, 5, 10, 20, 25, 30, 40, 50, 100, 200, 500, 1000, 2000, 5000];
   let dimensions: ExecutiveDimension[] = [];
   let overflow: ExecutiveDimension[] = [];
   let denominator = scales.at(-1)!;
