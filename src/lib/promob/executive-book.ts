@@ -14,6 +14,7 @@ type ThicknessRow = { module: string; dimension: ExecutiveDimension };
 type PageBase = { id: string; run: ExecutiveRun; title: string; links: { label: string; target: string }[] };
 export type DoorNote = { partId: string; title: string; point: PreviewVector };
 export type ExecutiveDocumentPage = PageBase & (
+  | { type: "summary"; views: [ExecutiveLayout, ExecutiveLayout, ExecutiveLayout]; planTitle: string; notes: DoorNote[] }
   | { type: "overview"; kind: ExecutiveView; layout: ExecutiveLayout; section?: { station: number; label: string }; widthDisabled: boolean }
   | { type: "detail"; kind: ExecutiveView; dimensions: ExecutiveDimension[]; from: string }
   | { type: "thickness"; rows: ThicknessRow[]; from: string }
@@ -153,7 +154,16 @@ export function buildExecutiveBook(runs: readonly AssemblyRun[], entities: reado
           links: [{ label: page.title, target: page.id }] });
       }
     }
-    return pages;
+    const front = overview.find(({ kind }) => kind === "facade")!;
+    const interior = overview.find(({ kind }) => kind === "interior")!;
+    const plan = overview.find(({ kind }) => kind === "lower") ?? overview.find(({ kind }) => kind === "upper" || kind === "top")!;
+    const summary: ExecutiveDocumentPage = {
+      id: `${prefix}-summary`, type: "summary", title: "Prancha de montagem", run, notes, planTitle: plan.title,
+      views: [front.layout, interior.layout, plan.layout],
+      links: [front, interior, plan, ...sections, ...pages.filter(({ type }) => type === "detail" || type === "thickness")]
+        .map(({ title, id }) => ({ label: title, target: id })),
+    };
+    return [summary, ...pages];
   });
 }
 
