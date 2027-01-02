@@ -25,6 +25,15 @@ function moduleWithPanels(id: string, parts: Promob3DPart[]): TechnicalModule {
   })) };
 }
 describe("pranchas executivas locais", () => {
+  it("abre o conjunto com a síntese e referencia as vistas originais do documento", () => {
+    const pages = buildExecutiveBook([run()], [], DEFAULT_DISABLED_EXECUTIVE_RULES);
+    const summary = pages[0];
+    expect(summary?.type).toBe("summary");
+    if (summary?.type !== "summary") throw new Error("Prancha de montagem ausente");
+    expect(summary.views).toHaveLength(3);
+    expect(summary.views[0].view).toEqual(summary.views[1].view);
+    expect(summary.links.every(({ target }) => pages.some(({ id }) => id === target))).toBe(true);
+  });
   it("gera 4 vistas com aéreos e balcão e 3 sem aéreos, em sequência", () => {
     expect(executivePages([run()]).map((p) => p.kind)).toEqual(["upper", "lower", "facade", "interior"]);
     expect(executivePages([run([panel("lower", 0, 150)])]).map((p) => p.kind)).toEqual(["lower", "facade", "interior"]);

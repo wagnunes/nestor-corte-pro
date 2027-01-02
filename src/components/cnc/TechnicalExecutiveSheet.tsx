@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import type { ExecutiveDimension } from "@/lib/promob/model";
+import type { ExecutiveDimension, ExecutiveLayout } from "@/lib/promob/model";
 import { executiveDimensionLabelWidth, executiveDimensionPlacement } from "@/lib/promob/cotagem";
 import { fitExecutiveDrawing, type ExecutiveDocumentPage } from "@/lib/promob/executive-book";
 import { printDimensionSegments, printProjector, projectPrintFaces } from "@/lib/cnc/promob-print-geometry";
@@ -7,7 +7,7 @@ import { doorAndFrontIndices } from "@/lib/cnc/shared-scene";
 import { assemblyPoint } from "@/lib/cnc/technical-assembly";
 import { printFloorContext } from "@/lib/cnc/technical-room-context";
 import { formatMillimeters } from "@/lib/cnc/technical-detailing";
-import type { PrintPoint, PrintView } from "@/lib/cnc/promob-print";
+import type { PrintBox, PrintPoint, PrintView } from "@/lib/cnc/promob-print";
 import type { TechnicalTitleFields, TechnicalSheetInfo } from "./TechnicalTitleBlock";
 
 const ink = "#14283a", muted = "#465c70", accent = "#136c78";
@@ -47,7 +47,7 @@ function SheetFrame({ title, fields, info, scale, references, note, children }: 
       <g transform="translate(10 25)" fontFamily="Helvetica" fill={ink}>{children}</g>
       <text x="10" y="166.5" fontSize="2.55" fontFamily="Helvetica" fill={muted}>{note}</text>
       {!!references.length && <text x="10" y="171.5" fontSize="2.55" fontFamily="Helvetica" fill={accent}>
-        {primary}{rest && `    /    Pranchas de detalhe ${rest}`}
+        {primary}{rest && `    /    Outras pranchas ${rest}`}
       </text>}
       <rect x="5" y="175" width="287" height="30" fill="white" stroke={ink} strokeWidth=".25" />
       <text x="10" y="190" fontSize="5" fontWeight="bold" fontFamily="Helvetica">{short(fields.brand.trim() || "Nestor Corte Pro", 18)}</text>
@@ -204,6 +204,74 @@ function Callouts({ page, view, inspect, room, floor }: {
   </>;
 }
 
+function AssemblySummary({ page }: { page: Extract<ExecutiveDocumentPage, { type: "summary" }> }) {
+  const [front, interior, plan] = page.views;
+  const planKind = plan.run === page.run ? "top" : "lower";
+  const perspective = fitExecutiveDrawing(page.run, { x: 0, y: 12, width: 75, height: 74 }, "iso").view;
+  const at = printProjector(perspective);
+  const modules = new Map<string, { color: number[]; material: string }>();
+  for (const part of page.run.parts) {
+    const material = part.materialName?.trim();
+    if (material && !modules.has(material)) modules.set(material, { color: part.color, material });
+  }
+  const detail = (layout: ExecutiveLayout, kind: "facade" | "interior" | "lower" | "top", title: string, box: PrintBox) => {
+    const { view, scale } = fitExecutiveDrawing(layout.run, box, kind);
+    const project = printProjector(view);
+    const dimensions = layout.dimensions.filter(({ rule }) =>
+      rule === "largura_total_topo" || rule === "altura_total_conjunto" || rule === "profundidade_pontas");
+    return <g>
+      <text x={box.x + 2} y={box.y + box.height + 4} fontSize="3" fontWeight="bold">{title}</text>
+      <text x={box.x + 2} y={box.y + box.height + 8} fontSize="2.35" fill={muted}>Escala 1:{scale} · mm</text>
+      <Furniture run={layout.run} view={view} interior={kind === "interior"} />
+      {kind === "interior" && layout.run.parts.filter((p) => p.technicalRole === "shelf" && !p.shapeIssue && !p.technicalMeasurementIssue)
+        .slice(0, 3).map((p, i) => {
+          const center = [0, 1, 2].map((axis) => p.vertices.reduce((sum, v) => sum + v[axis]!, 0) / p.vertices.length) as [number, number, number];
+          const [x, y] = project(center);
+          return <text key={i} x={x} y={y - 1} fontSize="2.15" textAnchor="middle" fill={accent}
+            paintOrder="stroke" stroke="white" strokeWidth=".65">Prateleira</text>;
+        })}
+      {dimensions.map((dimension) => {
+        if (!dimension.evidence) return null;
+        const [a, b] = dimension.evidence.witnesses.map(({ point }) => project(point));
+        const horizontal = dimension.evidence.axis === "largura";
+        const y = box.y + 2;
+        const x = box.x + box.width - 3;
+        const from: PrintPoint = horizontal ? [a![0], y] : [x, a![1]];
+        const to: PrintPoint = horizontal ? [b![0], y] : [x, b![1]];
+        return <g key={dimension.rule}>
+          <path d={path(a!, from) + path(b!, to) + path(from, to)} stroke={accent} strokeWidth=".18" fill="none" />
+          <text x={(from[0] + to[0]) / 2} y={(from[1] + to[1]) / 2 - 1}
+            textAnchor="middle" fontSize="2.6" paintOrder="stroke" stroke="white" strokeWidth=".8">{dimension.label}</text>
+        </g>;
+      })}
+    </g>;
+  };
+  return <>
+    <path d="M76 1V137 M178 1V82 M77 84H277 M77 1H277" stroke="#adc0c7" strokeWidth=".2" fill="none" />
+    <text x="2" y="7" fontSize="3.5" fontWeight="bold">Perspectiva</text>
+    <Furniture run={page.run} view={perspective} />
+    {page.notes.slice(0, 3).map(({ point, title }, i) => {
+      const [x, y] = at(point);
+      const row = 89 + i * 5;
+      return <g key={i}>
+        <circle cx={x} cy={y} r="1.6" fill={accent} />
+        <text x={x} y={y + .85} fill="white" textAnchor="middle" fontSize="2.15">{i + 1}</text>
+        <text x="2" y={row} fontSize="2.6">{i + 1} · {title}</text>
+      </g>;
+    })}
+    {detail(front, "facade", "Elevação frontal", { x: 79, y: 4, width: 96, height: 67 })}
+    {detail(interior, "interior", "Elevação interna", { x: 180, y: 4, width: 96, height: 67 })}
+    {detail(plan, planKind, page.planTitle, { x: 79, y: 87, width: 133, height: 44 })}
+    <text x="216" y="93" fontWeight="bold" fontSize="3">Materiais</text>
+    {[...modules.values()].slice(0, 6).map(({ material, color }, i) => <g key={material}>
+      <rect x="216" y={97 + i * 5.3} width="3.5" height="3.5" fill={`rgb(${color.join(",")})`} stroke="#70838e" strokeWidth=".15" />
+      <text x="221" y={100 + i * 5.3} fontSize="2.55">{short(material, 36)}</text>
+    </g>)}
+    {!modules.size && <text x="216" y="101" fontSize="2.6" fill={muted}>Sem material informado no arquivo</text>}
+    {modules.size > 6 && <text x="216" y="135" fontSize="2.4" fill={muted}>+ {modules.size - 6} no projeto importado</text>}
+  </>;
+}
+
 function ThicknessSchedule({ page, inspect }: {
   page: Extract<ExecutiveDocumentPage, { type: "thickness" }>;
   inspect?: ((dimension: ExecutiveDimension) => void) | undefined;
@@ -297,7 +365,8 @@ export function TechnicalExecutiveSheet({ page, fields, info, references, showRo
   const note = short(notes.join("  ") || "Geometria extraída do projeto .promob.", 170);
   return <SheetFrame title={page.title} fields={fields} info={info} references={references} note={note}
     scale={page.type === "overview" ? page.layout.denominator : drawing?.scale}>
-    {page.type === "overview" ? <Overview page={page} inspect={inspect} /> :
+    {page.type === "summary" ? <AssemblySummary page={page} /> :
+      page.type === "overview" ? <Overview page={page} inspect={inspect} /> :
       page.type === "section" ? <Section page={page} /> :
       page.type === "thickness" ? <ThicknessSchedule page={page} inspect={inspect} /> :
       <Callouts page={page} view={drawing!.view} inspect={inspect} room={room} floor={floor} />}
