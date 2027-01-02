@@ -204,13 +204,41 @@ function Callouts({ page, view, inspect, room, floor }: {
   </>;
 }
 
+function ThicknessSchedule({ page, inspect }: {
+  page: Extract<ExecutiveDocumentPage, { type: "thickness" }>;
+  inspect?: ((dimension: ExecutiveDimension) => void) | undefined;
+}) {
+  const x = [3, 25, 62, 213, 247] as const;
+  const columns = ["Módulo", "Código da peça", "Peça no Promob", "Nominal (mm)", "Medida (mm)"];
+  return <>
+    <rect width="277" height="9" fill="#e6eef1" />
+    {columns.map((title, i) => <text key={title} x={x[i]} y="6.2" fontSize="3" fontWeight="bold">{title}</text>)}
+    {page.rows.map(({ module, dimension }, i) => {
+      const witness = dimension.evidence!.witnesses[0];
+      const nominal = dimension.evidence?.nominalMm;
+      const y = 9 + i * 9.5;
+      const values = [module, witness.id, short(witness.label, 85), nominal === undefined ? "—" : formatMillimeters(nominal, false), dimension.label];
+      return <g key={i} data-thickness-row={witness.id}
+        {...(inspect && { role: "button", tabIndex: 0, style: { cursor: "pointer" }, onClick: () => inspect(dimension),
+          onKeyDown: (event: React.KeyboardEvent) => {
+            if (event.key === "Enter" || event.key === " ") { event.preventDefault(); inspect(dimension); }
+          } })}>
+        <rect x="0" y={y} width="277" height="9.5" fill={i % 2 === 0 ? "#f7f9f9" : "white"} />
+        <path d={path([0, y + 9.5], [277, y + 9.5])} stroke="#bac9cf" strokeWidth=".18" />
+        {values.map((value, column) => <text key={column} x={x[column]} y={y + 6.3} fontSize="3.15"
+          fontWeight={column === 4 ? "bold" : "normal"}>{value}</text>)}
+      </g>;
+    })}
+  </>;
+}
+
 function Section({ page }: { page: Extract<ExecutiveDocumentPage, { type: "section" }> }) {
   const { section } = page;
   const points = section.lines.flat();
   const left = Math.min(...points.map(([x]) => x)), right = Math.max(...points.map(([x]) => x));
   const base = Math.min(...points.map(([, z]) => z)), top = Math.max(...points.map(([, z]) => z));
-  const scale = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find((n) => (right - left) / n <= 120 && (top - base) / n <= 105)
-    ?? Math.ceil(Math.max((right - left) / 120, (top - base) / 105));
+  const scale = [1, 2, 5, 10, 20, 25, 30, 40, 50, 100, 200, 500].find((n) => (right - left) / n <= 120 && (top - base) / n <= 112)
+    ?? Math.ceil(Math.max((right - left) / 120, (top - base) / 112));
   // The plan arrows face toward the right. Looking along that axis puts the rear at the right of the section.
   const point = ([x, z]: PrintPoint): PrintPoint => [125 + ((left + right) / 2 - x) / scale, 121 - (z - base) / scale];
   const [far] = point([left, base]), [near] = point([right, base]), [, head] = point([left, top]);
@@ -225,10 +253,14 @@ function Section({ page }: { page: Extract<ExecutiveDocumentPage, { type: "secti
       stroke={accent} fill="none" strokeWidth=".25" />
     <text x={(far + near) / 2} y="133" textAnchor="middle" fontSize="3">{formatMillimeters(right - left, false)}</text>
     <text x={far + 13} y={(head + 121) / 2} fontSize="3">{formatMillimeters(top - base, false)}</text>
-    <text x="225" y="24" fontSize="3.4" fontWeight="bold">Corte à escala 1:{scale}</text>
-    <text x="225" y="30" fontSize="2.6" fill={muted}>Contornos interceptados</text>
-    <text x="225" y="35" fontSize="2.6" fill={muted}>{section.sections.length} peças</text>
-    {!!section.omitted.length && <text x="225" y="40" fontSize="2.6" fill={muted}>{section.omitted.length} peças a conferir</text>}
+    <text x="198" y="24" fontSize="3.4" fontWeight="bold">Corte à escala 1:{scale}</text>
+    <text x="198" y="30" fontSize="2.7" fill={muted}>{section.sections.length} peças interceptadas</text>
+    <text x="198" y="43" fontSize="2.8" fill={muted}>Posição desde o extremo esquerdo</text>
+    {page.stations.map(({ label, value }, i) => <text key={label} x="198" y={49 + i * 5} fontSize="2.7" fill={muted}>
+      {label}–{label} · {formatMillimeters(value - page.run.bounds.left, false)} mm
+    </text>)}
+    {page.stations.length > 1 && <text x="198" y="62" fontSize="2.7" fill={muted}>Mesmas peças e contornos nos dois cortes</text>}
+    {!!section.omitted.length && <text x="198" y="69" fontSize="2.7" fill={muted}>{section.omitted.length} peças a conferir</text>}
   </>;
 }
 
@@ -252,14 +284,22 @@ export function TechnicalExecutiveSheet({ page, fields, info, references, showRo
     return nominal !== undefined && formatMillimeters(nominal, false) !== dimension.label
       ? [`${formatMillimeters(nominal, false)} nominal / ${dimension.label} medido`] : [];
   }))] : [];
-  const note = page.type === "overview" && page.layout.pending.length
-    ? `${page.layout.pending.length} peça(s) a conferir. Consulte as pendências de geometria na prévia.`
-    : page.type === "detail" ? "Os marcadores apontam para os pontos medidos. Os valores são distâncias no eixo indicado."
-      : thickness.length ? `Laterais (mm) · ${short(thickness.join("    •    "), 145)}` : "Geometria extraída do projeto .promob.";
+  const notes = [];
+  if (page.type === "overview") {
+    if (page.layout.pending.length) notes.push(`${page.layout.pending.length} peça(s) a conferir.`);
+    if (page.widthDisabled) notes.push("Cota de largura total desativada nas regras.");
+    if (thickness.length) notes.push(`Laterais (mm) · ${thickness.join("  •  ")}`);
+  } else if (page.type === "detail") {
+    notes.push("Os marcadores apontam para os pontos medidos. Os valores são distâncias no eixo indicado.");
+  } else if (page.type === "thickness") {
+    notes.push("A espessura medida é a distância entre faces do painel. O valor nominal vem do código da peça.");
+  }
+  const note = short(notes.join("  ") || "Geometria extraída do projeto .promob.", 170);
   return <SheetFrame title={page.title} fields={fields} info={info} references={references} note={note}
     scale={page.type === "overview" ? page.layout.denominator : drawing?.scale}>
     {page.type === "overview" ? <Overview page={page} inspect={inspect} /> :
       page.type === "section" ? <Section page={page} /> :
+      page.type === "thickness" ? <ThicknessSchedule page={page} inspect={inspect} /> :
       <Callouts page={page} view={drawing!.view} inspect={inspect} room={room} floor={floor} />}
   </SheetFrame>;
 }

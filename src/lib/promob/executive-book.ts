@@ -5,15 +5,19 @@ import { doorAndFrontIndices } from "../cnc/shared-scene";
 import type { PrintBox, PrintView } from "../cnc/promob-print";
 import type { PreviewVector } from "../cnc/promob-preview-features";
 import { buildExecutiveLayout } from "./cotagem";
+import { GEOMETRY_EPSILON } from "./dimension-evidence";
 import { EXECUTIVE_TITLES, executiveRuns, executiveViews, type ExecutiveDimension, type ExecutiveLayout, type ExecutiveView } from "./model";
 import type { ExecutiveEntity, ExecutiveRun } from "./entities";
 
+type CutSection = ReturnType<typeof installationSection>;
+type ThicknessRow = { module: string; dimension: ExecutiveDimension };
 type PageBase = { id: string; run: ExecutiveRun; title: string; links: { label: string; target: string }[] };
 export type DoorNote = { partId: string; title: string; point: PreviewVector };
 export type ExecutiveDocumentPage = PageBase & (
-  | { type: "overview"; kind: ExecutiveView; layout: ExecutiveLayout; section?: { station: number; label: string } }
+  | { type: "overview"; kind: ExecutiveView; layout: ExecutiveLayout; section?: { station: number; label: string }; widthDisabled: boolean }
   | { type: "detail"; kind: ExecutiveView; dimensions: ExecutiveDimension[]; from: string }
-  | { type: "section"; section: ReturnType<typeof installationSection>; by: string }
+  | { type: "thickness"; rows: ThicknessRow[]; from: string }
+  | { type: "section"; section: CutSection; stations: { value: number; label: string }[] }
   | { type: "iso"; notes: DoorNote[] }
 );
 
@@ -39,19 +43,33 @@ export function doorNotes(run: ExecutiveRun): DoorNote[] {
   });
 }
 
+function sameSection(a: CutSection, b: CutSection) {
+  if (Math.abs(a.station - b.station) <= GEOMETRY_EPSILON) return true;
+  return a.sections.length === b.sections.length && a.sections.every((part, i) => {
+    const other = b.sections[i]!;
+    return part.id === other.id && part.lines.length === other.lines.length && part.lines.every((line, j) =>
+      line.every(([x, z], k) => {
+        const [u, v] = other.lines[j]![k]!;
+        return Math.hypot(x - u, z - v) <= GEOMETRY_EPSILON;
+      }));
+  });
+}
+
 export function buildExecutiveBook(runs: readonly AssemblyRun[], entities: readonly ExecutiveEntity[], disabled: readonly string[]): ExecutiveDocumentPage[] {
   return executiveRuns(runs, entities).flatMap((run, index) => {
     const group = executiveViews(run);
     const prefix = `C${index + 1}`;
     const views = group.some(({ kind }) => kind === "upper" || kind === "lower")
       ? group : [{ kind: "top" as const, run }, ...group];
-    const overview = views.map((view) => ({
-      ...view, type: "overview" as const, id: `${prefix}-${view.kind}`, title: EXECUTIVE_TITLES[view.kind],
-      layout: buildExecutiveLayout(view.run, view.kind, disabled), links: [] as PageBase["links"],
+    const overview: Extract<ExecutiveDocumentPage, { type: "overview" }>[] = views.map((view) => ({
+      ...view, type: "overview", id: `${prefix}-${view.kind}`, title: EXECUTIVE_TITLES[view.kind],
+      layout: buildExecutiveLayout(view.run, view.kind, disabled), links: [], widthDisabled: disabled.includes("largura_total_topo"),
     }));
     const pages: ExecutiveDocumentPage[] = [...overview];
     const cuts = overview.filter(({ kind }) => kind === "upper" || kind === "lower" || kind === "top");
-    cuts.forEach((page, i) => {
+    const sections: Extract<ExecutiveDocumentPage, { type: "section" }>[] = [];
+    let nextLetter = 0;
+    cuts.forEach((page) => {
       const verified = page.run.parts.filter((part) => !part.shapeIssue && !part.technicalMeasurementIssue)
         .map((part) => assemblyBounds([part], run.facing));
       const center = (page.run.bounds.left + page.run.bounds.right) / 2;
@@ -64,12 +82,26 @@ export function buildExecutiveBook(runs: readonly AssemblyRun[], entities: reado
       const station = cabinet ? (cabinet.left + cabinet.right) / 2 : undefined;
       const section = installationSection(run, station);
       if (!section.lines.length) return;
-      const letter = cuts.length > 1 && i === 1 ? "B" : "A";
-      const label = `${letter}–${letter}`, id = `${prefix}-cut-${letter}`;
-      const origin = pages.find((item) => item.id === page.id);
-      if (origin?.type === "overview") origin.section = { station: section.station, label: letter };
-      page.links.push({ label: `Corte ${label}`, target: id });
-      pages.push({ id, title: `Corte ${label}`, run, type: "section", by: page.id, section, links: [{ label: page.title, target: page.id }] });
+      const previous = sections.find((cut) => sameSection(cut.section, section));
+      const stationMatch = previous?.stations.find(({ value }) => Math.abs(value - section.station) <= GEOMETRY_EPSILON);
+      const letter = stationMatch?.label ?? String.fromCharCode(65 + nextLetter++);
+      const label = `${letter}–${letter}`;
+      const link = { label: page.title, target: page.id };
+      let cut = previous;
+      if (cut) {
+        if (!stationMatch) {
+          cut.stations.push({ value: section.station, label: letter });
+          cut.title += ` / ${label}`;
+        }
+        cut.links.push(link);
+      } else {
+        cut = { id: `${prefix}-cut-${letter}`, type: "section", title: `Corte ${label}`, run, section,
+          stations: [{ value: section.station, label: letter }], links: [link] };
+        sections.push(cut);
+        pages.push(cut);
+      }
+      page.section = { station: section.station, label: letter };
+      page.links.push({ label: `Corte ${label}`, target: cut.id });
     });
     const notes = doorNotes(run);
     const isoId = `${prefix}-iso`;
@@ -92,18 +124,33 @@ export function buildExecutiveBook(runs: readonly AssemblyRun[], entities: reado
         list.push(dimension);
         modules.set(id, list);
       }
+      const thicknessRows: ThicknessRow[] = [];
       for (const [moduleId, dimensions] of modules) {
         const module = page.run.modules.find(({ id }) => id === moduleId);
+        if (dimensions.every(({ rule }) => rule === "espessura_tamponamento")) {
+          thicknessRows.push(...dimensions.map((dimension) => ({ module: module?.code ?? "—", dimension })));
+          continue;
+        }
         const parts = module ? page.run.parts.filter((part) => part.moduleId === module.id) : page.run.parts;
         const subject = module ? { ...page.run, name: module.label, parts,
           bounds: assemblyBounds(parts, page.run.facing) } : page.run;
-        for (let i = 0; i < dimensions.length; i += 8) {
+        const count = Math.ceil(dimensions.length / 8);
+        for (let i = 0; i < count; i++) {
           const id = `${page.id}-detail-${pages.length}`;
           const label = module ? `Detalhe ${module.code}` : "Detalhe de cotas";
-          page.links.push({ label, target: id });
-          pages.push({ id, type: "detail", title: label, kind: page.kind, dimensions: dimensions.slice(i, i + 8), from: page.id,
+          const title = count > 1 ? `${label} · ${i + 1}/${count}` : label;
+          page.links.push({ label: title, target: id });
+          pages.push({ id, type: "detail", title, kind: page.kind, dimensions: dimensions.slice(i * 8, (i + 1) * 8), from: page.id,
             run: subject, links: [{ label: page.title, target: page.id }] });
         }
+      }
+      const count = Math.ceil(thicknessRows.length / 13);
+      for (let i = 0; i < count; i++) {
+        const id = `${page.id}-thickness-${i + 1}`;
+        const title = count > 1 ? `Quadro de espessuras · ${i + 1}/${count}` : "Quadro de espessuras";
+        page.links.push({ label: title, target: id });
+        pages.push({ id, type: "thickness", title, run: page.run, rows: thicknessRows.slice(i * 13, (i + 1) * 13), from: page.id,
+          links: [{ label: page.title, target: page.id }] });
       }
     }
     return pages;
@@ -129,7 +176,7 @@ export function fitExecutiveDrawing(run: ExecutiveRun, box: PrintBox, kind: Exec
     loX = Math.min(loX, x); hiX = Math.max(hiX, x);
     loY = Math.min(loY, y); hiY = Math.max(hiY, y);
   }
-  const scale = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000, 5000, 10000]
+  const scale = [1, 2, 5, 10, 20, 25, 30, 40, 50, 100, 200, 500, 1000, 2000, 5000, 10000]
     .find((n) => (hiX - loX) / n <= box.width - 12 && (hiY - loY) / n <= box.height - 12) ??
     Math.ceil(Math.max((hiX - loX) / (box.width - 12), (hiY - loY) / (box.height - 12)));
   view.camera.scale = 1 / scale;

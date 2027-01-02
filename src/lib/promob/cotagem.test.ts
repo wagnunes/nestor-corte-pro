@@ -3,6 +3,7 @@ import { DEFAULT_DISABLED_EXECUTIVE_RULES, buildExecutiveLayout, executiveDimens
 import { executiveEnvironment, executivePages, executiveRuns, type ExecutiveDimension } from "./model";
 import { assemblyBounds, type AssemblyRun } from "../cnc/technical-assembly";
 import { printProjector } from "../cnc/promob-print-geometry";
+import { floorWitness } from "./dimension-evidence";
 import { buildExecutiveBook, numberedExecutivePages } from "./executive-book";
 import type { TechnicalModule } from "../cnc/technical-detailing";
 import type { Promob3DPart } from "../cnc/promob-3d";
@@ -136,14 +137,15 @@ describe("pranchas executivas locais", () => {
     heights.forEach(({ evidence, valueMm }) =>
       expect(evidence!.witnesses[1].point[2] - evidence!.witnesses[0].point[2]).toBe(valueMm));
   });
-  it("distingue o eixo físico da profundidade da largura declarada no XML", () => {
+  it("mantém a largura total e a profundidade físicas, separadas das larguras declaradas no XML", () => {
     const r = run([panel("base", 0, 100, 600, 700)]);
     const declaration = panel("base", 0, 100, 610, 700);
     const layout = buildExecutiveLayout({ ...r, executiveEntities: [{
       id: "base", sourceId: "pla_base", moduleId: "base", groupId: null, wallId: null,
       kind: "module", name: "Base", vertices: declaration.vertices,
     }] }, "lower");
-    expect(layout.dimensions.find(({ rule }) => rule === "largura_total_topo")).toMatchObject({ origin: "declared", valueMm: 610 });
+    expect(layout.dimensions.find(({ rule }) => rule === "largura_total_topo")).toMatchObject({ origin: "geometry", valueMm: 600 });
+    expect(layout.dimensions.find(({ rule }) => rule === "cadeia_larguras")).toMatchObject({ origin: "declared", valueMm: 610 });
     expect(layout.dimensions.find(({ rule }) => rule === "profundidade_pontas")).toMatchObject({ origin: "geometry", valueMm: 570 });
   });
   it("mantém torres no nível do seu módulo e preserva os aéreos em planta", () => {
@@ -169,7 +171,7 @@ describe("pranchas executivas locais", () => {
     const pages = buildExecutiveBook([r], [], DEFAULT_DISABLED_EXECUTIVE_RULES);
     const overview = pages.find((p) => p.type === "overview" && p.kind === "interior");
     if (overview?.type !== "overview") throw new Error("Elevação interna ausente");
-    const deferred = pages.flatMap((p) => p.type === "detail" && p.from === overview.id ? p.dimensions : []);
+    const deferred = pages.flatMap((p) => (p.type === "detail" || p.type === "thickness") && p.from === overview.id ? p.type === "detail" ? p.dimensions : p.rows.map(({ dimension }) => dimension) : []);
     expect(overview.layout.overflow.length).toBeGreaterThan(0);
     expect(deferred).toEqual(expect.arrayContaining(overview.layout.overflow));
     const plan = pages.find((p) => p.type === "overview" && p.kind === "lower");
@@ -180,6 +182,52 @@ describe("pranchas executivas locais", () => {
     const numbered = numberedExecutivePages(pages);
     expect(numbered.map(({ number }) => number)).toEqual(pages.map((_, i) => i + 1));
     expect(numbered.every(({ total }) => total === pages.length)).toBe(true);
+  });
+  it("reutiliza o corte quando as duas plantas interceptam as mesmas peças e contornos", () => {
+    const r = run();
+    const pages = buildExecutiveBook([r], [], DEFAULT_DISABLED_EXECUTIVE_RULES);
+    const cuts = pages.filter((p) => p.type === "section");
+    expect(cuts).toHaveLength(1);
+    expect(cuts[0]!.title).toBe("Corte A–A / B–B");
+    expect(cuts[0]!.stations).toEqual([{ label: "A", value: 355 }, { label: "B", value: 300 }]);
+    for (const kind of ["upper", "lower"] as const) {
+      const plan = pages.find((p) => p.type === "overview" && p.kind === kind);
+      expect(plan?.links[0]?.target).toBe(cuts[0]!.id);
+    }
+    expect(cuts[0]!.links).toHaveLength(2);
+  });
+  it("mantém cortes separados quando as estações interceptam peças diferentes", () => {
+    const r = run([panel("lower", 0, 100), panel("upper", 620, 1500)]);
+    const pages = buildExecutiveBook([r], [], DEFAULT_DISABLED_EXECUTIVE_RULES);
+    expect(pages.filter((p) => p.type === "section").map(({ title }) => title)).toEqual(["Corte A–A", "Corte B–B"]);
+  });
+  it("reúne em quadro as espessuras que não cabem na elevação, com acesso às peças", () => {
+    const sides = Array.from({ length: 18 }, (_, i) => panel(`lateral-${i}`, i * 60, 100, 18, 700));
+    const r = run(sides);
+    r.modules = sides.map((side) => moduleWithPanels(side.id, [side]));
+    const pages = buildExecutiveBook([r], [], DEFAULT_DISABLED_EXECUTIVE_RULES);
+    const interior = pages.find((p) => p.type === "overview" && p.kind === "interior");
+    if (interior?.type !== "overview") throw new Error("Elevação interna ausente");
+    const rows = pages.flatMap((p) => p.type === "thickness" && p.from === interior.id ? p.rows : []);
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.map(({ dimension }) => dimension)).toEqual(interior.layout.overflow);
+    expect(rows.every(({ module, dimension }) => module === dimension.evidence?.witnesses[0].id)).toBe(true);
+    expect(pages.some((p) => p.type === "detail" && p.from === interior.id)).toBe(false);
+  });
+  it("apoia a cota no piso importado próximo ao móvel", () => {
+    const r = run();
+    r.floorOutlines = [[[0, 0], [2000, 0], [2000, 3000], [0, 3000]]];
+    expect(floorWitness(r, [700, -600, 900])?.point).toEqual([700, 600, 0]);
+    expect(floorWitness(r, [700, 200, 900])?.point).toEqual([700, 0, 0]);
+  });
+  it("mantém sinalizada a largura total desativada pelo operador", () => {
+    const r = run();
+    const book = buildExecutiveBook([r], [], ["largura_total_topo"]);
+    const facade = book.find((p) => p.type === "overview" && p.kind === "facade");
+    expect(facade).toMatchObject({ widthDisabled: true });
+    if (facade?.type !== "overview") throw new Error("Elevação frontal ausente");
+    expect(facade.layout.dimensions.some(({ rule }) => rule === "largura_total_topo")).toBe(false);
+    expect(facade.layout.dimensions.find(({ rule }) => rule === "altura_total_conjunto")?.valueMm).toBe(2610);
   });
   it("vincula chamadas 3D às portas identificadas no arquivo", () => {
     const passante = { ...panel("p1", 10, 100), description: "Porta passante" };

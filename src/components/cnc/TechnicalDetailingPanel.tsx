@@ -102,7 +102,10 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
   const activePage = pages[activeIndex];
   const activeExecutive = activePage?.type === "executive" ? activePage.page : undefined;
   const activeLayout = activeExecutive?.type === "overview" ? activeExecutive.layout : undefined;
-  const activeDimensions = activeLayout?.dimensions ?? (activeExecutive?.type === "detail" ? activeExecutive.dimensions : []);
+  const activeDimensions = activeLayout?.dimensions ?? (activeExecutive?.type === "detail" ? activeExecutive.dimensions :
+    activeExecutive?.type === "thickness" ? activeExecutive.rows.map(({ dimension }) => dimension) : []);
+  const rulesChanged = disabledRules.length !== DEFAULT_DISABLED_EXECUTIVE_RULES.length ||
+    disabledRules.some((rule) => !DEFAULT_DISABLED_EXECUTIVE_RULES.includes(rule));
   const indexById = new Map(numberedExecutivePages(pages.flatMap((entry) => entry.type === "executive" ? [entry.page] : []))
     .map(({ page, number }) => [page.id, number]));
   const signature = JSON.stringify([fields, disabledRules, activeIndex, moduleOnly, moduleId, runIndex, executive, showRoom]);
@@ -292,7 +295,12 @@ export function TechnicalDetailingPanel({ source, moduleId, initialShowRoom }: {
             </button>)}
           </section>}
           {activeExecutive.type === "overview" && <section className="space-y-2">
-            <h2 className="text-sm font-semibold">Regras de cotagem do projeto</h2>
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <h2 className="text-sm font-semibold">Regras de cotagem do projeto</h2>
+              {rulesChanged && <Button type="button" variant="outline" size="sm" onClick={() => setDisabledRules(DEFAULT_DISABLED_EXECUTIVE_RULES)}>
+                Restaurar cotas padrão
+              </Button>}
+            </div>
             {EXECUTIVE_RULES.filter((rule) => rule.views.includes(activeExecutive.kind)).map((rule) => <label key={rule.id} className="flex items-start gap-2 text-xs" title={rule.description}>
               <input type="checkbox" checked={!disabledRules.includes(rule.id)} onChange={(event) => setDisabledRules(event.target.checked ? disabledRules.filter((id) => id !== rule.id) : [...disabledRules, rule.id])} />
               <span>{rule.name}</span>
